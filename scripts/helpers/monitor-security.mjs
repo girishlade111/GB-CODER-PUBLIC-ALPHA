@@ -22,7 +22,7 @@ const APPROVED_VERCEL_PREVIEW_PATTERNS = [
 ];
 
 const SENSITIVE_QUERY_PARAM_PATTERN =
-  /^(x-vercel-protection-bypass|x-vercel-set-bypass-cookie|bypass_secret|bypass|token|access_token|refresh_token|secret|password|passwd|pwd|apikey|api_key|key|auth|credential|sig|signature)$/i;
+  /^(x-vercel-protection-bypass|x-vercel-set-bypass-cookie|bypass_secret|bypass|token|access_token|refresh_token|id_token|client_secret|private_key|signing_key|secret|password|passwd|pwd|apikey|api_key|key|auth|authorization|credential|creds|session|session_id|sid|jwt|oauth|code|state|nonce|sig|signature|hmac|passphrase)$/i;
 
 const VERCEL_AUTH_HOSTS = new Set(['vercel.com', 'www.vercel.com', 'vercel.live']);
 
@@ -100,7 +100,7 @@ export function redactSecrets(str, extraSecrets = []) {
 }
 
 /**
- * Removes embedded userinfo and sensitive query parameters before logging or persisting a URL.
+ * Removes embedded userinfo, fragments, and all query parameter values before logging or persisting a URL.
  */
 export function sanitizeTargetUrl(rawUrl, extraSecrets = []) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
@@ -110,11 +110,10 @@ export function sanitizeTargetUrl(rawUrl, extraSecrets = []) {
     const parsed = new URL(trimmed);
     parsed.username = '';
     parsed.password = '';
+    parsed.hash = '';
 
     for (const key of Array.from(parsed.searchParams.keys())) {
-      if (SENSITIVE_QUERY_PARAM_PATTERN.test(key)) {
-        parsed.searchParams.set(key, '[REDACTED]');
-      }
+      parsed.searchParams.set(key, 'REDACTED');
     }
 
     const sanitized = parsed.toString().replace(/\/+$/, '');

@@ -47,8 +47,8 @@ async function runTests() {
   assert.ok(!redactedQuery.includes('ab395028475cdafe'));
   assert.ok(!redactedQuery.includes('xyz123'));
   assert.strictEqual(
-    sanitizeTargetUrl('https://alice:hunter2@code.ladestack.in/?token=tok999&safe=1', ['rawBypassSecret']),
-    'https://code.ladestack.in/?token=[REDACTED]&safe=1',
+    sanitizeTargetUrl('https://alice:hunter2@code.ladestack.in/?token=tok999&client_secret=sec123&safe=1', ['rawBypassSecret']),
+    'https://code.ladestack.in/?token=[REDACTED]&client_secret=[REDACTED]&safe=REDACTED',
   );
   console.log('  [PASS] Redaction helpers sanitized all secret formats');
 
@@ -280,7 +280,7 @@ async function runTests() {
     'node',
     [
       'scripts/production-health-monitor.mjs',
-      `https://admin:${embeddedUserSecret}@gb-coder-public-alpha-fal9gyk7l.vercel.app/?token=${embeddedQuerySecret}`,
+      `https://admin:${embeddedUserSecret}@evil.example/?client_secret=${embeddedQuerySecret}&token=${embeddedQuerySecret}`,
     ],
     {
       encoding: 'utf-8',
