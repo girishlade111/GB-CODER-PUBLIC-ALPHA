@@ -113,11 +113,12 @@ async function runTests() {
     // Outer mock handler registered first so configurePlaywrightBypassRouting runs BEFORE it (LIFO)
     await page.route('**/*', async (route) => {
       const req = route.request();
+      const reqOrigin = new URL(req.url()).origin;
       capturedBrowserHeaders.push({
         url: req.url(),
         bypass: req.headers()['x-vercel-protection-bypass'] || null,
       });
-      if (req.url().startsWith(approvedPreviewUrl)) {
+      if (reqOrigin === approvedPreviewUrl) {
         await route.fulfill({
           status: 200,
           contentType: 'text/html',
@@ -225,11 +226,12 @@ async function runTests() {
 
     await page.route('**/*', async (route) => {
       const req = route.request();
+      const reqOrigin = new URL(req.url()).origin;
       wireRequests.push({
         url: req.url(),
         bypass: req.headers()['x-vercel-protection-bypass'] || null,
       });
-      if (req.url().startsWith(approvedPreviewUrl)) {
+      if (reqOrigin === approvedPreviewUrl) {
         await route.fulfill({
           status: 200,
           contentType: 'text/html',

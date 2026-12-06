@@ -273,16 +273,15 @@ async function runChromiumWebContainerChecks(targetConfig) {
       );
     };
 
-    // Helper: Ensure Explorer tree is open and open a file in Monaco
+    // Helper: Ensure Explorer tree is open and open a file in Monaco using auto-retrying locators
     const openFileInMonaco = async (filePath) => {
-      const isTreeVisible = await page.isVisible('[data-testid="vscode-file-tree"]');
-      if (!isTreeVisible) {
-        const explorerBtn = await page.waitForSelector('[data-testid="activity-bar-explorer"]', { timeout: 10000 });
-        await explorerBtn.click();
+      const treeLocator = page.locator('[data-testid="vscode-file-tree"]');
+      if (!(await treeLocator.isVisible())) {
+        await page.locator('[data-testid="activity-bar-explorer"]').click({ timeout: 10000 });
+        await treeLocator.waitFor({ state: 'visible', timeout: 10000 });
       }
-      const fileNode = await page.waitForSelector(`[data-testid="tree-file"][data-path="${filePath}"]`, { timeout: 10000 });
-      await fileNode.click();
-      await page.waitForSelector('.monaco-editor', { timeout: 10000 });
+      await page.locator(`[data-testid="tree-file"][data-path="${filePath}"]`).click({ timeout: 10000 });
+      await page.locator('.monaco-editor .view-lines').first().waitFor({ state: 'visible', timeout: 10000 });
     };
 
     // Helper: Read active Monaco model value for a file path
@@ -329,22 +328,14 @@ async function runChromiumWebContainerChecks(targetConfig) {
 
     // 2. Test A: React + Vite Lifecycle
     console.log('\n--- Step 2A: React + Vite Lifecycle Check ---');
-    const newBtn = await page.waitForSelector('[data-testid="dashboard-new-project"]', { timeout: 10000 });
-    await newBtn.click();
-    await page.waitForSelector('[data-testid="new-project-modal"]', { timeout: 10000 });
-
-    const vscodeStyle = await page.waitForSelector('[data-testid="new-project-style-vscode"]', { timeout: 10000 });
-    await vscodeStyle.click();
-
-    const reactOpt = await page.waitForSelector('[data-testid="new-project-template-react"]', { timeout: 10000 });
-    await reactOpt.click();
+    await page.locator('[data-testid="dashboard-new-project"]').click({ timeout: 10000 });
+    await page.locator('[data-testid="new-project-modal"]').waitFor({ state: 'visible', timeout: 10000 });
+    await page.locator('[data-testid="new-project-style-vscode"]').click({ timeout: 10000 });
+    await page.locator('[data-testid="new-project-template-react"]').click({ timeout: 10000 });
 
     const reactName = `Health React ${Date.now().toString().slice(-4)}`;
-    const nameInput = await page.waitForSelector('[data-testid="new-project-name"]', { timeout: 5000 });
-    await nameInput.fill(reactName);
-
-    const createBtn = await page.waitForSelector('[data-testid="new-project-create"]', { timeout: 5000 });
-    await createBtn.click();
+    await page.locator('[data-testid="new-project-name"]').fill(reactName, { timeout: 5000 });
+    await page.locator('[data-testid="new-project-create"]').click({ timeout: 5000 });
 
     await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 35000, waitUntil: 'domcontentloaded' });
     const reactUrl = page.url();
@@ -366,9 +357,7 @@ async function runChromiumWebContainerChecks(targetConfig) {
 
     // Monaco Keyboard Edit
     await openFileInMonaco('App.jsx');
-
-    const monacoPane = await page.waitForSelector('.monaco-editor', { timeout: 10000 });
-    await monacoPane.click();
+    await page.locator('.monaco-editor .view-lines').first().click({ timeout: 10000 });
 
     const uniqueReactHeading = `GB Coder Production Monitor React ${Date.now().toString().slice(-4)}`;
     const editedReactCode = `import { useState } from 'react';
@@ -414,24 +403,16 @@ export default function App() {
     // 3. Test B: Vue + Vite Lifecycle
     console.log('\n--- Step 2B: Vue + Vite Lifecycle Check ---');
     await page.goto(`${targetConfig.targetUrl}/app/projects`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForSelector('[data-testid="project-dashboard"]', { timeout: 15000 });
+    await page.locator('[data-testid="project-dashboard"]').waitFor({ state: 'visible', timeout: 15000 });
 
-    const newBtnVue = await page.waitForSelector('[data-testid="dashboard-new-project"]', { timeout: 10000 });
-    await newBtnVue.click();
-    await page.waitForSelector('[data-testid="new-project-modal"]', { timeout: 10000 });
-
-    const vscodeStyleVue = await page.waitForSelector('[data-testid="new-project-style-vscode"]', { timeout: 10000 });
-    await vscodeStyleVue.click();
-
-    const vueOpt = await page.waitForSelector('[data-testid="new-project-template-vue"]', { timeout: 10000 });
-    await vueOpt.click();
+    await page.locator('[data-testid="dashboard-new-project"]').click({ timeout: 10000 });
+    await page.locator('[data-testid="new-project-modal"]').waitFor({ state: 'visible', timeout: 10000 });
+    await page.locator('[data-testid="new-project-style-vscode"]').click({ timeout: 10000 });
+    await page.locator('[data-testid="new-project-template-vue"]').click({ timeout: 10000 });
 
     const vueName = `Health Vue ${Date.now().toString().slice(-4)}`;
-    const vueNameInput = await page.waitForSelector('[data-testid="new-project-name"]', { timeout: 5000 });
-    await vueNameInput.fill(vueName);
-
-    const createBtnVue = await page.waitForSelector('[data-testid="new-project-create"]', { timeout: 5000 });
-    await createBtnVue.click();
+    await page.locator('[data-testid="new-project-name"]').fill(vueName, { timeout: 5000 });
+    await page.locator('[data-testid="new-project-create"]').click({ timeout: 5000 });
 
     await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 35000, waitUntil: 'domcontentloaded' });
     const vueUrl = page.url();
@@ -453,9 +434,7 @@ export default function App() {
 
     // Monaco Keyboard Edit on App.vue
     await openFileInMonaco('App.vue');
-
-    const monacoPaneVue = await page.waitForSelector('.monaco-editor', { timeout: 10000 });
-    await monacoPaneVue.click();
+    await page.locator('.monaco-editor .view-lines').first().click({ timeout: 10000 });
 
     const uniqueVueHeading = `GB Coder Production Monitor Vue ${Date.now().toString().slice(-4)}`;
     const editedVueCode = `<template>
@@ -499,10 +478,9 @@ import { ref } from 'vue';
     // 4. Test C: Project Switching Persistence (React -> Vue -> React)
     console.log('\n--- Step 2C: Project Switching Persistence ---');
     await page.goto(`${targetConfig.targetUrl}/app/projects`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForSelector('[data-testid="project-dashboard"]', { timeout: 15000 });
+    await page.locator('[data-testid="project-dashboard"]').waitFor({ state: 'visible', timeout: 15000 });
 
-    const reactCard = await page.waitForSelector(`text=${reactName}`, { timeout: 10000 });
-    await reactCard.click();
+    await page.locator(`text=${reactName}`).click({ timeout: 10000 });
     await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 35000, waitUntil: 'domcontentloaded' });
 
     await waitForDevServer('React Reopen');
