@@ -16,6 +16,8 @@ on:
     paths:
       - '.github/workflows/production-health-monitoring.yml'
       - 'scripts/production-health-monitor.mjs'
+      - 'scripts/helpers/monitor-security.mjs'
+      - 'scripts/audit-monitor-failure-handling.mjs'
 
 permissions:
   contents: read
@@ -32,10 +34,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -46,14 +48,18 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Run Monitor Security & Failure Handling Tests
+        run: npm run audit:health:failure && rm -rf diagnostics
+
       - name: Run Production Health Check
         env:
           TARGET_URL: ${{ inputs.target_url || 'https://code.ladestack.in' }}
+          VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
         run: node scripts/production-health-monitor.mjs "$TARGET_URL"
 
       - name: Upload Health Check Diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: production-health-diagnostics
           path: diagnostics/
