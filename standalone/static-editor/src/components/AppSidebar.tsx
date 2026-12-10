@@ -88,7 +88,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
   isDrawerOpen = false,
   onCloseDrawer,
 }) => {
-  const [isExpanded, setIsExpanded] = useLocalStorage<boolean>('gb-coder-sidebar-expanded', false);
+  const [isExpanded, setIsExpanded] = useLocalStorage<boolean>('static-editor-sidebar-expanded', false);
 
   const panelsUnavailable = 'Needs a wider window';
 

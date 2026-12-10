@@ -1,22 +1,20 @@
 'use strict';
 
 /**
- * Isolated Upstash Redis configuration for Standalone Static Editor.
+ * Standalone Upstash Redis configuration for Static Editor.
  *
- * Uses dedicated `STATIC_EDITOR_UPSTASH_REDIS_REST_*` credentials first
- * (falling back to standard `UPSTASH_REDIS_REST_*` only when configured),
- * and namespaces all Redis keys under `STATIC_EDITOR_REDIS_PREFIX`
- * (default `static-editor:`) to prevent key collisions.
+ * Requires dedicated `STATIC_EDITOR_UPSTASH_REDIS_REST_*` credentials (never
+ * falls back to generic or shared GB Coder `UPSTASH_REDIS_REST_*` env vars),
+ * and namespaces all keys under `STATIC_EDITOR_REDIS_PREFIX`
+ * (default `static-editor:`).
  */
 
 const DEFAULT_REDIS_PREFIX = 'static-editor:';
 const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{8}$/;
 
 function getRedisCredentials() {
-  const url =
-    (process.env.STATIC_EDITOR_UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim();
-  const token =
-    (process.env.STATIC_EDITOR_UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  const url = (process.env.STATIC_EDITOR_UPSTASH_REDIS_REST_URL || '').trim();
+  const token = (process.env.STATIC_EDITOR_UPSTASH_REDIS_REST_TOKEN || '').trim();
   if (!url || !token) return null;
   return { url, token };
 }

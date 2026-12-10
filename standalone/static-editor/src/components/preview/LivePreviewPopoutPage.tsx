@@ -15,7 +15,7 @@ import {
   livePreviewChannel,
   LivePreviewPayload,
 } from '../../services/preview/livePreviewChannel';
-import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../../services/consoleBridge';
+import { PREVIEW_STORAGE_SHIM_SCRIPT, injectPreviewStorageShim } from '../../services/consoleBridge';
 
 type DeviceWidth = '100%' | '1440px' | '768px' | '375px';
 
@@ -114,7 +114,7 @@ export const LivePreviewPopoutPage: React.FC = () => {
     const { html, css, javascript } = payload;
     const trimmed = (html || '').trim();
     if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html') || trimmed.startsWith('<!doctype')) {
-      return trimmed;
+      return injectPreviewStorageShim(trimmed);
     }
     return `
 <!DOCTYPE html>

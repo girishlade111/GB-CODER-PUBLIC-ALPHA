@@ -27,22 +27,44 @@ export interface CloudUserPreferencesRecord {
 
 export const sanitizePreferencesForCloud = (
   userId: string,
-  settings: AppSettings,
-): CloudUserPreferencesRecord => ({
-  user_id: userId,
-  editor_font_family: settings.editorFontFamily,
-  editor_font_size: Math.min(32, Math.max(10, Math.round(settings.editorFontSize))),
-  theme: 'light',
-  auto_run_js: Boolean(settings.autoRunJS),
-  preview_delay: Math.min(5000, Math.max(0, Math.round(settings.previewDelay))),
-  voice_feedback: Boolean(settings.voiceFeedback),
-  voice_continuous: Boolean(settings.voiceContinuous),
-  voice_language: settings.voiceLanguage || 'en-US',
-  inline_copilot_enabled: Boolean(settings.inlineCopilotEnabled),
-  ai_provider: settings.aiProvider || 'inception',
-});
+  settings: AppSettings & { theme?: 'light' | 'dark' },
+  explicitTheme?: 'light' | 'dark',
+): CloudUserPreferencesRecord => {
+  let resolvedTheme: 'light' | 'dark' = 'light';
+  if (explicitTheme === 'dark' || explicitTheme === 'light') {
+    resolvedTheme = explicitTheme;
+  } else if ((settings.theme as string) === 'dark') {
+    resolvedTheme = 'dark';
+  } else if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      if (window.localStorage.getItem('static_editor_theme') === 'dark') {
+        resolvedTheme = 'dark';
+      }
+    } catch {
+      // Ignore storage access errors in restricted modes
+    }
+  }
 
-export const loadCloudPreferences = async (): Promise<Partial<AppSettings> | null> => {
+  return {
+    user_id: userId,
+    editor_font_family: settings.editorFontFamily,
+    editor_font_size: Math.min(32, Math.max(10, Math.round(settings.editorFontSize))),
+    theme: resolvedTheme,
+    auto_run_js: Boolean(settings.autoRunJS),
+    preview_delay: Math.min(5000, Math.max(0, Math.round(settings.previewDelay))),
+    voice_feedback: Boolean(settings.voiceFeedback),
+    voice_continuous: Boolean(settings.voiceContinuous),
+    voice_language: settings.voiceLanguage || 'en-US',
+    inline_copilot_enabled: Boolean(settings.inlineCopilotEnabled),
+    ai_provider: settings.aiProvider || 'inception',
+  };
+};
+
+export interface CloudLoadedPreferences extends Partial<Omit<AppSettings, 'theme'>> {
+  theme?: 'light' | 'dark';
+}
+
+export const loadCloudPreferences = async (): Promise<CloudLoadedPreferences | null> => {
   const client = getSupabaseClient();
   if (!client) return null;
 
@@ -63,7 +85,7 @@ export const loadCloudPreferences = async (): Promise<Partial<AppSettings> | nul
   return {
     editorFontFamily: row.editor_font_family,
     editorFontSize: row.editor_font_size,
-    theme: 'light',
+    theme: row.theme === 'dark' ? 'dark' : 'light',
     autoRunJS: row.auto_run_js,
     previewDelay: row.preview_delay,
     voiceFeedback: row.voice_feedback,

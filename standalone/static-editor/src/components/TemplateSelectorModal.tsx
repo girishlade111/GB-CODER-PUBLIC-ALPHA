@@ -23,6 +23,7 @@ import {
   TemplateCategoryInfo,
 } from '../services/enhancedTemplateService';
 import { buildProject } from '../services/bundlerService';
+import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../services/consoleBridge';
 import { languageForPath, ProjectType, MultiFileProject } from '../types/files';
 import toast from 'react-hot-toast';
 
@@ -129,6 +130,7 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  ${PREVIEW_STORAGE_SHIM_SCRIPT}
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; }
@@ -178,6 +180,7 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  ${PREVIEW_STORAGE_SHIM_SCRIPT}
   ${importMapHtml}
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -917,12 +920,8 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
                       </div>
                     ) : bundledHtml ? (
                       <>
-                        {/* srcDoc of first-party template code: opaque origin. Granting
-                            same-origin privileges here would give template scripts
-                            access to the parent DOM and storage. Storage-dependent
-                            templates degrade to in-memory/no persistence in this
-                            picker preview only; the created project runs in the
-                            main isolated preview with the storage shim. */}
+                        {/* srcDoc of template code: opaque origin with in-memory storage shim.
+                            Never grants allow-same-origin so parent DOM and storage remain isolated. */}
                         <iframe
                           srcDoc={bundledHtml}
                           sandbox="allow-scripts"

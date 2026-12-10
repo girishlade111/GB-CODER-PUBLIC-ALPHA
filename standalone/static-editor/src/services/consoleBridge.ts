@@ -693,7 +693,7 @@ export const PREVIEW_STORAGE_SHIM_SCRIPT = `<script>
   function needsShim(prop) {
     try {
       var s = window[prop];
-      var probe = '__gbcoder_storage_probe__';
+      var probe = '__static_editor_storage_probe__';
       s.setItem(probe, '1');
       s.removeItem(probe);
       return false;
@@ -722,3 +722,27 @@ export const PREVIEW_STORAGE_SHIM_SCRIPT = `<script>
   } catch (e) { /* Storage stays unavailable; user code handles its own errors. */ }
 })();
 </script>`;
+
+/**
+ * Injects {@link PREVIEW_STORAGE_SHIM_SCRIPT} into an existing HTML document
+ * (for example, full-document popout previews) if it is not already present.
+ */
+export const injectPreviewStorageShim = (htmlDocument: string): string => {
+  if (!htmlDocument) return PREVIEW_STORAGE_SHIM_SCRIPT;
+  if (
+    htmlDocument.includes('__static_editor_storage_probe__') ||
+    htmlDocument.includes('__gbcoder_storage_probe__')
+  ) {
+    return htmlDocument;
+  }
+  const headMatch = htmlDocument.match(/<head\b[^>]*>/i);
+  if (headMatch && headMatch.index !== undefined) {
+    const insertAt = headMatch.index + headMatch[0].length;
+    return `${htmlDocument.slice(0, insertAt)}\n${PREVIEW_STORAGE_SHIM_SCRIPT}\n${htmlDocument.slice(insertAt)}`;
+  }
+  const bodyMatch = htmlDocument.match(/<body\b[^>]*>/i);
+  if (bodyMatch && bodyMatch.index !== undefined) {
+    return `${htmlDocument.slice(0, bodyMatch.index)}${PREVIEW_STORAGE_SHIM_SCRIPT}\n${htmlDocument.slice(bodyMatch.index)}`;
+  }
+  return `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${htmlDocument}`;
+};
