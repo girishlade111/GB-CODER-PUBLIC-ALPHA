@@ -28,6 +28,7 @@ import { customInjectionService } from './customInjectionService';
 export interface ArchiveFile {
   path: string;
   content: string;
+  encoding?: 'utf-8' | 'base64';
 }
 
 export interface ArchiveOptions {
@@ -161,6 +162,10 @@ ${injections.afterBody ? `    ${injections.afterBody}` : ''}
  */
 const buildLinkedHtml = (project: MultiFileProject, options: ArchiveOptions): string => {
   const { html, css, javascript } = projectToTriple(project);
+  const trimmed = html.trim();
+  if (/^<!doctype\b/i.test(trimmed) || /^<html\b/i.test(trimmed)) {
+    return html;
+  }
   const title = options.projectName ?? 'GB Coder Project';
   const tags = libraryTags(options.externalLibraries);
   const injections = getInjections(options);
@@ -368,6 +373,17 @@ export const buildArchiveFiles = (
     if (hasJs) {
       files.push({ path: PLAIN_JS_PATH, content: getFileContent(project, PLAIN_JS_PATH) });
     }
+    // Preserve multi-page HTML, extra modules, and binary assets stored in the workspace.
+    for (const extra of project.files) {
+      const lower = extra.path.toLowerCase();
+      if (lower === PLAIN_HTML_PATH || lower === PLAIN_CSS_PATH || lower === PLAIN_JS_PATH) continue;
+      if (lower === 'readme.md') continue;
+      files.push({
+        path: extra.path,
+        content: extra.content,
+        ...(extra.encoding ? { encoding: extra.encoding } : {}),
+      });
+    }
     files.push({ path: 'README.md', content: buildReadme(project, options) });
     return files;
   }
@@ -380,6 +396,7 @@ export const buildArchiveFiles = (
   const sourceFiles: ArchiveFile[] = project.files.map((file) => ({
     path: `src/${file.path}`,
     content: file.content,
+    ...(file.encoding ? { encoding: file.encoding } : {}),
   }));
 
   return [
@@ -458,7 +475,12 @@ export const createZipBlob = async (
   const files = buildArchiveFiles(project, options);
 
   files.forEach((file, index) => {
-    zip.file(file.path, file.content);
+    if (file.encoding === 'base64') {
+      const cleanBase64 = file.content.replace(/^data:[^;]+;base64,/i, '');
+      zip.file(file.path, cleanBase64, { base64: true });
+    } else {
+      zip.file(file.path, file.content);
+    }
     // Adding entries is the first half of the work; compression is the second.
     onProgress?.({
       percent: Math.round(((index + 1) / files.length) * 50),

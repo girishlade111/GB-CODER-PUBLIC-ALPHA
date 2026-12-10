@@ -99,7 +99,7 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
   const [importDestination, setImportDestination] = useState<'local' | 'cloud'>(
     authUser ? 'cloud' : 'local',
   );
-  const [selectedEditorStyle, setSelectedEditorStyle] = useState<EditorStyle>('vscode');
+  const selectedEditorStyle: EditorStyle = 'vscode';
   const [isImporting, setIsImporting] = useState(false);
   const [importStatusText, setImportStatusText] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -700,26 +700,6 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
                           ))}
                         </select>
                       </div>
-                    </div>
-
-                    {/* Editor Style */}
-                    <div>
-                      <label
-                        htmlFor="github-editor-style-select"
-                        className="block text-[11px] font-semibold text-content-secondary mb-1"
-                      >
-                        Editor Style
-                      </label>
-                      <select
-                        id="github-editor-style-select"
-                        value={selectedEditorStyle}
-                        onChange={(e) => setSelectedEditorStyle(e.target.value as EditorStyle)}
-                        disabled={isImporting}
-                        className="w-full rounded-xl border border-stroke-subtle bg-surface-base px-3 py-1.5 text-xs text-content-primary outline-none focus:border-accent"
-                      >
-                        <option value="vscode">Advanced IDE (WebContainer + Monaco)</option>
-                        <option value="plain">Static Editor</option>
-                      </select>
                     </div>
                   </div>
 

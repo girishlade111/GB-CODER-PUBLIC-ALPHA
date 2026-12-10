@@ -12,6 +12,7 @@ import {
 
 interface WorkbenchLivePreviewProps {
   activePreview: { url: string; port: number; label: string } | null;
+  staticFallbackDoc?: string | null;
   webcontainerState: {
     startupStage: ProjectStartupStage;
     serverPort: number | null;
@@ -39,6 +40,7 @@ interface WorkbenchLivePreviewProps {
 
 export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   activePreview,
+  staticFallbackDoc = null,
   webcontainerState,
   deviceViewport,
   setDeviceViewport,
@@ -334,6 +336,41 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                 </button>
               </div>
             )}
+          </div>
+        ) : staticFallbackDoc ? (
+          <div
+            className={`h-full w-full flex items-center justify-center ${
+              deviceViewport === 'mobile'
+                ? 'p-4 bg-[#181818]'
+                : deviceViewport === 'tablet'
+                ? 'p-2 bg-[#181818]'
+                : ''
+            }`}
+          >
+            <div
+              style={{
+                width:
+                  deviceViewport === 'mobile'
+                    ? '375px'
+                    : deviceViewport === 'tablet'
+                    ? '768px'
+                    : '100%',
+                height: '100%',
+              }}
+              className={`flex flex-col bg-white overflow-hidden transition-all duration-200 ${
+                deviceViewport !== 'desktop'
+                  ? 'rounded border border-[#2b2b2b] shadow-xl'
+                  : ''
+              }`}
+            >
+              <iframe
+                title="Static fallback preview"
+                srcDoc={staticFallbackDoc}
+                sandbox="allow-scripts"
+                className="min-h-0 flex-1 border-0 bg-white"
+                data-testid="static-fallback-preview-iframe"
+              />
+            </div>
           </div>
         ) : (
           <StackBlitzStartupLoader

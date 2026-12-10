@@ -416,10 +416,11 @@ export const readProjectFiles = (projectId: string): Promise<ProjectFile[]> =>
             typeof file.content === 'string' &&
             file.path.trim().length > 0,
         )
-        .map(({ path, content, language }) => ({
+        .map(({ path, content, language, encoding }) => ({
           path,
           content,
           language: language || languageForPath(path),
+          ...(encoding ? { encoding } : {}),
         }));
     }),
   ).then((files) => files ?? []);
@@ -598,6 +599,53 @@ export const updateProjectEditorPreference = (
   const sanitized: EditorStyle = editorStyle === 'vscode' ? 'vscode' : 'plain';
   return updateProject(id, { editorStyle: sanitized });
 };
+
+/**
+ * Atomically persists converted workspace files and flips `editorStyle` to `'vscode'`
+ * inside one IndexedDB transaction, preserving original project ID, name, timestamps,
+ * `projectType`, `entry`, and any non-conflicting existing files.
+ */
+export const migrateProjectRecordToVSCode = (
+  id: string,
+  convertedFiles: ProjectFile[],
+): Promise<ProjectRecord | null> =>
+  enqueue(() =>
+    withTransaction<ProjectRecord | null>(
+      [PROJECTS_STORE, FILES_STORE],
+      'readwrite',
+      async (transaction) => {
+        const projects = transaction.objectStore(PROJECTS_STORE);
+        const record = await awaitRequest(
+          projects.get(id) as IDBRequest<ProjectRecord | undefined>,
+        );
+        if (!record) return null;
+
+        const fileStore = transaction.objectStore(FILES_STORE);
+        const index = fileStore.index(PROJECT_ID_INDEX);
+        const existingStored = await awaitRequest(
+          index.getAll(id) as IDBRequest<StoredFile[]>,
+        );
+        const existingPaths = new Set(existingStored.map((f) => f.path));
+
+        for (const file of convertedFiles) {
+          const stored: StoredFile = { ...file, projectId: id };
+          fileStore.put(stored);
+          existingPaths.add(file.path);
+        }
+
+        const updated: ProjectRecord = {
+          ...record,
+          editorStyle: 'vscode',
+          fileCount: existingPaths.size,
+        };
+        projects.put(updated);
+        return updated;
+      },
+    ),
+  ).then((res) => {
+    if (res) notifyProjectsUpdated();
+    return res;
+  });
 
 /**
  * Duplicates an existing project under a fresh UUID, copying all its files

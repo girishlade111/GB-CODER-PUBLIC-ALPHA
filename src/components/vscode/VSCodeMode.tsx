@@ -51,6 +51,11 @@ import { ataService } from '../../services/ata/ataService';
 import { getPackageManagerInstallArgs } from '../../services/webcontainer/projectCommandDetection';
 import { livePreviewChannel } from '../../services/preview/livePreviewChannel';
 import { previewReloadService } from '../../services/preview/previewReloadService';
+import {
+  buildStaticFallbackSrcDoc,
+  getStaticServerCommand,
+  isStaticPreviewable,
+} from '../../services/webcontainer/staticServerAdapter';
 import { codeAssistService } from '../../services/ai/codeAssistService';
 import { Snapshot } from '../../services/snapshotService';
 import { editorConflictService, type ExternalFileConflict } from '../../services/editor/editorConflictService';
@@ -632,7 +637,21 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               void devServerManager.start(devCmd, session.id, effectiveProjectId, webcontainerService.getSessionEpoch());
             }
           } else if (!hasPackageJson) {
-            webcontainerService.setStartupStage('runtime_ready');
+            if (
+              isStaticPreviewable(project.files, project.projectType) &&
+              !devServerManager.isRunning(effectiveProjectId) &&
+              !devServerManager.isStarting(effectiveProjectId)
+            ) {
+              webcontainerService.setStartupStage('starting_server');
+              void devServerManager.start(
+                getStaticServerCommand(),
+                session.id,
+                effectiveProjectId,
+                webcontainerService.getSessionEpoch(),
+              );
+            } else {
+              webcontainerService.setStartupStage('runtime_ready');
+            }
           }
         }
 
@@ -1608,6 +1627,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     };
   }, [webcontainer.serverUrl, webcontainer.serverPort]);
 
+  const staticFallbackDoc = useMemo(() => {
+    if (activePreview?.url) return null;
+    if (!isStaticPreviewable(project.files, project.projectType)) return null;
+    if (webcontainerService.isSupported() && webcontainer.startupStage !== 'error') {
+      return null;
+    }
+    return buildStaticFallbackSrcDoc(project.files);
+  }, [activePreview?.url, project.files, project.projectType, webcontainer.startupStage]);
+
   useEffect(() => {
     if (activePreview?.url) {
       livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label);
@@ -1769,6 +1797,35 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       effectiveProjectId,
     );
 
+    const hasManifest = webcontainerService.hasNpmManifest(
+      project.files,
+      project.dependencies,
+      project.projectType,
+    );
+
+    if (!hasManifest) {
+      if (!isStaticPreviewable(project.files, project.projectType)) {
+        toast('No package.json or runnable HTML files found.');
+        return;
+      }
+      toast.success('Starting static preview server...');
+      const session = await terminalSessionManager.getOrCreateSession(container, {
+        title: 'Terminal 1',
+        projectId: effectiveProjectId,
+        epoch: webcontainerService.getSessionEpoch(),
+      });
+      const started = await devServerManager.start(
+        getStaticServerCommand(),
+        session.id,
+        effectiveProjectId,
+        webcontainerService.getSessionEpoch(),
+      );
+      if (!started && !devServerManager.isRunning(effectiveProjectId)) {
+        await devServerManager.restart(getStaticServerCommand());
+      }
+      return;
+    }
+
     const cmdInfo = webcontainerService.detectCommands(project.files);
     const devCmd = cmdInfo.devCommand || 'npm run dev';
     const depCheck = await webcontainerService.needsDependencyInstall(
@@ -1862,12 +1919,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return;
     }
     const hasManifest = webcontainerService.hasNpmManifest(project.files, project.dependencies, project.projectType);
-    if (!hasManifest) {
-      toast('No package.json or dependencies — nothing to install or serve.');
+    const staticSite = !hasManifest && isStaticPreviewable(project.files, project.projectType);
+    if (!hasManifest && !staticSite) {
+      toast('No package.json or static HTML files — nothing to install or serve.');
       return;
     }
     openTerminal();
-    toast.success('Restarting development server...');
+    toast.success(staticSite ? 'Restarting static server...' : 'Restarting development server...');
     const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
     await webcontainerService.mountProject(
       project.files,
@@ -1875,6 +1933,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       project.projectType,
       effectiveProjectId,
     );
+    if (staticSite) {
+      await devServerManager.restart(getStaticServerCommand());
+      return;
+    }
     const cmdInfo = webcontainerService.detectCommands(project.files);
     const devCmd = cmdInfo.devCommand || 'npm run dev';
     await devServerManager.restart(devCmd);
@@ -2283,6 +2345,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           return (
             <WorkbenchLivePreview
               activePreview={activePreview}
+              staticFallbackDoc={staticFallbackDoc}
               webcontainerState={webcontainer}
               deviceViewport={deviceViewport}
               setDeviceViewport={setDeviceViewport}
