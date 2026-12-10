@@ -24,45 +24,60 @@ try {
 } catch (_) {}
 
 // ─── Config & AI Provider Resolution ──────────────────────────────────────────
+//
+// BYOK ONLY. The previous implementation fell back to operator environment
+// keys (`INCEPTION_API_KEY` / `ATRIA_API_KEY` / `NVIDIA_API_KEY`) whenever the
+// caller supplied no key, and routed an unknown provider id to NVIDIA — for
+// either credential. That let any anonymous caller spend the operator's
+// credits and could forward a user key to an unintended provider endpoint.
+// Resolution now fails closed: an explicit supported provider id AND a
+// shape-valid user-supplied key are both required, and the key is only ever
+// sent to the endpoint of the provider the caller named. See api/_byok-key.js.
 
-function getProviderConfig(requestedProvider, customApiKey) {
-  const provider = (requestedProvider || process.env.AI_PROVIDER || '').trim().toLowerCase();
+const { readUserApiKey } = require('./_byok-key');
 
-  // 1. Inception Labs (Mercury 2.5 - Ultra-fast reasoning & code gen)
-  if (provider === 'inception' || (!provider && (customApiKey || process.env.INCEPTION_API_KEY))) {
-    return {
-      id: 'inception',
-      name: 'Inception Labs',
-      invokeUrl: `${(process.env.INCEPTION_BASE_URL || 'https://api.inceptionlabs.ai/v1').replace(/\/+$/, '')}/chat/completions`,
-      apiKey: customApiKey || process.env.INCEPTION_API_KEY,
-      model: process.env.INCEPTION_MODEL || 'mercury-2.5',
-      keyEnvName: 'INCEPTION_API_KEY',
-      clampTemp: true,
-      useMaxCompletionTokens: true,
-    };
-  }
+const SUPPORTED_PROVIDERS = ['inception', 'atria', 'nvidia'];
 
-  // 2. Atria ASI (Atria-Dawn-Preview - Deep reasoning & 256k context)
-  if (provider === 'atria' || (!provider && (customApiKey || process.env.ATRIA_API_KEY))) {
-    return {
-      id: 'atria',
-      name: 'Atria ASI',
-      invokeUrl: `${(process.env.ATRIA_BASE_URL || 'https://api.atria-asi.ai/v1').replace(/\/+$/, '')}/chat/completions`,
-      apiKey: customApiKey || process.env.ATRIA_API_KEY,
-      model: process.env.ATRIA_MODEL || 'Atria-Dawn-Preview',
-      keyEnvName: 'ATRIA_API_KEY',
-    };
-  }
-
-  // 3. Fallback to NVIDIA NIM
-  return {
-    id: 'nvidia',
+const PROVIDER_DEFS = {
+  inception: {
+    name: 'Inception Labs',
+    baseUrl: () => (process.env.INCEPTION_BASE_URL || 'https://api.inceptionlabs.ai/v1').replace(/\/+$/, ''),
+    model: () => process.env.INCEPTION_MODEL || 'mercury-2.5',
+    clampTemp: true,
+    useMaxCompletionTokens: true,
+  },
+  atria: {
+    name: 'Atria ASI',
+    baseUrl: () => (process.env.ATRIA_BASE_URL || 'https://api.atria-asi.ai/v1').replace(/\/+$/, ''),
+    model: () => process.env.ATRIA_MODEL || 'Atria-Dawn-Preview',
+  },
+  nvidia: {
     name: 'NVIDIA NIM',
-    invokeUrl: `${(process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '')}/chat/completions`,
-    apiKey: customApiKey || process.env.NVIDIA_API_KEY,
-    model: process.env.NVIDIA_MODEL || 'qwen/qwen3.5-397b-a17b',
-    keyEnvName: 'NVIDIA_API_KEY',
+    baseUrl: () => (process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, ''),
+    model: () => process.env.NVIDIA_MODEL || 'qwen/qwen3.5-397b-a17b',
     isNvidia: true,
+  },
+};
+
+/**
+ * Resolves an explicit provider + user key to an upstream config, or null
+ * when either is missing, unsupported, or malformed. Never reads operator
+ * credentials from the environment.
+ */
+function getProviderConfig(requestedProvider, customApiKey) {
+  const provider = typeof requestedProvider === 'string' ? requestedProvider.trim().toLowerCase() : '';
+  const def = PROVIDER_DEFS[provider];
+  const keyCheck = readUserApiKey(customApiKey);
+  if (!def || !keyCheck.ok) return null;
+
+  const { name, baseUrl, model, ...flags } = def;
+  return {
+    id: provider,
+    name,
+    invokeUrl: `${baseUrl()}/chat/completions`,
+    apiKey: keyCheck.key,
+    model: model(),
+    ...flags,
   };
 }
 
@@ -584,8 +599,10 @@ function satisfiesContract(feature, parsed) {
 async function callAI(messages, options = {}, requestedProvider, customApiKey) {
   const provider = getProviderConfig(requestedProvider, customApiKey);
 
-  if (!provider.apiKey) {
-    throw new Error(`${provider.keyEnvName} is not configured.`);
+  if (!provider || !provider.apiKey) {
+    // Unreachable from the handler (it validates first); fail closed here too
+    // so no future caller can reach an upstream call without a user key.
+    throw new Error('A valid provider and user API key are required.');
   }
 
   let { stream = false, temperature = 0.6, maxTokens = 16384 } = options;
@@ -627,27 +644,16 @@ async function callAI(messages, options = {}, requestedProvider, customApiKey) {
     headers,
     responseType: stream ? 'stream' : 'json',
     timeout: 120_000,
+    // A redirect would carry the Authorization header to the redirect target;
+    // these provider endpoints never legitimately redirect.
+    maxRedirects: 0,
     validateStatus: () => true,
   });
 
   if (response.status !== 200) {
-    let errBody = '';
-    if (stream && response.data?.on) {
-      await new Promise((resolve) => {
-        let buf = '';
-        response.data.on('data', (c) => {
-          buf += c.toString();
-        });
-        response.data.on('end', () => {
-          errBody = buf;
-          resolve();
-        });
-        response.data.on('error', resolve);
-      });
-    } else {
-      errBody = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
-    }
-    throw new Error(`${provider.name} API returned ${response.status}: ${errBody.slice(0, 200)}`);
+    // Status only: upstream error bodies are not echoed to the client (they
+    // can contain provider internals and, in the worst case, request data).
+    throw new Error(`${provider.name} API returned ${response.status}.`);
   }
 
   if (stream) return response.data;
@@ -800,6 +806,31 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'A prompt is required to build with AI.' });
   }
 
+  /*
+   * BYOK gate — runs before any upstream call can be made.
+   *
+   * The provider must be named explicitly and be one this endpoint actually
+   * proxies; anything else is rejected rather than silently routed to a
+   * default provider with someone else's key. The credential must be a
+   * shape-valid key supplied by the caller in this request. There is no
+   * operator-key fallback and no authenticated-user fallback: a missing or
+   * malformed key fails here, before axios is ever invoked.
+   */
+  const providerId = typeof requestedProvider === 'string' ? requestedProvider.trim().toLowerCase() : '';
+  if (!SUPPORTED_PROVIDERS.includes(providerId)) {
+    return res.status(400).json({
+      error: `Unsupported provider "${providerId || '(missing)'}". Must be one of: ${SUPPORTED_PROVIDERS.join(', ')}.`,
+    });
+  }
+  const keyCheck = readUserApiKey(customApiKey);
+  if (!keyCheck.ok) {
+    return res.status(401).json({
+      error: 'A valid API key is required. Add your provider API key in Settings — this service does not use server-side keys.',
+    });
+  }
+  const userApiKey = keyCheck.key;
+  const activeProvider = getProviderConfig(providerId, userApiKey);
+
   const payload = {
     code,
     selectedCode,
@@ -844,9 +875,9 @@ module.exports = async function handler(req, res) {
 
       let aiStream;
       try {
-        aiStream = await callAI(messages, { stream: true, temperature: 0.7 }, requestedProvider, customApiKey);
+        aiStream = await callAI(messages, { stream: true, temperature: 0.7 }, providerId, userApiKey);
       } catch (err) {
-        res.write(`data: ${JSON.stringify({ error: err.message })}\n\n`);
+        res.write(`data: ${JSON.stringify({ error: String(err?.message || 'AI error').split(userApiKey).join('[redacted]') })}\n\n`);
         res.end();
         return;
       }
@@ -922,8 +953,6 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const activeProvider = getProviderConfig(requestedProvider, customApiKey);
-
     // ── JSON-mode core features: fix / optimize / enhance / generate ───────
     if (feature === 'fix' || feature === 'optimize' || feature === 'enhance' || feature === 'generate') {
       // Temperature 0 for edits (determinism), warmer for creative generation.
@@ -932,7 +961,7 @@ module.exports = async function handler(req, res) {
           ? { stream: false, temperature: 0.55, maxTokens: 8192 }
           : { stream: false, temperature: 0.15, maxTokens: 16384 };
 
-      const { raw, retried, malformed } = await completeWithJsonRetry(feature, payload, options, requestedProvider, customApiKey);
+      const { raw, retried, malformed } = await completeWithJsonRetry(feature, payload, options, providerId, userApiKey);
 
       return res.json({
         result: raw,
@@ -950,7 +979,7 @@ module.exports = async function handler(req, res) {
         stream: false,
         temperature: 0.3,
         maxTokens: 1024,
-      }, requestedProvider, customApiKey);
+      }, providerId, userApiKey);
       return res.json({ result, jsonMode: false, provider: activeProvider.name, model: activeProvider.model });
     }
 
@@ -958,7 +987,7 @@ module.exports = async function handler(req, res) {
     const result = await callAI(buildMessages(feature, payload), {
       stream: false,
       temperature: 0.6,
-    }, requestedProvider, customApiKey);
+    }, providerId, userApiKey);
 
     if (feature === 'inline-edit') {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -967,15 +996,16 @@ module.exports = async function handler(req, res) {
 
     return res.json({ result, provider: activeProvider.name, model: activeProvider.model });
   } catch (err) {
-    const provider = getProviderConfig(requestedProvider, customApiKey);
-    const message = err?.message || 'Unknown error';
+    // The user's key must never appear in an error response or log line, even
+    // if an upstream or transport error happens to quote it.
+    const message = String(err?.message || 'Unknown error').split(userApiKey).join('[redacted]');
     const clientMsg =
-      message.includes(provider.keyEnvName) || message.includes('API_KEY')
-        ? `AI not configured — ${provider.keyEnvName} missing in environment variables`
-        : message.includes('ECONNREFUSED') || message.includes('ENOTFOUND')
-          ? `Cannot reach ${provider.name} API — check internet connection.`
-          : message.includes('timeout')
-            ? 'AI request timed out — please try again.'
+      message.includes('ECONNREFUSED') || message.includes('ENOTFOUND')
+        ? `Cannot reach ${activeProvider.name} API — check internet connection.`
+        : message.includes('timeout')
+          ? 'AI request timed out — please try again.'
+          : message.includes('returned 401') || message.includes('returned 403')
+            ? `The provider rejected your API key. Check the key configured for ${activeProvider.name}.`
             : `AI error: ${message}`;
 
     return res.status(502).json({ error: clientMsg });
@@ -987,5 +1017,6 @@ module.exports.SYSTEM_PROMPTS = SYSTEM_PROMPTS;
 module.exports.buildMessages = buildMessages;
 module.exports.tryParseJsonObject = tryParseJsonObject;
 module.exports.getProviderConfig = getProviderConfig;
+module.exports.SUPPORTED_PROVIDERS = SUPPORTED_PROVIDERS;
 module.exports.callAI = callAI;
 module.exports.callNvidiaAI = callAI;

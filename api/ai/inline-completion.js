@@ -79,6 +79,7 @@ const UPSTREAM_TIMEOUT_MS = 15_000;
 // Shared so the bucket key cannot be chosen by the caller, and so the map is
 // pruned instead of growing for the life of the instance. See api/_client-ip.js.
 const { clientIp, RateLimiter } = require('../_client-ip');
+const { readUserApiKey } = require('../_byok-key');
 const rateLimiter = new RateLimiter({ default: RATE_MAX }, RATE_WINDOW_MS);
 
 function checkRateLimit(ip) {
@@ -260,12 +261,13 @@ module.exports = async function handler(req, res) {
   const { request, error } = parseRequest(body);
   if (error) return res.status(400).json({ error });
 
-  // A key may arrive in the body (user-supplied, matching the other AI features)
-  // or from the environment. Body wins so a user can override a stale deploy key.
-  const apiKey = String(body.apiKey || '').trim() || String(process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) {
-    return res.status(500).json({ error: 'Inline Copilot is not configured — GEMINI_API_KEY is missing.' });
+  // BYOK only: the caller must supply their own Gemini key. The previous
+  // environment fallback let anonymous callers spend operator credits.
+  const keyCheck = readUserApiKey(body.apiKey);
+  if (!keyCheck.ok) {
+    return res.status(401).json({ error: 'A valid Gemini API key is required. Add your key in Settings.' });
   }
+  const apiKey = keyCheck.key;
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
@@ -313,7 +315,7 @@ module.exports = async function handler(req, res) {
 
     // Map the failures a user can actually act on to actionable messages.
     if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(message)) {
-      return res.status(502).json({ error: 'Gemini rejected the API key — check GEMINI_API_KEY.' });
+      return res.status(502).json({ error: 'Gemini rejected the API key — check your Gemini API key in Settings.' });
     }
     if (/RESOURCE_EXHAUSTED|quota|rate limit/i.test(message)) {
       return res.status(429).json({ error: 'Gemini rate limit reached — inline suggestions paused.' });
@@ -325,7 +327,7 @@ module.exports = async function handler(req, res) {
       return res.status(504).json({ error: 'Inline completion timed out.' });
     }
 
-    return res.status(502).json({ error: `Inline completion failed: ${message.slice(0, 200)}` });
+    return res.status(502).json({ error: `Inline completion failed: ${message.split(apiKey).join('[redacted]').slice(0, 200)}` });
   }
 };
 

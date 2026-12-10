@@ -58,7 +58,8 @@ const UPSTREAM_TIMEOUT_MS = 90_000;
 
 // Shared so the bucket key cannot be chosen by the caller, and so the map is
 // pruned instead of growing for the life of the instance. See api/_client-ip.js.
-const { clientIp, RateLimiter } = require('../_client-ip');
+const { clientIp, RateLimiter } = require('./_client-ip');
+const { readUserApiKey } = require('./_byok-key');
 const rateLimiter = new RateLimiter({ default: RATE_MAX }, RATE_WINDOW_MS);
 
 function checkRateLimit(ip) {
@@ -217,14 +218,15 @@ module.exports = async function handler(req, res) {
   const requestedModel = String(body.model || '').trim();
   const model = [DEFAULT_MODEL, PRO_MODEL].includes(requestedModel) ? requestedModel : DEFAULT_MODEL;
 
-  // A key may arrive in the body (user-supplied, per the other AI features) or
-  // from the environment. Body wins so a user can override a stale deploy-time key.
-  const apiKey = String(body.apiKey || '').trim() || String(process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) {
-    return res.status(500).json({
-      error: 'Vision-to-Code is not configured — GEMINI_API_KEY is missing.',
+  // BYOK only: the caller must supply their own Gemini key. The previous
+  // environment fallback let anonymous callers spend operator credits.
+  const keyCheck = readUserApiKey(body.apiKey);
+  if (!keyCheck.ok) {
+    return res.status(401).json({
+      error: 'A valid Gemini API key is required. Add your key in Settings.',
     });
   }
+  const apiKey = keyCheck.key;
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
@@ -276,7 +278,7 @@ module.exports = async function handler(req, res) {
     // Surface quota and auth problems as actionable messages rather than a
     // generic failure — those are the two the user can actually fix.
     if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(message)) {
-      return res.status(502).json({ error: 'Gemini rejected the API key — check GEMINI_API_KEY.' });
+      return res.status(502).json({ error: 'Gemini rejected the API key — check your Gemini API key in Settings.' });
     }
     if (/RESOURCE_EXHAUSTED|quota|rate limit/i.test(message)) {
       return res.status(429).json({ error: 'Gemini rate limit reached — please try again shortly.' });
@@ -288,7 +290,7 @@ module.exports = async function handler(req, res) {
       return res.status(504).json({ error: 'Vision request timed out — please try again.' });
     }
 
-    return res.status(502).json({ error: `Vision generation failed: ${message.slice(0, 200)}` });
+    return res.status(502).json({ error: `Vision generation failed: ${message.split(apiKey).join('[redacted]').slice(0, 200)}` });
   }
 };
 
