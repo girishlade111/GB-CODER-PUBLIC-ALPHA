@@ -40,6 +40,7 @@ import {
   uploadLocalProjectToCloud,
   saveProjectToCloud,
   getCloudProject,
+  renameCloudProject,
   CloudProjectRecord,
 } from '../../services/projects/cloudProjectService';
 import { createZipBlob, downloadBlob, zipFilename } from '../../services/projectArchiveService';
@@ -127,6 +128,9 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   const [openingCloudId, setOpeningCloudId] = useState<string | null>(null);
   const [pendingDeleteCloudId, setPendingDeleteCloudId] = useState<string | null>(null);
   const [isDeletingCloud, setIsDeletingCloud] = useState(false);
+  const [editingCloudId, setEditingCloudId] = useState<string | null>(null);
+  const [editCloudName, setEditCloudName] = useState('');
+  const [isRenamingCloud, setIsRenamingCloud] = useState(false);
 
   // GitHub integration modals
   const [showGitHubBrowser, setShowGitHubBrowser] = useState(false);
@@ -443,6 +447,31 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
+  const handleSaveCloudRename = async (cloudProj: CloudProjectRecord) => {
+    const trimmed = editCloudName.trim();
+    if (!trimmed || trimmed.length > 100) {
+      toast.error('Project name must be between 1 and 100 characters.');
+      return;
+    }
+    if (trimmed === cloudProj.name) {
+      setEditingCloudId(null);
+      return;
+    }
+
+    setIsRenamingCloud(true);
+    try {
+      await renameCloudProject(cloudProj.id, trimmed, cloudProj.cloud_revision);
+      toast.success(`Renamed cloud project to "${trimmed}".`);
+      setEditingCloudId(null);
+      void refreshCloudProjects();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to rename cloud project.';
+      toast.error(msg);
+    } finally {
+      setIsRenamingCloud(false);
+    }
+  };
+
   // Handle Delete Cloud Project
   const handleConfirmDeleteCloud = async (cloudProj: CloudProjectRecord) => {
     setIsDeletingCloud(true);
@@ -487,7 +516,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       <div className="mx-auto w-full max-w-4xl px-5 py-8 sm:py-14">
         {/* Brand Header */}
         <div className="mb-6 flex items-center justify-between">
-          <LadeStackLogo size={28} subtitle="GB Coder" />
+          <LadeStackLogo size={28} subtitle="Static Editor" />
           <UserAccountMenu />
         </div>
 
@@ -1071,34 +1100,72 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                         </span>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-sm font-semibold text-content-primary">
-                              {cloudProj.name}
-                            </span>
-                            <span
-                              className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium text-accent bg-accent-subtle/30"
-                              title="Optimistic Cloud Revision"
+                          {editingCloudId === cloudProj.id ? (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void handleSaveCloudRename(cloudProj);
+                              }}
+                              className="flex items-center gap-1.5"
                             >
-                              Rev {cloudProj.cloud_revision}
-                            </span>
-                            <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium text-content-muted bg-surface-hover">
-                              {FRAMEWORK_LABEL[cloudProj.project_type || 'plain'] || 'Static'}
-                            </span>
-                            <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium uppercase tracking-wide text-content-muted">
-                              {EDITOR_STYLE_LABEL[cloudProj.editor_style]}
-                            </span>
-                            {cloudProj.source_repo_full_name && (
-                              <span
-                                className="inline-flex items-center gap-1 shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-mono text-content-secondary bg-surface-canvas"
-                                title={`GitHub Repository: ${cloudProj.source_repo_full_name} (${cloudProj.source_branch || 'default'})`}
+                              <input
+                                type="text"
+                                value={editCloudName}
+                                onChange={(e) => setEditCloudName(e.target.value)}
+                                disabled={isRenamingCloud}
+                                autoFocus
+                                aria-label="Rename cloud project"
+                                data-testid={`dashboard-rename-cloud-input-${cloudProj.id}`}
+                                className="min-w-0 flex-1 rounded-lg border border-accent bg-surface-base px-2.5 py-1 text-sm font-semibold text-content-primary outline-none"
+                              />
+                              <button
+                                type="submit"
+                                disabled={isRenamingCloud}
+                                aria-label="Confirm cloud rename"
+                                className="rounded-lg bg-accent p-1.5 text-accent-fg hover:bg-accent-hover disabled:opacity-50"
                               >
-                                <Github className="h-2.5 w-2.5" />
-                                <span className="truncate max-w-[120px]">
-                                  {cloudProj.source_repo_full_name}
-                                </span>
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCloudId(null)}
+                                disabled={isRenamingCloud}
+                                aria-label="Cancel cloud rename"
+                                className="rounded-lg border border-stroke-subtle p-1.5 text-content-muted hover:text-content-primary"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </form>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-sm font-semibold text-content-primary">
+                                {cloudProj.name}
                               </span>
-                            )}
-                          </div>
+                              <span
+                                className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium text-accent bg-accent-subtle/30"
+                                title="Optimistic Cloud Revision"
+                              >
+                                Rev {cloudProj.cloud_revision}
+                              </span>
+                              <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium text-content-muted bg-surface-hover">
+                                {FRAMEWORK_LABEL[cloudProj.project_type || 'plain'] || 'Static'}
+                              </span>
+                              <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium uppercase tracking-wide text-content-muted">
+                                {EDITOR_STYLE_LABEL[cloudProj.editor_style]}
+                              </span>
+                              {cloudProj.source_repo_full_name && (
+                                <span
+                                  className="inline-flex items-center gap-1 shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-mono text-content-secondary bg-surface-canvas"
+                                  title={`GitHub Repository: ${cloudProj.source_repo_full_name} (${cloudProj.source_branch || 'default'})`}
+                                >
+                                  <Github className="h-2.5 w-2.5" />
+                                  <span className="truncate max-w-[120px]">
+                                    {cloudProj.source_repo_full_name}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <span className="mt-0.5 block truncate text-[11px] text-content-muted">
                             Updated {formatOpenedAt(new Date(cloudProj.updated_at).getTime())} ·{' '}
                             {cloudProj.file_count} file{cloudProj.file_count === 1 ? '' : 's'} ·
@@ -1152,6 +1219,21 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                                   <span>Open in Editor</span>
                                 </>
                               )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingCloudId(cloudProj.id);
+                                setEditCloudName(cloudProj.name);
+                              }}
+                              aria-label={`Rename ${cloudProj.name}`}
+                              data-testid={`dashboard-rename-cloud-btn-${cloudProj.id}`}
+                              title="Rename cloud project"
+                              className="rounded-lg p-1.5 text-content-muted opacity-80 sm:opacity-0 transition-opacity hover:bg-surface-hover hover:text-content-primary group-hover:opacity-100"
+                            >
+                              <Edit3 className="h-4 w-4" />
                             </button>
 
                             <button

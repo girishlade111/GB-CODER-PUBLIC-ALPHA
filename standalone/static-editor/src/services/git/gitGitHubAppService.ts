@@ -125,7 +125,7 @@ export const getGitHubAppStatus = async (): Promise<GitHubAppStatus> => {
  * Initiates the GitHub App OAuth flow via the edge backend.
  * Returns the GitHub authorization URL to redirect to.
  */
-export const startGitHubAppAuth = async (returnPath = '/app'): Promise<string> => {
+export const startGitHubAppAuth = async (returnPath = '/projects'): Promise<string> => {
   const client = getSupabaseClient();
   if (!client) {
     throw new Error('Supabase client is not configured.');
@@ -133,7 +133,7 @@ export const startGitHubAppAuth = async (returnPath = '/app'): Promise<string> =
 
   const { data: { session } } = await client.auth.getSession();
   if (!session?.access_token) {
-    throw new Error('Please sign in to GB Coder before connecting a GitHub App.');
+    throw new Error('Please sign in before connecting a GitHub App.');
   }
 
   const res = await fetch(`${getAuthFunctionUrl()}?action=start`, {
@@ -279,7 +279,7 @@ export const checkRepositoryPermissions = async (
       headers: {
         Accept: 'application/vnd.github.v3+json',
         Authorization: `Bearer ${token}`,
-        'User-Agent': 'GB-Coder-IDE',
+        'User-Agent': 'Static-Editor-App',
       },
     });
 

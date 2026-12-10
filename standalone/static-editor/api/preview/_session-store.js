@@ -51,7 +51,9 @@ const SESSION_TTL_SECONDS = 30 * 60;
  */
 const MAX_DOCUMENT_CHARS = 1_500_000;
 
-const REDIS_PREFIX = 'mbprev:';
+const { createRedisClient, mobilePreviewPrefix } = require('../_redis');
+
+const getRedisPrefix = () => mobilePreviewPrefix();
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMITS = {
@@ -61,7 +63,7 @@ const RATE_LIMITS = {
   read: 900,
 };
 
-const GLOBAL_KEY = '__gbCoderMobilePreviewSessions__';
+const GLOBAL_KEY = '__staticEditorMobilePreviewSessions__';
 
 /* ── Rate limiting ─────────────────────────────────────────────────────────
  * Redis when available so the limit survives instance recycling; otherwise an
@@ -83,16 +85,8 @@ let redisChecked = false;
 function getRedis() {
   if (redisChecked) return redisClient;
   redisChecked = true;
-  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
-    redisClient = null;
-    return redisClient;
-  }
   try {
-    const { Redis } = require('@upstash/redis');
-    redisClient = new Redis({
-      url: process.env.UPSTASH_REDIS_REST_URL,
-      token: process.env.UPSTASH_REDIS_REST_TOKEN,
-    });
+    redisClient = createRedisClient();
   } catch (error) {
     // A misconfigured or unreachable Redis must not take the LAN path down.
     console.error('[preview/_session-store] Upstash unavailable, using memory:', error.message);
@@ -132,8 +126,9 @@ async function checkRateLimit(req, action) {
   const redis = getRedis();
   if (redis) {
     try {
-      const count = await redis.incr(`${REDIS_PREFIX}rl:${key}`);
-      if (count === 1) await redis.expire(`${REDIS_PREFIX}rl:${key}`, Math.ceil(RATE_WINDOW_MS / 1000));
+      const prefix = getRedisPrefix();
+      const count = await redis.incr(`${prefix}rl:${key}`);
+      if (count === 1) await redis.expire(`${prefix}rl:${key}`, Math.ceil(RATE_WINDOW_MS / 1000));
       if (count <= limit) return { allowed: true, retryAfterSeconds: 0 };
       return { allowed: false, retryAfterSeconds: Math.ceil(RATE_WINDOW_MS / 1000) };
     } catch (error) {
@@ -172,7 +167,7 @@ async function writeSession(id, document) {
   const redis = getRedis();
   if (redis) {
     try {
-      await redis.set(`${REDIS_PREFIX}s:${id}`, JSON.stringify(entry), { ex: SESSION_TTL_SECONDS });
+      await redis.set(`${getRedisPrefix()}s:${id}`, JSON.stringify(entry), { ex: SESSION_TTL_SECONDS });
       return entry;
     } catch (error) {
       console.error('[preview/_session-store] write degraded to memory:', error.message);
@@ -190,11 +185,12 @@ async function readSession(id) {
   const redis = getRedis();
   if (redis) {
     try {
-      const raw = await redis.get(`${REDIS_PREFIX}s:${id}`);
+      const prefix = getRedisPrefix();
+      const raw = await redis.get(`${prefix}s:${id}`);
       if (!raw) return null;
       const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
       // Sliding expiry: a phone that keeps polling keeps the session warm.
-      await redis.expire(`${REDIS_PREFIX}s:${id}`, SESSION_TTL_SECONDS);
+      await redis.expire(`${prefix}s:${id}`, SESSION_TTL_SECONDS);
       return { document: parsed.document, version: parsed.version, updatedAt: parsed.updatedAt };
     } catch (error) {
       console.error('[preview/_session-store] read degraded to memory:', error.message);
@@ -213,7 +209,7 @@ async function deleteSession(id) {
   const redis = getRedis();
   if (redis) {
     try {
-      await redis.del(`${REDIS_PREFIX}s:${id}`);
+      await redis.del(`${getRedisPrefix()}s:${id}`);
     } catch (error) {
       console.error('[preview/_session-store] delete failed:', error.message);
     }

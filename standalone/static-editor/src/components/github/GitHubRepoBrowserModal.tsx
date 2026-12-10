@@ -60,7 +60,7 @@ import toast from 'react-hot-toast';
 
 const GITHUB_TOKEN_ID = 'github';
 const TOKEN_CREATION_URL =
-  'https://github.com/settings/tokens/new?scopes=repo&description=GB%20Coder%20IDE';
+  'https://github.com/settings/tokens/new?scopes=repo&description=Static%20Editor';
 
 export interface GitHubRepoBrowserModalProps {
   isOpen: boolean;

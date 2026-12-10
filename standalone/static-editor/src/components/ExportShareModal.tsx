@@ -55,7 +55,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
   previewRef,
   externalLibraries = [],
   resolvedVersions = {},
-  projectName = 'gb-coder-project',
+  projectName = 'static-editor-project',
   projectId,
   initialTab = 'export',
 }) => {
@@ -197,7 +197,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
       const blob = await createZipBlob(project, archiveOptions, (progress) =>
         setZipPercent(progress.percent),
       );
-      downloadBlob(blob, 'gb-coder.zip');
+      downloadBlob(blob, 'static-editor.zip');
       toast.success(`ZIP downloaded (${formatBytes(blob.size)}).`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not create the archive.');

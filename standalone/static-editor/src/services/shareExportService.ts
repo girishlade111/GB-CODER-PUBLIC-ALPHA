@@ -92,7 +92,7 @@ export class ShareExportService {
     html: string,
     css: string,
     javascript: string,
-    projectName: string = 'gb-coder-project'
+    projectName: string = 'static-editor-project'
   ): Promise<Blob> {
     /*
      * Loaded on demand. A module-scope import put JSZip (95 kB) into the entry
@@ -124,7 +124,7 @@ export class ShareExportService {
     html: string,
     css: string,
     javascript: string,
-    title: string = 'GB Coder Project'
+    title: string = 'Static Editor Project'
   ): string {
     return this.generateCompleteHTML(html, css, javascript, title);
   }
@@ -187,7 +187,7 @@ export class ShareExportService {
     html: string,
     css: string,
     javascript: string,
-    title: string = 'GB Coder Project'
+    title: string = 'Static Editor Project'
   ): void {
     const data = {
       html,
@@ -219,7 +219,7 @@ export class ShareExportService {
     html: string,
     css: string,
     javascript: string,
-    title: string = 'GB Coder Project'
+    title: string = 'Static Editor Project'
   ): void {
     const form = document.createElement('form');
     form.action = 'https://jsfiddle.net/api/post/library/pure/';
@@ -253,7 +253,7 @@ export class ShareExportService {
     html: string,
     css: string,
     javascript: string,
-    title: string = 'GB Coder Project'
+    title: string = 'Static Editor Project'
   ): string {
     return `<!DOCTYPE html>
 <html lang="en">
@@ -278,10 +278,12 @@ ${javascript}
   /**
    * Generate README file
    */
-  private generateReadme(projectName: string): string {
+  public generateReadme(projectName: string): string {
+    const publicOrigin = getPublicOrigin();
+    const originLine = publicOrigin ? `Created with Static Editor (${publicOrigin})` : 'Created with Static Editor';
     return `# ${projectName}
 
-Generated with [GB Coder](https://gb-coder.vercel.app) - AI-Powered Code Playground
+${originLine}
 
 ## Project Structure
 
@@ -297,11 +299,6 @@ ${projectName}/
 1. Open \`index.html\` in your web browser
 2. Edit the files as needed
 3. Refresh the browser to see changes
-
-## Created with GB Coder
-
-This project was created using GB Coder, an AI-powered online code playground.
-Check it out at: https://gb-coder.vercel.app
 
 ---
 Generated on: ${new Date().toLocaleDateString()}
@@ -327,6 +324,18 @@ Generated on: ${new Date().toLocaleDateString()}
 
 export const shareExportService = ShareExportService.getInstance();
 
+export const getPublicOrigin = (): string => {
+  const configured =
+    typeof import.meta !== 'undefined' ? import.meta.env?.VITE_PUBLIC_ORIGIN?.trim() : '';
+  if (configured) {
+    return configured.replace(/\/+$/, '');
+  }
+  if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+  return '';
+};
+
 export const generatePreviewShareURL = async (
   html: string,
   css: string,
@@ -341,9 +350,13 @@ export const generatePreviewShareURL = async (
   });
 
   if (response.ok) {
-    const data = await response.json();
+    const data = (await response.json()) as { url?: string; id: string };
+    const rawUrl = data.url || `/preview/${encodeURIComponent(data.id)}`;
+    const origin = getPublicOrigin();
+    const resolvedUrl =
+      rawUrl.startsWith('/') && origin ? `${origin}${rawUrl}` : rawUrl;
     return {
-      url: data.url,
+      url: resolvedUrl,
       id: data.id,
     };
   }

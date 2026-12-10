@@ -74,28 +74,26 @@ module.exports = async (req, res) => {
       })
     }
 
-    // Redis client — initialized INSIDE handler
-    if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
-      return res.status(503).json({ error: 'Share storage is not configured (missing Upstash Redis credentials).' })
+    const {
+      createRedisClient,
+      shareStorageKey,
+      shareRateLimitKey: buildRateLimitKey,
+    } = require('./_redis')
+
+    const redis = createRedisClient()
+    if (!redis) {
+      return res.status(503).json({
+        error: 'Share storage is not configured (missing standalone Upstash Redis credentials).',
+      })
     }
 
-    const { Redis } = require('@upstash/redis')
-    const redis = new Redis({
-      url: process.env.UPSTASH_REDIS_REST_URL,
-      token: process.env.UPSTASH_REDIS_REST_TOKEN,
-    })
-
-    // Generate short ID
+    // Generate short ID (8 chars base64url)
     const crypto = require('crypto')
     const shortId = crypto.randomBytes(6).toString('base64url').slice(0, 8)
 
-    // Rate limiting.
-    //
-    // Keyed on the socket address rather than X-Forwarded-For off Vercel — see
-    // api/_client-ip.js. The previous version preferred the header unconditionally,
-    // which off Vercel let a caller mint a fresh bucket per request by varying it.
+    // Rate limiting keyed on validated socket peer address and isolated namespace.
     const ip = clientIp(req)
-    const rateLimitKey = `ratelimit:share:${ip}`
+    const rateLimitKey = buildRateLimitKey(ip)
     const currentCount = await redis.get(rateLimitKey)
     
     if (currentCount && parseInt(currentCount) >= 10) {
@@ -104,9 +102,9 @@ module.exports = async (req, res) => {
       })
     }
 
-    // Store code in Redis with 30-day TTL
+    // Store code in isolated Redis namespace with 30-day TTL
     await redis.set(
-      `preview:${shortId}`,
+      shareStorageKey(shortId),
       JSON.stringify({ html, css, javascript, createdAt: Date.now() }),
       { ex: 2592000 }
     )
