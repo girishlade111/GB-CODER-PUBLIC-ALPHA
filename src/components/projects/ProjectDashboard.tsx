@@ -1195,7 +1195,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   );
                 })}
               </ul>
-              </>
             )}
           </>
         )}
