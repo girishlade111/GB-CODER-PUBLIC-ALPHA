@@ -41,7 +41,7 @@
 import { ComponentType, lazy } from 'react';
 
 /** Timestamp of the last self-heal, so a real outage cannot become a reload loop. */
-const RECOVERY_KEY = 'gbcoder_chunk_recovery_at';
+const RECOVERY_KEY = 'static_editor_chunk_recovery_at';
 
 /*
  * Time-based rather than a one-shot flag. A one-shot flag is loop-safe but means

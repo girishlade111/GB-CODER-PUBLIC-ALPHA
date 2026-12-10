@@ -6,13 +6,13 @@ import { useLocalStorage } from './useLocalStorage';
 
 export const useAutoFormat = () => {
     const [formatSettings, setFormatSettings] = useLocalStorage<FormatSettings>(
-        'gb-coder-format-settings',
+        'static-editor-format-settings',
         formattingService.getSettings()
     );
     const [isFormatting, setIsFormatting] = useState(false);
     const [lastFormatResult, setLastFormatResult] = useState<FormatResult | null>(null);
     const [formatHistory, setFormatHistory] = useLocalStorage<FormatHistory[]>(
-        'gb-coder-format-history',
+        'static-editor-format-history',
         []
     );
 

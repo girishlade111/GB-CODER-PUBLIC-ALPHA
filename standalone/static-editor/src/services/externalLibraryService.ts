@@ -7,7 +7,7 @@ export interface ExternalLibrary {
   addedAt: string;
 }
 
-const STORAGE_KEY = 'gb-coder-external-libraries';
+const STORAGE_KEY = 'static-editor-external-libraries';
 
 function libraryUrlAttribute(value: unknown): string | null {
   if (typeof value !== 'string') return null;

@@ -9,7 +9,6 @@
  */
 
 import { listProjects, readProjectFiles } from '../projects/projectDatabase';
-import { loadWorkspace } from '../vscodeWorkspaceStore';
 import {
   ALLOWLISTED_PREFERENCE_KEYS,
   BACKUP_FORMAT_NAME,
@@ -35,7 +34,7 @@ export function generateBackupFilename(date: Date = new Date()): string {
   const hours = pad(date.getHours());
   const minutes = pad(date.getMinutes());
   const seconds = pad(date.getSeconds());
-  return `gb-coder-backup-${year}-${month}-${day}-${hours}${minutes}${seconds}.zip`;
+  return `static-editor-backup-${year}-${month}-${day}-${hours}${minutes}${seconds}.zip`;
 }
 
 /**
@@ -91,7 +90,7 @@ export interface ExportOptions {
  * Executes a complete, reliable export of all local projects and associated data.
  */
 export async function exportAllProjects(options: ExportOptions = {}): Promise<BackupExportResult> {
-  const { onProgress, download = true, includeWorkspace = true, includePreferences = false } = options;
+  const { onProgress, download = true, includePreferences = false } = options;
 
   onProgress?.('Reading local projects…', 5);
   const projects = await listProjects();
@@ -124,16 +123,8 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     onProgress?.(`Reading project ${i + 1} of ${projects.length}…`, pct);
   }
 
-  // Load VS Code workspace state (if requested and present)
-  let workspaceState = null;
-  let hasWorkspace = false;
-  if (includeWorkspace) {
-    const rawWs = await loadWorkspace();
-    if (rawWs && rawWs.files && rawWs.files.length > 0) {
-      workspaceState = rawWs;
-      hasWorkspace = true;
-    }
-  }
+  // Standalone Static Editor does not include a separate VS Code workspace store
+  const hasWorkspace = false;
 
   // Read safe preferences (if requested)
   let preferences: Record<string, unknown> = {};
@@ -152,7 +143,7 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT_NAME,
     formatVersion: BACKUP_FORMAT_VERSION,
-    application: 'GB Coder',
+    application: 'Static Editor',
     applicationVersion: '1.0.0',
     createdAt: now,
     exportedAt: exportedAtIso,
@@ -193,15 +184,7 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     }
   }
 
-  // 2. Workspace state (if present)
-  if (hasWorkspace && workspaceState) {
-    const wsJson = JSON.stringify(workspaceState, null, 2);
-    const wsPath = 'workspace/state.json';
-    zip.file(wsPath, wsJson);
-    checksums[wsPath] = await computeSha256(wsJson);
-  }
-
-  // 3. Preferences (if present)
+  // 2. Preferences (if present)
   if (hasPreferences) {
     const prefJson = JSON.stringify(preferences, null, 2);
     const prefPath = 'preferences/settings.json';

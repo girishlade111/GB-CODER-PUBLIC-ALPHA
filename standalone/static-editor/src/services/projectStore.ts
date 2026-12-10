@@ -1,8 +1,8 @@
 import { Project, ProjectMetadata, ProjectOperationResult } from '../types/project';
 import { ExternalLibrary } from './externalLibraryService';
 
-const PROJECTS_STORAGE_KEY = 'gb-coder-projects';
-const ACTIVE_PROJECT_KEY = 'gb-coder-active-project';
+const PROJECTS_STORAGE_KEY = 'static-editor-projects';
+const ACTIVE_PROJECT_KEY = 'static-editor-active-project';
 const DEFAULT_PROJECT_NAME = 'Untitled Project';
 
 /**

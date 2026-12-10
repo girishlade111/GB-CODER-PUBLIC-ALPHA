@@ -372,7 +372,7 @@ const githubRequest = async <T>(
         const sessionRes = await client.auth.getSession();
         const sessionToken = sessionRes.data.session?.access_token;
         if (sessionToken) {
-          const supabaseUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_URL : '';
+          const supabaseUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_STATIC_EDITOR_SUPABASE_URL : '';
           if (supabaseUrl) {
             targetUrl = `${supabaseUrl}/functions/v1/github-app-git-proxy?path=${encodeURIComponent(path)}`;
             headers.Authorization = `Bearer ${sessionToken}`;

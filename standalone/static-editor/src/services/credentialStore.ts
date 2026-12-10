@@ -40,9 +40,9 @@
  */
 
 /** Slot holding the raw AES key. Distinct from a credential id. */
-const KEY_SLOT = 'gbcoder_credkey_v1';
+const KEY_SLOT = 'static_editor_credkey_v1';
 /** Every persisted ciphertext is `prefix + id`. */
-const VALUE_PREFIX = 'gbcoder_cred_v1:';
+const VALUE_PREFIX = 'static_editor_cred_v1:';
 
 const ALGORITHM = 'AES-GCM';
 const KEY_BYTES = 32;

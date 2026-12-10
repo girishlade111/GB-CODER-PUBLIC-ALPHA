@@ -21,7 +21,7 @@ interface HSL {
   l: number;
 }
 
-const STORAGE_KEY = "gb-coder-recent-colors";
+const STORAGE_KEY = "static-editor-recent-colors";
 const MAX_RECENT_COLORS = 12;
 
 const MATERIAL_COLORS = [

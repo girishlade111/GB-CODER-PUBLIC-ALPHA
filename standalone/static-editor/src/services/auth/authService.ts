@@ -16,9 +16,9 @@
 import type { Session, User, AuthChangeEvent } from '@supabase/supabase-js';
 import { getSupabaseClient } from './supabaseClient';
 
-export const RETURN_PATH_STORAGE_KEY = 'gbcoder_auth_return_path_v1';
-export const DEFAULT_APP_RETURN_PATH = '/app';
-export const AUTH_CALLBACK_PATH = '/app/auth/callback';
+export const RETURN_PATH_STORAGE_KEY = 'static_editor_auth_return_path_v1';
+export const DEFAULT_APP_RETURN_PATH = '/projects';
+export const AUTH_CALLBACK_PATH = '/auth/callback';
 
 /** Minimal OAuth scopes for identity authentication only. */
 export const GITHUB_OAUTH_SCOPES = 'read:user user:email';
@@ -54,8 +54,8 @@ export const sanitizeReturnPath = (rawPath?: string | null): string => {
     return DEFAULT_APP_RETURN_PATH;
   }
 
-  // Require path to start with /app
-  if (!trimmed.startsWith('/app')) {
+  // Require path to be rooted at /, /projects, or legacy /app
+  if (trimmed !== '/' && !trimmed.startsWith('/projects') && !trimmed.startsWith('/app')) {
     return DEFAULT_APP_RETURN_PATH;
   }
 
@@ -72,11 +72,9 @@ export const sanitizeReturnPath = (rawPath?: string | null): string => {
  * - Return path is preserved through sessionStorage.
  */
 export const getAuthCallbackUrl = (baseOriginOrReturnPath?: string, legacyOrigin?: string): string => {
-  let origin = 'https://code.ladestack.in';
-
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    origin = window.location.origin;
-  }
+  let origin = typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : 'http://localhost:5173';
 
   if (baseOriginOrReturnPath) {
     if (baseOriginOrReturnPath.startsWith('http://') || baseOriginOrReturnPath.startsWith('https://')) {
@@ -114,7 +112,7 @@ export const signInWithGitHub = async (
   if (!client) {
     return {
       error:
-        'Supabase authentication is not configured. Please check VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY).',
+        'Standalone Supabase authentication is not configured yet. Configure VITE_STATIC_EDITOR_SUPABASE_URL and VITE_STATIC_EDITOR_SUPABASE_PUBLISHABLE_KEY (Phase 02).',
     };
   }
 

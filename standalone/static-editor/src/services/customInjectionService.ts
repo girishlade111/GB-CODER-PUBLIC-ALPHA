@@ -323,7 +323,7 @@ class CustomInjectionService {
   }
 
   private getStorageKey(projectId?: string): string {
-    return projectId ? `gb-coder-custom-injections-${projectId}` : 'gb-coder-custom-injections-global';
+    return projectId ? `static-editor-custom-injections-${projectId}` : 'static-editor-custom-injections-global';
   }
 
   /**

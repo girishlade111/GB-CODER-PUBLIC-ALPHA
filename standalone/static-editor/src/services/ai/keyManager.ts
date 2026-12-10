@@ -11,7 +11,7 @@
 
 import { AiProviderId } from './types.ts';
 
-const SESSION_PREFIX = 'gbcoder_ai_key_session_';
+const SESSION_PREFIX = 'static_editor_ai_key_session_';
 
 /**
  * Extracts and normalizes the origin (protocol + host + port) from an endpoint URL.
@@ -503,7 +503,7 @@ class KeyManager {
 
 export const keyManager = new KeyManager();
 
-export const LEGACY_AI_SETTINGS_KEY = 'gb-coder-settings';
+export const LEGACY_AI_SETTINGS_KEY = 'static-editor-settings';
 const legacyCredentials = [
   ['inceptionApiKey', 'inception'],
   ['atriaApiKey', 'atria'],

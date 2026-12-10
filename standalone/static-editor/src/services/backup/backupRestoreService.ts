@@ -7,7 +7,6 @@
  */
 
 import { getProject, listProjects, readProjectFiles, restoreProject, type EditorStyle, type ProjectRecord } from '../projects/projectDatabase';
-import { saveWorkspace, type StoredWorkspace } from '../vscodeWorkspaceStore';
 import {
   ALLOWLISTED_PREFERENCE_KEYS,
   BACKUP_FORMAT_NAME,
@@ -28,7 +27,7 @@ import { computeSha256, safeJsonParse, validateAndNormalizeArchivePath } from '.
 import { languageForPath, type ProjectFile, type ProjectType } from '../../types/files';
 
 /** Custom event dispatched when projects have been restored to trigger UI refreshes. */
-export const PROJECTS_RESTORED_EVENT = 'gb-coder:projects-updated';
+export const PROJECTS_RESTORED_EVENT = 'static-editor:projects-updated';
 
 /**
  * Generates a unique project identifier.
@@ -111,7 +110,7 @@ export async function analyzeBackupArchive(
     throw new Error(`Invalid manifest.json: ${(err as Error).message}`);
   }
 
-  if (manifest.format !== BACKUP_FORMAT_NAME) {
+  if (manifest.format !== BACKUP_FORMAT_NAME && manifest.format !== 'gb-coder-backup') {
     throw new Error(`Unsupported archive format "${manifest.format}". Expected "${BACKUP_FORMAT_NAME}".`);
   }
 
@@ -248,8 +247,7 @@ export async function analyzeBackupArchive(
 
     totalFilesToRestore += payload.files.length;
 
-    const editorStyle: EditorStyle =
-      payload.metadata.editorStyle === 'vscode' ? 'vscode' : 'plain';
+    const editorStyle: EditorStyle = 'plain';
     const projectType: ProjectType =
       payload.metadata.projectType === 'react' || payload.metadata.projectType === 'vue'
         ? payload.metadata.projectType
@@ -273,8 +271,8 @@ export async function analyzeBackupArchive(
   const plan: RestorePlan = {
     manifest,
     projects: planProjects,
-    hasWorkspace: Boolean(workspace && workspace.files && workspace.files.length > 0),
-    restoreWorkspace: false, // Default: keep existing workspace untouched
+    hasWorkspace: false,
+    restoreWorkspace: false,
     hasPreferences: Boolean(preferences && Object.keys(preferences).length > 0),
     restorePreferences: false, // Default: keep existing preferences untouched
     totalFilesToRestore,
@@ -344,22 +342,8 @@ export async function executeRestorePlan(
     totalFilesRestored += verifiedFiles.length;
   }
 
-  // 2. Optional: Restore VS Code workspace
-  let restoredWorkspace = false;
-  if (options.restoreWorkspace && plan.hasWorkspace && rawArchiveData.workspace) {
-    try {
-      const ws = rawArchiveData.workspace;
-      const wsProject = {
-        projectType: ws.projectType,
-        files: ws.files,
-        entry: ws.entry,
-      };
-      await saveWorkspace(wsProject, ws.returnTo);
-      restoredWorkspace = true;
-    } catch (err) {
-      errors.push(`Failed to restore workspace: ${(err as Error).message}`);
-    }
-  }
+  // 2. Standalone Static Editor skips separate VS Code workspace restoration
+  const restoredWorkspace = false;
 
   // 3. Optional: Restore allowlisted preferences
   let restoredPreferences = false;

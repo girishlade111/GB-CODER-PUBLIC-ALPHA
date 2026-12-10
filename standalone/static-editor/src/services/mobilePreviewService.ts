@@ -74,8 +74,10 @@ export type MobilePreviewMode = 'lan' | 'cloud';
 /** Path the mobile page is served from. `/preview/:id` is the share page; this is distinct. */
 const MOBILE_PREVIEW_PATH = '/mpreview';
 
-/** Production origin, used to build cloud URLs. Falls back to the current origin. */
-const CLOUD_ORIGIN = 'https://code.ladestack.in';
+/** Optional public origin override for cloud mobile preview QR URLs. */
+const CLOUD_ORIGIN =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PUBLIC_ORIGIN?.trim()) ||
+  '';
 
 const isSessionId = (value: unknown): value is string =>
   typeof value === 'string' && SESSION_ID_PATTERN.test(value);
@@ -225,7 +227,7 @@ export const buildLanUrl = (lan: LanInfo, id: string, address?: string): string 
  * origin is already correct and survives preview deployments.
  */
 export const buildCloudUrl = (id: string): string => {
-  const origin = isLocalOrigin() ? CLOUD_ORIGIN : window.location.origin;
+  const origin = isLocalOrigin() && CLOUD_ORIGIN ? CLOUD_ORIGIN : window.location.origin;
   return `${origin}${MOBILE_PREVIEW_PATH}/${id}`;
 };
 

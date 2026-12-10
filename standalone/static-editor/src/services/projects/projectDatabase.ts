@@ -35,7 +35,7 @@
 import type { ProjectFile, ProjectType } from '../../types/files';
 import { languageForPath } from '../../types/files';
 
-export const STORAGE_WARNING_EVENT = 'gb-coder:storage-warning';
+export const STORAGE_WARNING_EVENT = 'static-editor:storage-warning';
 
 export type StorageErrorCode =
   | 'STORAGE_UNAVAILABLE'
@@ -89,7 +89,7 @@ const dispatchStorageWarning = (
   }
 };
 
-const DB_NAME = 'gb-coder-projects-db';
+const DB_NAME = 'static-editor-projects-db';
 const DB_VERSION = 1;
 const PROJECTS_STORE = 'projects';
 const FILES_STORE = 'projectFiles';
@@ -142,7 +142,7 @@ export const snapshotOf = (files: ProjectFile[]): FileSnapshot =>
   new Map(files.map((file) => [file.path, file.content]));
 
 /** localStorage key for the active-project pointer. */
-export const ACTIVE_PROJECT_KEY = 'gb-coder-active-project-id';
+export const ACTIVE_PROJECT_KEY = 'static-editor-active-project-id';
 
 export const readActiveProjectId = (): string | null => {
   try {
@@ -667,7 +667,7 @@ export const duplicateProject = (
 export const notifyProjectsUpdated = (): void => {
   if (typeof window !== 'undefined') {
     try {
-      window.dispatchEvent(new CustomEvent('gb-coder:projects-updated'));
+      window.dispatchEvent(new CustomEvent('static-editor:projects-updated'));
     } catch {
       // Ignored in non-window / test environments
     }

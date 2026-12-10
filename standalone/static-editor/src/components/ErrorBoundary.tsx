@@ -15,19 +15,19 @@ class ErrorBoundary extends Component<Props, State> {
         console.error('Uncaught error:', error, errorInfo);
         this.setState({ errorInfo });
         try {
-            const snapshots = localStorage.getItem('gbcoder_snapshots');
-            if (snapshots) localStorage.setItem('gbcoder_emergency_save', snapshots);
+            const snapshots = localStorage.getItem('static_editor_snapshots');
+            if (snapshots) localStorage.setItem('static_editor_emergency_save', snapshots);
         } catch (error) { console.error('Failed to perform emergency save:', error); }
     }
 
     private handleExportCode = () => {
         try {
-            const backup = localStorage.getItem('gbcoder_emergency_save');
+            const backup = localStorage.getItem('static_editor_emergency_save');
             if (!backup) { window.alert('No emergency backup is available.'); return; }
             const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
             const link = document.createElement('a');
             link.href = url;
-            link.download = `gbcoder-emergency-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+            link.download = `static-editor-emergency-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
             document.body.appendChild(link);
             link.click();
             link.remove();

@@ -17,7 +17,7 @@ import type { ProjectFile, ProjectType } from '../../types/files';
 import type { EditorStyle, ProjectRecord } from './projectDatabase';
 import { getSupabaseClient } from '../auth/supabaseClient';
 
-export const CLOUD_STORAGE_BUCKET = 'gb-coder-projects';
+export const CLOUD_STORAGE_BUCKET = 'static-editor-projects';
 
 export interface CloudProjectRecord {
   id: string;

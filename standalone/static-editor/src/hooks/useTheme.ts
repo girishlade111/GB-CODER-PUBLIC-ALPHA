@@ -12,7 +12,7 @@ export const useTheme = () => {
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window === 'undefined') return 'dark';
     try {
-      const saved = localStorage.getItem('gbcoder_theme');
+      const saved = localStorage.getItem('static_editor_theme');
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {}
     return 'dark';
@@ -35,7 +35,7 @@ export const useTheme = () => {
     const newTheme = next || (theme === 'dark' ? 'light' : 'dark');
     setThemeState(newTheme);
     try {
-      localStorage.setItem('gbcoder_theme', newTheme);
+      localStorage.setItem('static_editor_theme', newTheme);
     } catch {}
   };
 

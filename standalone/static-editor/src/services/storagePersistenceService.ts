@@ -10,7 +10,7 @@
  * without promising permanent retention or blocking project creation.
  */
 
-const STORAGE_PERSIST_CHECKED_KEY = 'gbcoder_storage_persist_checked';
+const STORAGE_PERSIST_CHECKED_KEY = 'static_editor_storage_persist_checked';
 
 export interface StorageEstimateResult {
   usage: number;

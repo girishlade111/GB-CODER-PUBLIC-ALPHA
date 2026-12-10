@@ -131,7 +131,7 @@ const PreviewPanel = forwardRef<HTMLDivElement, PreviewPanelProps>(({
   const [isLoading, setIsLoading] = useState(false);
   const [viewMode, setViewMode] = useState<'normal' | 'fullscreen'>('normal');
   const [devicePreset, setDevicePreset] = useState<DeviceType>(() => {
-    try { return (localStorage.getItem('gbcoder_device_preset') as DeviceType) || 'full'; }
+    try { return (localStorage.getItem('static_editor_device_preset') as DeviceType) || 'full'; }
     catch { return 'full'; }
   });
   const [isPortrait, setIsPortrait] = useState(true);
@@ -683,7 +683,7 @@ ${importMapHTML}
     setDevicePreset(deviceId);
     setShowDeviceMenu(false);
     try {
-      localStorage.setItem('gbcoder_device_preset', deviceId);
+      localStorage.setItem('static_editor_device_preset', deviceId);
     } catch {
       // storage quota or disabled
     }

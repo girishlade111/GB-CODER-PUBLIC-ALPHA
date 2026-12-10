@@ -32,8 +32,8 @@ export type LivePreviewPayload =
   | { type: 'dev_server_offline'; timestamp: number }
   | { type: 'reload'; timestamp: number };
 
-const CHANNEL_NAME = 'gbcoder_live_preview_channel';
-const STORAGE_KEY = 'gbcoder_live_preview_last_state';
+const CHANNEL_NAME = 'static_editor_live_preview_channel';
+const STORAGE_KEY = 'static_editor_live_preview_last_state';
 
 class LivePreviewChannel {
   private channel: BroadcastChannel | null = null;

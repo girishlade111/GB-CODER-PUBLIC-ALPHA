@@ -19,7 +19,7 @@ export interface SupabaseConfig {
   isConfigured: boolean;
 }
 
-export const SUPABASE_AUTH_STORAGE_KEY = 'gbcoder_supabase_auth_v1';
+export const SUPABASE_AUTH_STORAGE_KEY = 'static_editor_supabase_auth_v1';
 
 /**
  * Default Supabase Auth client options enforced by GB Coder.
@@ -129,11 +129,12 @@ export const getSupabaseConfig = (
       ? (import.meta.env as unknown as Record<string, string | undefined>)
       : {});
 
-  const url = env.VITE_SUPABASE_URL?.trim() || null;
+  // Strictly read standalone-scoped Supabase variables so parent GB Coder
+  // production credentials can never leak or connect silently.
+  const url = env.VITE_STATIC_EDITOR_SUPABASE_URL?.trim() || null;
 
-  // Prefer official publishable key; fall back to anon key for backward compatibility
-  const rawPublishableKey = env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() || null;
-  const rawAnonKey = env.VITE_SUPABASE_ANON_KEY?.trim() || null;
+  const rawPublishableKey = env.VITE_STATIC_EDITOR_SUPABASE_PUBLISHABLE_KEY?.trim() || null;
+  const rawAnonKey = env.VITE_STATIC_EDITOR_SUPABASE_ANON_KEY?.trim() || null;
 
   const resolvedKey =
     (isValidConfigValue(rawPublishableKey) ? rawPublishableKey : null) ||

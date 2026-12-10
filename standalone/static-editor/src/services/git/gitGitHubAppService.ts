@@ -57,8 +57,8 @@ export interface GitHubRepositoryItem {
 
 /** Check if GitHub App configuration is present in environment */
 export const getGitHubAppConfig = (): GitHubAppConfig => {
-  const appName = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_GITHUB_APP_NAME : undefined;
-  const clientId = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_GITHUB_APP_CLIENT_ID : undefined;
+  const appName = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_STATIC_EDITOR_GITHUB_APP_NAME : undefined;
+  const clientId = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_STATIC_EDITOR_GITHUB_APP_CLIENT_ID : undefined;
 
   if (appName && clientId) {
     return {
@@ -76,13 +76,13 @@ export const getGitHubAppConfig = (): GitHubAppConfig => {
 
 /** Get Edge Function auth URL */
 const getAuthFunctionUrl = (): string => {
-  const supabaseUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_URL : '';
+  const supabaseUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_STATIC_EDITOR_SUPABASE_URL : '';
   return `${supabaseUrl}/functions/v1/github-app-auth`;
 };
 
 /** Get Edge Function Git proxy URL */
 const getGitProxyUrl = (): string => {
-  const supabaseUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_URL : '';
+  const supabaseUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_STATIC_EDITOR_SUPABASE_URL : '';
   return `${supabaseUrl}/functions/v1/github-app-git-proxy`;
 };
 

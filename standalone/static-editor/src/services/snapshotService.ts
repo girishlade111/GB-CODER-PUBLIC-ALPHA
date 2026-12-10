@@ -75,9 +75,9 @@ export interface ProjectExport {
   snapshots: Snapshot[];
 }
 
-const AUTOSAVE_KEY = 'gbcoder_autosave_current';
-const AUTOSAVE_BACKUP_KEY_PREFIX = 'gbcoder_autosave_backup_';
-const SNAPSHOTS_KEY = 'gbcoder_snapshots';
+const AUTOSAVE_KEY = 'static_editor_autosave_current';
+const AUTOSAVE_BACKUP_KEY_PREFIX = 'static_editor_autosave_backup_';
+const SNAPSHOTS_KEY = 'static_editor_snapshots';
 const MAX_SNAPSHOTS = 50;
 const MAX_AUTO_SNAPSHOTS = 10;
 const MAX_STORAGE_BYTES = 5 * 1024 * 1024; // 5 MB (typical localStorage limit)
