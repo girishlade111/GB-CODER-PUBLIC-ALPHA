@@ -239,19 +239,24 @@ export const getCloudProject = async (id: string): Promise<CloudProjectRecord | 
   } = await client.auth.getSession();
   if (!session?.user?.id) return null;
 
-  const { data, error } = await client
-    .from('cloud_projects')
-    .select('*')
-    .eq('id', id)
-    .eq('owner_id', session.user.id)
-    .maybeSingle();
+  return await withRetry(async () => {
+    const { data, error } = await client
+      .from('cloud_projects')
+      .select('*')
+      .eq('id', id)
+      .eq('owner_id', session.user.id)
+      .maybeSingle();
 
-  if (error) {
-    console.warn('[CloudProjectService] getCloudProject notice:', error.message);
-    return null;
-  }
+    if (error) {
+      if (isTransientErrorMessage(error.message)) {
+        throw new CloudProjectServiceError('TRANSIENT', error.message, true);
+      }
+      console.warn('[CloudProjectService] getCloudProject notice:', error.message);
+      return null;
+    }
 
-  return (data as CloudProjectRecord) || null;
+    return (data as CloudProjectRecord) || null;
+  });
 };
 
 /**
