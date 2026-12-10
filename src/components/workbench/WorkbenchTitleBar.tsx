@@ -555,8 +555,8 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
               aria-pressed={layoutState.bottomPanel.visible}
               className={`p-1 rounded-[2px] transition-colors ${
                 layoutState.bottomPanel.visible
-                  ? 'text-white bg-white/10'
-                  : 'text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:text-white hover:bg-white/5'
+                  ? 'text-[var(--vscode-titleBar-activeForeground,#cccccc)] bg-[var(--vscode-list-hoverBackground,rgba(255,255,255,0.1))]'
+                  : 'text-[var(--vscode-tab-inactiveForeground,#999999)] hover:text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:bg-[var(--vscode-list-hoverBackground,rgba(255,255,255,0.05))]'
               }`}
             >
               <Codicon name="layout-panel" className="text-sm" />
@@ -571,8 +571,8 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
               aria-pressed={layoutState.secondarySidebar.visible}
               className={`p-1 rounded-[2px] transition-colors ${
                 layoutState.secondarySidebar.visible
-                  ? 'text-white bg-white/10'
-                  : 'text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:text-white hover:bg-white/5'
+                  ? 'text-[var(--vscode-titleBar-activeForeground,#cccccc)] bg-[var(--vscode-list-hoverBackground,rgba(255,255,255,0.1))]'
+                  : 'text-[var(--vscode-tab-inactiveForeground,#999999)] hover:text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:bg-[var(--vscode-list-hoverBackground,rgba(255,255,255,0.05))]'
               }`}
             >
               <Codicon name="layout-sidebar-right" className="text-sm" />
@@ -585,13 +585,16 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
                 type="button"
                 onClick={onOpenCustomizeLayout}
                 aria-label="Customize Layout"
-                className="p-1 rounded-[2px] text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:text-white hover:bg-white/5 transition-colors"
+                className="p-1 rounded-[2px] text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:bg-[var(--vscode-list-hoverBackground,rgba(255,255,255,0.05))] transition-colors"
               >
                 <Codicon name="layout" className="text-sm" />
               </button>
             </Tooltip>
           )}
         </div>
+
+        {/* Theme Switcher */}
+        <ThemeToggleButton compact={true} showLabel={false} testId="workbench-theme-toggle" />
 
         {/* User Account Menu */}
         <UserAccountMenu compact={true} />
@@ -601,7 +604,7 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="p-1 rounded-[2px] text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1 rounded-[2px] text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:bg-[var(--vscode-list-hoverBackground,rgba(255,255,255,0.1))] transition-colors"
             aria-label="Settings"
           >
             <Codicon name="settings-gear" className="text-sm" />
