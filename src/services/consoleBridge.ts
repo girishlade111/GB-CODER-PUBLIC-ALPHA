@@ -651,3 +651,74 @@ export const buildConsoleBridgeScript = (runId: string): string =>
  * the user's own script starts in the assembled document.
  */
 export const countLines = (text: string): number => text.split('\n').length;
+
+/**
+ * In-frame storage shim for sandboxed (opaque-origin) preview documents.
+ *
+ * Static previews render user code in `srcDoc` frames sandboxed with
+ * `allow-scripts` only — no `allow-same-origin` — so the frame has an opaque
+ * origin and every `localStorage` / `sessionStorage` access throws a
+ * SecurityError. Templates that persist state (React todo, ecommerce store,
+ * developer-tools theme) either crash on first render or silently lose
+ * their data.
+ *
+ * This shim runs INSIDE the frame, before any user or library code. When
+ * real storage is unreachable it installs a `Map`-backed, Storage-shaped
+ * object scoped to this document instance. It never touches the parent
+ * app's storage, credentials, or IndexedDB, and nothing survives a full
+ * preview reload (each reload is a fresh document). It only activates when
+ * a probe write actually throws, so previews that do have a real origin
+ * (WebContainer URLs) are unaffected if this is ever included there.
+ *
+ * This is a compatibility measure, not full storage compatibility: data
+ * does not persist across reloads. True persistence requires a dedicated
+ * preview origin (future infrastructure), not a same-origin frame.
+ */
+export const PREVIEW_STORAGE_SHIM_SCRIPT = `<script>
+(function () {
+  function makeStorage() {
+    var data = new Map();
+    return {
+      get length() { return data.size; },
+      key: function (index) {
+        var keys = Array.from(data.keys());
+        return index >= 0 && index < keys.length ? keys[index] : null;
+      },
+      getItem: function (k) { k = String(k); return data.has(k) ? data.get(k) : null; },
+      setItem: function (k, v) { data.set(String(k), String(v)); },
+      removeItem: function (k) { data.delete(String(k)); },
+      clear: function () { data.clear(); }
+    };
+  }
+  function needsShim(prop) {
+    try {
+      var s = window[prop];
+      var probe = '__gbcoder_storage_probe__';
+      s.setItem(probe, '1');
+      s.removeItem(probe);
+      return false;
+    } catch (e) {
+      return true;
+    }
+  }
+  function installShim(prop) {
+    var storage = makeStorage();
+    try {
+      Object.defineProperty(window, prop, { value: storage, configurable: true });
+      return;
+    } catch (e) { /* fall through to the alternatives below */ }
+    try { delete window[prop]; } catch (e) { /* ignore */ }
+    try {
+      Object.defineProperty(window, prop, { value: storage, configurable: true });
+      return;
+    } catch (e) { /* fall through */ }
+    try { window[prop] = storage; } catch (e) { /* Storage stays unavailable. */ }
+  }
+  try {
+    if (needsShim('localStorage')) installShim('localStorage');
+  } catch (e) { /* Storage stays unavailable; user code handles its own errors. */ }
+  try {
+    if (needsShim('sessionStorage')) installShim('sessionStorage');
+  } catch (e) { /* Storage stays unavailable; user code handles its own errors. */ }
+})();
+</script>`;

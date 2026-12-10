@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, AlertTriangle, Cpu, HardDrive, Info, Play, Terminal } from 'lucide-react';
+import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../../services/consoleBridge';
 
 /**
  * The Preview sub-tab: a self-contained scratch runner with its own iframe,
@@ -75,6 +76,7 @@ const PreviewRunTab: React.FC<PreviewRunTabProps> = ({
     iframe.srcdoc = `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8">
+${PREVIEW_STORAGE_SHIM_SCRIPT}
 <script>
   var forward = function (level, args) {
     window.parent.postMessage({

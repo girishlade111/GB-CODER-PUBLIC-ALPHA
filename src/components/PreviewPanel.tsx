@@ -9,6 +9,7 @@ import {
   buildConsoleBridgeScript,
   mapStackFrame,
   parseBridgeMessage,
+  PREVIEW_STORAGE_SHIM_SCRIPT,
 } from '../services/consoleBridge';
 import type { ConsoleMessage, ResolvedStackFrame } from '../types/consoleFeed';
 import type { CustomInjection } from '../services/customInjectionService';
@@ -356,6 +357,7 @@ ${safeJavascript}
     <meta name="viewport" content="width=device-width, initial-scale=1.0${isMobileUA ? ', maximum-scale=1.0, user-scalable=0' : ''}">
     <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' 'unsafe-eval' https: http:; object-src 'none';">
     <title>Preview</title>
+    ${PREVIEW_STORAGE_SHIM_SCRIPT}
     <script>${buildConsoleBridgeScript(runId)}</script>
     ${mockUAScript}
     ${heartbeatScript}

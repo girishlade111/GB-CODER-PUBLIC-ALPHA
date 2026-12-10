@@ -15,6 +15,7 @@ import {
   livePreviewChannel,
   LivePreviewPayload,
 } from '../../services/preview/livePreviewChannel';
+import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../../services/consoleBridge';
 
 type DeviceWidth = '100%' | '1440px' | '768px' | '375px';
 
@@ -122,6 +123,7 @@ export const LivePreviewPopoutPage: React.FC = () => {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Live Preview</title>
+  ${PREVIEW_STORAGE_SHIM_SCRIPT}
   <style>
     ${css || ''}
   </style>

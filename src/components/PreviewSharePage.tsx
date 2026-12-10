@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { Code2 } from 'lucide-react';
+import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../services/consoleBridge';
 
 interface PreviewSharePageProps {
   html: string;
@@ -46,6 +47,7 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' 'unsafe-eval' https: http:; object-src 'none';">
     <title>Preview</title>
+    ${PREVIEW_STORAGE_SHIM_SCRIPT}
     <style>
         body {
             margin: 0;

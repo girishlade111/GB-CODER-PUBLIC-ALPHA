@@ -916,9 +916,15 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
                         </button>
                       </div>
                     ) : bundledHtml ? (
+                      {/* srcDoc of first-party template code: opaque origin. Granting
+                          same-origin privileges here would give template scripts
+                          access to the parent DOM and storage. Storage-dependent
+                          templates degrade to in-memory/no persistence in this
+                          picker preview only; the created project runs in the
+                          main isolated preview with the storage shim. */}
                       <iframe
                         srcDoc={bundledHtml}
-                        sandbox="allow-scripts allow-same-origin"
+                        sandbox="allow-scripts"
                         className="w-full h-full border-0 bg-white"
                         title="Live Template Preview"
                       />

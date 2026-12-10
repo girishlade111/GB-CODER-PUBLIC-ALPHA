@@ -4,9 +4,14 @@
  * The important detail: the preview is an `<iframe>`. `html-to-image` clones a
  * DOM node and inlines its computed styles, and it cannot see inside an iframe
  * from the parent document — pointed at the preview container it produced a
- * blank rectangle. Because the iframe is same-origin (`srcdoc` +
- * `allow-same-origin`), its `contentDocument` is reachable, so we capture the
- * iframe's own `<body>` instead.
+ * blank rectangle, so capture reads the iframe's own `<body>` instead.
+ *
+ * That only works when frames share an origin. Static previews are now
+ * sandboxed opaque-origin (`allow-scripts` only, no `allow-same-origin`), so
+ * their DOM is deliberately unreachable and capture reports it as unavailable
+ * rather than weakening the preview boundary. WebContainer previews are
+ * cross-origin for the same reason. Restoring DOM capture would require a
+ * dedicated preview origin, not same-origin privileges for user code.
  */
 
 import { toJpeg, toPng, toSvg } from 'html-to-image';
@@ -94,7 +99,7 @@ export const resolveCaptureTarget = (root: HTMLElement | null): CaptureTarget =>
 
     if (!documentElement || !body) {
       throw new CaptureUnavailableError(
-        'The preview is still loading. Wait a moment and try again.',
+        'Screenshot capture is unavailable for isolated previews. The preview runs in a sandboxed frame whose contents the editor cannot read.',
       );
     }
     if (!body.firstElementChild && !body.textContent?.trim()) {

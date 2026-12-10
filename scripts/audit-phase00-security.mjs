@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
+import vm from 'node:vm';
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const moduleFromTs = (text) => import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(text)).toString('base64')}`);
@@ -107,6 +108,35 @@ test('external library tags escape query delimiters and require HTTPS', async ()
   assert.match(html, /library\.js\?a=1&amp;b=2/);
   assert.doesNotMatch(html, /style\.css/);
   delete globalThis.localStorage;
+});
+
+test('storage shim installs in-memory storage only when real storage throws', async () => {
+  const { PREVIEW_STORAGE_SHIM_SCRIPT } = await moduleFromTs(source('src/services/consoleBridge.ts'));
+  const inner = PREVIEW_STORAGE_SHIM_SCRIPT.replace(/^<script>\n/, '').replace(/\n<\/script>$/, '');
+
+  // Opaque-origin behaviour: reading window.localStorage throws.
+  const opaqueWindow = {};
+  Object.defineProperty(opaqueWindow, 'localStorage', { get() { throw new Error('SecurityError'); }, configurable: true });
+  Object.defineProperty(opaqueWindow, 'sessionStorage', { get() { throw new Error('SecurityError'); }, configurable: true });
+  vm.runInNewContext(inner, { window: opaqueWindow });
+  opaqueWindow.localStorage.setItem('k', 'v');
+  assert.equal(opaqueWindow.localStorage.getItem('k'), 'v');
+  assert.equal(opaqueWindow.localStorage.key(0), 'k');
+  assert.equal(opaqueWindow.localStorage.length, 1);
+  opaqueWindow.localStorage.removeItem('k');
+  assert.equal(opaqueWindow.localStorage.getItem('k'), null);
+  assert.equal(opaqueWindow.sessionStorage.getItem('k'), null);
+
+  // Working storage is left untouched (same object identity).
+  const realStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  const normalWindow = { localStorage: realStorage, sessionStorage: realStorage };
+  vm.runInNewContext(inner, { window: normalWindow });
+  assert.equal(normalWindow.localStorage, realStorage);
+
+  for (const file of ['components/PreviewPanel.tsx', 'components/PreviewSharePage.tsx', 'components/preview/LivePreviewPopoutPage.tsx', 'components/Console/PreviewRunTab.tsx']) {
+    assert.match(source(`src/${file}`), /PREVIEW_STORAGE_SHIM_SCRIPT/);
+  }
+  assert.doesNotMatch(source('src/components/TemplateSelectorModal.tsx'), /allow-same-origin/);
 });
 
 test('output redacts active fixture keys and sensitive headers while preserving normal text', async () => {
