@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,10 +10,8 @@ import {
   Plus,
   Search,
   Sparkles,
-  Terminal,
   Trash2,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   DetectedDependency,
@@ -33,11 +31,6 @@ import {
   searchNpmRegistry,
   NpmPackageSummary,
 } from '../services/npm/npmRegistryService';
-import {
-  webcontainerService,
-  subscribeWebContainer,
-  getWebContainerSnapshot,
-} from '../services/webcontainer/webcontainerService';
 import { ataService } from '../services/ata/ataService';
 import toast from 'react-hot-toast';
 
@@ -87,14 +80,6 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
   // Manual pin input
   const [manualDraft, setManualDraft] = useState('');
   const [manualError, setManualError] = useState<string | null>(null);
-
-  // WebContainer running npm install
-  const [isRunningNpmInstall, setIsRunningNpmInstall] = useState(false);
-  const webcontainer = useSyncExternalStore(
-    subscribeWebContainer,
-    getWebContainerSnapshot,
-    getWebContainerSnapshot,
-  );
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -250,10 +235,7 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
         // 2. Pin to project dependencies
         onPin(name, formattedVer);
 
-        // 3. Sync to in-browser WebContainer filesystem
-        void webcontainerService.syncFile('package.json', updatedContent);
-
-        // 4. Dynamic type acquisition for Monaco
+        // 3. Dynamic type acquisition for Monaco
         ataService.acquireTypes(`import "${name}";`);
 
         toast.success(`Installed ${name}@${formattedVer}`);
@@ -274,7 +256,6 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
         if (pkgJsonFile && onChangeFile) {
           const updatedContent = removeDependencyFromPackageJson(pkgJsonFile.content, name);
           onChangeFile('package.json', updatedContent);
-          void webcontainerService.syncFile('package.json', updatedContent);
         }
         onUnpin(name);
         toast.success(`Removed ${name}`);
@@ -296,31 +277,6 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
     void handleInstall(validation.name!, validation.version!, installAsDev);
     setManualDraft('');
     setManualError(null);
-  };
-
-  // Run npm install in WebContainer
-  const handleRunWebContainerNpmI = async () => {
-    if (webcontainer.status !== 'ready' && webcontainer.status !== 'running') {
-      toast.error('WebContainer is not ready. Open Terminal tab to boot it.');
-      return;
-    }
-    setIsRunningNpmInstall(true);
-    const toastId = toast.loading('Running npm install in browser WebContainer...');
-    try {
-      const { exitCode } = await webcontainerService.runCommand('npm', [
-        'install',
-        '--legacy-peer-deps',
-      ]);
-      if (exitCode === 0) {
-        toast.success('npm install completed successfully!', { id: toastId });
-      } else {
-        toast.error(`npm install exited with code ${exitCode}`, { id: toastId });
-      }
-    } catch (err) {
-      toast.error('Failed to run npm install in container', { id: toastId });
-    } finally {
-      setIsRunningNpmInstall(false);
-    }
   };
 
   const renderStatus = (item: InstalledItem) => {
@@ -436,30 +392,6 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
           <span>package.json</span>
         </button>
       </div>
-
-      {/* WebContainer Fast Action Banner */}
-      {webcontainer.isSupported && (
-        <div className="flex shrink-0 items-center justify-between border-b border-stroke-subtle bg-product-elevated/40 px-3 py-1.5 text-[11px]">
-          <div className="flex items-center gap-1.5 text-content-muted truncate">
-            <Zap className="h-3 w-3 text-accent shrink-0" />
-            <span className="truncate">In-Browser WebContainer runtime</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleRunWebContainerNpmI()}
-            disabled={isRunningNpmInstall}
-            className="flex items-center gap-1 rounded bg-accent/20 px-2 py-0.5 text-[10px] font-medium text-accent hover:bg-accent/30 disabled:opacity-50"
-            title="Execute npm install in the WebContainer Virtual Filesystem"
-          >
-            {isRunningNpmInstall ? (
-              <Loader2 className="h-2.5 w-2.5 animate-spin" />
-            ) : (
-              <Terminal className="h-2.5 w-2.5" />
-            )}
-            Run npm i
-          </button>
-        </div>
-      )}
 
       {/* ── TAB 1: INSTALLED PACKAGES ── */}
       {activeTab === 'installed' && (

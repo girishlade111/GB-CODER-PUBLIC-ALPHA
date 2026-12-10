@@ -74,7 +74,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const [recentCommandIds, setRecentCommandIds] = useState<string[]>(() => {
     try {
-      const stored = localStorage.getItem('gbcoder_recent_commands');
+      const stored = localStorage.getItem('static_editor_recent_commands');
       return stored ? JSON.parse(stored) : [];
     } catch {
       return [];
@@ -83,7 +83,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const [recentFilePaths, setRecentFilePaths] = useState<string[]>(() => {
     try {
-      const stored = localStorage.getItem('gbcoder_recent_files');
+      const stored = localStorage.getItem('static_editor_recent_files');
       return stored ? JSON.parse(stored) : [];
     } catch {
       return [];
@@ -155,7 +155,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             const next = [a.id, ...recentCommandIds.filter((id) => id !== a.id)].slice(0, 8);
             setRecentCommandIds(next);
             try {
-              localStorage.setItem('gbcoder_recent_commands', JSON.stringify(next));
+              localStorage.setItem('static_editor_recent_commands', JSON.stringify(next));
             } catch {
               // Ignore
             }
@@ -190,7 +190,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
           const next = [a.id, ...recentCommandIds.filter((id) => id !== a.id)].slice(0, 8);
           setRecentCommandIds(next);
           try {
-            localStorage.setItem('gbcoder_recent_commands', JSON.stringify(next));
+            localStorage.setItem('static_editor_recent_commands', JSON.stringify(next));
           } catch {
             // Ignore
           }
@@ -295,7 +295,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
               const next = [f.path, ...combinedRecent.filter((p) => p !== f.path)].slice(0, 15);
               setRecentFilePaths(next);
               try {
-                localStorage.setItem('gbcoder_recent_files', JSON.stringify(next));
+                localStorage.setItem('static_editor_recent_files', JSON.stringify(next));
               } catch {
                 // Ignore
               }
@@ -334,7 +334,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             const next = [f.path, ...combinedRecent.filter((p) => p !== f.path)].slice(0, 15);
             setRecentFilePaths(next);
             try {
-              localStorage.setItem('gbcoder_recent_files', JSON.stringify(next));
+              localStorage.setItem('static_editor_recent_files', JSON.stringify(next));
             } catch {
               // Ignore
             }

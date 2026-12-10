@@ -12,7 +12,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings as SettingsIcon,
-  TerminalSquare,
   X,
 } from 'lucide-react';
 import Tooltip from './ui/Tooltip';
@@ -32,14 +31,6 @@ interface AppSidebarProps {
   isDependenciesOpen: boolean;
   onOpenTemplates: () => void;
   onOpenImport: () => void;
-  /**
-   * Switches the current project into VS Code mode by hand.
-   *
-   * That mode is entered automatically for a detected full-stack import, but it
-   * is also the only place the Sandbox and Terminal panels live — so without a
-   * manual way in, a plain, React or Vue project could never reach them.
-   */
-  onOpenVSCodeMode: () => void;
   onOpenVoiceCommands: () => void;
   onOpenStatistics: () => void;
   onOpenInjection: () => void;
@@ -88,7 +79,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
   isDependenciesOpen,
   onOpenTemplates,
   onOpenImport,
-  onOpenVSCodeMode,
   onOpenVoiceCommands,
   onOpenStatistics,
   onOpenInjection,
@@ -167,12 +157,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({
       label: 'Snapshots',
       icon: <History className="h-[18px] w-[18px]" strokeWidth={1.5} />,
       onClick: onOpenSnapshots,
-    },
-    {
-      id: 'vscode-mode',
-      label: 'VS Code Mode & Sandbox',
-      icon: <TerminalSquare className="h-[18px] w-[18px]" strokeWidth={1.5} />,
-      onClick: onOpenVSCodeMode,
     },
   ];
 

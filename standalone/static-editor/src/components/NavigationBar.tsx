@@ -180,7 +180,7 @@ const NavigationBar: React.FC<NavigationBarProps> = ({
                 title={onNavigateHome ? 'All projects' : undefined}
                 data-testid={onNavigateHome ? 'nav-home' : undefined}
               >
-                <LadeStackLogo subtitle="GB Coder" size={28} />
+                <LadeStackLogo subtitle="Static Editor" size={28} />
               </div>
             </div>
 

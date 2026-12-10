@@ -12,7 +12,7 @@ export const LadeStackLogo: React.FC<LadeStackLogoProps> = ({
   className = '',
   size = 24,
   showText = true,
-  subtitle = 'GB Coder',
+  subtitle = 'Static Editor',
 }) => {
   return (
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
@@ -36,7 +36,7 @@ export const LadeStackLogo: React.FC<LadeStackLogoProps> = ({
             <span className="font-medium text-slate-200">{subtitle}</span>
           </span>
           <span className="hidden sm:inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
-            IDE
+            Studio
           </span>
         </div>
       )}

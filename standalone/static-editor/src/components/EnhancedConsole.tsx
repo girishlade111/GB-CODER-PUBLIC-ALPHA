@@ -8,16 +8,14 @@ import {
   Play,
   RefreshCw,
   Terminal,
-  TerminalSquare,
   Trash2,
 } from 'lucide-react';
 import ConsoleTab from './Console/ConsoleTab';
 import ValidatorTab, { ValidatorFilter } from './Console/ValidatorTab';
-import TerminalTab from './Console/TerminalTab';
 import PreviewRunTab from './Console/PreviewRunTab';
 import { MultiFileProject } from '../types/files';
 import { ValidationSummary } from '../services/validationService';
-import { ShellPackage, ShellPackageError } from '../services/localShell';
+import type { PackageResolutionError, ResolvedPackage } from '../services/packageResolver';
 import type { ConsoleLevelFilter, ConsoleMessage } from '../types/consoleFeed';
 import type { ConsoleCounts } from '../hooks/useConsoleFeed';
 
@@ -42,8 +40,8 @@ interface EnhancedConsoleProps {
   isValidating: boolean;
   isValidationReady: boolean;
   onRevalidate: () => void;
-  resolvedPackages: ShellPackage[];
-  unresolvedPackages: ShellPackageError[];
+  resolvedPackages: ResolvedPackage[];
+  unresolvedPackages: PackageResolutionError[];
   isResolvingPackages: boolean;
   /** Voice-driven sub-tab focus request; the nonce allows repeats. */
   subTabRequest?: { tab: ConsoleMode; nonce: number } | null;
@@ -52,7 +50,7 @@ interface EnhancedConsoleProps {
   className?: string;
 }
 
-type ConsoleMode = 'console' | 'validator' | 'preview' | 'terminal';
+type ConsoleMode = 'console' | 'validator' | 'preview';
 
 const CONSOLE_FILTERS: ConsoleLevelFilter[] = ['all', 'log', 'info', 'warn', 'error'];
 const VALIDATOR_FILTERS: ValidatorFilter[] = ['all', 'errors', 'warnings'];
@@ -69,9 +67,9 @@ const EnhancedConsole: React.FC<EnhancedConsoleProps> = ({
   isValidating,
   isValidationReady,
   onRevalidate,
-  resolvedPackages,
-  unresolvedPackages,
-  isResolvingPackages,
+  resolvedPackages: _resolvedPackages,
+  unresolvedPackages: _unresolvedPackages,
+  isResolvingPackages: _isResolvingPackages,
   subTabRequest,
   onSubTabRequestHandled,
   className = '',
@@ -83,14 +81,11 @@ const EnhancedConsole: React.FC<EnhancedConsoleProps> = ({
   const [showPreviewPane, setShowPreviewPane] = useState(true);
   const [previewRunSignal, setPreviewRunSignal] = useState(0);
   const [previewCount, setPreviewCount] = useState(0);
-  /** Set the first time the Terminal tab is opened; never unset. */
-  const [hasOpenedTerminal, setHasOpenedTerminal] = useState(false);
 
   /* A voice command can focus a sub-tab directly. */
   useEffect(() => {
     if (!subTabRequest) return;
     setActiveMode(subTabRequest.tab);
-    if (subTabRequest.tab === 'terminal') setHasOpenedTerminal(true);
     onSubTabRequestHandled?.();
   }, [subTabRequest, onSubTabRequestHandled]);
 
@@ -172,7 +167,6 @@ const EnhancedConsole: React.FC<EnhancedConsoleProps> = ({
             : 'bg-product-active text-content-on-dark-soft',
     },
     { key: 'preview', label: 'Preview', icon: <Play className="w-4 h-4" /> },
-    { key: 'terminal', label: 'Terminal', icon: <TerminalSquare className="w-4 h-4" /> },
   ];
 
   return (
@@ -239,16 +233,14 @@ const EnhancedConsole: React.FC<EnhancedConsoleProps> = ({
             </button>
           )}
 
-          {activeMode !== 'terminal' && (
-            <button
-              onClick={clearActive}
-              className="p-1.5 rounded text-content-on-dark-soft hover:bg-product-hover hover:text-content-on-dark"
-              title={activeMode === 'validator' ? 'Re-run validation' : 'Clear console'}
-              aria-label="Clear console"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
+          <button
+            onClick={clearActive}
+            className="p-1.5 rounded text-content-on-dark-soft hover:bg-product-hover hover:text-content-on-dark"
+            title={activeMode === 'validator' ? 'Re-run validation' : 'Clear console'}
+            aria-label="Clear console"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
 
           <button
             onClick={() => setIsExpanded((value) => !value)}
@@ -268,7 +260,6 @@ const EnhancedConsole: React.FC<EnhancedConsoleProps> = ({
             key={key}
             onClick={() => {
               setActiveMode(key);
-              if (key === 'terminal') setHasOpenedTerminal(true);
             }}
             role="tab"
             aria-selected={activeMode === key}
@@ -367,24 +358,6 @@ const EnhancedConsole: React.FC<EnhancedConsoleProps> = ({
             runSignal={previewRunSignal}
             onCountChange={setPreviewCount}
           />
-        )}
-
-        {/*
-          Mounted lazily on first use, then kept alive: xterm loses its
-          scrollback and the in-progress input line if it is torn down on every
-          tab switch, but mounting it before the tab is ever opened would pay
-          for the emulator that most sessions never touch.
-        */}
-        {hasOpenedTerminal && (
-        <div className={`h-full ${activeMode === 'terminal' ? 'block' : 'hidden'}`}>
-          <TerminalTab
-            project={project}
-            resolvedPackages={resolvedPackages}
-            unresolvedPackages={unresolvedPackages}
-            isResolvingPackages={isResolvingPackages}
-            isActive={activeMode === 'terminal'}
-          />
-        </div>
         )}
       </div>
     </div>

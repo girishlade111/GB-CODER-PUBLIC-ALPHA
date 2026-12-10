@@ -4,7 +4,7 @@ import PreviewPanel from './PreviewPanel';
 import { JSEditorMode } from '../types';
 import { MultiFileProject, ProjectType } from '../types/files';
 import { ValidationSummary } from '../services/validationService';
-import { ShellPackage, ShellPackageError } from '../services/localShell';
+import type { PackageResolutionError, ResolvedPackage } from '../services/packageResolver';
 import type { ConsoleMessage } from '../types/consoleFeed';
 import type { ConsoleCounts } from '../hooks/useConsoleFeed';
 import { lazyWithRecovery } from '../utils/loadChunk';
@@ -43,12 +43,12 @@ interface TabbedRightPanelProps {
     isValidationReady: boolean;
     onRevalidate: () => void;
 
-    // Terminal props
-    resolvedPackages: ShellPackage[];
-    unresolvedPackages: ShellPackageError[];
+    // Package summary props
+    resolvedPackages: ResolvedPackage[];
+    unresolvedPackages: PackageResolutionError[];
 
     /** Voice-driven focus request: outer tab plus console sub-tab. */
-    panelRequest?: { tab: 'console' | 'validator' | 'terminal' | 'preview'; nonce: number } | null;
+    panelRequest?: { tab: 'console' | 'validator' | 'preview'; nonce: number } | null;
 
     // Multi-file project props (plain mode leaves these at their defaults)
     projectType?: ProjectType;
@@ -115,7 +115,7 @@ const TabbedRightPanel = forwardRef<HTMLDivElement, TabbedRightPanelProps>(({
      * since navigated away from.
      */
     const [subTabRequest, setSubTabRequest] = useState<
-        { tab: 'console' | 'validator' | 'terminal' | 'preview'; nonce: number } | null
+        { tab: 'console' | 'validator' | 'preview'; nonce: number } | null
     >(null);
 
     useEffect(() => {
