@@ -74,7 +74,7 @@ async function run() {
     results.push('1. Default Dark Modern verified (#1f1f1f canvas, dark class): PASS');
 
     // 2. Toggle to Light Modern + VscSelect keyboard parity
-    const toggleBtn = page.locator('[data-testid="theme-toggle-button"]');
+    const toggleBtn = page.locator('[data-testid="theme-toggle-btn"]');
     await toggleBtn.click();
 
     const lightCheck = await page.evaluate(() => {
@@ -179,7 +179,7 @@ async function run() {
     const mobileOverflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
-      toggleVisible: Boolean(document.querySelector('[data-testid="theme-toggle-button"]')),
+      toggleVisible: Boolean(document.querySelector('[data-testid="theme-toggle-btn"]')),
     }));
     assert.ok(mobileOverflow.scrollWidth <= mobileOverflow.innerWidth + 2);
     assert.equal(mobileOverflow.toggleVisible, true);
