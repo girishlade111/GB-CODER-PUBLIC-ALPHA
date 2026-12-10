@@ -123,7 +123,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
       aria-labelledby="profile-modal-title"
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-stroke-subtle bg-surface-base shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-[6px] border border-stroke-subtle bg-surface-raised shadow-[var(--vscode-shadow-dialog)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -138,7 +138,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
             type="button"
             onClick={onClose}
             aria-label="Close profile modal"
-            className="rounded-lg p-1.5 text-content-muted hover:bg-surface-hover hover:text-content-primary transition-colors"
+            className="rounded-[4px] p-1.5 text-content-muted hover:bg-surface-hover hover:text-content-primary transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
@@ -147,7 +147,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
         {/* Body */}
         <div className="p-6 space-y-6">
           {/* Identity Card */}
-          <div className="flex items-center gap-4 rounded-xl border border-stroke-subtle bg-surface-canvas p-4">
+          <div className="flex items-center gap-4 rounded-[4px] border border-stroke-subtle bg-surface-canvas p-4">
             {avatarUrl ? (
               <img
                 src={avatarUrl}

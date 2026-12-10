@@ -167,7 +167,7 @@ export const AuthCallback: React.FC<AuthCallbackProps> = ({ onSuccess, onFailure
       className="min-h-screen flex items-center justify-center bg-surface-canvas p-4 text-content-primary"
       data-testid="auth-callback-screen"
     >
-      <div className="w-full max-w-md rounded-2xl border border-stroke-subtle bg-surface-base p-6 shadow-xl text-center">
+      <div className="w-full max-w-md rounded-[6px] border border-stroke-subtle bg-surface-raised p-6 shadow-[var(--vscode-shadow-dialog)] text-center">
         <div className="mb-6 flex justify-center">
           <LadeStackLogo size={32} subtitle="GB Coder" />
         </div>

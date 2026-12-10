@@ -160,7 +160,7 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
         aria-haspopup="true"
         aria-label={`Account menu for ${displayName}`}
         data-testid="account-dropdown-trigger"
-        className="inline-flex items-center gap-1.5 rounded-xl border border-stroke-subtle bg-surface-base px-2 py-1 text-xs font-medium text-content-primary transition-colors hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-accent"
+        className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-2 py-1 text-xs font-medium text-content-primary transition-colors hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-accent"
       >
         {avatarUrl ? (
           <img
@@ -189,10 +189,10 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
           role="menu"
           aria-orientation="vertical"
           data-testid="account-dropdown-panel"
-          className="absolute right-0 mt-1.5 w-72 origin-top-right rounded-2xl border border-stroke bg-surface-base p-2 shadow-2xl z-50 animate-slide-down text-left"
+          className="absolute right-0 mt-1.5 w-72 origin-top-right rounded-[6px] border border-[var(--vscode-menu-border)] bg-[var(--vscode-menu-background)] p-2 shadow-[var(--vscode-shadow-dropdown)] z-50 animate-slide-down text-left"
         >
           {/* User Overview */}
-          <div className="rounded-xl border border-stroke-soft bg-surface-canvas p-3 mb-1">
+          <div className="rounded-[4px] border border-stroke-soft bg-surface-canvas p-3 mb-1">
             <div className="flex items-center gap-3">
               {avatarUrl ? (
                 <img
@@ -221,7 +221,7 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
                 </span>
               ) : (
                 <div className="flex items-center justify-between w-full gap-2">
-                  <span className="inline-flex items-center gap-1 text-amber-400 font-medium truncate" data-testid="profile-local-badge" title="Database profile row missing; local session active">
+                  <span className="inline-flex items-center gap-1 text-warning font-medium truncate" data-testid="profile-local-badge" title="Database profile row missing; local session active">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">Local Only / Pending Sync</span>
                   </span>
@@ -229,7 +229,7 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
                     type="button"
                     onClick={handleRepair}
                     disabled={isRepairing}
-                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition-colors"
+                    className="inline-flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[10px] font-medium bg-warning/15 text-warning hover:bg-warning/25 transition-colors"
                   >
                     <RefreshCw className={`h-2.5 w-2.5 ${isRepairing ? 'animate-spin' : ''}`} />
                     Sync DB

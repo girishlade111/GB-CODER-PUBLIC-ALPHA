@@ -111,7 +111,7 @@ const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onFiles, isD
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex w-full max-w-lg flex-col overflow-hidden rounded-lg border border-stroke-subtle bg-surface-raised shadow-elevated">
+      <div className="flex w-full max-w-lg flex-col overflow-hidden rounded-[6px] border border-stroke-subtle bg-surface-raised shadow-[var(--vscode-shadow-dialog)]">
         <div className="flex items-start justify-between gap-4 border-b border-stroke-subtle p-4">
           <div className="flex items-start gap-3">
             <div className="rounded-md bg-accent-subtle p-2 text-accent-hover">
@@ -127,7 +127,7 @@ const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onFiles, isD
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-2 text-content-secondary transition-colors hover:bg-white/5 hover:text-content-primary"
+            className="rounded-[4px] p-2 text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
             aria-label="Close import"
             title="Close"
           >
