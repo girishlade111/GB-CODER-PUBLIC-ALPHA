@@ -36,8 +36,28 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
 
+  <!-- Early Theme Bootstrap (prevents flash before React mounts) -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('gbcoder_theme');
+        var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+        var root = document.documentElement;
+        root.setAttribute('data-theme', theme);
+        root.style.colorScheme = theme;
+        if (theme === 'light') {
+          root.classList.add('theme-light');
+          root.classList.remove('dark');
+        } else {
+          root.classList.add('dark');
+          root.classList.remove('theme-light');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <!-- Theme Color -->
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#1f1f1f" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -84,12 +104,26 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #000000;
+      background: #1f1f1f;
       z-index: 99999;
       overflow: hidden;
       transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), filter 0.4s ease-out;
       user-select: none;
       -webkit-user-select: none;
+    }
+
+    html[data-theme="light"] .gb-loader-root {
+      background: #fcfcfc;
+      color: #1f1f1f;
+    }
+
+    html[data-theme="light"] .gb-brand-lead,
+    html[data-theme="light"] .gb-brand-title {
+      color: #1f1f1f;
+    }
+
+    html[data-theme="light"] .gb-status-caption {
+      color: #616161;
     }
 
     /* Soft Luxury Ambient Vignette */

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { LEGACY_AI_SETTINGS_KEY, migrateLegacyAiSettings, withoutLegacyAiKeys } from '../services/ai/keyManager';
 import { useLocalStorage } from './useLocalStorage';
+import { getCurrentTheme, setAppTheme, type Theme } from './useTheme';
 
 /**
- * DESIGN.md ships a single light system, so there is no variant to choose.
- * The type is retained as `'light'` so existing `settings.theme` reads and
- * persisted blobs keep type-checking.
+ * Supports authentic VS Code Dark Modern (default) and Light Modern themes,
+ * synchronized through the unified theme store (`useTheme`).
  */
-export type ThemeVariant = 'light';
+export type ThemeVariant = Theme;
 export type EditorFontFamily = 'JetBrains Mono' | 'Fira Code' | 'Monaco' | 'Consolas' | 'Default';
 export type AIProviderId = 'inception' | 'atria' | 'nvidia';
 
@@ -74,7 +74,7 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
     editorFontFamily: 'JetBrains Mono',
     editorFontSize: 14,
-    theme: 'light',
+    theme: 'dark',
     autoRunJS: true,
     previewDelay: 300,
     // Off by default: audio that starts talking unprompted is intrusive.
@@ -102,17 +102,19 @@ export const useSettings = () => {
      * controlled inputs uncontrolled. Defaults backfill on every read.
      */
     const settings = useMemo<AppSettings>(
-        () => ({ ...DEFAULT_SETTINGS, ...withoutLegacyAiKeys(storedSettings), theme: 'light' }),
+        () => ({ ...DEFAULT_SETTINGS, ...withoutLegacyAiKeys(storedSettings), theme: getCurrentTheme() }),
         [storedSettings]
     );
 
     // Update individual settings
     const updateSettings = useCallback((partial: Partial<AppSettings>) => {
+        if (partial.theme === 'dark' || partial.theme === 'light') {
+            setAppTheme(partial.theme);
+        }
         setSettings((prev) => ({
             ...withoutLegacyAiKeys(prev),
             ...withoutLegacyAiKeys(partial),
-            // The theme is no longer user-selectable.
-            theme: 'light',
+            theme: partial.theme === 'dark' || partial.theme === 'light' ? partial.theme : getCurrentTheme(),
         }));
     }, [setSettings]);
 

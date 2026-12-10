@@ -1,11 +1,14 @@
 /**
  * VS Code for the Web (vscode.dev) Design Tokens
- * Authentic Dark Modern color palette, typography, and structural dimensions.
+ * Authoritative Dark Modern (default) and Light Modern palettes, typography,
+ * spacing, focus, and structural dimensions shared across GB Coder.
  */
 
 :root,
 [data-theme="dark"],
 .dark {
+  color-scheme: dark;
+
   /* ── Structural Dimensions ── */
   --vscode-titlebar-height: 35px;
   --vscode-activitybar-width: 48px;
@@ -19,6 +22,12 @@
   --vscode-font-size-xs: 11px;
   --vscode-font-size-sm: 12px;
   --vscode-font-size-base: 13px;
+
+  /* ── Radius & Elevation ── */
+  --vscode-radius-control: 2px;
+  --vscode-radius-surface: 6px;
+  --vscode-shadow-dropdown: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --vscode-shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.55);
 
   /* ── Core Surfaces (vscode.dev Dark Modern) ── */
   --vscode-editor-background: #1f1f1f;
@@ -131,6 +140,117 @@
   --vscode-errorForeground: #f14c4c;
   --vscode-warningForeground: #cca700;
   --vscode-infoForeground: #3794ff;
+  --vscode-successForeground: #4ec9b0;
+}
+
+/* ── VS Code Light Modern Palette (aligned with monacoTheme.ts light) ── */
+[data-theme="light"],
+.theme-light {
+  color-scheme: light;
+
+  --vscode-shadow-dropdown: 0 4px 14px rgba(0, 0, 0, 0.12);
+  --vscode-shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.16);
+
+  --vscode-editor-background: #fcfcfc;
+  --vscode-editor-foreground: #1f1f1f;
+  --vscode-editorLineNumber-foreground: #767676;
+  --vscode-editorLineNumber-activeForeground: #1f1f1f;
+  --vscode-editor-lineHighlightBackground: #f4f4f4;
+  --vscode-editor-selectionBackground: #add6ff;
+
+  --background: #fcfcfc;
+  --sidebar: #f3f3f3;
+  --card: #ffffff;
+  --border: #e5e5e5;
+  --primary: #005fb8;
+  --foreground: #1f1f1f;
+  --muted-foreground: #616161;
+
+  --vscode-titleBar-activeBackground: #f3f3f3;
+  --vscode-titleBar-activeForeground: #1f1f1f;
+  --vscode-titleBar-border: #e5e5e5;
+  --vscode-commandCenter-background: rgba(0, 0, 0, 0.04);
+  --vscode-commandCenter-border: #d4d4d4;
+  --vscode-commandCenter-activeBackground: rgba(0, 0, 0, 0.08);
+  --vscode-commandCenter-foreground: #3b3b3b;
+
+  --vscode-activityBar-background: #f3f3f3;
+  --vscode-activityBar-foreground: #1f1f1f;
+  --vscode-activityBar-inactiveForeground: rgba(31, 31, 31, 0.55);
+  --vscode-activityBar-border: #e5e5e5;
+  --vscode-activityBar-activeBorder: #005fb8;
+  --vscode-activityBarBadge-background: #005fb8;
+  --vscode-activityBarBadge-foreground: #ffffff;
+
+  --vscode-sideBar-background: #f3f3f3;
+  --vscode-sideBar-foreground: #1f1f1f;
+  --vscode-sideBar-border: #e5e5e5;
+  --vscode-sideBarTitle-foreground: #3b3b3b;
+  --vscode-sideBarSectionHeader-background: transparent;
+  --vscode-sideBarSectionHeader-border: #e5e5e5;
+
+  --vscode-editorGroupHeader-tabsBackground: #f3f3f3;
+  --vscode-tab-activeBackground: #fcfcfc;
+  --vscode-tab-activeForeground: #1f1f1f;
+  --vscode-tab-inactiveBackground: #ececec;
+  --vscode-tab-inactiveForeground: #616161;
+  --vscode-tab-border: #e5e5e5;
+  --vscode-tab-activeBorderTop: #005fb8;
+  --vscode-breadcrumbs-background: #fcfcfc;
+  --vscode-breadcrumbs-foreground: #616161;
+
+  --vscode-panel-background: #f3f3f3;
+  --vscode-panel-border: #e5e5e5;
+  --vscode-panelTitle-activeForeground: #1f1f1f;
+  --vscode-panelTitle-activeBorder: #005fb8;
+  --vscode-panelTitle-inactiveForeground: #616161;
+
+  --vscode-statusBar-background: #f3f3f3;
+  --vscode-statusBar-foreground: #3b3b3b;
+  --vscode-statusBar-border: #e5e5e5;
+  --vscode-statusBarItem-hoverBackground: rgba(0, 0, 0, 0.08);
+  --vscode-statusBarItem-remoteBackground: #005fb8;
+  --vscode-statusBarItem-remoteForeground: #ffffff;
+
+  --vscode-menu-background: #ffffff;
+  --vscode-menu-foreground: #1f1f1f;
+  --vscode-menu-border: #cecece;
+  --vscode-menu-separatorBackground: #e5e5e5;
+  --vscode-menu-selectionBackground: #005fb8;
+  --vscode-menu-selectionForeground: #ffffff;
+  --vscode-quickInput-background: #ffffff;
+  --vscode-quickInput-foreground: #1f1f1f;
+  --vscode-quickInput-border: #cecece;
+
+  --vscode-focusBorder: #005fb8;
+  --vscode-input-background: #ffffff;
+  --vscode-input-border: #cecece;
+  --vscode-input-foreground: #1f1f1f;
+  --vscode-input-placeholderForeground: #767676;
+  --vscode-button-background: #005fb8;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #004e98;
+  --vscode-button-secondaryBackground: #e5e5e5;
+  --vscode-button-secondaryForeground: #1f1f1f;
+  --vscode-button-secondaryHoverBackground: #d4d4d4;
+  --vscode-dropdown-background: #ffffff;
+  --vscode-dropdown-border: #cecece;
+  --vscode-dropdown-foreground: #1f1f1f;
+  --vscode-list-hoverBackground: rgba(0, 0, 0, 0.05);
+  --vscode-list-activeSelectionBackground: #005fb8;
+  --vscode-list-activeSelectionForeground: #ffffff;
+  --vscode-list-inactiveSelectionBackground: #e4e6f1;
+
+  --vscode-scrollbarSlider-background: rgba(100, 100, 100, 0.25);
+  --vscode-scrollbarSlider-hoverBackground: rgba(100, 100, 100, 0.45);
+  --vscode-scrollbarSlider-activeBackground: rgba(0, 0, 0, 0.5);
+
+  --vscode-badge-background: #005fb8;
+  --vscode-badge-foreground: #ffffff;
+  --vscode-errorForeground: #d32f2f;
+  --vscode-warningForeground: #b45309;
+  --vscode-infoForeground: #005fb8;
+  --vscode-successForeground: #1f8a65;
 }
 
 /* ── Global VS Code Font & Geometry Reset in Workbench Mode ── */
@@ -157,7 +277,7 @@
   color: var(--vscode-menu-foreground, #cccccc) !important;
   border: 1px solid var(--vscode-menu-border, #3c3c3c) !important;
   border-radius: 4px !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;
+  box-shadow: var(--vscode-shadow-dropdown, 0 4px 14px rgba(0, 0, 0, 0.45)) !important;
   padding: 4px 0 !important;
   font-family: var(--vscode-font-family) !important;
   font-size: 12px !important;
@@ -181,7 +301,7 @@
 .monaco-menu .monaco-action-bar.vertical .action-item:hover,
 .monaco-menu .monaco-action-bar.vertical .action-item.focused {
   background-color: var(--vscode-menu-selectionBackground, #04395e) !important;
-  color: #ffffff !important;
+  color: var(--vscode-menu-selectionForeground, #ffffff) !important;
 }
 
 .monaco-menu .monaco-action-bar.vertical .action-label {

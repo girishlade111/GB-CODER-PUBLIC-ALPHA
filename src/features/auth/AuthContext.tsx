@@ -34,7 +34,8 @@ import {
   UserProfile,
   UpdateProfileInput,
 } from '../../services/auth/profileService';
-import { isSupabaseConfigured } from '../../services/auth/supabaseClient';
+import { isSupabaseConfigured, getSupabaseClient } from '../../services/auth/supabaseClient';
+import { hydrateThemeFromCloud, registerCloudThemeWriter } from '../../hooks/useTheme';
 
 export type AuthStatus =
   | 'initializing'
@@ -182,10 +183,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
     };
 
+    const cloudTheme = currentUser.user_metadata?.gb_coder_theme;
+    if (cloudTheme === 'dark' || cloudTheme === 'light') {
+      hydrateThemeFromCloud(cloudTheme);
+    }
+
+    registerCloudThemeWriter(async (nextTheme) => {
+      const client = getSupabaseClient();
+      if (!client) return;
+      await client.auth.updateUser({ data: { gb_coder_theme: nextTheme } });
+    });
+
     void fetchProfile();
 
     return () => {
       isCancelled = true;
+      registerCloudThemeWriter(null);
     };
   }, [userId]);
 
