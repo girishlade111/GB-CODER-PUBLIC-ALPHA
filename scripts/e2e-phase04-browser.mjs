@@ -123,16 +123,22 @@ try {
     await page.click('[data-testid="new-project-create"]');
 
     await page.waitForURL(/\/app\/projects\/[^/]+\/ide$/, { timeout: 20000 });
-    try {
-      await page.waitForSelector('[data-testid="vscode-explorer-scroll"]', { timeout: 30000 });
-    } catch (e) {
-      console.error('DOM snapshot on timeout:', await page.evaluate(() => document.body.innerText.slice(0, 600)));
-      throw e;
-    }
+    await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
+    await page.click('[data-testid="activity-bar-explorer"]');
+    await page.waitForSelector('[data-testid="vscode-explorer-scroll"]', { timeout: 15000 });
 
     // Confirm preview renders either WebContainer dev server iframe or static fallback iframe cleanly
     const previewLocator = page.locator('[data-testid="preview-iframe"], [data-testid="static-fallback-preview-iframe"]').first();
-    await previewLocator.waitFor({ state: 'visible', timeout: 25000 });
+    await previewLocator.waitFor({ state: 'visible', timeout: 30000 });
+    // Verify static server frame actually loads HTML from the workspace
+    await page.waitForFunction(() => {
+      const iframe = document.querySelector('[data-testid="preview-iframe"], [data-testid="static-fallback-preview-iframe"]');
+      if (!iframe) return false;
+      if (iframe.getAttribute('data-testid') === 'static-fallback-preview-iframe') {
+        return (iframe.getAttribute('srcdoc') || '').includes('Welcome to');
+      }
+      return Boolean(iframe.getAttribute('src'));
+    }, { timeout: 20000 });
 
     const createdId = page.url().match(/\/app\/projects\/([^/]+)\/ide$/)?.[1];
     assert.ok(createdId, 'Must navigate to canonical IDE URL');
@@ -162,6 +168,8 @@ try {
     await page.click('[data-testid="template-confirm-create-btn"]');
 
     await page.waitForURL(/\/app\/projects\/[^/]+\/ide$/, { timeout: 15000 });
+    await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 25000 });
+    await page.click('[data-testid="activity-bar-explorer"]');
     await page.waitForSelector('[data-testid="vscode-explorer-scroll"]', { timeout: 15000 });
     const createdId = page.url().match(/\/app\/projects\/([^/]+)\/ide$/)?.[1];
     const saved = await readIndexedDBProject(page, createdId);
@@ -252,6 +260,8 @@ try {
     // Compatible legacy project migrates safely and opens in VSCodeMode
     await page.locator(`[data-project-id="${legacyId}"] [data-testid="dashboard-open-project"]`).click();
     await page.waitForURL(new RegExp(`/app/projects/${legacyId}/ide$`), { timeout: 15000 });
+    await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 25000 });
+    await page.click('[data-testid="activity-bar-explorer"]');
     await page.waitForSelector('[data-testid="vscode-explorer-scroll"]', { timeout: 15000 });
 
     const migrated = await readIndexedDBProject(page, legacyId);
@@ -263,7 +273,7 @@ try {
     // Legacy route /app/projects/:id/editor redirects safely to /app/projects/:id/ide
     await page.goto(`${BASE_URL}/app/projects/${existingVscodeId}/editor`, { waitUntil: 'networkidle' });
     await page.waitForURL(new RegExp(`/app/projects/${existingVscodeId}/ide$`), { timeout: 15000 });
-    await page.waitForSelector('[data-testid="vscode-explorer-scroll"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 25000 });
 
     results.push('3. Legacy migration, incompatible recovery modal, binary preservation & /editor->/ide redirect');
     await context.close();
