@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 import LadeStackLogo from '../LadeStackLogo';
 import {
-  EditorStyle,
   ProjectRecord,
   renameProject,
   duplicateProject,
@@ -33,6 +32,12 @@ import {
   getProject,
   restoreProject,
 } from '../../services/projects/projectDatabase';
+import {
+  detectLegacyPlainProjects,
+  downloadLegacyProjectZip,
+  downloadPortableStaticEditorBackup,
+  isLegacyPlainProject,
+} from '../../services/projects/legacyProjectMigration';
 import {
   listCloudProjects,
   deleteCloudProject,
@@ -64,11 +69,6 @@ interface ProjectDashboardProps {
   /** Notifies parent when projects are restored or updated */
   onProjectsChanged?: () => void;
 }
-
-const EDITOR_STYLE_LABEL: Record<EditorStyle, string> = {
-  plain: 'Static Editor',
-  vscode: 'Advanced IDE',
-};
 
 const FRAMEWORK_LABEL: Record<string, string> = {
   plain: 'Static HTML',
@@ -134,8 +134,8 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>('lastOpened');
-  const [editorFilter, setEditorFilter] = useState<'all' | EditorStyle>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'plain' | 'react' | 'vue'>('all');
+  const legacyPlainProjects = useMemo(() => detectLegacyPlainProjects(projects), [projects]);
 
   // Inline rename state
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -202,10 +202,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       result = result.filter((p) => p.name.toLowerCase().includes(q));
     }
 
-    if (editorFilter !== 'all') {
-      result = result.filter((p) => p.editorStyle === editorFilter);
-    }
-
     if (typeFilter !== 'all') {
       result = result.filter((p) => (p.projectType || 'plain') === typeFilter);
     }
@@ -227,7 +223,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     });
 
     return result;
-  }, [projects, searchQuery, editorFilter, typeFilter, sortOption]);
+  }, [projects, searchQuery, typeFilter, sortOption]);
 
   // Filtering Cloud Projects
   const filteredCloudProjects = useMemo(() => {
@@ -236,10 +232,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter((p) => p.name.toLowerCase().includes(q));
-    }
-
-    if (editorFilter !== 'all') {
-      result = result.filter((p) => p.editor_style === editorFilter);
     }
 
     if (typeFilter !== 'all') {
@@ -263,14 +255,12 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     });
 
     return result;
-  }, [cloudProjects, searchQuery, editorFilter, typeFilter, sortOption]);
+  }, [cloudProjects, searchQuery, typeFilter, sortOption]);
 
-  const hasActiveFilters =
-    searchQuery.trim().length > 0 || editorFilter !== 'all' || typeFilter !== 'all';
+  const hasActiveFilters = searchQuery.trim().length > 0 || typeFilter !== 'all';
 
   const clearFilters = () => {
     setSearchQuery('');
-    setEditorFilter('all');
     setTypeFilter('all');
   };
 
@@ -624,19 +614,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             )}
           </div>
 
-          {/* Editor Filter */}
-          <select
-            value={editorFilter}
-            onChange={(e) => setEditorFilter(e.target.value as 'all' | EditorStyle)}
-            aria-label="Filter by editor style"
-            data-testid="dashboard-editor-filter"
-            className="rounded-xl border border-stroke-subtle bg-surface-base px-2.5 py-1.5 text-xs text-content-secondary outline-none focus:border-accent"
-          >
-            <option value="all">All Editors</option>
-            <option value="plain">Static Editor</option>
-            <option value="vscode">Advanced IDE</option>
-          </select>
-
           {/* Framework Filter */}
           <select
             value={typeFilter}
@@ -739,6 +716,57 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 </button>
               </div>
             ) : (
+              <>
+                {legacyPlainProjects.length > 0 && (
+                  <div
+                    className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stroke-subtle bg-surface-base px-4 py-3 text-xs"
+                    data-testid="legacy-migration-banner"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-content-primary">
+                        {legacyPlainProjects.length} legacy Static Editor project
+                        {legacyPlainProjects.length === 1 ? '' : 's'} preserved
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-content-secondary">
+                        Open any project to run it safely in the VS Code IDE, or export ZIP / JSON
+                        backups for Standalone Static Editor.
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void (async () => {
+                            const target = legacyPlainProjects[0];
+                            const targetFiles = await readProjectFiles(target.id);
+                            downloadPortableStaticEditorBackup(target, targetFiles);
+                            toast.success(`Exported portable JSON backup for "${target.name}".`);
+                          })();
+                        }}
+                        data-testid="legacy-export-json-first"
+                        className="rounded-lg border border-stroke-subtle px-2.5 py-1.5 text-[11px] font-medium text-content-secondary hover:bg-surface-hover hover:text-content-primary transition-colors"
+                      >
+                        Backup Latest JSON
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void (async () => {
+                            const target = legacyPlainProjects[0];
+                            const targetFiles = await readProjectFiles(target.id);
+                            await downloadLegacyProjectZip(target, targetFiles);
+                            toast.success(`Exported ZIP for "${target.name}".`);
+                          })();
+                        }}
+                        data-testid="legacy-export-zip-first"
+                        className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
+                      >
+                        Export Latest ZIP
+                      </button>
+                    </div>
+                  </div>
+                )}
+
               <ul className="space-y-2.5" data-testid="dashboard-project-list">
                 {filteredLocalProjects.map((project) => {
                   const isConfirming = pendingDeleteId === project.id;
@@ -756,18 +784,10 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                       {/* Left: Project icon & metadata */}
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <span
-                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
-                            project.editorStyle === 'vscode'
-                              ? 'bg-accent-subtle text-accent'
-                              : 'bg-surface-raised text-content-secondary'
-                          }`}
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-subtle text-accent transition-colors"
                           aria-hidden
                         >
-                          {project.editorStyle === 'vscode' ? (
-                            <PanelsTopLeft className="h-5 w-5" />
-                          ) : (
-                            <Code2 className="h-5 w-5" />
-                          )}
+                          <PanelsTopLeft className="h-5 w-5" />
                         </span>
 
                         <div className="min-w-0 flex-1">
@@ -827,12 +847,14 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                                 >
                                   {FRAMEWORK_LABEL[project.projectType || 'plain'] || 'Static'}
                                 </span>
-                                <span
-                                  className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium uppercase tracking-wide text-content-muted"
-                                  data-testid="project-style-badge"
-                                >
-                                  {EDITOR_STYLE_LABEL[project.editorStyle]}
-                                </span>
+                                {isLegacyPlainProject(project) && (
+                                  <span
+                                    className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium uppercase tracking-wide text-content-muted"
+                                    data-testid="project-style-badge"
+                                  >
+                                    Legacy Static
+                                  </span>
+                                )}
                               </div>
                               <span className="mt-0.5 block truncate text-[11px] text-content-muted">
                                 Opened {formatOpenedAt(project.lastOpenedAt)} ·{' '}
@@ -948,6 +970,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   );
                 })}
               </ul>
+              </>
             )}
           </>
         )}
@@ -1075,9 +1098,11 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                             <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium text-content-muted bg-surface-hover">
                               {FRAMEWORK_LABEL[cloudProj.project_type || 'plain'] || 'Static'}
                             </span>
-                            <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium uppercase tracking-wide text-content-muted">
-                              {EDITOR_STYLE_LABEL[cloudProj.editor_style]}
-                            </span>
+                            {cloudProj.editor_style === 'plain' && (
+                              <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium uppercase tracking-wide text-content-muted">
+                                Legacy Static
+                              </span>
+                            )}
                             {cloudProj.source_repo_full_name && (
                               <span
                                 className="inline-flex items-center gap-1 shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-mono text-content-secondary bg-surface-canvas"
@@ -1171,6 +1196,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   );
                 })}
               </ul>
+              </>
             )}
           </>
         )}
