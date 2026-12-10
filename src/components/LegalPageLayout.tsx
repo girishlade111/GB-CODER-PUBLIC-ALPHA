@@ -7,7 +7,6 @@ import ContactPage from '../components/pages/ContactPage';
 import CookiePolicyPage from '../components/pages/CookiePolicyPage';
 import DisclaimerPage from '../components/pages/DisclaimerPage';
 import { ExternalLibrary } from '../services/externalLibraryService';
-import { useTheme } from '../hooks/useTheme';
 
 interface LegalPageLayoutProps {
     onAutoSaveToggle: () => void;
@@ -34,11 +33,8 @@ export const LegalPageLayout: React.FC<LegalPageLayoutProps> = ({
     onLibrariesChange,
     pageComponent
 }) => {
-    const { isDark } = useTheme();
-
     return (
-        <div className={`min-h-screen flex flex-col transition-colors ${isDark ? 'bg-gray-900' : 'bg-gray-50'
-            }`}>
+        <div className="min-h-screen flex flex-col bg-surface-canvas text-content-primary transition-colors">
             <NavigationBar
                 onAutoSaveToggle={onAutoSaveToggle}
                 onRun={onRun}
@@ -48,7 +44,7 @@ export const LegalPageLayout: React.FC<LegalPageLayoutProps> = ({
                 customActions={
                     <button
                         onClick={() => setCurrentView('editor')}
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+                        className="px-4 py-1.5 bg-accent hover:bg-accent-hover text-accent-fg text-xs font-medium rounded-[4px] transition-colors"
                     >
                         Back to Editor
                     </button>
