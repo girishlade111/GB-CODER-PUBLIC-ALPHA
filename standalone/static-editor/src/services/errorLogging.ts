@@ -63,7 +63,7 @@ class ErrorLoggingService {
 
         // For now, just use local storage as fallback
         try {
-            const storedErrors = JSON.parse(localStorage.getItem('gb-coder-error-logs') || '[]');
+            const storedErrors = JSON.parse(localStorage.getItem('static-editor-error-logs') || '[]');
             storedErrors.push({
                 timestamp: errorLog.timestamp,
                 message: errorLog.error.message,
@@ -77,7 +77,7 @@ class ErrorLoggingService {
                 storedErrors.shift();
             }
 
-            localStorage.setItem('gb-coder-error-logs', JSON.stringify(storedErrors));
+            localStorage.setItem('static-editor-error-logs', JSON.stringify(storedErrors));
         } catch (e) {
             console.error('Failed to store error log:', e);
         }
@@ -91,7 +91,7 @@ class ErrorLoggingService {
     // Clear error logs
     clearLogs() {
         this.errorLogs = [];
-        localStorage.removeItem('gb-coder-error-logs');
+        localStorage.removeItem('static-editor-error-logs');
     }
 
     // Log unhandled promise rejection

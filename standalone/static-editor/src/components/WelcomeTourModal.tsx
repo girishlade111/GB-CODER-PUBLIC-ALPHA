@@ -39,7 +39,7 @@ const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({ onClose }) => {
   const handleClose = useCallback(() => {
     setIsClosing(true);
     setTimeout(() => {
-      localStorage.setItem('gbcoder_onboarded', 'true');
+      localStorage.setItem('static_editor_onboarded', 'true');
       onClose();
     }, 300);
   }, [onClose]);
