@@ -219,9 +219,6 @@ export interface CodeAssistMessage {
   contextFiles?: Array<{ path: string; linesCount: number }>;
   proposedEdits?: ProposedFileEdit[];
   appliedEditsStatus?: 'unapplied' | 'applied' | 'rejected' | 'partial';
-  toolCalls?: import('./tools/types').ToolCallRecord[];
-  plan?: import('./agent/types').AgentPlan;
-  agentTaskState?: import('./agent/types').AgentTaskState;
   error?: string;
 }
 

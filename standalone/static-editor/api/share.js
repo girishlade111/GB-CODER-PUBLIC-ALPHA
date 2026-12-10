@@ -114,9 +114,15 @@ module.exports = async (req, res) => {
     // Increment rate limit counter
     await redis.set(rateLimitKey, (parseInt(currentCount || '0') + 1).toString(), { ex: 3600 })
 
+    const protocol = (req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim()
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()
+    const baseUrl =
+      (process.env.PUBLIC_ORIGIN && process.env.PUBLIC_ORIGIN.trim().replace(/\/$/, '')) ||
+      (host ? `${protocol}://${host}` : '')
+
     return res.status(200).json({
       id: shortId,
-      url: `https://code.ladestack.in/preview/${shortId}`
+      url: baseUrl ? `${baseUrl}/preview/${shortId}` : `/preview/${shortId}`
     })
 
   } catch (error) {

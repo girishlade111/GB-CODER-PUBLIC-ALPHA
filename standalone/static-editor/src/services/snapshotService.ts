@@ -261,7 +261,7 @@ class SnapshotService {
     let totalBytes = 0;
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key?.startsWith('gbcoder_')) {
+      if (key?.startsWith('static_editor_') || key?.startsWith('static-editor-')) {
         const value = localStorage.getItem(key) || '';
         totalBytes += key.length + value.length; // Approximate UTF-16 bytes (technically * 2)
       }

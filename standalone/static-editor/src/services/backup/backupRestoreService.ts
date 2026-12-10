@@ -176,16 +176,11 @@ export async function analyzeBackupArchive(
     });
   }
 
-  // 5. Extract optional workspace
-  let workspace: StoredWorkspace | null = null;
+  // 5. Optional legacy workspace state is ignored in standalone Static Editor
+  const workspace = null;
   const wsEntry = loadedZip.file('workspace/state.json');
   if (wsEntry) {
-    try {
-      const wsRaw = await wsEntry.async('string');
-      workspace = safeJsonParse<StoredWorkspace>(wsRaw);
-    } catch {
-      warnings.push('Optional workspace state was present but invalid; skipped.');
-    }
+    warnings.push('Legacy Full-Stack workspace state was present and skipped in Static Editor.');
   }
 
   // 6. Extract optional preferences

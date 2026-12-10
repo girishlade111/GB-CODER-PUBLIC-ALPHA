@@ -116,8 +116,8 @@ export const isValidHttpUrl = (val: unknown): boolean => {
 
 /**
  * Reads public client configuration from Vite environment variables.
- * Supports VITE_SUPABASE_URL and official modern VITE_SUPABASE_PUBLISHABLE_KEY.
- * Maintains backward compatibility with legacy VITE_SUPABASE_ANON_KEY.
+ * Supports VITE_STATIC_EDITOR_SUPABASE_URL, VITE_STATIC_EDITOR_SUPABASE_PUBLISHABLE_KEY,
+ * and VITE_STATIC_EDITOR_SUPABASE_ANON_KEY.
  * Strictly prevents exposure of service_role or secret keys.
  */
 export const getSupabaseConfig = (

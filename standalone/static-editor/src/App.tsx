@@ -1172,7 +1172,7 @@ function App() {
   const handleExportZip = useCallback(async () => {
     try {
       const blob = await createZipBlob(fileProject, {
-        projectName: project.currentProject?.name ?? 'gb-coder-project',
+        projectName: project.currentProject?.name ?? 'static-editor-project',
         externalLibraries,
         resolvedVersions: Object.fromEntries(
           projectBundle.resolvedPackages.map((pkg) => [pkg.name, pkg.resolvedVersion ?? pkg.version]),
@@ -1219,7 +1219,7 @@ function App() {
   } | null> => {
     let pendingSave = pendingProjectSaveRef.current;
     if (!pendingSave && activeProjectId) {
-      const currentFiles = fullStackProjectRef.current?.files ?? fileProjectRef.current.files;
+      const currentFiles = fileProjectRef.current.files;
       if (currentFiles && currentFiles.length > 0) {
         pendingSave = { projectId: activeProjectId, files: currentFiles };
       }
@@ -1270,7 +1270,7 @@ function App() {
     (
       record: ProjectRecord,
       files: ProjectFile[],
-      options: { navigate: boolean; seededEmpty?: boolean; editorOverride?: EditorStyle },
+      options: { navigate: boolean; seededEmpty?: boolean },
     ) => {
       const project: MultiFileProject = {
         projectType: record.projectType,
@@ -1296,36 +1296,14 @@ function App() {
        */
       seededFilesRef.current = options.seededEmpty ? files : null;
 
-      /*
-       * On a cold start the URL already says which editor was on screen and the
-       * browser preserved that across the refresh, so it wins. When the user is
-       * actively opening a project, the record's stored style is what to honour.
-       * Either way the preference itself is never rewritten here — only the
-       * explicit mode-switch buttons do that — so a deep link cannot silently
-       * flip how the project opens next time.
-       */
-      const openInVSCode = options.editorOverride
-        ? options.editorOverride === 'vscode'
-        : record.editorStyle === 'vscode';
       // Canonical project URL: the address always carries the open project's
       // own id. Explicit opens push; cold starts and in-place corrections
       // replace (pushing would stack a duplicate the Back button must cross).
-      const canonical = openInVSCode ? projectIdeUrl(record.id) : projectEditorUrl(record.id);
+      const canonical = projectEditorUrl(record.id);
 
       setFileProject(project);
       setUnavailableProjectId(null);
 
-      if (openInVSCode) {
-        setFullStackProject(project);
-        setVsCodeReturn({ projectType: record.projectType, entry: record.entry });
-        setIsVSCodeRoute(true);
-        // The project is the source of truth now, so nothing needs restoring.
-        setIsRestoringWorkspace(false);
-      } else {
-        setFullStackProject(null);
-        setVsCodeReturn(null);
-        setIsVSCodeRoute(false);
-      }
       if (options.navigate) navigateTo(canonical);
       else navigateReplace(canonical);
     },
@@ -1453,10 +1431,10 @@ function App() {
       }
       if (!isCurrentTransition(transition)) return;
 
+      void customEditorStyle;
       const projectType: ProjectType =
         kind === 'react' ? 'react' : kind === 'vue' ? 'vue' : 'plain';
-      const editorStyle: EditorStyle =
-        customEditorStyle ?? (kind === 'simple' ? 'plain' : 'vscode');
+      const editorStyle: EditorStyle = 'plain';
       /*
        * Mirrors what the existing import path does with the entry point: a forced
        * plain import has no module entry to open, while a framework or full-stack
@@ -1561,10 +1539,7 @@ function App() {
         typeof input === 'object' && input.projectName
           ? input.projectName
           : projectNameFromImport(importPlan);
-      const chosenEditorStyle: EditorStyle =
-        typeof input === 'object' && input.editorStyle
-          ? input.editorStyle
-          : (kind === 'simple' ? 'plain' : 'vscode');
+      const chosenEditorStyle: EditorStyle = 'plain';
 
       /*
        * When importing as a new project (e.g. from dashboard, or user opted for new project),
@@ -1577,34 +1552,14 @@ function App() {
         return;
       }
 
-      /*
-       * Full-stack: enter VS Code mode instead of loading the project into the
-       * standard editors, which have nowhere to run a server. This is the only
-       * path that pulls the full-stack chunk.
-       */
       if (kind === 'fullstack') {
-        const fsFiles = importPlan.result.files;
-        setFullStackProject({
+        handleImportResult({
+          ...importPlan.result,
           projectType: 'plain',
-          files: fsFiles,
           entry: importPlan.result.entry,
         });
         setImportPlan(null);
-        // Entering the mode is a navigation, not just a state change, so the URL
-        // has to move with it or a refresh would land back in the editor.
-        setIsVSCodeRoute(true);
-        navigateTo(VSCODE_ROUTE);
-
-        // Mount files and trigger WebContainer dev server startup
-        void loadChunk(
-          () => import('./services/webcontainer/webcontainerService'),
-          'WebContainer service',
-        ).then(async ({ webcontainerService }) => {
-          await webcontainerService.mountProject(fsFiles, undefined, 'plain');
-          webcontainerService.requestRestart('Full-stack project detected');
-        });
-
-        toast.success('Full-stack project detected — WebContainer environment ready.');
+        toast.success('Imported files into Static Editor (server runtime is excluded in standalone mode).');
         return;
       }
 
@@ -1639,483 +1594,6 @@ function App() {
     ],
   );
 
-  /** Applies an edit made in VS Code mode. */
-  const handleFullStackFileChange = useCallback((path: string, content: string) => {
-    setFullStackProject((current) => {
-      if (!current) return current;
-      const next = {
-        ...current,
-        files: current.files.map((file) => (file.path === path ? { ...file, content } : file)),
-      };
-      fullStackProjectRef.current = next;
-      return next;
-    });
-  }, []);
-
-  /** Creates a new file in VS Code mode and syncs to WebContainer VFS. */
-  const handleFullStackCreateFile = useCallback((path: string, content = ''): boolean => {
-    const current = fullStackProjectRef.current;
-    if (!current) return false;
-    // Central strict validation: the tree's own checks are a first pass only,
-    // so traversal, extensions and case-insensitive collisions are enforced
-    // here where the project files are actually owned. Rejections never reach
-    // the store and report false so no phantom tab opens.
-    const checked = validateWorkspacePath(
-      path,
-      current.projectType,
-      current.files.map((f) => f.path),
-    );
-    if (!checked.valid) {
-      toast.error(checked.error ?? 'Invalid file name.');
-      return false;
-    }
-    const safePath = checked.path;
-    setFullStackProject((prev) => {
-      if (!prev) return prev;
-      if (prev.files.some((f) => f.path === safePath)) {
-        const next = {
-          ...prev,
-          files: prev.files.map((f) => (f.path === safePath ? { ...f, content } : f)),
-        };
-        fullStackProjectRef.current = next;
-        return next;
-      }
-      const next = {
-        ...prev,
-        files: [...prev.files, { path: safePath, content, language: languageForPath(safePath) }],
-      };
-      fullStackProjectRef.current = next;
-      return next;
-    });
-    syncWebContainerFile(safePath, content);
-    return true;
-  }, []);
-
-  /** Renames a file or folder in VS Code mode and syncs to WebContainer VFS. */
-  const handleFullStackRenameFile = useCallback((oldPath: string, newPath: string): boolean => {
-    const current = fullStackProjectRef.current;
-    if (!current) return false;
-    const existing = current.files.map((f) => f.path);
-    const isFolderRename = !current.files.some((f) => f.path === oldPath);
-    // Same central validation as creation: renames onto an existing,
-    // case-colliding, traversal or wrong-extension path are rejected before
-    // any store or tab update, so no silent overwrite or duplicate records.
-    // Folders carry no extension, so they validate under folder rules.
-    const checked = isFolderRename
-      ? validateWorkspaceFolder(newPath, existing, oldPath)
-      : validateWorkspacePath(newPath, current.projectType, existing, oldPath);
-    if (!checked.valid) {
-      toast.error(checked.error ?? 'Invalid file name.');
-      return false;
-    }
-    const safeNewPath = checked.path;
-    setFullStackProject((prev) => {
-      if (!prev) return prev;
-      const fileToRename = prev.files.find((f) => f.path === oldPath);
-      if (fileToRename) {
-        return {
-          ...prev,
-          files: prev.files.map((f) =>
-            f.path === oldPath
-              ? { ...f, path: safeNewPath, language: languageForPath(safeNewPath) }
-              : f,
-          ),
-        };
-      }
-      // Folder rename: prefix match
-      const oldPrefix = oldPath.endsWith('/') ? oldPath : `${oldPath}/`;
-      const newPrefix = safeNewPath.endsWith('/') ? safeNewPath : `${safeNewPath}/`;
-      return {
-        ...prev,
-        files: prev.files.map((f) => {
-          if (f.path.startsWith(oldPrefix)) {
-            const renamed = newPrefix + f.path.slice(oldPrefix.length);
-            return { ...f, path: renamed };
-          }
-          return f;
-        }),
-      };
-    });
-    return true;
-  }, []);
-
-  /** Deletes a file or directory in VS Code mode and removes from WebContainer VFS. */
-  const handleFullStackDeleteFile = useCallback((path: string): boolean => {
-    const clean = path.replace(/\\/g, '/').replace(/^\/+/, '').trim();
-    if (!clean || clean === '.' || clean.startsWith('../')) return false;
-
-    setFullStackProject((current) => {
-      if (!current) return current;
-      const isExactFile = current.files.some((f) => f.path === clean);
-      if (isExactFile) {
-        const next = {
-          ...current,
-          files: current.files.filter((f) => f.path !== clean),
-        };
-        fullStackProjectRef.current = next;
-        return next;
-      }
-      // Folder delete: remove all files starting with folder prefix
-      const folderPrefix = clean.endsWith('/') ? clean : `${clean}/`;
-      const next = {
-        ...current,
-        files: current.files.filter((f) => !f.path.startsWith(folderPrefix)),
-      };
-      fullStackProjectRef.current = next;
-      return next;
-    });
-    return true;
-  }, []);
-
-  /** Duplicates a file in VS Code mode and syncs to WebContainer VFS. */
-  const handleFullStackDuplicateFile = useCallback((path: string) => {
-    setFullStackProject((current) => {
-      if (!current) return current;
-      const original = current.files.find((f) => f.path === path);
-      if (!original) return current;
-
-      const lastDot = path.lastIndexOf('.');
-      let newPath: string;
-      if (lastDot !== -1) {
-        const base = path.slice(0, lastDot);
-        const ext = path.slice(lastDot);
-        newPath = `${base}.copy${ext}`;
-        let counter = 1;
-        while (current.files.some((f) => f.path === newPath)) {
-          counter += 1;
-          newPath = `${base}.copy-${counter}${ext}`;
-        }
-      } else {
-        newPath = `${path}.copy`;
-      }
-
-      syncWebContainerFile(newPath, original.content);
-      return {
-        ...current,
-        files: [
-          ...current.files,
-          { path: newPath, content: original.content, language: languageForPath(newPath) },
-        ],
-      };
-    });
-  }, []);
-
-  /**
-   * Leaves VS Code mode without losing work: the edited files are handed to the
-   * normal import path, so they land in the standard editor rather than being
-   * discarded if detection was wrong.
-   */
-  const leaveVSCodeMode = useCallback(
-    /**
-     * `updateUrl` is false when the browser has *already* moved — a Back press
-     * out of the mode. Pushing another entry there would fight the user's own
-     * navigation and leave a history entry they have to press through twice.
-     */
-    async ({ updateUrl }: { updateUrl: boolean }) => {
-      const project = fullStackProject;
-      const restore = vsCodeReturn;
-      setFullStackProject(null);
-      setVsCodeReturn(null);
-      setIsVSCodeRoute(false);
-      setIsRestoringWorkspace(false);
-      /*
-       * The stored copy is precisely what a refresh would reopen, so leaving has
-       * to drop it. Queued behind any in-flight save by the store itself.
-       *
-       * Skipped when a project is open: that copy was never written in the first
-       * place, and the project's own files must survive leaving the mode.
-       */
-      if (!activeProjectId) {
-        void clearWorkspace();
-      } else if (updateUrl) {
-        /*
-         * Explicit exit only: leaving is then a deliberate style choice. A
-         * Back-press out of the mode (updateUrl false) must not rewrite the
-         * stored preference — the user only navigated, and a Forward press
-         * must bring the same editor back, not a silently downgraded one.
-         */
-        const updated = await updateProjectEditorPreference(activeProjectId, 'plain');
-        if (updated) {
-          setActiveProject(updated);
-          setProjects((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-        }
-      }
-      if (updateUrl) {
-        navigateTo(
-          activeProjectId ? projectEditorUrl(activeProjectId) : EDITOR_ROUTE,
-        );
-      }
-
-      /*
-       * Nothing was ever loaded — someone opened `/ide` directly and left again.
-       * There are no files to hand back, and importing an empty set would clear
-       * the editor the user is about to return to.
-       */
-      if (!project || project.files.length === 0) return;
-
-      handleImportResult({
-        files: project.files,
-        // Manual entries remember where they came from; auto-detected ones do not.
-        projectType: restore?.projectType ?? 'plain',
-        entry: restore?.entry,
-        warnings: [],
-      });
-      toast.success('Left VS Code mode. Your files were kept.');
-    },
-    [fullStackProject, vsCodeReturn, handleImportResult, activeProjectId],
-  );
-
-  const handleExitFullStack = useCallback(
-    () => void leaveVSCodeMode({ updateUrl: true }),
-    [leaveVSCodeMode],
-  );
-
-  /**
-   * Adds files into the project already open in VS Code mode.
-   *
-   * Runs the *same* `buildImportPlan` pipeline as every other import path, so
-   * extension filtering, `node_modules` pruning, zip expansion and folder
-   * traversal all behave identically — then merges the result instead of
-   * replacing the project, because the Explorer's Load/drop affordances mean "add
-   * to what I am looking at", not "start again". Files at an existing path are
-   * overwritten, which is what re-importing an edited file should do.
-   */
-  const handleAddToFullStackProject = useCallback(
-    async (input: {
-      files?: File[];
-      entries?: unknown[];
-      handles?: Promise<unknown>[];
-      unreadableDirectories?: string[];
-    }) => {
-      try {
-        const engine = await loadChunk(
-          () => import('./services/import/importEngine'),
-          'The import engine',
-        );
-        const plan = await engine.buildImportPlan(input);
-        const incoming = plan.result.files;
-
-        if (incoming.length === 0) {
-          toast.error('No supported files were found in that drop.');
-          return;
-        }
-
-        const isFolderOrZip = plan.source === 'folder' || plan.source === 'zip';
-        const hasPackageJson = incoming.some((f) => /(^|\/)package\.json$/i.test(f.path));
-
-        setFullStackProject((current) => {
-          if (isFolderOrZip) {
-            // When opening a new folder/project, cleanly replace the workspace files
-            return {
-              projectType: plan.result.projectType ?? 'plain',
-              entry: plan.result.entry,
-              files: incoming,
-            };
-          }
-          const byPath = new Map((current?.files ?? []).map((file) => [file.path, file]));
-          for (const file of incoming) byPath.set(file.path, file);
-          return {
-            projectType: current?.projectType ?? 'plain',
-            entry: current?.entry ?? plan.result.entry,
-            files: Array.from(byPath.values()),
-          };
-        });
-
-        const existingPaths = new Set(fullStackProject?.files.map((file) => file.path) ?? []);
-        const added = incoming.filter((file) => !existingPaths.has(file.path)).length;
-        const replaced = incoming.length - added;
-
-        // Automatically mount clean source files into WebContainer virtual filesystem
-        // and trigger automatic dependencies installation & dev server startup!
-        void loadChunk(
-          () => import('./services/webcontainer/webcontainerService'),
-          'WebContainer service',
-        ).then(async ({ webcontainerService }) => {
-          const filesToMount = isFolderOrZip
-            ? incoming
-            : (fullStackProject?.files ?? [])
-                .map((f) => {
-                  const updated = incoming.find((inc) => inc.path === f.path);
-                  return updated ?? f;
-                })
-                .concat(incoming.filter((inc) => !(fullStackProject?.files ?? []).some((f) => f.path === inc.path)));
-
-          await webcontainerService.mountProject(filesToMount, undefined, plan.result.projectType);
-
-          if (isFolderOrZip || hasPackageJson) {
-            webcontainerService.requestRestart(
-              isFolderOrZip ? 'New folder loaded' : 'Dependencies updated',
-            );
-          }
-        });
-
-        toast.success(
-          isFolderOrZip
-            ? `Loaded folder "${plan.sourceName}" (${incoming.length} files). Installing dependencies...`
-            : replaced > 0
-              ? `Added ${added} file${added === 1 ? '' : 's'}, updated ${replaced}.`
-              : `Added ${added} file${added === 1 ? '' : 's'}.`,
-        );
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Those files could not be added.');
-      }
-    },
-    [fullStackProject],
-  );
-
-  /**
-   * Manual switch into VS Code mode.
-   *
-   * The automatic route only fires for a detected full-stack import, but the
-   * Sandbox and Terminal panels live exclusively in this mode — so a plain, React
-   * or Vue project had no way to reach them. Reuses `fullStackProject` as "the
-   * project currently open in VS Code mode" so the existing file-change and exit
-   * wiring applies unchanged.
-   */
-  const handleEnterVSCodeMode = useCallback(async () => {
-    if (fullStackProject) return;
-
-    if (fileProject.files.length === 0) {
-      toast.error('Add or import some files before switching to VS Code mode.');
-      return;
-    }
-
-    setVsCodeReturn({ projectType: fileProject.projectType, entry: fileProject.entry });
-    setFullStackProject(fileProject);
-    // A navigation, not just a state change — see the detected-import path above.
-    // Canonical project URL keeps the address carrying the open project.
-    setIsVSCodeRoute(true);
-    navigateTo(activeProjectId ? projectIdeUrl(activeProjectId) : VSCODE_ROUTE);
-
-    if (activeProjectId) {
-      const updated = await updateProjectEditorPreference(activeProjectId, 'vscode');
-      if (updated) {
-        setActiveProject(updated);
-        setProjects((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      }
-    }
-
-    toast.success('VS Code mode — WebContainer environment ready.');
-  }, [fullStackProject, fileProject, activeProjectId]);
-
-  /*
-   * Rebuilds the workspace after a refresh, or on a direct visit to the route.
-   *
-   * Files only. The sandbox is deliberately *not* restored: an E2B session does
-   * not survive the page unloading and the client has no reattach API, so
-   * reporting "Connected" would be a lie about a session that no longer exists.
-   * The status bar reads the in-memory sandbox store, which starts empty, so it
-   * says Local Mode on its own — which is the truth. The user's API key stays in
-   * localStorage, so reconnecting is one click and needs no re-entry.
-   */
-  useEffect(() => {
-    if (!isRestoringWorkspace) return;
-
-    /*
-     * A project owns its own files, so the standalone workspace copy must not be
-     * read back over them. That copy still matters for `/ide` reached without a
-     * project, which is why it is skipped here rather than removed.
-     */
-    if (activeProjectId) {
-      if (fullStackProject) {
-        // Memory intact: nothing to restore.
-        setIsRestoringWorkspace(false);
-        return;
-      }
-      /*
-       * A cold-start load (isOpeningProject) is already reading this project
-       * from the route; it owns the flag and clears it when the files land.
-       * Clearing it here would mount the mode with an empty project before
-       * the load completes — and the file tree, initialized once from that
-       * empty tree, keeps every nested folder collapsed even after the real
-       * files arrive. So: wait, don't clear.
-       */
-      if (isOpeningProject) return;
-      /*
-       * Forward navigation back into the mode after a leave dropped the
-       * in-memory project: reload it from IndexedDB through the guarded open
-       * path. Without this the route renders an empty shell over an intact
-       * store, and the next refresh would reopen that same emptiness.
-       */
-      const projectId = activeProjectId;
-      const transition = beginTransition();
-      void (async () => {
-        const record = await getProject(projectId);
-        // A newer user navigation started while reading: abandon the restore
-        // rather than seizing the editor from under it.
-        if (!isCurrentTransition(transition)) return;
-        if (!record) {
-          writeActiveProjectId(null);
-          setActiveProjectId(null);
-          setIsRestoringWorkspace(false);
-          navigateTo(PROJECTS_ROUTE);
-          return;
-        }
-        setIsRestoringWorkspace(false);
-        const opener = handleOpenProjectRef.current;
-        if (opener) await opener(record);
-      })();
-      return;
-    }
-
-    let cancelled = false;
-    const finish = () => {
-      if (!cancelled) setIsRestoringWorkspace(false);
-    };
-
-    void loadWorkspace().then((stored) => {
-      if (cancelled) return;
-
-      if (stored && stored.files.length > 0) {
-        setFullStackProject({
-          projectType: stored.projectType,
-          files: stored.files,
-          entry: stored.entry,
-        });
-        // Restores "leaving returns this to React/Vue" across the refresh.
-        if (stored.returnTo) setVsCodeReturn(stored.returnTo);
-
-        // Mount files and trigger WebContainer dev server startup on reload
-        void loadChunk(
-          () => import('./services/webcontainer/webcontainerService'),
-          'WebContainer service',
-        ).then(async ({ webcontainerService }) => {
-          if (cancelled) return;
-          await webcontainerService.mountProject(stored.files, undefined, stored.projectType);
-          webcontainerService.requestRestart('Workspace restored on reload');
-        });
-      }
-
-      finish();
-    }, finish);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isRestoringWorkspace, activeProjectId, fullStackProject, isOpeningProject, beginTransition, isCurrentTransition]);
-
-  /*
-   * Records the workspace as it changes, debounced so typing does not write on
-   * every keystroke.
-   *
-   * The `isRestoringWorkspace` guard is load-bearing: without it the empty
-   * starting state would be written over the stored workspace before the read
-   * that is about to replace it has even resolved.
-   */
-  useEffect(() => {
-    if (!isVSCodeRoute || isRestoringWorkspace) return;
-    if (!fullStackProject || fullStackProject.files.length === 0) return;
-    // With a project open, the project autosave is the one writer. Two writers for
-    // the same files would each restore a different version on the next visit.
-    if (activeProjectId) return;
-
-    const timer = window.setTimeout(() => {
-      void saveWorkspace(fullStackProject, vsCodeReturn);
-    }, WORKSPACE_SAVE_DEBOUNCE_MS);
-
-    return () => window.clearTimeout(timer);
-  }, [isVSCodeRoute, isRestoringWorkspace, fullStackProject, vsCodeReturn, activeProjectId]);
-
   /*
    * Back and Forward across dashboard, project, and editor routes.
    *
@@ -2123,15 +1601,12 @@ function App() {
    * without pushing (navigation already happened — pushing would stack a
    * duplicate the user must press through twice). Project switches reuse the
    * guarded open path, so failed saves block the switch and repair the URL
-   * instead of stranding the screen and the address in disagreement. No branch
-   * starts saves, resets, or installs: `popstate` only ever moves selection.
+   * instead of stranding the screen and the address in disagreement.
    */
   useEffect(() => {
     // Where Back/Forward should land the user if a guarded switch refuses.
     const fallbackUrl = activeProjectId
-      ? isVSCodeRoute
-        ? projectIdeUrl(activeProjectId)
-        : projectEditorUrl(activeProjectId)
+      ? projectEditorUrl(activeProjectId)
       : PROJECTS_ROUTE;
 
     const leaveToNonProject = async (unavailable: string | null): Promise<boolean> => {
@@ -2143,26 +1618,15 @@ function App() {
         return false;
       }
       if (!isCurrentTransition(transition)) return false;
-      const { webcontainerService: wc } = await loadWebContainerService();
-      await wc.flushFileSync();
-      if (!isCurrentTransition(transition)) return false;
-      wc.detachProject();
       savedFilesRef.current = null;
       setActiveProjectId(null);
       setActiveProject(null);
-      setFullStackProject(null);
-      setVsCodeReturn(null);
-      setIsVSCodeRoute(false);
-      setIsRestoringWorkspace(false);
       setUnavailableProjectId(unavailable);
       setProjects(await listProjects());
       return true;
     };
 
-    const openUrlProject = async (
-      projectId: string,
-      editorOverride?: EditorStyle,
-    ): Promise<void> => {
+    const openUrlProject = async (projectId: string): Promise<void> => {
       const transition = beginTransition();
       setIsOpeningProject(true);
       const flushed = await flushProjectSave();
@@ -2185,17 +1649,13 @@ function App() {
         if (readActiveProjectId() === projectId) writeActiveProjectId(null);
         setActiveProjectId(null);
         setActiveProject(null);
-        setFullStackProject(null);
-        setVsCodeReturn(null);
-        setIsVSCodeRoute(false);
-        setIsRestoringWorkspace(false);
         setUnavailableProjectId(projectId);
         setIsOpeningProject(false);
         return;
       }
       const opener = handleOpenProjectRef.current;
       if (opener) {
-        const ok = await opener(record, { replaceUrl: true, editorOverride });
+        const ok = await opener(record, { replaceUrl: true });
         if (!ok) navigateReplace(fallbackUrl);
       } else {
         setIsOpeningProject(false);
@@ -2206,32 +1666,12 @@ function App() {
       const route = parseAppRoute();
 
       // Canonical project screens (explicit id in the URL).
-      if (route.kind === 'editor' || route.kind === 'ide' || route.kind === 'project') {
-        // Same project, URL names the other editor: hand files across without
-        // a reload (persistence rewrite is for the mode buttons only).
+      if (route.kind === 'editor' || route.kind === 'project') {
         if (activeProjectId === route.projectId) {
-          if (route.kind === 'ide' && !isVSCodeRoute) {
-            setVsCodeReturn({ projectType: fileProject.projectType, entry: fileProject.entry });
-            setFullStackProject(fileProject);
-            setIsVSCodeRoute(true);
-            setIsRestoringWorkspace(false);
-            navigateReplace(projectIdeUrl(route.projectId));
-          } else if (route.kind === 'editor' && (isVSCodeRoute || fullStackProject)) {
-            void leaveVSCodeMode({ updateUrl: false }).then(() => {
-              navigateReplace(projectEditorUrl(route.projectId));
-            });
-          } else {
-            // Already on the right screen ('project' suffix): canonicalize.
-            navigateReplace(
-              isVSCodeRoute ? projectIdeUrl(route.projectId) : projectEditorUrl(route.projectId),
-            );
-          }
+          navigateReplace(projectEditorUrl(route.projectId));
           return;
         }
-        void openUrlProject(
-          route.projectId,
-          route.kind === 'editor' ? 'plain' : route.kind === 'ide' ? 'vscode' : undefined,
-        );
+        void openUrlProject(route.projectId);
         return;
       }
 
@@ -2243,7 +1683,7 @@ function App() {
 
       // Creation screen: dashboard state plus the modal.
       if (route.kind === 'new') {
-        if (activeProjectId || fullStackProject || isVSCodeRoute) {
+        if (activeProjectId) {
           void leaveToNonProject(null).then((left) => {
             if (left) setShowNewProject(true);
           });
@@ -2269,34 +1709,17 @@ function App() {
         return;
       }
 
-      // Legacy IDE: resolve through pointer/memory, else the idle shell.
-      if (route.kind === 'legacy-ide' || isVSCodeModePath()) {
-        if (activeProjectId || readActiveProjectId()) {
-          const id = activeProjectId ?? readActiveProjectId()!;
-          if (activeProjectId === id && (isVSCodeRoute || fullStackProject)) return;
-          void openUrlProject(id, 'vscode');
-          return;
-        }
-        setIsVSCodeRoute(true);
-        /*
-         * Forward into the mode after having left it. Leaving cleared the
-         * in-memory project, so it has to be read back rather than assumed.
-         */
-        if (!fullStackProject) setIsRestoringWorkspace(true);
-        return;
-      }
-
       // Dashboard (or anything else): leave any editor in memory. The stored
       // pointer is deliberately kept — only an explicit dashboard return or a
       // new open rewrites it — so Forward re-arms the same project.
-      if (isVSCodeRoute || fullStackProject || activeProjectId || unavailableProjectId) {
+      if (activeProjectId || unavailableProjectId) {
         void leaveToNonProject(null);
       }
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [isVSCodeRoute, fullStackProject, activeProjectId, unavailableProjectId, fileProject, leaveVSCodeMode, flushProjectSave, beginTransition, isCurrentTransition]);
+  }, [activeProjectId, unavailableProjectId, flushProjectSave, beginTransition, isCurrentTransition]);
 
   /**
    * Opens a project from the dashboard (or a deep link).
@@ -2308,7 +1731,7 @@ function App() {
   const handleOpenProject = useCallback(
     async (
       record: ProjectRecord,
-      options?: { replaceUrl?: boolean; editorOverride?: EditorStyle },
+      options?: { replaceUrl?: boolean },
     ): Promise<boolean> => {
       const transition = beginTransition();
       // A loading state instead of the dashboard while reading: the dashboard
@@ -2327,18 +1750,6 @@ function App() {
         }
         if (!isCurrentTransition(transition)) return false;
 
-        // Flush any pending virtual filesystem debounced writes for the project being left
-        // BEFORE updating active project state
-        const { webcontainerService: wc } = await loadWebContainerService();
-        if (!isCurrentTransition(transition)) return false;
-        const wcFlush = await wc.flushFileSync();
-        if (!wcFlush.ok && wcFlush.failed.length > 0) {
-          console.warn('[Navigation] Some pending writes failed to flush to WebContainer:', wcFlush.failed);
-          toast.error('Could not flush pending changes to WebContainer filesystem. Staying put to protect edits.');
-          return false;
-        }
-        if (!isCurrentTransition(transition)) return false;
-
         const [files, touched] = await Promise.all([
           readProjectFiles(record.id),
           touchProject(record.id),
@@ -2348,14 +1759,6 @@ function App() {
         if (!isCurrentTransition(transition)) return false;
         const opened = touched ?? record;
 
-        /*
-         * A project with no stored files opens as a genuinely empty workspace —
-         * never with injected scaffold. The empty file list is baselined as an
-         * unsaved draft (seededEmpty): opening persists nothing, and the first
-         * real edit swaps the array identity and persists normally. This holds
-         * for both editors: an empty Advanced IDE project must not gain
-         * index.html/style.css/script.js (or a package.json) it never had.
-         */
         const recoveredEmpty = files.length === 0;
         const restored = files;
         if (recoveredEmpty) {
@@ -2367,13 +1770,11 @@ function App() {
         setActiveProject(opened);
         setProjects((current) => [opened, ...current.filter((item) => item.id !== opened.id)]);
 
-        wc.attachProject(opened.id);
         // Explicit opens push a history entry; navigation-driven opens (Back /
         // Forward / cold deep link) replace so the trail never gains duplicates.
         applyProjectToEditor(opened, restored, {
           navigate: !options?.replaceUrl,
           seededEmpty: recoveredEmpty,
-          editorOverride: options?.editorOverride,
         });
         return true;
       } finally {
@@ -2393,7 +1794,6 @@ function App() {
   const handleCreateProject = useCallback(
     async ({
       name,
-      editorStyle,
       template,
       selectedTemplate,
     }: NewProjectSubmitPayload): Promise<boolean | void> => {
@@ -2411,7 +1811,7 @@ function App() {
         return false;
       }
 
-      let resolvedStyle: EditorStyle = editorStyle;
+      const resolvedStyle: EditorStyle = 'plain';
       let projectType: ProjectType = 'plain';
       let entry: string | undefined;
       let files: ProjectFile[];
@@ -2419,7 +1819,6 @@ function App() {
       if (template === 'template' && selectedTemplate) {
         const rawType = selectedTemplate.meta.projectType || 'plain';
         projectType = rawType === 'nextjs' ? 'react' : rawType;
-        resolvedStyle = projectType === 'plain' ? editorStyle : 'vscode';
         if (selectedTemplate.payload && 'files' in selectedTemplate.payload) {
           files = selectedTemplate.payload.files.map((f) => ({
             path: f.path,
@@ -2451,13 +1850,11 @@ function App() {
           }
         }
       } else if (template === 'react' || template === 'vue') {
-        resolvedStyle = 'vscode';
         const scaffold = createProjectOfType(template);
         projectType = scaffold.projectType;
         entry = scaffold.entry;
         files = scaffold.files;
       } else if (template === 'empty') {
-        resolvedStyle = 'vscode';
         files = [];
       } else if (template === 'blank') {
         files = createPlainProject('', '', '').files;
@@ -2519,7 +1916,7 @@ function App() {
 
       const rawType = meta.projectType || 'plain';
       const projectType: ProjectType = rawType === 'nextjs' ? 'react' : rawType;
-      const editorStyle: EditorStyle = projectType === 'plain' ? 'plain' : 'vscode';
+      const editorStyle: EditorStyle = 'plain';
       let files: ProjectFile[];
       let entry: string | undefined;
 
@@ -2590,15 +1987,10 @@ function App() {
       // activeProjectIdRef.current between `deleteProjectRecord` awaiting and returning.
       // Only detach and clear state if the deleted project is still the active one.
       if (activeProjectIdRef.current === record.id) {
-        const { webcontainerService: wc } = await loadWebContainerService();
-        // Second re-check after await: another open may have raced ahead during loadWebContainerService()
-        if (activeProjectIdRef.current === record.id) {
-          wc.detachProject(record.id);
-          savedFilesRef.current = null;
-          writeActiveProjectId(null);
-          setActiveProjectId(null);
-          setActiveProject(null);
-        }
+        savedFilesRef.current = null;
+        writeActiveProjectId(null);
+        setActiveProjectId(null);
+        setActiveProject(null);
       }
       // A deleted recovery-screen id must not linger: the honesty effect
       // would otherwise keep correcting around a stale address.
@@ -2621,20 +2013,10 @@ function App() {
     }
     if (!isCurrentTransition(transition)) return;
 
-    // Flush any pending debounced WebContainer writes and detach project dev server
-    const { webcontainerService: wc } = await loadWebContainerService();
-    await wc.flushFileSync();
-    if (!isCurrentTransition(transition)) return;
-    wc.detachProject();
-
     savedFilesRef.current = null;
     writeActiveProjectId(null);
     setActiveProjectId(null);
     setActiveProject(null);
-    setFullStackProject(null);
-    setVsCodeReturn(null);
-    setIsVSCodeRoute(false);
-    setIsRestoringWorkspace(false);
     setUnavailableProjectId(null);
     navigateTo(PROJECTS_ROUTE);
 
@@ -2671,11 +2053,9 @@ function App() {
     void (async () => {
       const route = parseAppRoute();
       const routeId =
-        route.kind === 'editor' || route.kind === 'ide' || route.kind === 'project'
+        route.kind === 'editor' || route.kind === 'project'
           ? route.projectId
           : null;
-      const editorOverride =
-        route.kind === 'editor' ? 'plain' as const : route.kind === 'ide' ? 'vscode' as const : undefined;
       const id = routeId ?? readActiveProjectId();
       const record = id ? await getProject(id) : null;
       if (cancelled) return;
@@ -2685,24 +2065,14 @@ function App() {
           // The URL names a project this profile does not have.
           setActiveProjectId(null);
           setActiveProject(null);
-          setFullStackProject(null);
-          setVsCodeReturn(null);
-          setIsVSCodeRoute(false);
-          setIsRestoringWorkspace(false);
           setUnavailableProjectId(id ?? routeId);
           // A pointer naming the same dead id is tidied; a pointer to a
           // different (valid) project is left alone for dashboard recency.
           if (readActiveProjectId() === (id ?? routeId)) writeActiveProjectId(null);
         } else {
           // Legacy route, dead pointer: tidy it and stay on the dashboard.
-          // The IDE flags must also clear: a legacy /app/ide arrival renders
-          // the shell branch, which would otherwise shadow the dashboard.
           writeActiveProjectId(null);
           setActiveProjectId(null);
-          setFullStackProject(null);
-          setVsCodeReturn(null);
-          setIsVSCodeRoute(false);
-          setIsRestoringWorkspace(false);
         }
         setIsOpeningProject(false);
         return;
@@ -2729,7 +2099,6 @@ function App() {
       applyProjectToEditor(opened, files, {
         navigate: false,
         seededEmpty: files.length === 0,
-        editorOverride,
       });
       setIsOpeningProject(false);
     })();
@@ -2756,7 +2125,6 @@ function App() {
     if (
       route.kind === 'legacy-editor' ||
       route.kind === 'editor' ||
-      route.kind === 'ide' ||
       route.kind === 'project'
     ) {
       navigateReplace(PROJECTS_ROUTE);
@@ -2766,12 +2134,8 @@ function App() {
   /*
    * Autosave. Records the pending state on every change and writes it once edits
    * settle.
-   *
-   * The files come from `fullStackProject` when VS Code mode owns them and from
-   * `fileProject` otherwise, so both editors persist through one path rather than
-   * each needing its own.
    */
-  const projectFilesToPersist = fullStackProject?.files ?? fileProject.files;
+  const projectFilesToPersist = fileProject.files;
 
   useEffect(() => {
     if (!autoSaveEnabled || !activeProjectId || isOpeningProject) return;
@@ -2796,9 +2160,9 @@ function App() {
               at: Date.now(),
             };
             if (typeof window !== 'undefined') {
-              (window as unknown as Record<string, unknown>).__GBCODER_LAST_PERSIST__ = nextSignal;
+              (window as unknown as Record<string, unknown>).__STATIC_EDITOR_LAST_PERSIST__ = nextSignal;
               window.dispatchEvent(
-                new CustomEvent('gb-coder:autosave-complete', {
+                new CustomEvent('static-editor:autosave-complete', {
                   detail: { projectId: result.projectId, timestamp: nextSignal.at },
                 }),
               );
@@ -2821,12 +2185,8 @@ function App() {
    */
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        if (activeProjectId) {
-          void flushProjectSave();
-        } else if (fullStackProject && fullStackProject.files.length > 0) {
-          void saveWorkspace(fullStackProject, vsCodeReturn);
-        }
+      if (document.visibilityState === 'hidden' && activeProjectId) {
+        void flushProjectSave();
       }
     };
 
@@ -2838,7 +2198,7 @@ function App() {
       window.removeEventListener('pagehide', handleVisibilityChange);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [flushProjectSave, activeProjectId, fullStackProject, vsCodeReturn]);
+  }, [flushProjectSave, activeProjectId]);
 
   /* Non-blocking storage warnings (e.g. quota limit reached) and persistence request. */
   useEffect(() => {
@@ -2866,7 +2226,7 @@ function App() {
   const handleQuickScreenshot = useCallback(async () => {
     try {
       const capture = await capturePreview(previewRef.current, { format: 'png' });
-      downloadCapture(capture, captureFilename('png', project.currentProject?.name ?? 'gb-coder'));
+      downloadCapture(capture, captureFilename('png', project.currentProject?.name ?? 'static-editor'));
       toast.success('Screenshot saved.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Screenshot failed.');
@@ -2914,18 +2274,6 @@ function App() {
     { id: 'open-snapshot-manager', title: 'Open Snapshot Manager', section: 'Navigation', perform: () => setShowSnapshotManager(true) },
     { id: 'new-file', title: 'New Project', section: 'Files', perform: () => setShowNewProject(true) },
     { id: 'open-project', title: 'Open Project', section: 'Files', perform: () => handleReturnToDashboard() },
-    {
-      id: 'switch-editor-mode',
-      title: isVSCodeRoute ? 'Switch to Static Editor' : 'Switch to VS Code Mode',
-      section: 'View',
-      perform: () => {
-        if (isVSCodeRoute) {
-          void leaveVSCodeMode({ updateUrl: true });
-        } else {
-          void handleEnterVSCodeMode();
-        }
-      },
-    },
     { id: 'format-all', title: 'Format All Files', section: 'Editor', perform: async () => {
         await Promise.all([handleFormatHtml(), handleFormatCss(), handleFormatJavascript()]);
         toast.success('Code formatted.');
@@ -2978,13 +2326,6 @@ function App() {
       ...current,
       dependencies: { ...(current.dependencies ?? {}), [name]: version },
     }));
-    setFullStackProject((current) => {
-      if (!current) return current;
-      return {
-        ...current,
-        dependencies: { ...(current.dependencies ?? {}), [name]: version },
-      };
-    });
   }, []);
 
   const handleUnpinDependency = useCallback((name: string) => {
@@ -2993,24 +2334,11 @@ function App() {
       void removed;
       return { ...current, dependencies: rest };
     });
-    setFullStackProject((current) => {
-      if (!current) return current;
-      const { [name]: removed, ...rest } = current.dependencies ?? {};
-      void removed;
-      return { ...current, dependencies: rest };
-    });
   }, []);
 
-  const handleUpdatePackageFile = useCallback(
-    (path: string, content: string) => {
-      if (isVSCodeRoute || fullStackProject) {
-        handleFullStackFileChange(path, content);
-      } else {
-        setFileProject((current) => setFileContent(current, path, content));
-      }
-    },
-    [isVSCodeRoute, fullStackProject, handleFullStackFileChange],
-  );
+  const handleUpdatePackageFile = useCallback((path: string, content: string) => {
+    setFileProject((current) => setFileContent(current, path, content));
+  }, []);
 
   const handleNewProject = useCallback((projectType: ProjectType) => {
     setFileProject((current) => {
@@ -3164,9 +2492,9 @@ function App() {
     clearConsole();
 
     // Clear auto-save data
-    localStorage.removeItem('gb-coder-autosave');
+    localStorage.removeItem('static-editor-autosave');
     if (project.currentProject) {
-      localStorage.removeItem(`gb-coder-project-autosave-${project.currentProject.id}`);
+      localStorage.removeItem(`static-editor-project-autosave-${project.currentProject.id}`);
     }
 
     // Reset project name if exists
@@ -3436,7 +2764,7 @@ function App() {
             const capture = await capturePreview(previewRef.current, { format: target });
             downloadCapture(
               capture,
-              captureFilename(target, project.currentProject?.name ?? 'gb-coder'),
+              captureFilename(target, project.currentProject?.name ?? 'static-editor'),
             );
             toast.success(`Saved ${target.toUpperCase()}.`);
             voiceCommandService.speak('Export complete');
@@ -3457,7 +2785,7 @@ function App() {
           }
           try {
             const standalone = buildStandaloneHtml(fileProject, {
-              projectName: project.currentProject?.name ?? 'GB Coder Project',
+              projectName: project.currentProject?.name ?? 'Static Editor Project',
               externalLibraries,
             });
             downloadBlob(
@@ -3578,7 +2906,7 @@ function App() {
   const runVoiceCopy = useCallback(async () => {
     try {
       const standalone = buildStandaloneHtml(fileProject, {
-        projectName: project.currentProject?.name ?? 'GB Coder Project',
+        projectName: project.currentProject?.name ?? 'Static Editor Project',
         externalLibraries,
       });
       await navigator.clipboard.writeText(standalone);
@@ -3677,7 +3005,8 @@ function App() {
       }
 
       case 'open_panel': {
-        const target = (param as VoicePanelTarget) ?? 'console';
+        const target: 'console' | 'preview' | 'validator' =
+          param === 'preview' || param === 'validator' ? param : 'console';
         setRightPanelRequest({ tab: target, nonce: Date.now() });
         toast.success(`Opened the ${target} panel.`);
         voiceCommandService.speak(`${target} open`);
@@ -3766,8 +3095,8 @@ function App() {
 
       case 'sandbox_connect':
       case 'sandbox_stop':
-        toast('In-browser WebContainer is active.', { icon: '⚡' });
-        voiceCommandService.speak('WebContainer is active');
+        toast('Standalone Static Editor runs client-side previews only.');
+        voiceCommandService.speak('Standalone Static Editor uses browser preview');
         return;
 
       case 'help':
@@ -3932,10 +3261,10 @@ function App() {
           <h1 className="font-sans mb-3 text-display-md text-content-primary">Invalid preview link</h1>
           <p className="mb-6 text-sm text-content-muted">The code could not be loaded.</p>
           <a
-            href="https://code.ladestack.in"
+            href="/"
             className="quiet-btn-accent no-underline"
           >
-            Open LadeStack Coder
+            Open Static Editor
           </a>
         </div>
       </div>
@@ -4267,88 +3596,6 @@ function App() {
   }
 
   // Render main editor view
-  /*
-   * Full-stack projects get the VS Code style mode. Returned before the standard
-   * editor view so the multi-panel layout is bypassed entirely — the other
-   * project modes are completely unaffected by this branch.
-   */
-  /*
-   * Chosen by the *route*, not by whether a project happens to be in memory —
-   * that is what lets a refresh land back here. `fullStackProject` is still
-   * honoured alongside it so any existing way into the mode keeps working even if
-   * it did not move the URL.
-   */
-  if (isVSCodeRoute || fullStackProject) {
-    return (
-      /*
-       * No NavigationBar here, deliberately. VS Code mode is a full-screen shell
-       * with its own top bar, so the app's normal chrome would be a second,
-       * redundant header eating vertical space. `overflow-hidden` on a `h-screen`
-       * box is what stops the page itself from scrolling, which is the
-       * precondition for the mode's four independent scroll regions.
-       */
-      <div className="flex h-screen flex-col overflow-hidden bg-vsc-editor">
-        <div className="min-h-0 flex-1">
-          {isRestoringWorkspace ? (
-            /*
-             * The stored workspace is still being read. A loading state rather
-             * than the mode's empty state, because "No project loaded" would be
-             * wrong for a workspace that is one tick from appearing — and a
-             * message that contradicts itself a moment later is worse than a
-             * spinner.
-             */
-            <LazyFallback label="Restoring your workspace" variant="panel" />
-          ) : (
-            <Suspense fallback={<LazyFallback label="VS Code mode" variant="panel" />}>
-              <VSCodeMode
-                key={activeProjectId || 'vscode'}
-                project={fullStackProject ?? EMPTY_VSCODE_PROJECT}
-                entryReason={vsCodeReturn ? 'manual' : 'detected'}
-                onChangeFile={handleFullStackFileChange}
-                onCreateFile={handleFullStackCreateFile}
-                onRenameFile={handleFullStackRenameFile}
-                onDeleteFile={handleFullStackDeleteFile}
-                onDuplicateFile={handleFullStackDuplicateFile}
-                onExit={handleExitFullStack}
-                onAddImport={handleAddToFullStackProject}
-                onOpenDependencies={() => setShowDependencies(true)}
-                onOpenVoiceCommands={() => setShowVoiceCommands(true)}
-                onOpenProjects={() => void handleReturnToDashboard()}
-                fontFamily={getFontFamilyCSS(settings.editorFontFamily)}
-                fontSize={settings.editorFontSize}
-                persistSignal={persistSignal}
-                activeProjectId={activeProjectId}
-              />
-            </Suspense>
-          )}
-        </div>
-
-        {/*
-          The same panels the standard layout uses, rendered here too because this
-          branch returns before them. Reached from the mode's icon-only top bar.
-          Overlays rather than embedded tabs: these are built as full-screen
-          dialogs owned by App, and re-housing them would mean rebuilding them.
-        */}
-
-
-
-
-        {showVoiceCommands && (
-          <Suspense fallback={null}>
-            <VoiceCommandPanel
-              isOpen={showVoiceCommands}
-              onClose={() => setShowVoiceCommands(false)}
-              onVoiceFeedbackChange={(enabled) => updateSettings({ voiceFeedback: enabled })}
-              onContinuousChange={(enabled) => updateSettings({ voiceContinuous: enabled })}
-              onLanguageChange={(language) => updateSettings({ voiceLanguage: language })}
-            />
-          </Suspense>
-        )}
-
-        <Toaster position="bottom-right" />
-      </div>
-    );
-  }
 
   /*
    * A project is being resolved, but its files are still being read.
@@ -4625,7 +3872,6 @@ function App() {
           isDependenciesOpen={showDependencies}
           onOpenTemplates={() => setShowTemplates(true)}
           onOpenImport={() => setShowImport(true)}
-          onOpenVSCodeMode={handleEnterVSCodeMode}
           onOpenVoiceCommands={() => setShowVoiceCommands(true)}
           onOpenStatistics={() => setShowStats(true)}
           onOpenInjection={() => setShowInjectionManager(true)}
@@ -4854,12 +4100,6 @@ function App() {
                 )}
               </div>
               <div className="flex items-center gap-4">
-                {fullStackProject && (
-                  <span className="flex items-center gap-1 text-success">
-                    <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse"></span>
-                    Sandbox Connected
-                  </span>
-                )}
                 {autoSaveEnabled && (
                   <span>
                     {persistSignal ? `Saved ${new Date(persistSignal.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Saving...'}
@@ -4990,7 +4230,7 @@ function App() {
             resolvedVersions={Object.fromEntries(
               projectBundle.resolvedPackages.map((pkg) => [pkg.name, pkg.resolvedVersion ?? pkg.version]),
             )}
-            projectName={project.currentProject?.name ?? 'gb-coder-project'}
+            projectName={project.currentProject?.name ?? 'static-editor-project'}
             projectId={project.currentProject?.id}
             initialTab={exportModalTab}
           />
@@ -5016,7 +4256,7 @@ function App() {
             isOpen={showDeploy}
             onClose={() => setShowDeploy(false)}
             project={fileProject}
-            projectName={project.currentProject?.name ?? 'gb-coder-project'}
+            projectName={project.currentProject?.name ?? 'static-editor-project'}
             externalLibraries={externalLibraries}
             resolvedVersions={Object.fromEntries(
               projectBundle.resolvedPackages.map((pkg) => [pkg.name, pkg.resolvedVersion ?? pkg.version]),
@@ -5035,7 +4275,7 @@ function App() {
             isOpen={showGitHubSync}
             onClose={() => setShowGitHubSync(false)}
             project={fileProject}
-            projectName={project.currentProject?.name ?? 'gb-coder-project'}
+            projectName={project.currentProject?.name ?? 'static-editor-project'}
             externalLibraries={externalLibraries}
             resolvedVersions={Object.fromEntries(
               projectBundle.resolvedPackages.map((pkg) => [pkg.name, pkg.resolvedVersion ?? pkg.version]),

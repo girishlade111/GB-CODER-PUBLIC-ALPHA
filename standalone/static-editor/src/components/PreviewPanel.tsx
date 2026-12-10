@@ -345,7 +345,7 @@ ${safeJavascript}
 
     const heartbeatScript = safeMode ? '' : `<script>
       setInterval(() => {
-        window.parent.postMessage({ channel: 'gb-coder-preview-bridge', kind: 'heartbeat', runId: ${JSON.stringify(runId)} }, '*');
+        window.parent.postMessage({ channel: 'static-editor-preview-bridge', kind: 'heartbeat', runId: ${JSON.stringify(runId)} }, '*');
       }, 2000);
     </script>`;
 

@@ -46,7 +46,7 @@ export interface ZipProgress {
   currentFile?: string;
 }
 
-const DEFAULT_PROJECT_NAME = 'gb-coder-project';
+const DEFAULT_PROJECT_NAME = 'static-editor-project';
 
 /** Filesystem-safe project name. */
 export const sanitizeProjectName = (name: string | undefined): string => {

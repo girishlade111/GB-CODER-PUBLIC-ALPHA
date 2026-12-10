@@ -92,7 +92,10 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
 </html>`;
   }, [html, css, javascript]);
 
-  const editorUrl = `https://code.ladestack.in/?fork=${encodeURIComponent(shortId)}`;
+  const baseOrigin =
+    (import.meta.env?.VITE_PUBLIC_ORIGIN as string | undefined)?.trim().replace(/\/$/, '') ||
+    (typeof window !== 'undefined' ? window.location.origin : '');
+  const editorUrl = `${baseOrigin || ''}/?fork=${encodeURIComponent(shortId)}`;
 
   useEffect(() => {
     const previousHtmlOverflow = document.documentElement.style.overflow;
@@ -135,10 +138,10 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
           <h1 className="font-sans mb-3 text-[22px] font-medium">Preview unavailable</h1>
           <p className="mb-6 text-sm text-gray-400">{error}</p>
           <a
-            href="https://code.ladestack.in"
+            href={baseOrigin || '/'}
             className="inline-block rounded-lg bg-blue-500 px-4 py-2 text-sm font-medium text-white no-underline transition-colors hover:bg-blue-600"
           >
-            Go to LadeStack Coder
+            Go to Static Editor
           </a>
         </div>
       </div>
@@ -156,12 +159,12 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
 
       <div className="fixed bottom-3 right-3 z-[2147483647] flex items-center gap-2">
         <a
-          href="https://code.ladestack.in"
+          href={baseOrigin || '/'}
           target="_blank"
           rel="noopener noreferrer"
           className="rounded-full border border-white/10 bg-black/70 px-3 py-1.5 text-[11px] font-medium text-white/90 no-underline shadow-lg backdrop-blur-md transition-opacity hover:opacity-90"
         >
-          Built with LadeStack Coder
+          Built with Static Editor
         </a>
 
         <a

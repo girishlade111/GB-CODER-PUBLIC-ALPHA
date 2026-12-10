@@ -142,13 +142,6 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
     [name, existingProjects],
   );
 
-  const isTemplateMultiFile =
-    template === 'react' ||
-    template === 'vue' ||
-    (template === 'template' &&
-      selectedGalleryTemplate &&
-      selectedGalleryTemplate.meta.projectType !== 'plain');
-
   const selectStyle = (style: EditorStyle) => {
     setEditorStyle(style);
   };

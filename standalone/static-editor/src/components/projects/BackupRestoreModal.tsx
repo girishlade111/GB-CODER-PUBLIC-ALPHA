@@ -385,10 +385,10 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   >
                     <FolderArchive className="h-10 w-10 text-content-muted mb-3" />
                     <p className="text-sm font-semibold text-content-primary">
-                      Select or drop a GB Coder backup archive
+                      Select or drop a backup archive
                     </p>
                     <p className="text-xs text-content-secondary mt-1">
-                      Accepts <code className="text-accent">gb-coder-backup-*.zip</code>
+                      Accepts <code className="text-accent">static-editor-backup-*.zip</code> (and legacy <code className="text-accent">gb-coder-backup-*.zip</code>)
                     </p>
                     <button
                       type="button"

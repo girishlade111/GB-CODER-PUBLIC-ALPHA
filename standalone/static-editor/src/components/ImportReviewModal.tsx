@@ -74,13 +74,9 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
   const [fileSearchQuery, setFileSearchQuery] = useState('');
   const [showAllFiles, setShowAllFiles] = useState(false);
 
-  // Standalone Static Editor handles plain, React, and Vue projects directly.
-  const [editorStyle, setEditorStyle] = useState<EditorStyle>('plain');
-
-  // Update editor recommendation when kind is overridden
+  // Update kind override cleanly
   const handleKindChange = (newKind: DetectedProjectKind) => {
     setKind(newKind);
-    setEditorStyle('plain');
   };
 
   useEffect(() => {
@@ -310,7 +306,6 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => setEditorStyle('plain')}
               data-testid="import-editor-plain"
               className="flex w-full items-center gap-2 p-2.5 rounded-lg border border-accent bg-accent-subtle/30 text-left text-xs text-content-primary ring-1 ring-accent"
             >

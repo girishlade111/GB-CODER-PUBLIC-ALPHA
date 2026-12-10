@@ -10,10 +10,10 @@
  * Compatible with Web Crypto API (`crypto.subtle`) and Node.js `node:crypto`.
  */
 export async function computeSha256(data: string | Uint8Array | ArrayBuffer): Promise<string> {
-  const bytes = typeof data === 'string'
+  const bytes: Uint8Array<ArrayBuffer> = typeof data === 'string'
     ? new TextEncoder().encode(data)
     : data instanceof Uint8Array
-      ? data
+      ? new Uint8Array(data)
       : new Uint8Array(data);
 
   // 1. Browser Web Crypto API

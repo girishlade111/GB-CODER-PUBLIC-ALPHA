@@ -11,7 +11,7 @@
  */
 
 /** Marks our messages so unrelated postMessage traffic is ignored. */
-export const CONSOLE_BRIDGE_CHANNEL = 'gb-coder-preview-bridge';
+export const CONSOLE_BRIDGE_CHANNEL = 'static-editor-preview-bridge';
 
 export type ConsoleLevel = 'log' | 'info' | 'warn' | 'error' | 'debug';
 

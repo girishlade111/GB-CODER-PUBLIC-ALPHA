@@ -62,7 +62,7 @@ const EnhancedConsole: React.FC<EnhancedConsoleProps> = ({
   html,
   css,
   javascript,
-  project,
+  project: _project,
   validation,
   isValidating,
   isValidationReady,

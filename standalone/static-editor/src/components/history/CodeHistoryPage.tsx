@@ -17,7 +17,7 @@ interface CodeHistoryPageProps {
 }
 
 const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selectionHistory = [] }) => {
-  const [codeFiles, setCodeFiles] = useLocalStorage<CodeFile[]>('gb-coder-history', []);
+  const [codeFiles, setCodeFiles] = useLocalStorage<CodeFile[]>('static-editor-history', []);
   const [searchQuery, setSearchQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState<'all' | 'html' | 'css' | 'javascript'>('all');
   const [sortBy, setSortBy] = useState<'date' | 'title' | 'language'>('date');
