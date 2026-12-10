@@ -138,21 +138,6 @@ const VoiceCommandPanel: React.FC<VoiceCommandPanelProps> = ({
     onContinuousChange?.(next);
   }, [voice.continuous, onContinuousChange]);
 
-  const handleLanguageSelect = useCallback(
-    (event: React.ChangeEvent<HTMLSelectElement>) => {
-      const next = event.target.value;
-      /*
-       * The service destroys and rebuilds the recognition instance and resumes
-       * listening itself. The panel used to stop and immediately restart here,
-       * which raced: the old instance's queued `onend` fired after the new
-       * session had started and reset it back to "not listening".
-       */
-      voiceCommandService.setLanguage(next);
-      onLanguageChange?.(next);
-    },
-    [onLanguageChange],
-  );
-
   if (!isOpen) return null;
 
   const statusLabel = (() => {
