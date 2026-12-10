@@ -437,11 +437,11 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
           )}
           <span className="min-w-0 flex-1">
             <span className="block font-medium text-content-primary">
-              {isSingleFile ? 'Download as ZIP (gb-coder.zip)' : 'Download All as ZIP (gb-coder.zip)'}
+              {isSingleFile ? 'Download as ZIP (static-editor.zip)' : 'Download All as ZIP (static-editor.zip)'}
             </span>
             <span className="block text-xs text-content-muted">
               {isSingleFile
-                ? 'Project files packaged into gb-coder.zip archive'
+                ? 'Project files packaged into static-editor.zip archive'
                 : `All files (${writtenFiles.map((f) => f.name).join(', ')}) bundled in a single ZIP archive.`}
             </span>
           </span>

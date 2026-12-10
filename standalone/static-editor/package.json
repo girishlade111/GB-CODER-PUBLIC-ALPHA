@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "lint": "eslint .",
-    "test": "node --test tests/standalone.test.mjs"
+    "test": "node --test tests/standalone.test.mjs tests/phase02-backend.test.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

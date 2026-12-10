@@ -32,7 +32,7 @@ export const sanitizePreferencesForCloud = (
   user_id: userId,
   editor_font_family: settings.editorFontFamily,
   editor_font_size: Math.min(32, Math.max(10, Math.round(settings.editorFontSize))),
-  theme: settings.theme === 'dark' ? 'dark' : 'light',
+  theme: 'light',
   auto_run_js: Boolean(settings.autoRunJS),
   preview_delay: Math.min(5000, Math.max(0, Math.round(settings.previewDelay))),
   voice_feedback: Boolean(settings.voiceFeedback),
