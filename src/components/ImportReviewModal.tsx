@@ -15,6 +15,7 @@ import { formatBytes } from '../services/projectArchiveService';
 import type { ImportPlan } from '../services/import/importEngine';
 import type { DetectedProjectKind } from '../services/import/projectDetection';
 import type { EditorStyle } from '../services/projects/projectDatabase';
+import { VscSelect } from './ui/vscPrimitives';
 
 /**
  * Confirmation and configuration step for an import.
@@ -113,7 +114,7 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
     });
   }, [files]);
 
-  const surface = isDark ? 'bg-surface-raised border-stroke-subtle' : 'bg-white border-gray-200';
+  const surface = 'bg-surface-raised border-stroke-subtle';
 
   const handleConfirmClick = () => {
     // Deliver structured payload with fallback to kind for legacy callers
@@ -136,7 +137,7 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
       data-testid="import-review"
     >
       <div
-        className={`flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border shadow-2xl my-6 ${surface}`}
+        className={`flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[6px] border shadow-[var(--vscode-shadow-dialog)] my-6 ${surface}`}
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-stroke-subtle px-6 py-4 shrink-0">
@@ -261,21 +262,21 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                 </span>
               </div>
 
-              <label className="flex items-center gap-1.5 text-xs text-content-secondary">
-                Override?
-                <select
-                  value={kind}
-                  onChange={(event) => handleKindChange(event.target.value as DetectedProjectKind)}
-                  data-testid="kind-override"
-                  className="rounded-lg border border-stroke-subtle bg-surface-base px-2 py-1 text-xs text-content-primary outline-none focus:border-accent"
-                >
-                  {OVERRIDE_KINDS.map((option) => (
-                    <option key={option} value={option}>
-                      {KIND_LABEL[option]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="flex items-center gap-2 text-xs text-content-secondary">
+                <span>Override?</span>
+                <div className="w-40">
+                  <VscSelect
+                    value={kind}
+                    onChange={(val) => handleKindChange(val as DetectedProjectKind)}
+                    ariaLabel="Override detected project framework"
+                    testId="kind-override"
+                    options={OVERRIDE_KINDS.map((option) => ({
+                      value: option,
+                      label: KIND_LABEL[option],
+                    }))}
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Signals / Evidence */}

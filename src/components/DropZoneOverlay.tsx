@@ -28,7 +28,7 @@ const DropZoneOverlay: React.FC<DropZoneOverlayProps> = ({ isDragging, isPrepari
       role="status"
       aria-live="polite"
     >
-      <div className="rounded-2xl border-2 border-dashed border-accent/70 bg-surface-raised/95 px-10 py-8 text-center shadow-2xl">
+      <div className="rounded-[6px] border-2 border-dashed border-accent/70 bg-surface-raised px-10 py-8 text-center shadow-[var(--vscode-shadow-dialog)]">
         {isPreparing ? (
           <>
             <Loader2 className="mx-auto mb-3 h-8 w-8 animate-spin text-accent" />

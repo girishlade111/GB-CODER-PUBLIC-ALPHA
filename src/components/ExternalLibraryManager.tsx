@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Search, Plus, Trash2, ExternalLink, Copy, Check } from 'lucide-react';
 import { ExternalLibrary } from '../services/externalLibraryService';
+import { VscSelect } from './ui/vscPrimitives';
 
 interface ExternalLibraryManagerProps {
   isOpen: boolean;
@@ -133,30 +134,34 @@ const ExternalLibraryManager: React.FC<ExternalLibraryManagerProps> = ({
               </div>
 
               {/* Custom Library Input */}
-              <div className="mb-6 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
-                <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-3">
+              <div className="mb-6 p-4 bg-surface-base border border-stroke-subtle rounded-[4px]">
+                <h4 className="text-sm font-medium text-content-primary mb-3">
                   Add Custom Library
                 </h4>
-                <div className="flex gap-2">
-                  <select
-                    value={customType}
-                    onChange={(e) => setCustomType(e.target.value as 'css' | 'js')}
-                    className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-dark-gray text-gray-900 dark:text-bright-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    <option value="css">CSS</option>
-                    <option value="js">JavaScript</option>
-                  </select>
+                <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                  <div className="w-32 shrink-0">
+                    <VscSelect
+                      value={customType}
+                      onChange={(val) => setCustomType(val as 'css' | 'js')}
+                      ariaLabel="Library type"
+                      testId="external-lib-type-select"
+                      options={[
+                        { value: 'css', label: 'CSS' },
+                        { value: 'js', label: 'JavaScript' },
+                      ]}
+                    />
+                  </div>
                   <input
                     type="url"
                     placeholder="Enter library URL..."
                     value={customUrl}
                     onChange={(e) => setCustomUrl(e.target.value)}
-                    className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-dark-gray text-gray-900 dark:text-bright-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="flex-1 px-3 py-1.5 border border-stroke-subtle rounded-[2px] bg-[var(--vscode-input-background)] text-xs text-content-primary focus:border-accent focus:outline-none"
                   />
                   <button
                     onClick={addCustomLibrary}
                     disabled={!customUrl.trim()}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white rounded-lg transition-colors flex items-center gap-2"
+                    className="px-4 py-1.5 bg-accent hover:bg-accent-hover disabled:opacity-40 text-accent-fg text-xs font-medium rounded-[4px] transition-colors flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     Add

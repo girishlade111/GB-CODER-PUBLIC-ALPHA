@@ -171,7 +171,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     >
       <div
         ref={modalRef}
-        className="w-full max-w-2xl rounded-xl border border-stroke-subtle bg-surface-base shadow-2xl text-content-primary overflow-hidden transition-all my-8"
+        className="w-full max-w-2xl rounded-[6px] border border-stroke-subtle bg-surface-raised shadow-[var(--vscode-shadow-dialog)] text-content-primary overflow-hidden transition-all my-8"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-stroke-subtle px-6 py-4 bg-surface-canvas">

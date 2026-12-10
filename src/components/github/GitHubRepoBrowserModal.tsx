@@ -14,6 +14,7 @@
  * - Intent-based token styling.
  */
 import React, { useState, useEffect, useMemo } from 'react';
+import { VscSelect } from '../ui/vscPrimitives';
 import {
   X,
   Github,
@@ -383,7 +384,7 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
       data-testid="github-repo-browser-modal"
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border border-stroke-subtle bg-surface-base shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl rounded-[6px] border border-stroke-subtle bg-surface-raised shadow-[var(--vscode-shadow-dialog)] overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -679,27 +680,19 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     {/* Branch Selection */}
                     <div>
-                      <label
-                        htmlFor="github-branch-select"
-                        className="block text-[11px] font-semibold text-content-secondary mb-1"
-                      >
-                        Branch
-                      </label>
-                      <div className="relative">
-                        <select
-                          id="github-branch-select"
-                          value={selectedBranch}
-                          onChange={(e) => setSelectedBranch(e.target.value)}
-                          disabled={isLoadingBranches || isImporting}
-                          className="w-full rounded-xl border border-stroke-subtle bg-surface-base px-3 py-1.5 text-xs text-content-primary outline-none focus:border-accent"
-                        >
-                          {branches.map((b) => (
-                            <option key={b} value={b}>
-                              {b} {b === selectedRepo.defaultBranch ? '(default)' : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      <VscSelect
+                        id="github-branch-select"
+                        label="Branch"
+                        ariaLabel="Branch"
+                        testId="github-branch-select"
+                        value={selectedBranch}
+                        disabled={isLoadingBranches || isImporting}
+                        onChange={(val) => setSelectedBranch(val)}
+                        options={branches.map((b) => ({
+                          value: b,
+                          label: b === selectedRepo.defaultBranch ? `${b} (default)` : b,
+                        }))}
+                      />
                     </div>
                   </div>
 

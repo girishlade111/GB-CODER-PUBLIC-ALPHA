@@ -39,6 +39,7 @@ import { describeCredential, forgetCredential, isEncryptionAvailable, readCreden
 import { byteLength, formatBytes } from '../services/projectArchiveService';
 import type { MultiFileProject } from '../types/files';
 import type { ExternalLibrary } from '../services/externalLibraryService';
+import { VscSelect } from './ui/vscPrimitives';
 
 interface GitHubSyncModalProps {
   isOpen: boolean;
@@ -619,25 +620,22 @@ const GitHubSyncModal: React.FC<GitHubSyncModalProps> = ({
         ) : (
           <>
             <div>
-              <label htmlFor="push-repo" className="text-xs font-medium uppercase tracking-wide text-content-muted">
-                Repository
-              </label>
-              <select
+              <VscSelect
                 id="push-repo"
+                label="Repository"
+                ariaLabel="Repository"
+                testId="github-push-repo-select"
                 value={repoFullName}
-                onChange={(event) => handleRepoChange(event.target.value)}
+                onChange={(val) => handleRepoChange(val)}
                 disabled={busy === 'push'}
-                className={`mt-2 ${fieldClass}`}
-              >
-                <option value="">Select a repository…</option>
-                {repos.map((repo) => (
-                  <option key={repo.fullName} value={repo.fullName}>
-                    {repo.fullName}
-                    {repo.private ? ' (private)' : ''}
-                    {repo.canPush ? '' : ' — read only'}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: 'Select a repository...' },
+                  ...repos.map((repo) => ({
+                    value: repo.fullName,
+                    label: `${repo.fullName}${repo.private ? ' (private)' : ''}${repo.canPush ? '' : ' (read only)'}`,
+                  })),
+                ]}
+              />
               {selected && !selected.canPush && (
                 <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-warning">
                   <AlertCircle className="mt-px h-3 w-3 shrink-0" />
@@ -650,26 +648,20 @@ const GitHubSyncModal: React.FC<GitHubSyncModalProps> = ({
             </div>
 
             <div>
-              <label htmlFor="push-branch" className="text-xs font-medium uppercase tracking-wide text-content-muted">
-                Branch
-              </label>
-              <select
+              <VscSelect
                 id="push-branch"
+                label="Branch"
+                ariaLabel="Push Branch"
+                testId="github-push-branch-select"
                 value={branch}
-                onChange={(event) => setBranch(event.target.value)}
+                onChange={(val) => setBranch(val)}
                 disabled={busy === 'push' || branches.length === 0}
-                className={`mt-2 ${fieldClass}`}
-              >
-                {branches.length === 0 ? (
-                  <option value="">No branches loaded</option>
-                ) : (
-                  branches.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))
-                )}
-              </select>
+                options={
+                  branches.length === 0
+                    ? [{ value: '', label: 'No branches loaded' }]
+                    : branches.map((name) => ({ value: name, label: name }))
+                }
+              />
             </div>
           </>
         )}
@@ -919,26 +911,20 @@ const GitHubSyncModal: React.FC<GitHubSyncModalProps> = ({
         </div>
 
         <div>
-          <label htmlFor="pull-branch" className="text-xs font-medium uppercase tracking-wide text-content-muted">
-            Branch
-          </label>
-          <select
+          <VscSelect
             id="pull-branch"
+            label="Branch"
+            ariaLabel="Pull Branch"
+            testId="github-pull-branch-select"
             value={pullBranch}
-            onChange={(event) => setPullBranch(event.target.value)}
+            onChange={(val) => setPullBranch(val)}
             disabled={busy === 'pull' || pullBranches.length === 0}
-            className={`mt-2 ${fieldClass}`}
-          >
-            {pullBranches.length === 0 ? (
-              <option value="">{parsed ? 'No branches loaded' : 'Enter a repository first'}</option>
-            ) : (
-              pullBranches.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))
-            )}
-          </select>
+            options={
+              pullBranches.length === 0
+                ? [{ value: '', label: parsed ? 'No branches loaded' : 'Enter a repository first' }]
+                : pullBranches.map((name) => ({ value: name, label: name }))
+            }
+          />
         </div>
 
         {repos.length > 0 && (

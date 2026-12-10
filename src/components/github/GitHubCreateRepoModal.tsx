@@ -196,7 +196,7 @@ export const GitHubCreateRepoModal: React.FC<GitHubCreateRepoModalProps> = ({
       data-testid="github-create-repo-modal"
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-stroke-subtle bg-surface-base shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-[6px] border border-stroke-subtle bg-surface-raised shadow-[var(--vscode-shadow-dialog)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
+import { VscSelect } from './ui/vscPrimitives';
 import {
   UNSUPPORTED_MESSAGE,
   VOICE_LANGUAGES,
@@ -304,22 +305,22 @@ const VoiceCommandPanel: React.FC<VoiceCommandPanelProps> = ({
             {voice.voiceFeedback ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
 
-          <label className="sr-only" htmlFor="voice-language">
-            Recognition language
-          </label>
-          <select
-            id="voice-language"
-            value={voice.language}
-            onChange={handleLanguageSelect}
-            title="Recognition language"
-          className="hidden sm:block text-xs rounded-md px-2 py-1.5 border outline-none bg-product-elevated border-stroke-dark text-content-on-dark-soft"
-          >
-            {VOICE_LANGUAGES.map((language) => (
-              <option key={language.code} value={language.code}>
-                {language.label}
-              </option>
-            ))}
-          </select>
+          <div className="hidden sm:block w-36">
+            <VscSelect
+              id="voice-language"
+              value={voice.language}
+              onChange={(val) => {
+                voiceCommandService.setLanguage(val);
+                onLanguageChange?.(val);
+              }}
+              ariaLabel="Recognition language"
+              testId="voice-language-select"
+              options={VOICE_LANGUAGES.map((language) => ({
+                value: language.code,
+                label: language.label,
+              }))}
+            />
+          </div>
 
           <button
             type="button"

@@ -406,15 +406,15 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
       data-testid="command-palette-modal"
     >
       <div
-        className="w-[600px] max-w-[95vw] shadow-2xl rounded-[6px] overflow-hidden border border-[#3c3c3c] bg-[#1f1f1f] text-[#cccccc] font-sans"
+        className="w-[600px] max-w-[95vw] shadow-[var(--vscode-shadow-dialog)] rounded-[6px] overflow-hidden border border-[var(--vscode-menu-border)] bg-[var(--vscode-menu-background)] text-[var(--vscode-menu-foreground)] font-sans"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Input Header */}
-        <div className="p-2 border-b border-[#2b2b2b] bg-[#1f1f1f]">
+        <div className="p-2 border-b border-[var(--vscode-sideBar-border)] bg-[var(--vscode-editor-background)]">
           <input
             ref={inputRef}
             type="text"
-            className="w-full bg-[#313131] border border-[#3c3c3c] focus:border-[#0078d4] rounded-[3px] px-2.5 py-1 text-[13px] text-white placeholder-[#858585] outline-none font-sans"
+            className="w-full bg-[var(--vscode-input-background)] border border-[var(--vscode-input-border)] focus:border-[var(--vscode-focusBorder)] rounded-[2px] px-2.5 py-1 text-[13px] text-[var(--vscode-input-foreground)] placeholder-[var(--vscode-input-placeholderForeground)] outline-none font-sans"
             placeholder={
               isCommandMode
                 ? 'Type a command or search...'
@@ -435,7 +435,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
           {Object.entries(grouped).map(([section, items]) => (
             <div key={section} className="mb-1">
               {section !== 'general' && (
-                <div className="flex items-center justify-between px-3 py-1 text-[11px] text-[#858585]">
+                <div className="flex items-center justify-between px-3 py-1 text-[11px] text-[var(--vscode-tab-inactiveForeground)]">
                   <span className="font-medium">{section}</span>
                 </div>
               )}
@@ -451,8 +451,8 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                     aria-selected={isSelected}
                     className={`flex items-center justify-between px-2.5 py-1.5 mx-1 rounded-[2px] cursor-pointer text-[12px] transition-colors ${
                       isSelected
-                        ? 'bg-[#04395e] text-white font-normal'
-                        : 'text-[#cccccc] hover:bg-[#2a2d2e]'
+                        ? 'bg-[var(--vscode-list-activeSelectionBackground)] text-[var(--vscode-list-activeSelectionForeground)] font-normal'
+                        : 'text-[var(--vscode-menu-foreground)] hover:bg-[var(--vscode-list-hoverBackground)]'
                     }`}
                     onClick={() => {
                       if (!item.disabled) item.onSelect();
@@ -463,9 +463,11 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                       <span className="shrink-0 flex items-center justify-center">
                         {item.icon}
                       </span>
-                      <span className="truncate text-white font-normal">{item.title}</span>
+                      <span className={`truncate font-normal ${isSelected ? 'text-[var(--vscode-list-activeSelectionForeground)]' : 'text-[var(--vscode-menu-foreground)]'}`}>
+                        {item.title}
+                      </span>
                       {item.subtitle && (
-                        <span className="truncate text-[11px] text-[#858585] ml-1">
+                        <span className={`truncate text-[11px] ml-1 ${isSelected ? 'text-[var(--vscode-list-activeSelectionForeground)] opacity-80' : 'text-[var(--vscode-tab-inactiveForeground)]'}`}>
                           {item.subtitle}
                         </span>
                       )}
@@ -474,7 +476,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                     {item.shortcut && (
                       <span
                         className={`text-[11px] shrink-0 ml-3 font-mono ${
-                          isSelected ? 'text-white' : 'text-[#858585]'
+                          isSelected ? 'text-[var(--vscode-list-activeSelectionForeground)]' : 'text-[var(--vscode-tab-inactiveForeground)]'
                         }`}
                       >
                         {item.shortcut}
@@ -487,7 +489,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
           ))}
 
           {displayItems.length === 0 && (
-            <div className="px-4 py-8 text-center text-xs text-[#858585] font-sans">
+            <div className="px-4 py-8 text-center text-xs text-[var(--vscode-tab-inactiveForeground)] font-sans">
               No matching {isCommandMode ? 'commands' : 'files'} found for "{cleanQuery}"
             </div>
           )}

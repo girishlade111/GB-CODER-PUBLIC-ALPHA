@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Search, Clock, Save, Download, Trash2, Edit2, RotateCcw, Eye, Database } from 'lucide-react';
 import { useSnapshots } from '../hooks/useSnapshots';
 import { Snapshot } from '../services/snapshotService';
+import { VscSelect } from './ui/vscPrimitives';
 
 interface SnapshotManagerModalProps {
   isOpen: boolean;
@@ -18,7 +19,6 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
   onPreview
 }) => {
   const { snapshots, deleteSnapshot, renameSnapshot, exportProject } = useSnapshots();
-  const isDark = true;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'name'>('newest');
@@ -75,92 +75,80 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
 
   const content = (
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none animate-in fade-in duration-100">
-      <div className={`w-full max-w-4xl h-[80vh] flex flex-col rounded-xl shadow-2xl border ${
-        isDark ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'
-      }`}>
+      <div className="w-full max-w-4xl h-[80vh] flex flex-col rounded-[6px] shadow-[var(--vscode-shadow-dialog)] border border-stroke-subtle bg-surface-raised">
         {/* Header */}
-        <div className={`flex items-center justify-between p-4 border-b ${isDark ? 'border-gray-800' : 'border-gray-200'}`}>
+        <div className="flex items-center justify-between p-4 border-b border-stroke-subtle bg-surface-base">
           <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-lg ${isDark ? 'bg-blue-500/20' : 'bg-blue-100'}`}>
-              <Database className={`w-5 h-5 ${isDark ? 'text-blue-400' : 'text-blue-600'}`} />
+            <div className="p-2 rounded-[4px] bg-accent-subtle">
+              <Database className="w-5 h-5 text-accent" />
             </div>
             <div>
-              <h2 className={`font-sans text-xl font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
+              <h2 className="font-sans text-xl font-medium text-content-primary">
                 Snapshot Manager
               </h2>
-              <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+              <p className="text-sm text-content-muted">
                 {snapshots.length} / 50 snapshots used
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className={`p-2 rounded-lg transition-colors ${
-              isDark ? 'hover:bg-gray-800 text-gray-400 hover:text-white' : 'hover:bg-gray-100 text-gray-500 hover:text-gray-900'
-            }`}
+            className="p-2 rounded-[4px] transition-colors hover:bg-surface-hover text-content-muted hover:text-content-primary"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Toolbar */}
-        <div className={`p-4 flex gap-4 border-b ${isDark ? 'border-gray-800' : 'border-gray-200'}`}>
-          <div className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border ${
-            isDark ? 'bg-gray-950 border-gray-800' : 'bg-gray-50 border-gray-200'
-          }`}>
-            <Search className={`w-4 h-4 ${isDark ? 'text-gray-500' : 'text-gray-400'}`} />
+        <div className="p-4 flex flex-wrap items-center gap-3 border-b border-stroke-subtle">
+          <div className="flex-1 min-w-[200px] flex items-center gap-2 px-3 py-1.5 rounded-[2px] border bg-[var(--vscode-input-background)] border-stroke-subtle">
+            <Search className="w-4 h-4 text-content-muted" />
             <input
               type="text"
               placeholder="Search snapshots..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={`flex-1 bg-transparent border-none outline-none text-sm ${
-                isDark ? 'text-white placeholder-gray-500' : 'text-gray-900 placeholder-gray-400'
-              }`}
+              className="flex-1 bg-transparent border-none outline-none text-sm text-content-primary placeholder:text-content-muted"
             />
           </div>
-          
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className={`px-3 py-2 rounded-lg border text-sm outline-none ${
-              isDark 
-                ? 'bg-gray-950 border-gray-800 text-white' 
-                : 'bg-gray-50 border-gray-200 text-gray-900'
-            }`}
-          >
-            <option value="newest">Newest First</option>
-            <option value="oldest">Oldest First</option>
-            <option value="name">Name A-Z</option>
-          </select>
+
+          <div className="w-44">
+            <VscSelect
+              value={sortBy}
+              onChange={(val) => setSortBy(val as typeof sortBy)}
+              ariaLabel="Sort snapshots"
+              testId="snapshot-sort-select"
+              options={[
+                { value: 'newest', label: 'Newest First' },
+                { value: 'oldest', label: 'Oldest First' },
+                { value: 'name', label: 'Name A-Z' },
+              ]}
+            />
+          </div>
         </div>
 
         {/* List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {filteredAndSortedSnapshots.length === 0 ? (
-            <div className={`text-center py-12 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+            <div className="text-center py-12 text-content-muted">
               <Database className="w-12 h-12 mx-auto mb-3 opacity-20" />
               <p>No snapshots found</p>
             </div>
           ) : (
             filteredAndSortedSnapshots.map(snapshot => (
-              <div 
+              <div
                 key={snapshot.id}
-                className={`group flex items-center justify-between p-4 rounded-lg border transition-all ${
-                  isDark 
-                    ? 'border-gray-800 hover:border-gray-700 bg-gray-800/30' 
-                    : 'border-gray-200 hover:border-gray-300 bg-white'
-                }`}
+                className="group flex items-center justify-between p-4 rounded-[4px] border border-stroke-subtle hover:border-stroke-strong bg-surface-base transition-colors"
               >
                 <div className="flex items-center gap-4">
-                  <div className={`p-2 rounded-full ${
-                    snapshot.isAuto 
-                      ? (isDark ? 'bg-orange-500/10 text-orange-400' : 'bg-orange-100 text-orange-600')
-                      : (isDark ? 'bg-blue-500/10 text-blue-400' : 'bg-blue-100 text-blue-600')
+                  <div className={`p-2 rounded-[4px] ${
+                    snapshot.isAuto
+                      ? 'bg-warning/15 text-warning'
+                      : 'bg-accent-subtle text-accent'
                   }`}>
                     {snapshot.isAuto ? <Clock className="w-5 h-5" /> : <Save className="w-5 h-5" />}
                   </div>
-                  
+
                   <div>
                     {editingId === snapshot.id ? (
                       <input
@@ -169,70 +157,60 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
                         onChange={(e) => setEditName(e.target.value)}
                         onBlur={() => saveRename(snapshot.id)}
                         onKeyDown={(e) => e.key === 'Enter' && saveRename(snapshot.id)}
-                        className={`text-base font-semibold px-2 py-0.5 rounded border outline-none ${
-                          isDark ? 'bg-gray-950 border-blue-500 text-white' : 'bg-white border-blue-500 text-gray-900'
-                        }`}
+                        className="text-base font-semibold px-2 py-0.5 rounded-[2px] border border-accent bg-[var(--vscode-input-background)] text-content-primary outline-none"
                       />
                     ) : (
-                      <h3 className={`text-base font-semibold flex items-center gap-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                      <h3 className="text-base font-semibold flex items-center gap-2 text-content-primary">
                         {snapshot.name}
-                        <button 
+                        <button
                           onClick={() => handleRename(snapshot.id, snapshot.name)}
-                          className={`opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-gray-500/20 text-gray-500 transition-all`}
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded-[2px] hover:bg-surface-hover text-content-muted transition-all"
                         >
                           <Edit2 className="w-3 h-3" />
                         </button>
                       </h3>
                     )}
-                    
-                    <div className={`flex items-center gap-4 mt-1 text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+
+                    <div className="flex items-center gap-4 mt-1 text-xs text-content-muted">
                       <span>{new Date(snapshot.timestamp).toLocaleString()}</span>
-                      <span>•</span>
+                      <span>|</span>
                       <span>{snapshot.projectState.project.projectType}</span>
-                      <span>•</span>
+                      <span>|</span>
                       <span>{snapshot.projectState.project.files.length} files</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-2 opacity-80 sm:opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
                     onClick={() => onPreview(snapshot)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                      isDark ? 'bg-gray-800 hover:bg-gray-700 text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                    }`}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-stroke-subtle text-xs font-medium bg-surface-raised hover:bg-surface-hover text-content-primary transition-colors"
                   >
                     <Eye className="w-4 h-4" />
                     Preview
                   </button>
-                  
+
                   <button
                     onClick={() => onRestore(snapshot)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                      isDark ? 'bg-blue-500/20 hover:bg-blue-500/30 text-blue-400' : 'bg-blue-100 hover:bg-blue-200 text-blue-700'
-                    }`}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium bg-accent-subtle hover:bg-accent hover:text-accent-fg text-accent transition-colors"
                   >
                     <RotateCcw className="w-4 h-4" />
                     Restore
                   </button>
 
-                  <div className={`w-px h-6 mx-1 ${isDark ? 'bg-gray-800' : 'bg-gray-200'}`} />
+                  <div className="w-px h-6 mx-1 bg-stroke-subtle" />
 
                   <button
                     onClick={() => handleExport(snapshot)}
-                    className={`p-1.5 rounded-lg transition-colors ${
-                      isDark ? 'hover:bg-gray-800 text-gray-400 hover:text-white' : 'hover:bg-gray-100 text-gray-500 hover:text-gray-900'
-                    }`}
+                    className="p-1.5 rounded-[4px] transition-colors hover:bg-surface-hover text-content-muted hover:text-content-primary"
                     title="Export"
                   >
                     <Download className="w-4 h-4" />
                   </button>
-                  
+
                   <button
                     onClick={() => deleteSnapshot(snapshot.id)}
-                    className={`p-1.5 rounded-lg transition-colors ${
-                      isDark ? 'hover:bg-red-500/20 text-gray-400 hover:text-red-400' : 'hover:bg-red-50 text-gray-500 hover:text-red-600'
-                    }`}
+                    className="p-1.5 rounded-[4px] transition-colors hover:bg-danger/15 text-content-muted hover:text-danger"
                     title="Delete"
                   >
                     <Trash2 className="w-4 h-4" />

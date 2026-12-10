@@ -411,22 +411,18 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm"
     >
       <div
-        className={`w-full max-w-7xl h-[92vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border ${
-          isDark ? 'bg-surface-raised border-stroke-subtle' : 'bg-white border-gray-200'
-        }`}
+        className="w-full max-w-7xl h-[92vh] rounded-[6px] shadow-[var(--vscode-shadow-dialog)] flex flex-col overflow-hidden border border-stroke-subtle bg-surface-raised"
       >
         {/* Header */}
         <div
-          className={`flex items-center justify-between px-5 py-3.5 border-b shrink-0 ${
-            isDark ? 'border-stroke-subtle bg-surface-raised' : 'border-gray-200 bg-gray-50'
-          }`}
+          className="flex items-center justify-between px-5 py-3.5 border-b border-stroke-subtle bg-surface-base shrink-0"
         >
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-accent-subtle text-accent rounded-xl">
+            <div className="p-2 bg-accent-subtle text-accent rounded-[4px]">
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <h2 className={`font-sans text-base font-semibold ${isDark ? 'text-white' : 'text-gray-900'}`}>
+              <h2 className="font-sans text-base font-semibold text-content-primary">
                 Template Library
               </h2>
               <p className="text-xs text-content-muted">
