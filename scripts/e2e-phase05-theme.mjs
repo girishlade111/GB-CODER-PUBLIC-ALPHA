@@ -76,6 +76,7 @@ async function run() {
     // 2. Toggle to Light Modern + VscSelect keyboard parity
     const toggleBtn = page.locator('[data-testid="theme-toggle-btn"]');
     await toggleBtn.click();
+    await page.waitForTimeout(250);
 
     const lightCheck = await page.evaluate(() => {
       const root = document.documentElement;
@@ -84,12 +85,14 @@ async function run() {
       return {
         theme: root.getAttribute('data-theme'),
         stored: localStorage.getItem('gbcoder_theme'),
+        accentVar: getComputedStyle(root).getPropertyValue('--accent').trim(),
         dashBg: dash ? getComputedStyle(dash).backgroundColor : null,
         accentBg: primaryBtn ? getComputedStyle(primaryBtn).backgroundColor : null,
       };
     });
     assert.equal(lightCheck.theme, 'light');
     assert.equal(lightCheck.stored, 'light');
+    assert.equal(lightCheck.accentVar, '#005fb8');
     assert.equal(lightCheck.dashBg, 'rgb(252, 252, 252)');
     assert.equal(lightCheck.accentBg, 'rgb(0, 95, 184)');
     results.push('2. Light Modern toggle verified (#fcfcfc canvas, #005fb8 accent): PASS');
