@@ -14,13 +14,8 @@ import React, {
  * imported module". See src/utils/loadChunk.ts.
  */
 import { lazyWithRecovery, loadChunk } from './utils/loadChunk';
-import { Code2, Eye, Share2, Download, Rocket, Github } from 'lucide-react';
 // Phase 1: Critical components - loaded immediately (not lazy)
 import NavigationBar from './components/NavigationBar';
-import AppSidebar from './components/AppSidebar';
-import EditorPanel from './components/EditorPanel';
-import TabbedRightPanel from './components/TabbedRightPanel';
-import Tooltip from './components/ui/Tooltip';
 import LazyFallback from './components/ui/LazyFallback';
 import DropZoneOverlay from './components/DropZoneOverlay';
 import { useImportDrop } from './hooks/useImportDrop';
@@ -28,12 +23,11 @@ import { useImportDrop } from './hooks/useImportDrop';
  * VS Code mode's route and its persistence layer.
  *
  * Both are imported eagerly, and deliberately: the very first render has to know
- * whether the URL addresses VS Code mode, and starting that decision in an effect
- * would show the standard editor for a frame first. Neither module names anything
+ * whether the URL addresses VS Code mode. Neither module names anything
  * from the full-stack feature, so this does not pull that chunk into the initial
  * payload — `npm run verify:bundle` enforces that.
  */
-import { EDITOR_ROUTE, PROJECTS_ROUTE, VSCODE_ROUTE, isVSCodeModePath, navigateReplace, navigateTo, parseAppRoute, projectEditorUrl, projectIdeUrl } from './utils/appRoutes';
+import { EDITOR_ROUTE, PROJECTS_ROUTE, VSCODE_ROUTE, isVSCodeModePath, navigateReplace, navigateTo, parseAppRoute, projectIdeUrl } from './utils/appRoutes';
 import {
   clearWorkspace,
   loadWorkspace,
@@ -48,7 +42,6 @@ import {
  * feature, so the initial payload is unaffected.
  */
 import {
-  EditorStyle,
   FileSnapshot,
   ProjectRecord,
   createProject as createProjectRecord,
@@ -61,9 +54,15 @@ import {
   snapshotOf,
   suggestProjectName,
   touchProject,
-  updateProjectEditorPreference,
   writeActiveProjectId,
 } from './services/projects/projectDatabase';
+import {
+  convertLegacyPlainFilesToWorkspace,
+  downloadLegacyProjectZip,
+  downloadPortableStaticEditorBackup,
+  isLegacyPlainProject,
+  migrateLegacyProjectToVSCode,
+} from './services/projects/legacyProjectMigration';
 import { storagePersistenceService } from './services/storagePersistenceService';
 /*
  * Not lazy, deliberately. The dashboard is the first screen on a cold start, so
@@ -88,39 +87,11 @@ import type { DiffFile } from './components/AiDiffModal';
 const AiDiffModal = lazyWithRecovery(() => import('./components/AiDiffModal'));
 const VoiceCommandPanel = lazyWithRecovery(() => import('./components/VoiceCommandPanel'));
 const TemplateSelectorModal = lazyWithRecovery(() => import('./components/TemplateSelectorModal'));
-const CodeStatsDashboard = lazyWithRecovery(() => import('./components/CodeStatsDashboard'));
-const CustomInjectionManager = lazyWithRecovery(() => import('./components/CustomInjectionManager'));
-const WelcomeTourModal = lazyWithRecovery(() => import('./components/WelcomeTourModal'));
 const AuthCallback = lazyWithRecovery(() => import('./components/auth/AuthCallback'));
 
-/*
- * Everything past the core HTML/CSS/JS editor is a separate chunk, fetched the
- * first time the user reaches for it. The sidebar entries that open these are
- * plain icons and labels in the core bundle, so the shell is complete on first
- * paint while none of this code is.
- */
-const FileExplorer = lazyWithRecovery(() => import('./components/FileExplorer'));
 const DependenciesPanel = lazyWithRecovery(() => import('./components/DependenciesPanel'));
-const MultiFileEditor = lazyWithRecovery(() => import('./components/MultiFileEditor'));
-const ExportShareModal = lazyWithRecovery(() => import('./components/ExportShareModal'));
 const ImportModal = lazyWithRecovery(() => import('./components/ImportModal'));
-/*
- * Publishing dialogs. Each pulls in its own provider SDK surface (JSZip for
- * Netlify, WebCrypto plus GitHub's API shape) and neither is on the path of
- * editing, so both stay out of the first paint.
- */
-const DeployModal = lazyWithRecovery(() => import('./components/DeployModal'));
-const GitHubSyncModal = lazyWithRecovery(() => import('./components/GitHubSyncModal'));
 const PreviewSharePage = lazyWithRecovery(() => import('./components/PreviewSharePage'));
-/*
- * `/mpreview/:id` — the page a phone reaches by scanning the QR code in the
- * preview toolbar. Also a distinct chunk from `PreviewSharePage`: a phone on the
- * LAN should not download the desktop app to render a preview, and vice versa.
- */
-const MobileStandalonePreview = lazyWithRecovery(
-  () => import('./pages/MobileStandalonePreview'),
-  'Mobile preview',
-);
 const LivePreviewPopoutPage = lazyWithRecovery(
   () => import('./components/preview/LivePreviewPopoutPage'),
   'Live preview popout',
@@ -148,9 +119,6 @@ const VSCodeMode = lazyWithRecovery(
 // (EnhancedConsole is used inside TabbedRightPanel, not here directly)
 
 // Phase 3: Deferred - lazy loaded after high priority components
-const SnippetsSidebar = lazyWithRecovery(() => import('./components/SnippetsSidebar'));
-const ExternalLibraryManager = lazyWithRecovery(() => import('./components/ExternalLibraryManager'));
-const CodeHistoryPage = lazyWithRecovery(() => import('./components/history/CodeHistoryPage'));
 const AboutPage = lazyWithRecovery(() => import('./components/pages/AboutPage'));
 const DocumentationPage = lazyWithRecovery(() => import('./components/pages/DocumentationPage'));
 const PrivacyPolicyPage = lazyWithRecovery(() => import('./components/pages/PrivacyPolicyPage'));
@@ -158,9 +126,8 @@ const TermsOfServicePage = lazyWithRecovery(() => import('./components/pages/Ter
 const CookiePolicyPage = lazyWithRecovery(() => import('./components/pages/CookiePolicyPage'));
 const DisclaimerPage = lazyWithRecovery(() => import('./components/pages/DisclaimerPage'));
 const ContactPage = lazyWithRecovery(() => import('./components/pages/ContactPage'));
-const ExtensionsMarketplace = lazyWithRecovery(() => import('./components/ExtensionsMarketplace'));
-const SettingsModal = lazyWithRecovery(() => import('./components/SettingsModal'));
-const HistoryPanel = lazyWithRecovery(() => import('./components/HistoryPanel'));
+const ExternalLibraryManager = lazyWithRecovery(() => import('./components/ExternalLibraryManager'));
+const CodeHistoryPage = lazyWithRecovery(() => import('./components/history/CodeHistoryPage'));
 const KeyboardShortcutsHelp = lazyWithRecovery(() => import('./components/KeyboardShortcutsHelp'));
 const CommandPalette = lazyWithRecovery(() => import('./components/CommandPalette'));
 
@@ -748,7 +715,14 @@ function App() {
    */
   const [isVSCodeRoute, setIsVSCodeRoute] = useState<boolean>(() => {
     const route = parseAppRoute();
-    return route.kind === 'ide' || isVSCodeModePath();
+    return (
+      route.kind === 'ide' ||
+      route.kind === 'editor' ||
+      route.kind === 'project' ||
+      ((route.kind === 'legacy-editor' || route.kind === 'legacy-ide') &&
+        readActiveProjectId() !== null) ||
+      isVSCodeModePath()
+    );
   });
   /**
    * True while the stored workspace is being read back.
@@ -812,6 +786,11 @@ function App() {
    * safe recovery screen — never another project, never an editor.
    */
   const [unavailableProjectId, setUnavailableProjectId] = useState<string | null>(null);
+  const [legacyMigrationRecovery, setLegacyMigrationRecovery] = useState<{
+    record: ProjectRecord;
+    files: ProjectFile[];
+    reason: string;
+  } | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [isProjectListLoading, setIsProjectListLoading] = useState<boolean>(true);
   const [showNewProject, setShowNewProject] = useState<boolean>(
@@ -862,7 +841,7 @@ function App() {
    * binding is always the current one. Avoids moving the open flow.
    */
   const handleOpenProjectRef = React.useRef<
-    ((record: ProjectRecord, options?: { replaceUrl?: boolean; editorOverride?: EditorStyle }) => Promise<boolean>) | null
+    ((record: ProjectRecord, options?: { replaceUrl?: boolean }) => Promise<boolean>) | null
   >(null);
   /** Seeded starter array of a recovered-empty project: not auto-persisted until edited. */
   const seededFilesRef = React.useRef<ProjectFile[] | null>(null);
@@ -1052,12 +1031,22 @@ function App() {
           return;
         }
 
-        codeHistory.saveState({ html, css, javascript }, 'Forked shared preview');
-        setHtml(sharedCode.html);
-        setCss(sharedCode.css);
-        setJavascript(sharedCode.javascript);
+        const forkedPlain = createPlainProject(sharedCode.html, sharedCode.css, sharedCode.javascript);
+        const migrated = convertLegacyPlainFilesToWorkspace(forkedPlain.files, {
+          projectType: 'plain',
+        });
+        const forkedProject: MultiFileProject = {
+          projectType: 'plain',
+          files: migrated.files,
+        };
+        setFileProject(forkedProject);
+        setFullStackProject(forkedProject);
+        setVsCodeReturn({ projectType: 'plain' });
+        setIsVSCodeRoute(true);
+        setIsRestoringWorkspace(false);
+        navigateTo(VSCODE_ROUTE);
         clearConsole();
-        toast.success('Preview opened in editor.');
+        toast.success('Preview opened in VS Code IDE.');
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : String(error);
         if (mode === 'preview') {
@@ -1404,62 +1393,36 @@ function App() {
     (
       record: ProjectRecord,
       files: ProjectFile[],
-      options: { navigate: boolean; seededEmpty?: boolean; editorOverride?: EditorStyle },
+      options: { navigate: boolean; seededEmpty?: boolean },
     ) => {
+      const normalizedFiles =
+        record.projectType === 'plain' && files.length > 0
+          ? convertLegacyPlainFilesToWorkspace(files, {
+              projectName: record.name,
+              projectType: record.projectType,
+            }).files
+          : files;
+
       const project: MultiFileProject = {
         projectType: record.projectType,
-        files,
+        files: normalizedFiles,
         entry: record.entry,
       };
 
-      /*
-       * A recovered-empty project is seeded with starter content that was
-       * never persisted. Baselining against an EMPTY snapshot (rather than
-       * the starter) means the first save writes the starter without ever
-       * deleting unknown paths — and the tabs honestly show unsaved dots
-       * until that first commit lands.
-       */
-      savedFilesRef.current = options.seededEmpty ? new Map() : snapshotOf(files);
+      savedFilesRef.current = options.seededEmpty ? new Map() : snapshotOf(normalizedFiles);
       pendingProjectSaveRef.current = null;
-      /*
-       * A seeded starter is a draft until the user touches it: the persist
-       * effect below skips scheduling while the files are still exactly this
-       * array, so opening a fileless project never auto-persists scaffold
-       * over store content a transient read failure may have hidden. The
-       * first keystroke changes the array identity and persists normally.
-       */
-      seededFilesRef.current = options.seededEmpty ? files : null;
+      seededFilesRef.current = options.seededEmpty ? normalizedFiles : null;
 
-      /*
-       * On a cold start the URL already says which editor was on screen and the
-       * browser preserved that across the refresh, so it wins. When the user is
-       * actively opening a project, the record's stored style is what to honour.
-       * Either way the preference itself is never rewritten here — only the
-       * explicit mode-switch buttons do that — so a deep link cannot silently
-       * flip how the project opens next time.
-       */
-      const openInVSCode = options.editorOverride
-        ? options.editorOverride === 'vscode'
-        : record.editorStyle === 'vscode';
-      // Canonical project URL: the address always carries the open project's
-      // own id. Explicit opens push; cold starts and in-place corrections
-      // replace (pushing would stack a duplicate the Back button must cross).
-      const canonical = openInVSCode ? projectIdeUrl(record.id) : projectEditorUrl(record.id);
+      // Single-IDE conversion: every project opens cleanly in VS Code IDE.
+      const canonical = projectIdeUrl(record.id);
 
       setFileProject(project);
       setUnavailableProjectId(null);
-
-      if (openInVSCode) {
-        setFullStackProject(project);
-        setVsCodeReturn({ projectType: record.projectType, entry: record.entry });
-        setIsVSCodeRoute(true);
-        // The project is the source of truth now, so nothing needs restoring.
-        setIsRestoringWorkspace(false);
-      } else {
-        setFullStackProject(null);
-        setVsCodeReturn(null);
-        setIsVSCodeRoute(false);
-      }
+      setLegacyMigrationRecovery(null);
+      setFullStackProject(project);
+      setVsCodeReturn({ projectType: record.projectType, entry: record.entry });
+      setIsVSCodeRoute(true);
+      setIsRestoringWorkspace(false);
       if (options.navigate) navigateTo(canonical);
       else navigateReplace(canonical);
     },
@@ -1492,7 +1455,7 @@ function App() {
       }
       const record = await createProjectRecord({
         name: suggestProjectName(projects),
-        editorStyle: 'plain',
+        editorStyle: 'vscode',
         projectType: 'plain',
         files: [],
       });
@@ -1576,7 +1539,6 @@ function App() {
       plan: ImportPlanType,
       kind: DetectedKind,
       customName?: string,
-      customEditorStyle?: EditorStyle,
     ) => {
       const transition = beginTransition();
 
@@ -1587,23 +1549,24 @@ function App() {
       }
       if (!isCurrentTransition(transition)) return;
 
+      const projectName = customName || projectNameFromImport(plan);
       const projectType: ProjectType =
         kind === 'react' ? 'react' : kind === 'vue' ? 'vue' : 'plain';
-      const editorStyle: EditorStyle =
-        customEditorStyle ?? (kind === 'simple' ? 'plain' : 'vscode');
-      /*
-       * Mirrors what the existing import path does with the entry point: a forced
-       * plain import has no module entry to open, while a framework or full-stack
-       * project does.
-       */
       const entry = kind === 'fullstack' || projectType !== 'plain' ? plan.result.entry : undefined;
+      const normalizedFiles =
+        projectType === 'plain' && plan.result.files.length > 0
+          ? convertLegacyPlainFilesToWorkspace(plan.result.files, {
+              projectName,
+              projectType,
+            }).files
+          : plan.result.files;
 
       const record = await createProjectRecord({
-        name: customName || projectNameFromImport(plan),
-        editorStyle,
+        name: projectName,
+        editorStyle: 'vscode',
         projectType,
         entry,
-        files: plan.result.files,
+        files: normalizedFiles,
       });
 
       if (!record) {
@@ -1621,7 +1584,7 @@ function App() {
       writeActiveProjectId(record.id);
       setActiveProjectId(record.id);
       setActiveProject(record);
-      applyProjectToEditor(record, plan.result.files, { navigate: true });
+      applyProjectToEditor(record, normalizedFiles, { navigate: true });
       setIsOpeningProject(false);
       toast.success(`Imported "${record.name}" as a new project.`);
     },
@@ -1695,81 +1658,83 @@ function App() {
         typeof input === 'object' && input.projectName
           ? input.projectName
           : projectNameFromImport(importPlan);
-      const chosenEditorStyle: EditorStyle =
-        typeof input === 'object' && input.editorStyle
-          ? input.editorStyle
-          : (kind === 'simple' ? 'plain' : 'vscode');
 
-      /*
-       * When importing as a new project (e.g. from dashboard, or user opted for new project),
-       * create the project record, persist it in IndexedDB, and navigate to it cleanly.
-       */
       if (isNewProject) {
         const plan = importPlan;
         setImportPlan(null);
-        void createProjectFromImport(plan, kind, chosenName, chosenEditorStyle);
-        return;
-      }
-
-      /*
-       * Full-stack: enter VS Code mode instead of loading the project into the
-       * standard editors, which have nowhere to run a server. This is the only
-       * path that pulls the full-stack chunk.
-       */
-      if (kind === 'fullstack') {
-        const fsFiles = importPlan.result.files;
-        setFullStackProject({
-          projectType: 'plain',
-          files: fsFiles,
-          entry: importPlan.result.entry,
-        });
-        setImportPlan(null);
-        // Entering the mode is a navigation, not just a state change, so the URL
-        // has to move with it or a refresh would land back in the editor.
-        setIsVSCodeRoute(true);
-        navigateTo(VSCODE_ROUTE);
-
-        // Mount files and trigger WebContainer dev server startup
-        void loadChunk(
-          () => import('./services/webcontainer/webcontainerService'),
-          'WebContainer service',
-        ).then(async ({ webcontainerService }) => {
-          await webcontainerService.mountProject(fsFiles, undefined, 'plain');
-          webcontainerService.requestRestart('Full-stack project detected');
-        });
-
-        toast.success('Full-stack project detected — WebContainer environment ready.');
+        void createProjectFromImport(plan, kind, chosenName);
         return;
       }
 
       const projectType: ProjectType =
         kind === 'react' ? 'react' : kind === 'vue' ? 'vue' : 'plain';
+      const rawIncoming = importPlan.result.files;
+      const incoming =
+        projectType === 'plain' && rawIncoming.length > 0
+          ? convertLegacyPlainFilesToWorkspace(rawIncoming, {
+              projectName: chosenName,
+              projectType,
+            }).files
+          : rawIncoming;
 
-      handleImportResult({
-        ...importPlan.result,
-        projectType,
-        // A forced plain import has no module entry to open.
-        entry: projectType === 'plain' ? undefined : importPlan.result.entry,
+      const entry =
+        kind === 'fullstack' || projectType !== 'plain'
+          ? importPlan.result.entry
+          : undefined;
+
+      setFullStackProject((current) => {
+        if (kind === 'fullstack' || !current) {
+          return {
+            projectType,
+            files: incoming,
+            entry,
+          };
+        }
+        const byPath = new Map(current.files.map((file) => [file.path, file]));
+        for (const file of incoming) byPath.set(file.path, file);
+        return {
+          projectType: current.projectType === 'plain' ? projectType : current.projectType,
+          files: Array.from(byPath.values()),
+          entry: current.entry ?? entry,
+        };
       });
-
-      /*
-       * Open the entry file so the import lands somewhere useful rather than on
-       * an empty editor. Deferred a tick so the workspace sees the new files.
-       */
-      const entry = importPlan.result.entry;
-      if (projectType !== 'plain' && entry) {
-        setShowFileExplorer(true);
-        setTimeout(() => workspace.openFile(entry), 0);
+      setFileProject((current) => {
+        if (kind === 'fullstack') {
+          return { projectType, files: incoming, entry };
+        }
+        return applyImport(current, {
+          ...importPlan.result,
+          files: incoming,
+          projectType,
+          entry,
+        }).project;
+      });
+      setVsCodeReturn({ projectType, entry });
+      setIsVSCodeRoute(true);
+      setIsRestoringWorkspace(false);
+      if (!activeProjectId) {
+        navigateTo(VSCODE_ROUTE);
       }
 
+      void loadWebContainerService().then(async ({ webcontainerService }) => {
+        await webcontainerService.mountProject(incoming, undefined, projectType);
+        webcontainerService.requestRestart(
+          kind === 'fullstack' ? 'Full-stack project detected' : 'Imported files loaded',
+        );
+      });
+
       setImportPlan(null);
+      toast.success(
+        kind === 'fullstack'
+          ? 'Full-stack project detected — WebContainer environment ready.'
+          : `Imported ${incoming.length} file${incoming.length === 1 ? '' : 's'} into VS Code IDE.`,
+      );
     },
     [
       importPlan,
-      handleImportResult,
-      workspace,
       importShouldCreateProject,
       createProjectFromImport,
+      activeProjectId,
     ],
   );
 
@@ -1934,75 +1899,23 @@ function App() {
     });
   }, []);
 
-  /**
-   * Leaves VS Code mode without losing work: the edited files are handed to the
-   * normal import path, so they land in the standard editor rather than being
-   * discarded if detection was wrong.
-   */
-  const leaveVSCodeMode = useCallback(
-    /**
-     * `updateUrl` is false when the browser has *already* moved — a Back press
-     * out of the mode. Pushing another entry there would fight the user's own
-     * navigation and leave a history entry they have to press through twice.
-     */
-    async ({ updateUrl }: { updateUrl: boolean }) => {
-      const project = fullStackProject;
-      const restore = vsCodeReturn;
-      setFullStackProject(null);
-      setVsCodeReturn(null);
-      setIsVSCodeRoute(false);
-      setIsRestoringWorkspace(false);
-      /*
-       * The stored copy is precisely what a refresh would reopen, so leaving has
-       * to drop it. Queued behind any in-flight save by the store itself.
-       *
-       * Skipped when a project is open: that copy was never written in the first
-       * place, and the project's own files must survive leaving the mode.
-       */
-      if (!activeProjectId) {
-        void clearWorkspace();
-      } else if (updateUrl) {
-        /*
-         * Explicit exit only: leaving is then a deliberate style choice. A
-         * Back-press out of the mode (updateUrl false) must not rewrite the
-         * stored preference — the user only navigated, and a Forward press
-         * must bring the same editor back, not a silently downgraded one.
-         */
-        const updated = await updateProjectEditorPreference(activeProjectId, 'plain');
-        if (updated) {
-          setActiveProject(updated);
-          setProjects((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-        }
-      }
-      if (updateUrl) {
-        navigateTo(
-          activeProjectId ? projectEditorUrl(activeProjectId) : EDITOR_ROUTE,
-        );
-      }
+  const handleReturnToDashboardRef = React.useRef<(() => Promise<void>) | null>(null);
 
-      /*
-       * Nothing was ever loaded — someone opened `/ide` directly and left again.
-       * There are no files to hand back, and importing an empty set would clear
-       * the editor the user is about to return to.
-       */
-      if (!project || project.files.length === 0) return;
-
-      handleImportResult({
-        files: project.files,
-        // Manual entries remember where they came from; auto-detected ones do not.
-        projectType: restore?.projectType ?? 'plain',
-        entry: restore?.entry,
-        warnings: [],
-      });
-      toast.success('Left VS Code mode. Your files were kept.');
-    },
-    [fullStackProject, vsCodeReturn, handleImportResult, activeProjectId],
-  );
-
-  const handleExitFullStack = useCallback(
-    () => void leaveVSCodeMode({ updateUrl: true }),
-    [leaveVSCodeMode],
-  );
+  /** Exits the VS Code workspace cleanly back to the Projects Dashboard. */
+  const handleExitFullStack = useCallback(() => {
+    if (handleReturnToDashboardRef.current) {
+      void handleReturnToDashboardRef.current();
+      return;
+    }
+    setFullStackProject(null);
+    setVsCodeReturn(null);
+    setIsVSCodeRoute(false);
+    setIsRestoringWorkspace(false);
+    if (!activeProjectId) {
+      void clearWorkspace();
+    }
+    navigateTo(PROJECTS_ROUTE);
+  }, [activeProjectId]);
 
   /**
    * Adds files into the project already open in VS Code mode.
@@ -2097,40 +2010,11 @@ function App() {
     [fullStackProject],
   );
 
-  /**
-   * Manual switch into VS Code mode.
-   *
-   * The automatic route only fires for a detected full-stack import, but the
-   * Sandbox and Terminal panels live exclusively in this mode — so a plain, React
-   * or Vue project had no way to reach them. Reuses `fullStackProject` as "the
-   * project currently open in VS Code mode" so the existing file-change and exit
-   * wiring applies unchanged.
-   */
-  const handleEnterVSCodeMode = useCallback(async () => {
-    if (fullStackProject) return;
-
-    if (fileProject.files.length === 0) {
-      toast.error('Add or import some files before switching to VS Code mode.');
-      return;
-    }
-
-    setVsCodeReturn({ projectType: fileProject.projectType, entry: fileProject.entry });
-    setFullStackProject(fileProject);
-    // A navigation, not just a state change — see the detected-import path above.
-    // Canonical project URL keeps the address carrying the open project.
+  /** Keeps legacy callers safe; GB Coder now operates exclusively in VS Code IDE. */
+  const handleEnterVSCodeMode = useCallback(() => {
     setIsVSCodeRoute(true);
     navigateTo(activeProjectId ? projectIdeUrl(activeProjectId) : VSCODE_ROUTE);
-
-    if (activeProjectId) {
-      const updated = await updateProjectEditorPreference(activeProjectId, 'vscode');
-      if (updated) {
-        setActiveProject(updated);
-        setProjects((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      }
-    }
-
-    toast.success('VS Code mode — WebContainer environment ready.');
-  }, [fullStackProject, fileProject, activeProjectId]);
+  }, [activeProjectId]);
 
   /*
    * Rebuilds the workspace after a refresh, or on a direct visit to the route.
@@ -2263,9 +2147,7 @@ function App() {
   useEffect(() => {
     // Where Back/Forward should land the user if a guarded switch refuses.
     const fallbackUrl = activeProjectId
-      ? isVSCodeRoute
-        ? projectIdeUrl(activeProjectId)
-        : projectEditorUrl(activeProjectId)
+      ? projectIdeUrl(activeProjectId)
       : PROJECTS_ROUTE;
 
     const leaveToNonProject = async (unavailable: string | null): Promise<boolean> => {
@@ -2295,7 +2177,6 @@ function App() {
 
     const openUrlProject = async (
       projectId: string,
-      editorOverride?: EditorStyle,
     ): Promise<void> => {
       const transition = beginTransition();
       setIsOpeningProject(true);
@@ -2329,7 +2210,7 @@ function App() {
       }
       const opener = handleOpenProjectRef.current;
       if (opener) {
-        const ok = await opener(record, { replaceUrl: true, editorOverride });
+        const ok = await opener(record, { replaceUrl: true });
         if (!ok) navigateReplace(fallbackUrl);
       } else {
         setIsOpeningProject(false);
@@ -2339,33 +2220,19 @@ function App() {
     const handlePopState = () => {
       const route = parseAppRoute();
 
-      // Canonical project screens (explicit id in the URL).
+      // Canonical project screens (explicit id in the URL) — always route into VS Code IDE.
       if (route.kind === 'editor' || route.kind === 'ide' || route.kind === 'project') {
-        // Same project, URL names the other editor: hand files across without
-        // a reload (persistence rewrite is for the mode buttons only).
         if (activeProjectId === route.projectId) {
-          if (route.kind === 'ide' && !isVSCodeRoute) {
+          if (!isVSCodeRoute || !fullStackProject) {
             setVsCodeReturn({ projectType: fileProject.projectType, entry: fileProject.entry });
             setFullStackProject(fileProject);
             setIsVSCodeRoute(true);
             setIsRestoringWorkspace(false);
-            navigateReplace(projectIdeUrl(route.projectId));
-          } else if (route.kind === 'editor' && (isVSCodeRoute || fullStackProject)) {
-            void leaveVSCodeMode({ updateUrl: false }).then(() => {
-              navigateReplace(projectEditorUrl(route.projectId));
-            });
-          } else {
-            // Already on the right screen ('project' suffix): canonicalize.
-            navigateReplace(
-              isVSCodeRoute ? projectIdeUrl(route.projectId) : projectEditorUrl(route.projectId),
-            );
           }
+          navigateReplace(projectIdeUrl(route.projectId));
           return;
         }
-        void openUrlProject(
-          route.projectId,
-          route.kind === 'editor' ? 'plain' : route.kind === 'ide' ? 'vscode' : undefined,
-        );
+        void openUrlProject(route.projectId);
         return;
       }
 
@@ -2388,10 +2255,10 @@ function App() {
         return;
       }
 
-      // Legacy static editor: resolve through the pointer, then canonicalize.
+      // Legacy static editor: resolve through pointer into VS Code IDE, or return to dashboard.
       if (route.kind === 'legacy-editor') {
         if (activeProjectId) {
-          navigateReplace(projectEditorUrl(activeProjectId));
+          navigateReplace(projectIdeUrl(activeProjectId));
           return;
         }
         const id = readActiveProjectId();
@@ -2408,7 +2275,7 @@ function App() {
         if (activeProjectId || readActiveProjectId()) {
           const id = activeProjectId ?? readActiveProjectId()!;
           if (activeProjectId === id && (isVSCodeRoute || fullStackProject)) return;
-          void openUrlProject(id, 'vscode');
+          void openUrlProject(id);
           return;
         }
         setIsVSCodeRoute(true);
@@ -2430,7 +2297,7 @@ function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [isVSCodeRoute, fullStackProject, activeProjectId, unavailableProjectId, fileProject, leaveVSCodeMode, flushProjectSave, beginTransition, isCurrentTransition]);
+  }, [isVSCodeRoute, fullStackProject, activeProjectId, unavailableProjectId, fileProject, flushProjectSave, beginTransition, isCurrentTransition]);
 
   /**
    * Opens a project from the dashboard (or a deep link).
@@ -2442,18 +2309,13 @@ function App() {
   const handleOpenProject = useCallback(
     async (
       record: ProjectRecord,
-      options?: { replaceUrl?: boolean; editorOverride?: EditorStyle },
+      options?: { replaceUrl?: boolean },
     ): Promise<boolean> => {
       const transition = beginTransition();
-      // A loading state instead of the dashboard while reading: the dashboard
-      // is honest, but it would flash for a frame before the editor replaces
-      // it — the exact flash the cold-start path already avoids.
       setIsOpeningProject(true);
       openTransitionTargetRef.current = record.id;
 
       try {
-        // The project being left may have unsaved edits. A failed flush blocks
-        // the switch: leaving would strand those edits in a discarded state.
         const flushed = await flushProjectSave();
         if (flushed && !flushed.ok) {
           toast.error('Could not save the current project. Staying put so no edits are lost.');
@@ -2461,8 +2323,6 @@ function App() {
         }
         if (!isCurrentTransition(transition)) return false;
 
-        // Flush any pending virtual filesystem debounced writes for the project being left
-        // BEFORE updating active project state
         const { webcontainerService: wc } = await loadWebContainerService();
         if (!isCurrentTransition(transition)) return false;
         const wcFlush = await wc.flushFileSync();
@@ -2473,23 +2333,34 @@ function App() {
         }
         if (!isCurrentTransition(transition)) return false;
 
-        const [files, touched] = await Promise.all([
-          readProjectFiles(record.id),
-          touchProject(record.id),
-        ]);
-        // A newer transition (or a delete) started while reading: this result
-        // belongs to a selection the user has already moved past.
+        let opened = (await touchProject(record.id)) ?? record;
+        let files = await readProjectFiles(record.id);
         if (!isCurrentTransition(transition)) return false;
-        const opened = touched ?? record;
 
-        /*
-         * A project with no stored files opens as a genuinely empty workspace —
-         * never with injected scaffold. The empty file list is baselined as an
-         * unsaved draft (seededEmpty): opening persists nothing, and the first
-         * real edit swaps the array identity and persists normally. This holds
-         * for both editors: an empty Advanced IDE project must not gain
-         * index.html/style.css/script.js (or a package.json) it never had.
-         */
+        if (isLegacyPlainProject(opened)) {
+          const migration = await migrateLegacyProjectToVSCode(opened.id);
+          if (!isCurrentTransition(transition)) return false;
+          if (!migration.ok) {
+            setActiveProjectId(null);
+            setActiveProject(null);
+            setFullStackProject(null);
+            setVsCodeReturn(null);
+            setIsVSCodeRoute(false);
+            setIsRestoringWorkspace(false);
+            setLegacyMigrationRecovery({
+              record: opened,
+              files,
+              reason: migration.reason,
+            });
+            navigateReplace(PROJECTS_ROUTE);
+            toast.error('Legacy project needs manual export before opening.');
+            return false;
+          }
+          opened = migration.record;
+          files = migration.files;
+          toast.success(`Opened legacy project "${opened.name}" in VS Code IDE.`);
+        }
+
         const recoveredEmpty = files.length === 0;
         const restored = files;
         if (recoveredEmpty) {
@@ -2502,12 +2373,9 @@ function App() {
         setProjects((current) => [opened, ...current.filter((item) => item.id !== opened.id)]);
 
         wc.attachProject(opened.id);
-        // Explicit opens push a history entry; navigation-driven opens (Back /
-        // Forward / cold deep link) replace so the trail never gains duplicates.
         applyProjectToEditor(opened, restored, {
           navigate: !options?.replaceUrl,
           seededEmpty: recoveredEmpty,
-          editorOverride: options?.editorOverride,
         });
         return true;
       } finally {
@@ -2527,7 +2395,6 @@ function App() {
   const handleCreateProject = useCallback(
     async ({
       name,
-      editorStyle,
       template,
       selectedTemplate,
     }: NewProjectSubmitPayload): Promise<boolean | void> => {
@@ -2545,7 +2412,6 @@ function App() {
         return false;
       }
 
-      let resolvedStyle: EditorStyle = editorStyle;
       let projectType: ProjectType = 'plain';
       let entry: string | undefined;
       let files: ProjectFile[];
@@ -2553,7 +2419,6 @@ function App() {
       if (template === 'template' && selectedTemplate) {
         const rawType = selectedTemplate.meta.projectType || 'plain';
         projectType = rawType === 'nextjs' ? 'react' : rawType;
-        resolvedStyle = projectType === 'plain' ? editorStyle : 'vscode';
         if (selectedTemplate.payload && 'files' in selectedTemplate.payload) {
           files = selectedTemplate.payload.files.map((f) => ({
             path: f.path,
@@ -2568,7 +2433,6 @@ function App() {
             selectedTemplate.payload.javascript || '',
           ).files;
         } else {
-          // Dynamic import of enhancedTemplateService so it's not in initial bundle
           const { enhancedTemplateService } = await import('./services/enhancedTemplateService');
           const fetched = await enhancedTemplateService.getTemplateById(selectedTemplate.meta.id);
           if (fetched && 'files' in fetched) {
@@ -2585,13 +2449,11 @@ function App() {
           }
         }
       } else if (template === 'react' || template === 'vue') {
-        resolvedStyle = 'vscode';
         const scaffold = createProjectOfType(template);
         projectType = scaffold.projectType;
         entry = scaffold.entry;
         files = scaffold.files;
       } else if (template === 'empty') {
-        resolvedStyle = 'vscode';
         files = [];
       } else if (template === 'blank') {
         files = createPlainProject('', '', '').files;
@@ -2599,9 +2461,16 @@ function App() {
         files = createPlainProject(defaultHTML, defaultCSS, defaultJS).files;
       }
 
+      if (projectType === 'plain' && files.length > 0) {
+        files = convertLegacyPlainFilesToWorkspace(files, {
+          projectName: name,
+          projectType,
+        }).files;
+      }
+
       const record = await createProjectRecord({
         name,
-        editorStyle: resolvedStyle,
+        editorStyle: 'vscode',
         projectType,
         entry,
         files,
@@ -2653,7 +2522,6 @@ function App() {
 
       const rawType = meta.projectType || 'plain';
       const projectType: ProjectType = rawType === 'nextjs' ? 'react' : rawType;
-      const editorStyle: EditorStyle = projectType === 'plain' ? 'plain' : 'vscode';
       let files: ProjectFile[];
       let entry: string | undefined;
 
@@ -2668,9 +2536,16 @@ function App() {
         files = createPlainProject(payload.html || '', payload.css || '', payload.javascript || '').files;
       }
 
+      if (projectType === 'plain' && files.length > 0) {
+        files = convertLegacyPlainFilesToWorkspace(files, {
+          projectName,
+          projectType,
+        }).files;
+      }
+
       const record = await createProjectRecord({
         name: projectName,
-        editorStyle,
+        editorStyle: 'vscode',
         projectType,
         entry,
         files,
@@ -2775,6 +2650,7 @@ function App() {
     // Re-read so the list reflects the lastOpenedAt just written.
     setProjects(await listProjects());
   }, [flushProjectSave, beginTransition, isCurrentTransition]);
+  handleReturnToDashboardRef.current = handleReturnToDashboard;
 
   /* The dashboard's list, loaded once. */
   useEffect(() => {
@@ -2808,62 +2684,9 @@ function App() {
         route.kind === 'editor' || route.kind === 'ide' || route.kind === 'project'
           ? route.projectId
           : null;
-      const editorOverride =
-        route.kind === 'editor' ? 'plain' as const : route.kind === 'ide' ? 'vscode' as const : undefined;
-      const id = routeId ?? readActiveProjectId();
-      const record = id ? await getProject(id) : null;
-      if (cancelled) return;
-
-      if (!record) {
-        if (routeId) {
-          // The URL names a project this profile does not have.
-          setActiveProjectId(null);
-          setActiveProject(null);
-          setFullStackProject(null);
-          setVsCodeReturn(null);
-          setIsVSCodeRoute(false);
-          setIsRestoringWorkspace(false);
-          setUnavailableProjectId(id ?? routeId);
-          // A pointer naming the same dead id is tidied; a pointer to a
-          // different (valid) project is left alone for dashboard recency.
-          if (readActiveProjectId() === (id ?? routeId)) writeActiveProjectId(null);
-        } else {
-          // Legacy route, dead pointer: tidy it and stay on the dashboard.
-          // The IDE flags must also clear: a legacy /app/ide arrival renders
-          // the shell branch, which would otherwise shadow the dashboard.
-          writeActiveProjectId(null);
-          setActiveProjectId(null);
-          setFullStackProject(null);
-          setVsCodeReturn(null);
-          setIsVSCodeRoute(false);
-          setIsRestoringWorkspace(false);
-        }
-        setIsOpeningProject(false);
-        return;
-      }
-
-      const [files, touched] = await Promise.all([
-        readProjectFiles(record.id),
-        touchProject(record.id),
-      ]);
-      if (cancelled) return;
-
-      const opened = touched ?? record;
-      // A deep link is an explicit open: persist the selection.
-      writeActiveProjectId(opened.id);
-      setActiveProjectId(opened.id);
-      setActiveProject(opened);
-      setProjects((current) => [opened, ...current.filter((item) => item.id !== opened.id)]);
-      /*
-       * Always apply — including zero files. An empty project opens as a
-       * genuinely empty draft (seededEmpty: nothing persists until the first
-       * edit); skipping the apply would leave the starter scaffold on screen
-       * for a project that owns nothing.
-       */
       applyProjectToEditor(opened, files, {
         navigate: false,
         seededEmpty: files.length === 0,
-        editorOverride,
       });
       setIsOpeningProject(false);
     })();
@@ -2885,7 +2708,7 @@ function App() {
    * destination on its own and is never "corrected" away.
    */
   useEffect(() => {
-    if (activeProjectId || isOpeningProject || unavailableProjectId) return;
+    if (activeProjectId || isOpeningProject || unavailableProjectId || legacyMigrationRecovery) return;
     const route = parseAppRoute();
     if (
       route.kind === 'legacy-editor' ||
@@ -2895,7 +2718,7 @@ function App() {
     ) {
       navigateReplace(PROJECTS_ROUTE);
     }
-  }, [activeProjectId, isOpeningProject, unavailableProjectId]);
+  }, [activeProjectId, isOpeningProject, unavailableProjectId, legacyMigrationRecovery]);
 
   /*
    * Autosave. Records the pending state on every change and writes it once edits
@@ -3047,59 +2870,43 @@ function App() {
     { id: 'save-snapshot', title: 'Save Snapshot', section: 'Files', perform: () => handleSaveSnapshot() },
     { id: 'open-snapshot-manager', title: 'Open Snapshot Manager', section: 'Navigation', perform: () => setShowSnapshotManager(true) },
     { id: 'new-file', title: 'New Project', section: 'Files', perform: () => setShowNewProject(true) },
-    { id: 'open-project', title: 'Open Project', section: 'Files', perform: () => handleReturnToDashboard() },
-    {
-      id: 'switch-editor-mode',
-      title: isVSCodeRoute ? 'Switch to Static Editor' : 'Switch to VS Code Mode',
-      section: 'View',
-      perform: () => {
-        if (isVSCodeRoute) {
-          void leaveVSCodeMode({ updateUrl: true });
-        } else {
-          void handleEnterVSCodeMode();
-        }
-      },
-    },
-    { id: 'format-all', title: 'Format All Files', section: 'Editor', perform: async () => {
-        await Promise.all([handleFormatHtml(), handleFormatCss(), handleFormatJavascript()]);
-        toast.success('Code formatted.');
-      }
-    },
-    { id: 'explain-code', title: 'Explain Selected Code', section: 'AI', perform: () => handleSelectionOperation('explain') },
-    { id: 'find-fix', title: 'Find and Fix', section: 'AI', perform: () => handleSelectionOperation('debug') },
-    { id: 'optimize-code', title: 'Optimize Performance', section: 'AI', perform: () => handleSelectionOperation('optimize') },
-    { id: 'enhance-design', title: 'Enhance Visual Design', section: 'AI', perform: () => handleSelectionOperation('improveUI') },
-    { id: 'export-html', title: 'Export as HTML', section: 'Export', perform: () => handleOpenExport('export') },
-    { id: 'export-zip', title: 'Export as ZIP', section: 'Export', perform: () => handleOpenExport('export') },
-    { id: 'save-screenshot', title: 'Save Screenshot', section: 'Export', perform: () => handleQuickScreenshot() },
-    { id: 'toggle-sidebar', title: 'Toggle Sidebar', section: 'View', perform: () => setIsNavDrawerOpen(!isNavDrawerOpen) },
+    { id: 'open-project', title: 'Open Project', section: 'Files', perform: () => void handleReturnToDashboard() },
     { id: 'open-templates', title: 'Open Templates Library', section: 'Navigation', perform: () => setShowTemplates(true) },
-    { id: 'open-stats', title: 'Open Code Statistics', section: 'Navigation', perform: () => setShowStats(true) },
-    { id: 'open-injection', title: 'Open Custom Code Injection', section: 'Navigation', perform: () => setShowInjectionManager(true) },
-    { id: 'open-settings', title: 'Open Settings', section: 'Navigation', perform: () => setShowSettings(true) },
     { id: 'show-shortcuts', title: 'Show Keyboard Shortcuts', section: 'Help', perform: () => setShowKeyboardShortcuts(true) },
   ];
 
   /*
    * Self-contained share links (`#project=...`).
-   *
-   * The initial value is read in the state initializer above. This clears the
-   * hash afterwards (so a refresh cannot silently revert later edits) and also
-   * listens for `hashchange`, because pasting a share link into the current tab
-   * is a same-document navigation that never remounts the app.
    */
   useEffect(() => {
-    if (readShareLink()) {
+    const applySharedProject = (shared: MultiFileProject) => {
+      const normalized =
+        shared.projectType === 'plain' && shared.files.length > 0
+          ? {
+              ...shared,
+              files: convertLegacyPlainFilesToWorkspace(shared.files, {
+                projectType: 'plain',
+              }).files,
+            }
+          : shared;
+      setFileProject(normalized);
+      setFullStackProject(normalized);
+      setVsCodeReturn({ projectType: normalized.projectType, entry: normalized.entry });
+      setIsVSCodeRoute(true);
+      setIsRestoringWorkspace(false);
       clearShareHash();
       toast.success('Opened a shared project.');
+    };
+
+    const initialShared = readShareLink();
+    if (initialShared) {
+      applySharedProject(initialShared);
     }
 
     const onHashChange = () => {
       const shared = readShareLink();
       if (!shared) return;
-      setFileProject(shared);
-      clearShareHash();
-      toast.success('Opened a shared project.');
+      applySharedProject(shared);
     };
 
     window.addEventListener('hashchange', onHashChange);
@@ -3378,14 +3185,11 @@ function App() {
   // ===== NEW FEATURES HANDLERS =====
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleLoadTemplate = useCallback((payload: any, meta: any) => {
-    // If it's a multi-file template
+    const rawType = meta?.projectType || 'plain';
+    const projectType: ProjectType = rawType === 'nextjs' ? 'react' : rawType;
+    let newProject: MultiFileProject;
+
     if (payload.files) {
-      const rawType = meta.projectType || 'plain';
-      const projectType = rawType === 'nextjs' ? 'react' : rawType;
-      // Template payloads carry only { path, content }. \`ProjectFile.language\` is
-      // what \`detectDependencies\` and \`projectToTriple\` read, so it has to be
-      // filled in here or a loaded template's imports go undetected and its CSS
-      // is skipped on export.
       const files = (payload.files as Array<Pick<ProjectFile, 'path' | 'content'>>).map(
         (file) => ({
           path: file.path,
@@ -3393,22 +3197,39 @@ function App() {
           language: languageForPath(file.path),
         }),
       );
-      const newProject: MultiFileProject = {
+      const entry = files.find((f) => f.path === (projectType === 'vue' ? 'main.js' : 'main.jsx'))?.path;
+      newProject = {
         projectType,
-        files,
-        // Templates name their entry conventionally; set it explicitly so the
-        // bundler never has to guess from the candidate list.
-        entry: files.find((f) => f.path === (projectType === 'vue' ? 'main.js' : 'main.jsx'))?.path,
+        files:
+          projectType === 'plain'
+            ? convertLegacyPlainFilesToWorkspace(files, {
+                projectName: meta?.name,
+                projectType,
+              }).files
+            : files,
+        entry,
       };
-      setFileProject(newProject);
     } else {
-      // Legacy or single-file payload
-      codeHistory.saveState({ html, css, javascript }, `Loaded template: ${meta?.name || 'Unknown'}`);
-      setHtml(payload.html || '');
-      setCss(payload.css || '');
-      setJavascript(payload.javascript || '');
+      const plain = createPlainProject(
+        payload.html || '',
+        payload.css || '',
+        payload.javascript || '',
+      );
+      newProject = {
+        projectType: 'plain',
+        files: convertLegacyPlainFilesToWorkspace(plain.files, {
+          projectName: meta?.name,
+          projectType: 'plain',
+        }).files,
+      };
     }
-  }, [html, css, javascript, setFileProject, setHtml, setCss, setJavascript, codeHistory]);
+
+    setFileProject(newProject);
+    setFullStackProject(newProject);
+    setVsCodeReturn({ projectType: newProject.projectType, entry: newProject.entry });
+    setIsVSCodeRoute(true);
+    setIsRestoringWorkspace(false);
+  }, []);
 
 
 
@@ -4019,14 +3840,32 @@ function App() {
 
 
   /*
-   * QR mobile preview (/mpreview/:id). Checked before the share page because
-   * this view is what a phone loads and it must not pay for any editor chrome.
+   * Legacy QR mobile preview (/mpreview/:id). The legacy Static Editor mobile
+   * preview endpoint is retired in GB Coder; direct visitors safely to Dashboard.
    */
   if (currentView === 'mobile-preview') {
     return (
-      <Suspense fallback={<LazyFallback label="mobile preview" variant="overlay" />}>
-        <MobileStandalonePreview sessionId={mobilePreviewId} />
-      </Suspense>
+      <div className="flex min-h-screen items-center justify-center bg-surface-canvas p-6 text-center">
+        <div className="max-w-md rounded-xl border border-stroke-subtle bg-surface-raised p-6">
+          <h1 className="font-sans mb-2 text-lg font-semibold text-content-primary">
+            Legacy Mobile Preview Retired
+          </h1>
+          <p className="mb-5 text-sm text-content-secondary">
+            Standalone Static Editor preview links are no longer served in GB Coder.
+            Open the Projects Dashboard to launch projects in the VS Code IDE.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setCurrentView('editor');
+              navigateReplace(PROJECTS_ROUTE);
+            }}
+            className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+          >
+            Go to Projects Dashboard
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -4479,6 +4318,141 @@ function App() {
           </Suspense>
         )}
 
+        {showNewProject && (
+          <Suspense fallback={<LazyFallback label="new project" variant="overlay" />}>
+            <NewProjectModal
+              suggestedName={suggestProjectName(projects)}
+              existingProjects={projects}
+              onCancel={() => {
+                setShowNewProject(false);
+                if (parseAppRoute().kind === 'new') navigateReplace(PROJECTS_ROUTE);
+              }}
+              onCreate={(input) => handleCreateProject(input)}
+              onOpenTemplates={() => {
+                setShowNewProject(false);
+                setShowTemplates(true);
+              }}
+            />
+          </Suspense>
+        )}
+
+        {showTemplates && (
+          <Suspense fallback={<LazyFallback label="templates" variant="overlay" />}>
+            <TemplateSelectorModal
+              isOpen={showTemplates}
+              onClose={() => setShowTemplates(false)}
+              onLoadTemplate={handleLoadTemplate}
+              onCreateProject={handleCreateProjectFromTemplate}
+            />
+          </Suspense>
+        )}
+
+        {showImport && (
+          <Suspense fallback={<LazyFallback label="Import" variant="overlay" />}>
+            <ImportModal
+              isOpen={showImport}
+              onClose={() => setShowImport(false)}
+              onFiles={importFiles}
+              isDragging={isImportDragging}
+            />
+          </Suspense>
+        )}
+
+        {importPlan && (
+          <Suspense fallback={<LazyFallback label="import review" variant="overlay" />}>
+            <ImportReviewModal
+              plan={importPlan}
+              onCancel={() => setImportPlan(null)}
+              onConfirm={handleConfirmImport}
+              hasActiveProject={Boolean(activeProjectId || fullStackProject)}
+            />
+          </Suspense>
+        )}
+
+        {isPhase3Ready && showKeyboardShortcuts && (
+          <Suspense fallback={null}>
+            <KeyboardShortcutsHelp
+              isOpen={showKeyboardShortcuts}
+              onClose={() => setShowKeyboardShortcuts(false)}
+            />
+          </Suspense>
+        )}
+
+        {diffData && (
+          <Suspense fallback={null}>
+            <AiDiffModal
+              isOpen={diffData.isOpen}
+              onClose={() => setDiffData(null)}
+              onApplyAll={diffData.onApplyAll}
+              onApplyFile={diffData.onApplyFile}
+              files={diffData.files}
+              title={diffData.title}
+            />
+          </Suspense>
+        )}
+
+        {showCommandPalette && (
+          <Suspense fallback={null}>
+            <CommandPalette
+              isOpen={showCommandPalette}
+              onClose={() => setShowCommandPalette(false)}
+              actions={commandPaletteActions}
+            />
+          </Suspense>
+        )}
+
+        <SnapshotManagerModal
+          isOpen={showSnapshotManager}
+          onClose={() => setShowSnapshotManager(false)}
+          onRestore={(snapshot) => {
+            if (window.confirm('Restore this snapshot? This will overwrite your current work.')) {
+              const restoredProject = snapshot.projectState.project;
+              setFileProject(restoredProject);
+              setFullStackProject(restoredProject);
+              setShowSnapshotManager(false);
+            }
+          }}
+          onPreview={(snapshot) => {
+            const currentFiles = snapshotProjectState.project.files.map((f) => ({ path: f.path, content: f.content }));
+            const snapFiles = snapshot.projectState.project.files.map((f) => ({ path: f.path, content: f.content }));
+            const allPaths = Array.from(new Set([...currentFiles.map((f) => f.path), ...snapFiles.map((f) => f.path)]));
+            const diffFiles: DiffFile[] = allPaths.map((path) => {
+              const cur = currentFiles.find((f) => f.path === path)?.content ?? '';
+              const snp = snapFiles.find((f) => f.path === path)?.content ?? '';
+              return { path, original: cur, suggested: snp };
+            });
+            setDiffData({
+              isOpen: true,
+              files: diffFiles,
+              onApplyAll: () => {
+                setFileProject(snapshot.projectState.project);
+                setFullStackProject(snapshot.projectState.project);
+                setDiffData(null);
+              },
+              onApplyFile: () => {},
+            });
+          }}
+        />
+
+        {sessionRecoveryData && (
+          <SessionRecoveryModal
+            lastSavedAt={sessionRecoveryData.lastModified}
+            onRestore={() => {
+              setFileProject(sessionRecoveryData.project);
+              setFullStackProject(sessionRecoveryData.project);
+              setSessionRecoveryData(null);
+              toast.success('Session restored');
+            }}
+            onStartFresh={() => {
+              const backedUp = snapshotService.backupAutoSave();
+              if (!backedUp) {
+                toast.error('Could not back up the unsaved session; it was kept in place.');
+              }
+              void handleFreshStart();
+            }}
+          />
+        )}
+
         <Toaster position="bottom-right" />
       </div>
     );
@@ -4624,730 +4598,72 @@ function App() {
           </Suspense>
         )}
 
+        {legacyMigrationRecovery && (
+          <div
+            data-testid="legacy-migration-recovery-modal"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          >
+            <div className="w-full max-w-md rounded-xl border border-stroke-subtle bg-surface-raised p-6 shadow-xl">
+              <h2 className="text-base font-semibold text-content-primary">
+                Legacy Project Recovery Needed
+              </h2>
+              <p className="mt-2 text-sm text-content-secondary">
+                "{legacyMigrationRecovery.record.name}" could not be automatically migrated into VS Code IDE ({legacyMigrationRecovery.reason}).
+                Your original files are untouched. Export a backup before retrying.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  data-testid="legacy-recovery-export-zip"
+                  onClick={() =>
+                    void downloadLegacyProjectZip(
+                      legacyMigrationRecovery.record,
+                      legacyMigrationRecovery.files,
+                    ).then(() => toast.success('Exported ZIP archive.'))
+                  }
+                  className="rounded-lg border border-stroke-subtle bg-surface-base px-3 py-1.5 text-xs font-medium text-content-primary hover:bg-surface-hover"
+                >
+                  Export ZIP
+                </button>
+                <button
+                  type="button"
+                  data-testid="legacy-recovery-export-json"
+                  onClick={() => {
+                    downloadPortableStaticEditorBackup(
+                      legacyMigrationRecovery.record,
+                      legacyMigrationRecovery.files,
+                    );
+                    toast.success('Exported Static Editor JSON backup.');
+                  }}
+                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                >
+                  Export Portable JSON
+                </button>
+                <button
+                  type="button"
+                  data-testid="legacy-recovery-dismiss"
+                  onClick={() => setLegacyMigrationRecovery(null)}
+                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-hover"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <Toaster position="bottom-right" />
       </>
     );
   }
 
-  /*
-   * Fall-through: the Static Editor with a project open. (Loading is handled
-   * above; reaching here with no project means the dashboard branch already
-   * returned.)
-   */
-
   return (
     <div
-      /* `compact:pb-14` reserves the strip the fixed Code/Preview bar occupies
-         so it never covers the footer or the bottom of the active pane. */
-      className="min-h-screen flex flex-col bg-surface-canvas compact:pb-14"
-      /*
-       * Window-wide drop target. Only the handlers live here; the code that can
-       * read a drop is fetched on the first one.
-       */
-      data-testid="app-root"
+      className="grid min-h-screen place-items-center bg-surface-canvas"
+      data-testid="project-opening"
     >
-      {/* Drag affordance — presentation only, always available. */}
-      <DropZoneOverlay isDragging={isImportDragging} isPreparing={isImportPreparing} />
-
-      {/* Import review: detection, override, and what was skipped. */}
-      {importPlan && (
-        <Suspense fallback={<LazyFallback label="import review" variant="overlay" />}>
-          <ImportReviewModal
-            plan={importPlan}
-            onCancel={() => setImportPlan(null)}
-            onConfirm={handleConfirmImport}
-            hasActiveProject={true}
-          />
-        </Suspense>
-      )}
-
-      {/* Navigation Bar */}
-      <NavigationBar
-        onAutoSaveToggle={() => setAutoSaveEnabled(!autoSaveEnabled)}
-        onRun={() => handleCommand('run')}
-        onExternalLibraryManagerToggle={handleExternalLibraryManagerToggle}
-        onClear={handleClearAll}
-        onNewProject={handleNewProject}
-        onNavigateHome={() => void handleReturnToDashboard()}
-        currentProjectType={fileProject.projectType}
-        autoSaveEnabled={autoSaveEnabled}
-        onToggleVoice={handleToggleVoice}
-        isVoiceListening={voiceState.isListening}
-        onToggleNavDrawer={() => setIsNavDrawerOpen((open) => !open)}
-        isNavDrawerOpen={isNavDrawerOpen}
-        onOpenExport={() => handleOpenExport('export')}
-        onOpenShare={() => handleOpenExport('share')}
-        onOpenDeploy={() => setShowDeploy(true)}
-        onOpenGitHub={() => setShowGitHubSync(true)}
-        customActions={
-          <div className="flex items-center gap-1 sm:gap-2">
-            <Tooltip label="Export" shortcut="⇧⌘E" className="hidden desktop:inline-flex">
-              <button
-                onClick={() => handleOpenExport('export')}
-                className={toolbarIconButtonClass}
-                title="Export"
-                aria-label="Export"
-              >
-                <Download className="w-4 h-4 sm:w-5 sm:h-5" />
-              </button>
-            </Tooltip>
-            <Tooltip label="Share" shortcut="⇧⌘S" className="hidden desktop:inline-flex">
-              <button
-                onClick={() => handleOpenExport('share')}
-                className={toolbarIconButtonClass}
-                title="Share"
-                aria-label="Share"
-              >
-                <Share2 className="w-4 h-4 sm:w-5 sm:h-5" />
-              </button>
-            </Tooltip>
-            {/*
-              Publishing needs its own icon rather than another Export tab: it
-              hands the project to someone else, which is a different decision
-              from downloading it. Both are hidden below 1025px, where the
-              overflow menu re-triggers the same handlers.
-            */}
-            <Tooltip label="Deploy to Vercel or Netlify" className="hidden desktop:inline-flex">
-              <button
-                onClick={() => setShowDeploy(true)}
-                className={toolbarIconButtonClass}
-                title="Deploy"
-                aria-label="Deploy"
-              >
-                <Rocket className="w-4 h-4 sm:w-5 sm:h-5" />
-              </button>
-            </Tooltip>
-            <Tooltip label="Push to or pull from GitHub" className="hidden desktop:inline-flex">
-              <button
-                onClick={() => setShowGitHubSync(true)}
-                className={toolbarIconButtonClass}
-                title="GitHub"
-                aria-label="GitHub sync"
-              >
-                <Github className="w-4 h-4 sm:w-5 sm:h-5" />
-              </button>
-            </Tooltip>
-          </div>
-        }
-      />
-
-
-
-      {/* Main Content — left rail + workspace */}
-      <div className="flex flex-1 min-h-0">
-        {/*
-          Drawer backdrop. Only ever rendered while the drawer is open, and the
-          drawer can only open below 1025px, so desktop never sees this node.
-        */}
-        {isNavDrawerOpen && (
-          <div
-            /* z-[35] sits above the Code/Preview bar (z-30) so the whole
-               viewport really is behind the drawer, but below the top bar
-               (z-40) so the hamburger stays reachable to close it. */
-            className="fixed inset-0 z-[35] bg-black/60 desktop:hidden"
-            onClick={() => setIsNavDrawerOpen(false)}
-            aria-hidden="true"
-            data-testid="nav-drawer-backdrop"
-          />
-        )}
-
-        <AppSidebar
-          onOpenProjects={() => void handleReturnToDashboard()}
-          onToggleFiles={() => setShowFileExplorer((open) => !open)}
-          isFilesOpen={showFileExplorer}
-          onToggleDependencies={() => setShowDependencies((open) => !open)}
-          isDependenciesOpen={showDependencies}
-          onOpenTemplates={() => setShowTemplates(true)}
-          onOpenImport={() => setShowImport(true)}
-          onOpenVSCodeMode={handleEnterVSCodeMode}
-          onOpenVoiceCommands={() => setShowVoiceCommands(true)}
-          onOpenStatistics={() => setShowStats(true)}
-          onOpenInjection={() => setShowInjectionManager(true)}
-          onOpenSettings={handleSettingsToggle}
-          onOpenSnapshots={() => setShowSnapshotManager(true)}
-          canDockPanels={!isMobile}
-          isDrawerOpen={isNavDrawerOpen}
-          onCloseDrawer={() => setIsNavDrawerOpen(false)}
-        />
-
-        {showFileExplorer && !isMobile && (
-          <Suspense fallback={<div className="sticky top-14 sm:top-16 flex h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)] self-start w-60 shrink-0"><LazyFallback label="Files" variant="panel" /></div>}>
-            <FileExplorer
-              projectType={fileProject.projectType}
-              workspace={workspace}
-              onClose={() => setShowFileExplorer(false)}
-            />
-          </Suspense>
-        )}
-
-        {showDependencies && !isMobile && (
-          <Suspense fallback={<div className="sticky top-14 sm:top-16 flex h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)] self-start w-80 sm:w-96 shrink-0"><LazyFallback label="Dependencies" variant="panel" /></div>}>
-            <div className="sticky top-14 sm:top-16 flex h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)] self-start w-80 sm:w-96 shrink-0 flex-col overflow-hidden border-r border-stroke-subtle bg-surface-base">
-              <DependenciesPanel
-                project={fileProject}
-                resolvedPackages={projectBundle.resolvedPackages}
-                unresolvedPackages={projectBundle.unresolvedPackages}
-                isResolving={projectBundle.isResolvingPackages}
-                onPin={handlePinDependency}
-                onUnpin={handleUnpinDependency}
-                onClose={() => setShowDependencies(false)}
-                onChangeFile={handleUpdatePackageFile}
-              />
-            </div>
-          </Suspense>
-        )}
-
-        <div className={`grid flex-1 min-w-0 gap-3 px-4 py-4 lg:gap-4 lg:px-6 lg:py-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'} h-full`} data-testid="workspace-grid">
-          {/*
-            Left column: the three fixed panels for plain projects, or the
-            tabbed multi-file editor for React/Vue. Plain mode is unchanged.
-          */}
-          {fileProject.projectType !== 'plain' ? (
-            // min-h keeps the pane from collapsing: unlike the plain-mode
-            // column (whose three fixed-height editors give the grid row its
-            // height), this column has no intrinsic height of its own.
-            <div
-              className={`flex h-full w-full flex-col min-h-[calc(100vh-11rem)] ${
-                mobilePane === 'preview' ? 'compact:hidden' : ''
-              }`}
-              data-testid="code-column"
-            >
-              <Suspense fallback={<LazyFallback label="multi-file editor" variant="panel" />}>
-  <MultiFileEditor
-                  projectType={fileProject.projectType}
-                  workspace={workspace}
-                  fontFamily={getFontFamilyCSS(settings.editorFontFamily)}
-                  fontSize={settings.editorFontSize}
-                  buildStatus={projectBundle.status}
-                  buildErrors={projectBundle.errors}
-                  onSelectionChange={handleMultiFileSelectionChange}
-                  onEditorReady={handleEditorReady}
-                />
-              </Suspense>
-            </div>
-          ) : (
-          <div
-            className={`flex flex-col space-y-3 w-full min-h-0 ${
-              mobilePane === 'preview' ? 'compact:hidden' : ''
-            }`}
-            data-testid="code-column"
-          >
-            <EditorPanel
-              title="HTML"
-              language="html"
-              value={html}
-              onChange={setHtml}
-              icon={<Code2 className="w-4 h-4 text-accent" />}
-              onFormat={handleFormatHtml}
-              isFormatLoading={formatLoadingStates.html}
-              editorRef={htmlEditorRef}
-              onSelectionChange={(editor) => handleSelectionChange(editor, 'html')}
-              onEditorReady={(editor, monaco) => handleEditorReady('html', editor, monaco)}
-              fontFamily={getFontFamilyCSS(settings.editorFontFamily)}
-              fontSize={settings.editorFontSize}
-              errorCount={validation.summary.issues.filter(i => i.source === 'html' && i.severity === 'error').length}
-              warningCount={validation.summary.issues.filter(i => i.source === 'html' && i.severity === 'warning').length}
-            />
-
-            <EditorPanel
-              title="CSS"
-              language="css"
-              value={css}
-              onChange={setCss}
-              icon={<Code2 className="w-4 h-4 text-teal" />}
-              onFormat={handleFormatCss}
-              isFormatLoading={formatLoadingStates.css}
-              editorRef={cssEditorRef}
-              onSelectionChange={(editor) => handleSelectionChange(editor, 'css')}
-              onEditorReady={(editor, monaco) => handleEditorReady('css', editor, monaco)}
-              fontFamily={getFontFamilyCSS(settings.editorFontFamily)}
-              fontSize={settings.editorFontSize}
-              errorCount={validation.summary.issues.filter(i => i.source === 'css' && i.severity === 'error').length}
-              warningCount={validation.summary.issues.filter(i => i.source === 'css' && i.severity === 'warning').length}
-            />
-
-            <EditorPanel
-              title="JavaScript"
-              language="javascript"
-              value={javascript}
-              onChange={setJavascript}
-              icon={<Code2 className="w-4 h-4 text-amber" />}
-              onFormat={handleFormatJavascript}
-              isFormatLoading={formatLoadingStates.javascript}
-              editorRef={jsEditorRef}
-              onSelectionChange={(editor) => handleSelectionChange(editor, 'javascript')}
-              onEditorReady={(editor, monaco) => handleEditorReady('javascript', editor, monaco)}
-              fontFamily={getFontFamilyCSS(settings.editorFontFamily)}
-              fontSize={settings.editorFontSize}
-              jsEditorMode={jsEditorMode}
-              onJsEditorModeChange={setJsEditorMode}
-              errorCount={validation.summary.issues.filter(i => i.source === 'js' && i.severity === 'error').length}
-              warningCount={validation.summary.issues.filter(i => i.source === 'js' && i.severity === 'warning').length}
-            />
-          </div>
-          )}
-
-          {/* Right Panel - Tabbed Interface for Preview, Console, and AI Suggestions */}
-          {/*
-            `compact:min-h-[70dvh]` is the fix for the invisible preview. Every
-            node inside TabbedRightPanel is `flex-1`/`absolute`, so this column
-            has no intrinsic height of its own. In the two-column desktop grid
-            the row is sized by the editor column next to it, so `h-full`
-            resolves to something real. Stacked into a single column the row has
-            nothing to take its height from and collapsed to 0px — the iframe
-            was mounted and running, just zero-height. A definite minimum height
-            on the compact range gives the row something to resolve against.
-          */}
-          <div
-            className={`flex flex-col w-full h-full min-h-0 compact:min-h-[70dvh] ${
-              mobilePane === 'code' ? 'compact:hidden' : ''
-            }`}
-            data-testid="preview-column"
-          >
-            <TabbedRightPanel
-              ref={previewRef}
-              errorCount={consoleFeed.counts.error}
-              problemCount={validation.summary.errors}
-              // Preview props
-              html={html}
-              css={css}
-              javascript={javascript}
-              customInjections={customInjections}
-              onOpenInjectionManager={() => setShowInjectionManager(true)}
-              jsEditorMode={jsEditorMode}
-              onConsoleMessage={appendConsoleMessage}
-              onPreviewReset={clearPreviewMessages}
-              autoRunJS={settings.autoRunJS}
-              previewDelay={settings.previewDelay}
-              // Console props
-              consoleMessages={consoleFeed.messages}
-              consoleCounts={consoleFeed.counts}
-              onClearConsole={clearConsoleLogs}
-              project={fileProject}
-              validation={validation.summary}
-              isValidating={validation.isValidating}
-              isValidationReady={isValidationReady}
-              onRevalidate={validation.revalidate}
-              panelRequest={rightPanelRequest}
-              resolvedPackages={projectBundle.resolvedPackages}
-              unresolvedPackages={projectBundle.unresolvedPackages}
-              // Multi-file project rendering
-              projectType={fileProject.projectType}
-              bundledCode={projectBundle.bundle.code}
-              bundledCss={projectBundle.bundle.css}
-              importMap={projectBundle.bundle.importMap}
-              isResolvingPackages={projectBundle.isResolvingPackages}
-            />
-
-            {/* Snippets Sidebar - Phase 3 */}
-            {isPhase3Ready && (
-              <Suspense fallback={null}>
-                <SnippetsSidebar
-                  isOpen={showSnippets}
-                  onClose={() => setShowSnippets(false)}
-                  snippets={snippets}
-                  onSave={saveSnippet}
-                  onLoad={loadSnippet}
-                  onInsert={insertSnippet}
-                  onDelete={deleteSnippet}
-                  onUpdate={updateSnippet}
-                  currentCode={{ html, css, javascript }}
-                />
-              </Suspense>
-            )}
-
-            {/* Extensions Marketplace - Phase 3 */}
-            {isPhase3Ready && (
-              <Suspense fallback={null}>
-                <ExtensionsMarketplace
-                  isOpen={showExtensionsMarketplace}
-                  onClose={() => setShowExtensionsMarketplace(false)}
-                />
-              </Suspense>
-            )}
-
-            {/* Welcome Tour Modal */}
-            {showWelcomeTour && (
-              <Suspense fallback={null}>
-                <WelcomeTourModal onClose={() => setShowWelcomeTour(false)} />
-              </Suspense>
-            )}
-
-            {/* Bottom Status Bar */}
-            <div className="flex-none border-t border-stroke-subtle bg-surface-base px-4 py-1.5 flex items-center justify-between text-xs text-content-muted">
-              <div className="flex items-center gap-4">
-                <span className="flex items-center gap-1.5" title="Project Type">
-                  <Code2 className="w-3.5 h-3.5" />
-                  {PROJECT_TYPE_LABEL[fileProject.projectType]}
-                </span>
-                {fileProject.projectType !== 'plain' && (
-                  <span className="flex items-center gap-1" title="File Count">
-                    <span className="w-1.5 h-1.5 rounded-full bg-accent opacity-75"></span>
-                    {fileProject.files.length} files
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-4">
-                {fullStackProject && (
-                  <span className="flex items-center gap-1 text-success">
-                    <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse"></span>
-                    Sandbox Connected
-                  </span>
-                )}
-                {autoSaveEnabled && (
-                  <span>
-                    {persistSignal ? `Saved ${new Date(persistSignal.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Saving...'}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/*
-        Code ⇄ Preview switch for the compact range — the CodePen/JSFiddle
-        pattern. Both columns stay mounted; this only flips which one is
-        displayed, so Monaco keeps its models and the preview iframe keeps
-        running and never reloads on a switch. `hidden` above 1024px.
-      */}
-      <div
-        data-testid="mobile-pane-toggle"
-        role="tablist"
-        aria-label="Workspace view"
-        className="fixed bottom-0 left-0 right-0 z-30 hidden border-t border-stroke-subtle bg-surface-raised compact:grid compact:grid-cols-2"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobilePane === 'code'}
-          data-testid="mobile-pane-code"
-          onClick={() => setMobilePane('code')}
-          className={`flex min-h-[56px] items-center justify-center gap-2 border-t-2 text-sm font-medium transition-colors ${
-            mobilePane === 'code'
-              ? 'border-accent bg-accent-subtle text-content-primary'
-              : 'border-transparent text-content-secondary'
-          }`}
-        >
-          <Code2 className="h-4 w-4" />
-          Code
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobilePane === 'preview'}
-          data-testid="mobile-pane-preview"
-          onClick={() => setMobilePane('preview')}
-          className={`flex min-h-[56px] items-center justify-center gap-2 border-t-2 text-sm font-medium transition-colors ${
-            mobilePane === 'preview'
-              ? 'border-accent bg-accent-subtle text-content-primary'
-              : 'border-transparent text-content-secondary'
-          }`}
-        >
-          <Eye className="h-4 w-4" />
-          Preview
-        </button>
-      </div>
-
-      {/* External Library Manager - Phase 3 */}
-      {isPhase3Ready && (
-        <Suspense fallback={null}>
-          <ExternalLibraryManager
-            isOpen={showExternalLibraryManager}
-            onClose={() => setShowExternalLibraryManager(false)}
-            libraries={externalLibraries}
-            onLibrariesChange={handleExternalLibrariesChange}
-          />
-        </Suspense>
-      )}
-
-      {/* Settings Modal - Phase 3 */}
-      {isPhase3Ready && (
-        <Suspense fallback={null}>
-          <SettingsModal
-            isOpen={showSettings}
-            onClose={() => setShowSettings(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* Keyboard Shortcuts Help Modal - Phase 3 */}
-      {isPhase3Ready && (
-        <Suspense fallback={null}>
-          <KeyboardShortcutsHelp
-            isOpen={showKeyboardShortcuts}
-            onClose={() => setShowKeyboardShortcuts(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* History Panel - Phase 3 */}
-      {isPhase3Ready && (
-        <Suspense fallback={null}>
-          <HistoryPanel
-            isOpen={isHistoryPanelOpen}
-            onClose={() => setIsHistoryPanelOpen(false)}
-            history={codeHistory.allHistory}
-            currentIndex={codeHistory.currentIndex}
-            onJumpToSnapshot={handleJumpToSnapshot}
-            onCreateSnapshot={handleCreateSnapshot}
-            getDiffPreview={codeHistory.getDiffPreview}
-          />
-        </Suspense>
-      )}
-
-      {/* ===== NEW FEATURES MODALS ===== */}
-
-      {/* AI Diff Modal */}
-      {diffData && (
-        <Suspense fallback={null}>
-          <AiDiffModal
-            isOpen={diffData.isOpen}
-            onClose={() => setDiffData(null)}
-            onApplyAll={diffData.onApplyAll}
-            onApplyFile={diffData.onApplyFile}
-            files={diffData.files}
-            title={diffData.title}
-          />
-        </Suspense>
-      )}
-
-      {/* Export & Share */}
-      {showExportShare && (
-        <Suspense fallback={<LazyFallback label="Export & Share" variant="overlay" />}>
-  <ExportShareModal
-            isOpen={showExportShare}
-            onClose={() => setShowExportShare(false)}
-            project={fileProject}
-            previewRef={previewRef}
-            externalLibraries={externalLibraries}
-            resolvedVersions={Object.fromEntries(
-              projectBundle.resolvedPackages.map((pkg) => [pkg.name, pkg.resolvedVersion ?? pkg.version]),
-            )}
-            projectName={project.currentProject?.name ?? 'gb-coder-project'}
-            projectId={project.currentProject?.id}
-            initialTab={exportModalTab}
-          />
-        </Suspense>
-      )}
-
-{/* Import */}
-      {showImport && (
-        <Suspense fallback={<LazyFallback label="Import" variant="overlay" />}>
-   <ImportModal
-            isOpen={showImport}
-            onClose={() => setShowImport(false)}
-            onFiles={importFiles}
-            isDragging={isImportDragging}
-          />
-        </Suspense>
-      )}
-
-      {/* Deploy — publishes the same bundle "Download ZIP" produces. */}
-      {showDeploy && (
-        <Suspense fallback={<LazyFallback label="Deploy" variant="overlay" />}>
-          <DeployModal
-            isOpen={showDeploy}
-            onClose={() => setShowDeploy(false)}
-            project={fileProject}
-            projectName={project.currentProject?.name ?? 'gb-coder-project'}
-            externalLibraries={externalLibraries}
-            resolvedVersions={Object.fromEntries(
-              projectBundle.resolvedPackages.map((pkg) => [pkg.name, pkg.resolvedVersion ?? pkg.version]),
-            )}
-          />
-        </Suspense>
-      )}
-
-      {/*
-        GitHub. A pull arrives through `importFiles`, so it lands in the same
-        review-and-apply flow as a ZIP drop rather than overwriting the project.
-      */}
-      {showGitHubSync && (
-        <Suspense fallback={<LazyFallback label="GitHub" variant="overlay" />}>
-          <GitHubSyncModal
-            isOpen={showGitHubSync}
-            onClose={() => setShowGitHubSync(false)}
-            project={fileProject}
-            projectName={project.currentProject?.name ?? 'gb-coder-project'}
-            externalLibraries={externalLibraries}
-            resolvedVersions={Object.fromEntries(
-              projectBundle.resolvedPackages.map((pkg) => [pkg.name, pkg.resolvedVersion ?? pkg.version]),
-            )}
-            onImportFiles={importFiles}
-          />
-        </Suspense>
-      )}
-
-
-      {/* Voice Command Panel */}
-      {showVoiceCommands && (
-        <Suspense fallback={null}>
-          <VoiceCommandPanel
-            isOpen={showVoiceCommands}
-            onClose={() => setShowVoiceCommands(false)}
-            onVoiceFeedbackChange={(enabled) => updateSettings({ voiceFeedback: enabled })}
-            onContinuousChange={(enabled) => updateSettings({ voiceContinuous: enabled })}
-            onLanguageChange={(language) => updateSettings({ voiceLanguage: language })}
-          />
-        </Suspense>
-      )}
-
-      {/* Template Selector */}
-      {showTemplates && (
-        <Suspense fallback={null}>
-          <TemplateSelectorModal
-            isOpen={showTemplates}
-            onClose={() => setShowTemplates(false)}
-            onLoadTemplate={handleLoadTemplate}
-            onCreateProject={handleCreateProjectFromTemplate}
-          />
-        </Suspense>
-      )}
-
-      {/* Code Statistics Dashboard */}
-      {showStats && (
-        <Suspense fallback={null}>
-          <CodeStatsDashboard
-            project={fileProject}
-            aiSuggestionsUsed={aiSuggestionsUsed}
-            isOpen={showStats}
-            onClose={() => setShowStats(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* Validation Panel */}
-      {/* Custom Injection Manager */}
-      {showInjectionManager && (
-        <Suspense fallback={null}>
-          <CustomInjectionManager
-            isOpen={showInjectionManager}
-            onClose={() => setShowInjectionManager(false)}
-            onInjectionsChanged={handleUpdateInjections}
-            projectId={project.currentProject?.id}
-          />
-        </Suspense>
-      )}
-
-      {/* Toast Notifications — white card on cream, hairline border, no shadow. */}
-      <Toaster
-        position="top-right"
-        toastOptions={{
-          duration: 3000,
-          style: {
-            background: '#ffffff',
-            color: '#26251e',
-            border: '1px solid #e6e5e0',
-            borderRadius: '12px',
-            fontSize: '13.5px',
-          },
-          success: { iconTheme: { primary: '#1f8a65', secondary: '#ffffff' } },
-          error: { iconTheme: { primary: '#cf2d56', secondary: '#ffffff' } },
-        }}
-      />
-
-      {/* Selection Toolbar - Appears when code is selected */}
-      {hasSelection && selection.position && (
-        <SelectionToolbar
-          position={selection.position}
-          language={selection.language!}
-          onOperation={handleSelectionOperation}
-          isLoading={selectionOps.isLoading}
-          currentOperation={selectionOps.result?.operation}
-        />
-      )}
-
-      {/* Selection Sidebar - Handles Loading, Results, and History */}
-      <SelectionSidebar
-        isOpen={selectionOps.isLoading || !!selectionOps.result || isHistoryPanelOpen}
-        isLoading={selectionOps.isLoading}
-        result={selectionOps.result}
-        language={selection.language}
-        error={selectionOps.error}
-        onClose={() => {
-          handleCloseSelectionResult();
-          setIsHistoryPanelOpen(false);
-        }}
-        onApplyChanges={selectionOps.result?.hasCodeChanges ? handleApplySelectionChanges : undefined}
-        history={selectionHistory}
-        onClearHistory={() => setSelectionHistory([])}
-        onSelectHistory={(item) => {
-          selectionOps.setResult(item.result);
-        }}
-        onHistoryToggle={setIsHistoryPanelOpen}
-        isHistoryOpen={isHistoryPanelOpen}
-      />
-
-      {/* Command Palette */}
-      {showCommandPalette && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            isOpen={showCommandPalette}
-            onClose={() => setShowCommandPalette(false)}
-            actions={commandPaletteActions}
-          />
-        </Suspense>
-      )}
-      <SnapshotManagerModal
-        isOpen={showSnapshotManager}
-        onClose={() => setShowSnapshotManager(false)}
-        onRestore={(snapshot) => {
-          if (window.confirm('Restore this snapshot? This will overwrite your current work.')) {
-            setFileProject(snapshot.projectState.project);
-            workspace.openFile(snapshot.projectState.activePath || '');
-            setShowSnapshotManager(false);
-          }
-        }}
-        onPreview={(snapshot) => {
-          const currentFiles = snapshotProjectState.project.files.map(f => ({ path: f.path, content: f.content }));
-          const snapFiles = snapshot.projectState.project.files.map(f => ({ path: f.path, content: f.content }));
-          
-          const allPaths = Array.from(new Set([...currentFiles.map(f => f.path), ...snapFiles.map(f => f.path)]));
-          
-          const diffFiles: DiffFile[] = allPaths.map(path => {
-            const cur = currentFiles.find(f => f.path === path)?.content ?? '';
-            const snp = snapFiles.find(f => f.path === path)?.content ?? '';
-            return { path, original: cur, suggested: snp };
-          });
-          
-          setDiffData({ 
-            isOpen: true, 
-            files: diffFiles,
-            onApplyAll: () => {
-              setFileProject(snapshot.projectState.project);
-              setDiffData(null);
-            },
-            onApplyFile: () => {
-              // Implementation omitted for brevity
-            }
-          });
-        }}
-      />
-      {sessionRecoveryData && (
-        <SessionRecoveryModal
-          lastSavedAt={sessionRecoveryData.lastModified}
-          onRestore={() => {
-            setFileProject(sessionRecoveryData.project);
-            // A null/empty path must never become a literal '' tab.
-            if (sessionRecoveryData.activePath) {
-              workspace.openFile(sessionRecoveryData.activePath);
-            }
-            setSessionRecoveryData(null);
-            toast.success('Session restored');
-          }}
-          onStartFresh={() => {
-            // backupAutoSave preserves the original slot on storage failure and
-            // reports false — never claim a cleanup that did not happen.
-            const backedUp = snapshotService.backupAutoSave();
-            if (!backedUp) {
-              toast.error('Could not back up the unsaved session; it was kept in place.');
-            }
-            void handleFreshStart();
-          }}
-        />
-      )}
-
+      <LazyFallback label={activeProject ? activeProject.name : 'your workspace'} variant="panel" />
+      <Toaster position="bottom-right" />
     </div>
   );
 }
