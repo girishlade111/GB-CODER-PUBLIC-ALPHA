@@ -6,6 +6,7 @@ import {
 import toast from 'react-hot-toast';
 import Tooltip from '../ui/Tooltip';
 import UserAccountMenu from '../auth/UserAccountMenu';
+import ThemeToggleButton from '../ui/ThemeToggleButton';
 import Codicon from '../ui/Codicon';
 import { LayoutPresetId, WorkbenchLayoutState } from '../../services/workbench/workbenchTypes';
 

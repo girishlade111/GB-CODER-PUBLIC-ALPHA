@@ -80,6 +80,7 @@
 }
 
 /* Base Canvas & Deep Editor Surfaces */
+[data-testid="vscode-mode"] .bg-\[\#1f1f1f\],
 [data-testid="vscode-mode"] .bg-\[\#181A20\],
 [data-testid="vscode-mode"] .bg-\[\#11131c\],
 [data-testid="vscode-mode"] .bg-\[\#111220\],
@@ -106,6 +107,7 @@
 }
 
 /* Secondary Surfaces: Activity Bar, Sidebars, Header, Status Bar, Panel Headers */
+[data-testid="vscode-mode"] .bg-\[\#181818\],
 [data-testid="vscode-mode"] .bg-\[\#20232B\],
 [data-testid="vscode-mode"] .bg-\[\#141524\],
 [data-testid="vscode-mode"] .bg-\[\#18192c\],
@@ -115,15 +117,17 @@
 [data-testid="vscode-mode"] .bg-\[\#1e2133\],
 [data-testid="vscode-mode"] .bg-\[\#202130\],
 [data-testid="vscode-mode"] .bg-\[\#232431\],
-[data-testid="vscode-mode"] .bg-\[\#252526\],
 .bg-\[\#20232B\] {
   background-color: var(--vscode-sideBar-background, #181818) !important;
 }
 
 /* Elevated Surfaces: Modals, Dropdowns, Cards, Input Containers */
+[data-testid="vscode-mode"] .bg-\[\#252526\],
 [data-testid="vscode-mode"] .bg-\[\#262A33\],
 [data-testid="vscode-mode"] .bg-\[\#161824\],
 [data-testid="vscode-mode"] .bg-\[\#2d2d30\],
+[data-testid="vscode-mode"] .bg-\[\#2b2b2b\],
+[data-testid="vscode-mode"] .bg-\[\#3c3c3c\],
 .bg-\[\#262A33\] {
   background-color: var(--vscode-menu-background, #252526) !important;
 }
@@ -132,12 +136,25 @@
 [data-testid="vscode-mode"] .hover\:bg-\[\#262A33\]:hover,
 [data-testid="vscode-mode"] .hover\:bg-\[\#343945\]:hover,
 [data-testid="vscode-mode"] .hover\:bg-\[\#2d2d30\]:hover,
+[data-testid="vscode-mode"] .hover\:bg-\[\#2a2d2e\]:hover,
+[data-testid="vscode-mode"] .hover\:bg-\[\#37373d\]:hover,
 [data-testid="vscode-mode"] .hover\:bg-\[\#4F46E5\]:hover,
-[data-testid="vscode-mode"] .hover\:bg-\[\#18192c\]:hover {
+[data-testid="vscode-mode"] .hover\:bg-\[\#18192c\]:hover,
+[data-testid="vscode-mode"] .hover\:bg-white\/5:hover,
+[data-testid="vscode-mode"] .hover\:bg-white\/10:hover {
   background-color: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06)) !important;
 }
 
+[data-testid="vscode-mode"] .bg-white\/5,
+[data-testid="vscode-mode"] .bg-white\/10 {
+  background-color: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.08)) !important;
+}
+
 /* Borders and Separators */
+[data-testid="vscode-mode"] .border-\[\#2b2b2b\],
+[data-testid="vscode-mode"] .border-\[\#3c3c3c\],
+[data-testid="vscode-mode"] .border-\[\#454545\],
+[data-testid="vscode-mode"] .border-white\/10,
 [data-testid="vscode-mode"] .border-\[\#343945\],
 [data-testid="vscode-mode"] .border-\[\#2A2E39\],
 [data-testid="vscode-mode"] .border-\[\#1e2235\],
@@ -156,6 +173,7 @@
 }
 
 /* Primary Text */
+[data-testid="vscode-mode"] .text-\[\#cccccc\],
 [data-testid="vscode-mode"] .text-\[\#E5E9F1\],
 [data-testid="vscode-mode"] .text-slate-100,
 [data-testid="vscode-mode"] .text-slate-200,
@@ -163,7 +181,18 @@
   color: var(--vscode-editor-foreground, #cccccc) !important;
 }
 
+/* Light-mode text normalization for non-accent neutral controls inside workbench */
+[data-theme="light"] [data-testid="vscode-mode"] .hover\:text-white:hover:not(.bg-\[\#0078d4\]):not(.bg-accent):not(.bg-rose-500):not(.bg-emerald-600) {
+  color: var(--vscode-editor-foreground, #1f1f1f) !important;
+}
+
+[data-theme="light"] [data-testid="vscode-mode"] .text-white:not(.bg-\[\#0078d4\]):not(.bg-\[\#f14c4c\]):not(.bg-accent):not(.bg-rose-500):not(.bg-emerald-600):not(.bg-\[\#04395e\]):not([data-testid="vscode-status-bar"] *) {
+  color: var(--vscode-editor-foreground, #1f1f1f) !important;
+}
+
 /* Secondary & Muted Text */
+[data-testid="vscode-mode"] .text-\[\#999999\],
+[data-testid="vscode-mode"] .text-\[\#858585\],
 [data-testid="vscode-mode"] .text-\[\#9AA4B5\],
 [data-testid="vscode-mode"] .text-\[\#697487\],
 [data-testid="vscode-mode"] .text-\[\#b8b5ad\],
@@ -171,10 +200,11 @@
 [data-testid="vscode-mode"] .text-slate-500,
 .text-\[\#9AA4B5\],
 .text-\[\#697487\] {
-  color: var(--vscode-tab-inactiveForeground, rgba(255, 255, 255, 0.5)) !important;
+  color: var(--vscode-tab-inactiveForeground, #999999) !important;
 }
 
 /* Primary Accent & CTAs */
+[data-testid="vscode-mode"] .bg-\[\#0078d4\],
 [data-testid="vscode-mode"] .bg-\[\#6366F1\],
 [data-testid="vscode-mode"] .bg-\[\#4F46E5\],
 [data-testid="vscode-mode"] .bg-indigo-600,
@@ -184,6 +214,7 @@
   color: var(--vscode-button-foreground, #ffffff) !important;
 }
 
+[data-testid="vscode-mode"] .text-\[\#0078d4\],
 [data-testid="vscode-mode"] .text-\[\#6366F1\],
 [data-testid="vscode-mode"] .text-indigo-400,
 [data-testid="vscode-mode"] .text-indigo-500,
