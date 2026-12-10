@@ -26,7 +26,18 @@ import { useImportDrop } from './hooks/useImportDrop';
  * from the full-stack feature, so this does not pull that chunk into the initial
  * payload — `npm run verify:bundle` enforces that.
  */
-import { PROJECTS_ROUTE, VSCODE_ROUTE, isVSCodeModePath, navigateReplace, navigateTo, parseAppRoute, projectIdeUrl } from './utils/appRoutes';
+import {
+  DashboardSection,
+  PROJECTS_ROUTE,
+  VSCODE_ROUTE,
+  getDashboardSection,
+  isVSCodeModePath,
+  navigateReplace,
+  navigateTo,
+  parseAppRoute,
+  projectIdeUrl,
+  routeForDashboardSection,
+} from './utils/appRoutes';
 import {
   clearWorkspace,
   loadWorkspace,
@@ -98,6 +109,8 @@ const ImportReviewModal = lazyWithRecovery(() => import('./components/ImportRevi
 import type { ImportConfirmationPayload } from './components/ImportReviewModal';
 const NewProjectModal = lazyWithRecovery(() => import('./components/projects/NewProjectModal'));
 import type { NewProjectSubmitPayload } from './components/projects/NewProjectModal';
+import type { FrameworkStarterSpec } from './components/projects/dashboardTemplatesCatalog';
+import type { CodeTemplate, TemplatePayload } from './services/enhancedTemplateService';
 
 /*
  * The full-stack feature (VS Code mode, sandbox panel, sandbox client, E2B
@@ -674,6 +687,15 @@ function App() {
   const [showNewProject, setShowNewProject] = useState<boolean>(
     () => parseAppRoute().kind === 'new',
   );
+  const [dashboardSection, setDashboardSection] = useState<DashboardSection>(() =>
+    getDashboardSection(),
+  );
+  const [pendingStarter, setPendingStarter] = useState<FrameworkStarterSpec | null>(null);
+  const [pendingWebsiteTemplate, setPendingWebsiteTemplate] = useState<{
+    meta: CodeTemplate;
+    payload?: TemplatePayload;
+  } | null>(null);
+  const [pendingWebsiteTemplateId, setPendingWebsiteTemplateId] = useState<string | null>(null);
   const [showSnapshotManager, setShowSnapshotManager] = useState<boolean>(false);
   const [sessionRecoveryData, setSessionRecoveryData] = useState<(SnapshotProjectState & { lastModified: string }) | null>(null);
   
@@ -1866,6 +1888,7 @@ function App() {
 
       // Creation screen: dashboard state plus the modal.
       if (route.kind === 'new') {
+        setDashboardSection(getDashboardSection());
         if (activeProjectId || fullStackProject || isVSCodeRoute) {
           void leaveToNonProject(null).then((left) => {
             if (left) setShowNewProject(true);
@@ -1873,6 +1896,22 @@ function App() {
         } else {
           setUnavailableProjectId(null);
           setShowNewProject(true);
+        }
+        return;
+      }
+
+      // Dashboard shell section routes (Home, Projects, Collections, Templates, Settings, Docs).
+      if (
+        route.kind === 'dashboard' ||
+        route.kind === 'collections' ||
+        route.kind === 'templates' ||
+        route.kind === 'settings' ||
+        route.kind === 'docs'
+      ) {
+        setShowNewProject(false);
+        setDashboardSection(getDashboardSection());
+        if (isVSCodeRoute || fullStackProject || activeProjectId || unavailableProjectId) {
+          void leaveToNonProject(null);
         }
         return;
       }
@@ -2018,6 +2057,7 @@ function App() {
     async ({
       name,
       template,
+      unifiedTemplateId,
       selectedTemplate,
     }: NewProjectSubmitPayload): Promise<boolean | void> => {
       const transition = beginTransition();
@@ -2038,7 +2078,28 @@ function App() {
       let entry: string | undefined;
       let files: ProjectFile[];
 
-      if (template === 'template' && selectedTemplate) {
+      if (template === 'unified' && unifiedTemplateId) {
+        const { getUnifiedTemplate, generateTemplateFiles } = await import(
+          './services/templates/unifiedTemplateRegistry'
+        );
+        const descriptor = getUnifiedTemplate(unifiedTemplateId);
+        const generated = await generateTemplateFiles(unifiedTemplateId);
+        projectType = descriptor?.projectType ?? 'plain';
+        files = Object.entries(generated).map(([path, content]) => ({
+          path,
+          content,
+          language: languageForPath(path),
+        }));
+        entry =
+          files.find(
+            (f) =>
+              f.path === 'main.jsx' ||
+              f.path === 'main.js' ||
+              f.path === 'src/main.ts' ||
+              f.path === 'bin/cli.js' ||
+              f.path === 'index.html',
+          )?.path ?? files[0]?.path;
+      } else if (template === 'template' && selectedTemplate) {
         const rawType = selectedTemplate.meta.projectType || 'plain';
         projectType = rawType === 'nextjs' ? 'react' : rawType;
         if (selectedTemplate.payload && 'files' in selectedTemplate.payload) {
@@ -2106,11 +2167,17 @@ function App() {
       if (!isCurrentTransition(transition)) {
         setProjects((current) => [record, ...current]);
         setShowNewProject(false);
+        setPendingStarter(null);
+        setPendingWebsiteTemplate(null);
+        setPendingWebsiteTemplateId(null);
         if (parseAppRoute().kind === 'new') navigateReplace(PROJECTS_ROUTE);
         return true;
       }
 
       setShowNewProject(false);
+      setPendingStarter(null);
+      setPendingWebsiteTemplate(null);
+      setPendingWebsiteTemplateId(null);
       setProjects((current) => [record, ...current]);
       if (parseAppRoute().kind === 'new') navigateReplace(PROJECTS_ROUTE);
       writeActiveProjectId(record.id);
@@ -2267,6 +2334,7 @@ function App() {
     setIsVSCodeRoute(false);
     setIsRestoringWorkspace(false);
     setUnavailableProjectId(null);
+    setDashboardSection('projects');
     navigateTo(PROJECTS_ROUTE);
 
     // Re-read so the list reflects the lastOpenedAt just written.
@@ -3335,14 +3403,28 @@ function App() {
             <NewProjectModal
               suggestedName={suggestProjectName(projects)}
               existingProjects={projects}
+              initialStarter={pendingStarter}
+              initialTemplate={pendingWebsiteTemplate}
+              initialWebsiteTemplateId={pendingWebsiteTemplateId}
               onCancel={() => {
                 setShowNewProject(false);
+                setPendingStarter(null);
+                setPendingWebsiteTemplate(null);
+                setPendingWebsiteTemplateId(null);
                 if (parseAppRoute().kind === 'new') navigateReplace(PROJECTS_ROUTE);
               }}
               onCreate={(input) => handleCreateProject(input)}
               onOpenTemplates={() => {
                 setShowNewProject(false);
                 setShowTemplates(true);
+              }}
+              onImportFiles={importFiles}
+              onOpenImportModal={() => setShowImport(true)}
+              onGitHubImportSuccess={(newId) => {
+                void listProjects().then((list) => setProjects(list));
+                void getProject(newId).then((rec) => {
+                  if (rec) void handleOpenProject(rec);
+                });
               }}
             />
           </Suspense>
@@ -3550,7 +3632,30 @@ function App() {
         <ProjectDashboard
           projects={projects}
           isLoading={isProjectListLoading}
-          onCreate={() => setShowNewProject(true)}
+          activeSection={dashboardSection}
+          onNavigateSection={(section) => {
+            setDashboardSection(section);
+            navigateTo(routeForDashboardSection(section));
+          }}
+          onCreate={(starter) => {
+            setPendingStarter(starter ?? null);
+            setPendingWebsiteTemplate(null);
+            setPendingWebsiteTemplateId(null);
+            setShowNewProject(true);
+          }}
+          onCreateFromWebsiteTemplate={(tpl) => {
+            setPendingStarter(null);
+            setPendingWebsiteTemplate({ meta: tpl });
+            setPendingWebsiteTemplateId(null);
+            setShowNewProject(true);
+          }}
+          onCreateFromWebsiteTemplateId={(templateId) => {
+            setPendingStarter(null);
+            setPendingWebsiteTemplate(null);
+            setPendingWebsiteTemplateId(templateId);
+            setShowNewProject(true);
+          }}
+          onOpenTemplatesModal={() => setShowTemplates(true)}
           onOpen={(record) => void handleOpenProject(record)}
           onDelete={(record) => void handleDeleteProject(record)}
           onImport={() => setShowImport(true)}
@@ -3562,8 +3667,14 @@ function App() {
             <NewProjectModal
               suggestedName={suggestProjectName(projects)}
               existingProjects={projects}
+              initialStarter={pendingStarter}
+              initialTemplate={pendingWebsiteTemplate}
+              initialWebsiteTemplateId={pendingWebsiteTemplateId}
               onCancel={() => {
                 setShowNewProject(false);
+                setPendingStarter(null);
+                setPendingWebsiteTemplate(null);
+                setPendingWebsiteTemplateId(null);
                 // A route-visited creation screen closes back to the dashboard
                 // address rather than stranding /new in history.
                 if (parseAppRoute().kind === 'new') navigateReplace(PROJECTS_ROUTE);
@@ -3572,6 +3683,14 @@ function App() {
               onOpenTemplates={() => {
                 setShowNewProject(false);
                 setShowTemplates(true);
+              }}
+              onImportFiles={importFiles}
+              onOpenImportModal={() => setShowImport(true)}
+              onGitHubImportSuccess={(newId) => {
+                void listProjects().then((list) => setProjects(list));
+                void getProject(newId).then((rec) => {
+                  if (rec) void handleOpenProject(rec);
+                });
               }}
             />
           </Suspense>
