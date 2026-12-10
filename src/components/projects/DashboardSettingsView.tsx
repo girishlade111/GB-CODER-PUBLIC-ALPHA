@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import {
   Archive,
   Check,
@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FolderDown,
+  KeyRound,
   Palette,
   RotateCcw,
   Sparkles,
@@ -22,7 +23,12 @@ import {
 import { useTheme } from '../../hooks/useTheme';
 import { useSnapshots } from '../../hooks/useSnapshots';
 import { formatBytes } from '../../services/projectArchiveService';
+import { keyManager } from '../../services/ai/keyManager';
 import { VscBadge, VscButton, VscCard, VscInput, VscSelect } from '../ui/vscPrimitives';
+
+const AiProviderSettingsModal = React.lazy(() =>
+  import('../vscode/AiProviderSettingsModal').then((m) => ({ default: m.AiProviderSettingsModal })),
+);
 
 export interface DashboardSettingsViewProps {
   projectCount: number;
@@ -39,10 +45,11 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
   const { theme, setTheme } = useTheme();
   const { storageUsage, cleanUpOldSnapshots } = useSnapshots();
 
-  const [inceptionKey, setInceptionKey] = useState(settings.inceptionApiKey || '');
-  const [atriaKey, setAtriaKey] = useState(settings.atriaApiKey || '');
-  const [nvidiaKey, setNvidiaKey] = useState(settings.nvidiaApiKey || '');
+  const [inceptionKey, setInceptionKey] = useState(() => keyManager.getApiKey('inception'));
+  const [atriaKey, setAtriaKey] = useState(() => keyManager.getApiKey('atria'));
+  const [nvidiaKey, setNvidiaKey] = useState(() => keyManager.getApiKey('nvidia'));
   const [showKeys, setShowKeys] = useState(false);
+  const [showProviderDirectory, setShowProviderDirectory] = useState(false);
 
   const fontOptions: EditorFontFamily[] = [
     'JetBrains Mono',
@@ -53,12 +60,18 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
   ];
 
   const handleSaveAiSettings = () => {
-    updateSettings({
-      inceptionApiKey: inceptionKey.trim(),
-      atriaApiKey: atriaKey.trim(),
-      nvidiaApiKey: nvidiaKey.trim(),
-    });
-    toast.success('AI provider settings saved locally.');
+    const syncKey = (provider: 'inception' | 'atria' | 'nvidia', raw: string) => {
+      const trimmed = raw.trim();
+      if (trimmed) {
+        keyManager.setApiKey(provider, trimmed, false);
+      } else {
+        keyManager.clearApiKey(provider);
+      }
+    };
+    syncKey('inception', inceptionKey);
+    syncKey('atria', atriaKey);
+    syncKey('nvidia', nvidiaKey);
+    toast.success('AI provider credentials updated in session memory.');
   };
 
   return (
@@ -67,7 +80,7 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
         <div>
           <h1 className="text-lg font-semibold text-content-primary">Workspace Settings</h1>
           <p className="mt-0.5 text-xs text-content-secondary">
-            Configure theme, editor preferences, BYOK AI keys, and local backup storage.
+            Configure theme, editor preferences, BYOK AI providers, and local backup storage.
           </p>
         </div>
         <VscButton
@@ -75,6 +88,9 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
           size="sm"
           onClick={() => {
             resetSettings();
+            keyManager.clearApiKey('inception');
+            keyManager.clearApiKey('atria');
+            keyManager.clearApiKey('nvidia');
             setInceptionKey('');
             setAtriaKey('');
             setNvidiaKey('');
@@ -147,7 +163,7 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             <Sparkles className="h-4 w-4 text-accent" aria-hidden />
             <h2 className="text-sm font-semibold text-content-primary">BYOK AI Providers</h2>
           </div>
-          <VscBadge tone="neutral">Keys stay in local browser storage</VscBadge>
+          <VscBadge tone="neutral">In-memory session credentials (never localStorage)</VscBadge>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -161,14 +177,29 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
               label: `${p.name} (${p.model})`,
             }))}
           />
-          <div className="flex items-end justify-end">
+          <div className="flex flex-wrap items-end justify-end gap-2">
             <VscButton
               variant="ghost"
               size="sm"
               onClick={() => setShowKeys((s) => !s)}
-              icon={showKeys ? <EyeOff className="h-3.5 w-3.5" aria-hidden /> : <Eye className="h-3.5 w-3.5" aria-hidden />}
+              icon={
+                showKeys ? (
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" aria-hidden />
+                )
+              }
             >
-              {showKeys ? 'Hide API Keys' : 'Reveal API Keys'}
+              {showKeys ? 'Hide Keys' : 'Reveal Keys'}
+            </VscButton>
+            <VscButton
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowProviderDirectory(true)}
+              data-testid="settings-open-provider-directory"
+              icon={<KeyRound className="h-3.5 w-3.5" aria-hidden />}
+            >
+              All AI Providers
             </VscButton>
           </div>
         </div>
@@ -252,6 +283,15 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
           </VscButton>
         </div>
       </VscCard>
+
+      {showProviderDirectory && (
+        <Suspense fallback={null}>
+          <AiProviderSettingsModal
+            isOpen={showProviderDirectory}
+            onClose={() => setShowProviderDirectory(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
