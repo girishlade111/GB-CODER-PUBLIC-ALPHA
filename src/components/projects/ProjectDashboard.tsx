@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import {
   Archive,
   Check,
-  Code2,
   Copy,
   Download,
   Edit3,
