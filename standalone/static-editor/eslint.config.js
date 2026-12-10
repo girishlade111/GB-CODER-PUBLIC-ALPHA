@@ -30,5 +30,13 @@ export default tseslint.config(
       ],
       'no-empty': ['warn', { allowEmptyCatch: true }],
     },
-  }
+  },
+  {
+    files: ['supabase/functions/**/*.ts'],
+    languageOptions: {
+      globals: {
+        Deno: 'readonly',
+      },
+    },
+  },
 );

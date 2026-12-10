@@ -127,7 +127,7 @@ export const signInWithGitHub = async (
     }
   }
 
-  // Stable callback URL on current origin (localhost in dev, code.ladestack.in in prod)
+  // Stable callback URL on current origin (localhost in dev, configured origin in prod)
   const callbackUrl = options?.redirectTo || getAuthCallbackUrl();
 
   try {
@@ -367,7 +367,8 @@ export const exchangeCallbackCode = async (
 };
 
 /**
- * Retrieves the current authenticated session.
+ * Retrieves the current authenticated session, refreshing once if expired.
+ * Degrades cleanly to null when unconfigured, expired, or invalid.
  */
 export const getCurrentSession = async (): Promise<Session | null> => {
   const client = getSupabaseClient();
@@ -376,7 +377,17 @@ export const getCurrentSession = async (): Promise<Session | null> => {
   try {
     const { data, error } = await client.auth.getSession();
     if (error || !data.session) return null;
-    return data.session;
+
+    const session = data.session;
+    if (typeof session.expires_at === 'number' && session.expires_at * 1000 <= Date.now()) {
+      const { data: refreshed, error: refreshError } = await client.auth.refreshSession();
+      if (refreshError || !refreshed.session) {
+        return null;
+      }
+      return refreshed.session;
+    }
+
+    return session;
   } catch {
     return null;
   }

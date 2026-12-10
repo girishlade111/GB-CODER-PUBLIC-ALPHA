@@ -80,7 +80,7 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
   }, [isOpen]);
 
   const handleSignIn = async () => {
-    const path = returnPath || (typeof window !== 'undefined' ? window.location.pathname : '/app');
+    const path = returnPath || (typeof window !== 'undefined' ? window.location.pathname : '/projects');
     const res = await signInWithGitHub(path);
     if (res.error) {
       toast.error(res.error);

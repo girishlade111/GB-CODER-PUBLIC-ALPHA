@@ -44,7 +44,7 @@ export const mapUserToProfileFields = (user: User): Omit<UserProfile, 'created_a
     (metadata.full_name as string | undefined)?.trim() ||
     (metadata.name as string | undefined)?.trim() ||
     github_username ||
-    (user.email ? user.email.split('@')[0] : 'GB Coder User');
+    (user.email ? user.email.split('@')[0] : 'Static Editor User');
 
   const avatar_url =
     (metadata.avatar_url as string | undefined)?.trim() ||

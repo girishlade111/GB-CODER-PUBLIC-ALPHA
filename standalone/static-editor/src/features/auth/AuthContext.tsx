@@ -132,11 +132,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           setStatus('guest');
         }
       } else if (event === 'TOKEN_REFRESHED') {
-        if (newSession) {
+        if (newSession?.user) {
           setSession(newSession);
-          if (newSession.user) {
-            setUser(newSession.user);
-          }
+          setUser(newSession.user);
+        } else {
+          profileRequestIdRef.current += 1;
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+          setStatus('guest');
         }
       } else if (event === 'SIGNED_OUT') {
         profileRequestIdRef.current += 1;
