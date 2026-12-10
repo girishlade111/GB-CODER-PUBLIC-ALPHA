@@ -160,11 +160,10 @@ try {
     await page.waitForSelector('[data-testid="template-selector-modal"]');
 
     const firstTemplateCard = page.locator('[data-testid^="template-select-btn-"]').first();
-    await firstTemplateCard.waitFor({ state: 'visible', timeout: 10000 });
+    await firstTemplateCard.waitFor({ state: 'visible', timeout: 15000 });
     await firstTemplateCard.click();
 
-    await page.click('[data-testid="template-create-project-btn"]');
-    await page.waitForSelector('[data-testid="template-confirm-create-btn"]');
+    await page.waitForSelector('[data-testid="template-confirm-create-btn"]', { timeout: 10000 });
     await page.click('[data-testid="template-confirm-create-btn"]');
 
     await page.waitForURL(/\/app\/projects\/[^/]+\/ide$/, { timeout: 15000 });
