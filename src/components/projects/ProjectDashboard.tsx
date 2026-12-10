@@ -1,27 +1,22 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import {
   Archive,
-  Check,
-  Copy,
-  Download,
-  Edit3,
+  ArrowRight,
+  Cloud,
   FolderDown,
+  FolderGit2,
   FolderPlus,
+  Github,
+  HardDrive,
+  LayoutGrid,
+  List,
   Loader2,
-  PanelsTopLeft,
   Plus,
   RotateCcw,
   Search,
-  Trash2,
   Upload,
   X,
-  Cloud,
-  HardDrive,
-  UploadCloud,
-  Github,
-  FolderGit2,
 } from 'lucide-react';
-import LadeStackLogo from '../LadeStackLogo';
 import {
   ProjectRecord,
   renameProject,
@@ -35,7 +30,6 @@ import {
   detectLegacyPlainProjects,
   downloadLegacyProjectZip,
   downloadPortableStaticEditorBackup,
-  isLegacyPlainProject,
 } from '../../services/projects/legacyProjectMigration';
 import {
   listCloudProjects,
@@ -49,20 +43,44 @@ import {
 import { createZipBlob, downloadBlob, zipFilename } from '../../services/projectArchiveService';
 import { MultiFileProject } from '../../types/files';
 import toast from 'react-hot-toast';
-import UserAccountMenu from '../auth/UserAccountMenu';
-import ThemeToggleButton from '../ui/ThemeToggleButton';
-import { VscSelect } from '../ui/vscPrimitives';
+import { VscBadge, VscButton, VscCard, VscEmptyState, VscSelect } from '../ui/vscPrimitives';
 import { useAuth } from '../../features/auth/useAuth';
 import GitHubRepoBrowserModal from '../github/GitHubRepoBrowserModal';
 import GitHubCreateRepoModal from '../github/GitHubCreateRepoModal';
+import DashboardShell from './DashboardShell';
+import { CloudProjectCardItem, LocalProjectCardItem } from './ProjectCardItem';
+import DashboardCollectionsView from './DashboardCollectionsView';
+import DashboardSettingsView from './DashboardSettingsView';
+import {
+  FEATURED_WEBSITE_TEMPLATES,
+  FRAMEWORK_STARTERS,
+  renderProjectTypeIcon,
+  renderStarterIcon,
+  type FrameworkStarterSpec,
+} from './dashboardTemplatesCatalog';
+import type { DashboardSection } from '../../utils/appRoutes';
+import type { CodeTemplate } from '../../services/enhancedTemplateService';
 
 const BackupRestoreModal = React.lazy(() => import('./BackupRestoreModal'));
+const DashboardTemplatesView = React.lazy(() => import('./DashboardTemplatesView'));
+const DocumentationPage = React.lazy(() => import('../pages/DocumentationPage'));
+
+const VIEW_MODE_STORAGE_KEY = 'gbcoder_projects_view_mode';
+const SORT_STORAGE_KEY = 'gbcoder_projects_sort';
+
+type SortOption = 'lastOpened' | 'name-asc' | 'name-desc' | 'created-desc' | 'created-asc';
+type ViewMode = 'grid' | 'list';
 
 interface ProjectDashboardProps {
   projects: ProjectRecord[];
   /** Distinguishes "still reading the database" from "there is nothing there". */
   isLoading: boolean;
-  onCreate: () => void;
+  activeSection?: DashboardSection;
+  onNavigateSection?: (section: DashboardSection) => void;
+  onCreate: (starter?: FrameworkStarterSpec) => void;
+  onCreateFromWebsiteTemplate?: (template: CodeTemplate) => void;
+  onCreateFromWebsiteTemplateId?: (templateId: string) => void;
+  onOpenTemplatesModal?: () => void;
   onOpen: (project: ProjectRecord) => void;
   onDelete: (project: ProjectRecord) => void;
   /** Import straight from here, which also creates a project. */
@@ -71,51 +89,33 @@ interface ProjectDashboardProps {
   onProjectsChanged?: () => void;
 }
 
-const FRAMEWORK_LABEL: Record<string, string> = {
-  plain: 'Static HTML',
-  react: 'React (Vite)',
-  vue: 'Vue (Vite)',
-};
-
-const formatOpenedAt = (timestamp: number): string => {
-  const elapsed = Date.now() - timestamp;
-  const minute = 60_000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-
-  if (elapsed < minute) return 'just now';
-  if (elapsed < hour) {
-    const minutes = Math.floor(elapsed / minute);
-    return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
-  }
-  if (elapsed < day) {
-    const hours = Math.floor(elapsed / hour);
-    return `${hours} hour${hours === 1 ? '' : 's'} ago`;
-  }
-  if (elapsed < 3 * day) {
-    const days = Math.floor(elapsed / day);
-    return `${days} day${days === 1 ? '' : 's'} ago`;
-  }
-
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-};
-
-type SortOption = 'lastOpened' | 'name-asc' | 'name-desc' | 'created-desc' | 'created-asc';
-
 const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   projects,
   isLoading,
+  activeSection = 'home',
+  onNavigateSection,
   onCreate,
+  onCreateFromWebsiteTemplate,
+  onCreateFromWebsiteTemplateId,
+  onOpenTemplatesModal,
   onOpen,
   onDelete,
   onImport,
   onProjectsChanged,
 }) => {
   const { user: authUser, signInWithGitHub } = useAuth();
+  const [internalSection, setInternalSection] = useState<DashboardSection>(activeSection);
+  const currentSection = onNavigateSection ? activeSection : internalSection;
+  const navigateSection = useCallback(
+    (next: DashboardSection) => {
+      if (onNavigateSection) {
+        onNavigateSection(next);
+      } else {
+        setInternalSection(next);
+      }
+    },
+    [onNavigateSection],
+  );
 
   // Storage Tab: 'local' | 'cloud'
   const [activeTab, setActiveTab] = useState<'local' | 'cloud'>('local');
@@ -132,10 +132,54 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   const [showGitHubBrowser, setShowGitHubBrowser] = useState(false);
   const [showGitHubCreate, setShowGitHubCreate] = useState(false);
 
-  // Search & Filter state
+  // Search, Filter, Sort & View preferences (persisted)
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOption, setSortOption] = useState<SortOption>('lastOpened');
   const [typeFilter, setTypeFilter] = useState<'all' | 'plain' | 'react' | 'vue'>('all');
+  const [sortOption, setSortOption] = useState<SortOption>(() => {
+    try {
+      const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
+      if (
+        saved === 'lastOpened' ||
+        saved === 'name-asc' ||
+        saved === 'name-desc' ||
+        saved === 'created-desc' ||
+        saved === 'created-asc'
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return 'lastOpened';
+  });
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+      if (saved === 'grid' || saved === 'list') return saved;
+    } catch {
+      // Ignore storage failures
+    }
+    return 'grid';
+  });
+
+  const handleSetViewMode = (mode: ViewMode) => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleSetSortOption = (next: SortOption) => {
+    setSortOption(next);
+    try {
+      window.localStorage.setItem(SORT_STORAGE_KEY, next);
+    } catch {
+      // Ignore
+    }
+  };
+
   const legacyPlainProjects = useMemo(() => detectLegacyPlainProjects(projects), [projects]);
 
   // Inline rename state
@@ -155,7 +199,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [backupTab, setBackupTab] = useState<'backup' | 'restore'>('backup');
 
-  // Fetch cloud projects when signed in or when activeTab changes to 'cloud'
+  // Fetch cloud projects when signed in
   const refreshCloudProjects = useCallback(async () => {
     if (!authUser) {
       setCloudProjects([]);
@@ -194,7 +238,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   }, [editingProjectId]);
 
-  // Filtering and Sorting Local Projects
   const filteredLocalProjects = useMemo(() => {
     let result = [...projects];
 
@@ -226,7 +269,19 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     return result;
   }, [projects, searchQuery, typeFilter, sortOption]);
 
-  // Filtering Cloud Projects
+  const recentLocalProjects = useMemo(
+    () => [...projects].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 6),
+    [projects],
+  );
+
+  const recentCloudProjects = useMemo(
+    () =>
+      [...cloudProjects]
+        .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+        .slice(0, 6),
+    [cloudProjects],
+  );
+
   const filteredCloudProjects = useMemo(() => {
     let result = [...cloudProjects];
 
@@ -265,8 +320,11 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     setTypeFilter('all');
   };
 
-  // Handle Safe Rename
-  const handleStartRename = (project: ProjectRecord, e: React.MouseEvent) => {
+  // Safe Rename
+  const handleStartRename = (
+    project: ProjectRecord,
+    e: React.MouseEvent | React.KeyboardEvent,
+  ) => {
     e.stopPropagation();
     setEditingProjectId(project.id);
     setEditName(project.name);
@@ -302,7 +360,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  // Handle Duplicate Project
   const handleDuplicate = async (project: ProjectRecord, e: React.MouseEvent) => {
     e.stopPropagation();
     setBusyProjectId(project.id);
@@ -321,7 +378,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  // Handle Export Local as ZIP
   const handleExportZip = async (project: ProjectRecord, e: React.MouseEvent) => {
     e.stopPropagation();
     setBusyProjectId(project.id);
@@ -333,7 +389,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
         entry: project.entry,
         files,
       };
-
       const blob = await createZipBlob(multiProject, { projectName: project.name });
       downloadBlob(blob, zipFilename(project.name));
       toast.success(`Exported "${project.name}.zip"`, { id: toastId });
@@ -344,7 +399,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  // Handle Save Local Project to Private Cloud
   const handleSaveToCloud = async (project: ProjectRecord, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!authUser) {
@@ -383,7 +437,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  // Handle Confirmed Local Delete
   const handleConfirmDelete = async (project: ProjectRecord) => {
     setIsDeleting(true);
     try {
@@ -394,7 +447,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  // Handle Open Cloud Project
   const handleOpenCloudProject = async (cloudProj: CloudProjectRecord) => {
     setOpeningCloudId(cloudProj.id);
     const toastId = toast.loading(`Downloading "${cloudProj.name}" from cloud storage...`);
@@ -433,7 +485,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  // Handle Delete Cloud Project
   const handleConfirmDeleteCloud = async (cloudProj: CloudProjectRecord) => {
     setIsDeletingCloud(true);
     try {
@@ -450,7 +501,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  // Handle Export Cloud Project as ZIP
   const handleExportCloudZip = async (cloudProj: CloudProjectRecord, e: React.MouseEvent) => {
     e.stopPropagation();
     const toastId = toast.loading(`Exporting "${cloudProj.name}" as ZIP...`);
@@ -469,755 +519,843 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  return (
-    <div
-      className="min-h-screen bg-surface-canvas text-content-primary"
-      data-testid="project-dashboard"
-    >
-      <div className="mx-auto w-full max-w-4xl px-5 py-8 sm:py-14">
-        {/* Brand Header */}
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <LadeStackLogo size={28} subtitle="GB Coder" />
-          <div className="flex items-center gap-2">
-            <ThemeToggleButton />
-            <UserAccountMenu />
-          </div>
+  const renderLegacyMigrationBanner = () => {
+    if (legacyPlainProjects.length === 0) return null;
+    return (
+      <div
+        className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-stroke-subtle bg-surface-base px-4 py-3 text-xs"
+        data-testid="legacy-migration-banner"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-content-primary">
+            {legacyPlainProjects.length} legacy Static Editor project
+            {legacyPlainProjects.length === 1 ? '' : 's'} preserved
+          </p>
+          <p className="mt-0.5 text-[11px] text-content-secondary">
+            Open any project to run it safely in the VS Code IDE, or export ZIP / JSON backups for
+            Standalone Static Editor.
+          </p>
         </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <VscButton
+            variant="secondary"
+            size="xs"
+            onClick={() => {
+              void (async () => {
+                const target = legacyPlainProjects[0];
+                const targetFiles = await readProjectFiles(target.id);
+                downloadPortableStaticEditorBackup(target, targetFiles);
+                toast.success(`Exported portable JSON backup for "${target.name}".`);
+              })();
+            }}
+            data-testid="legacy-export-json-first"
+          >
+            Backup Latest JSON
+          </VscButton>
+          <VscButton
+            variant="primary"
+            size="xs"
+            onClick={() => {
+              void (async () => {
+                const target = legacyPlainProjects[0];
+                const targetFiles = await readProjectFiles(target.id);
+                await downloadLegacyProjectZip(target, targetFiles);
+                toast.success(`Exported ZIP for "${target.name}".`);
+              })();
+            }}
+            data-testid="legacy-export-zip-first"
+          >
+            Export Latest ZIP
+          </VscButton>
+        </div>
+      </div>
+    );
+  };
 
-        {/* Dashboard Title & Actions Bar */}
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+  const renderStorageTabs = () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => setActiveTab('local')}
+        data-testid="tab-local-projects"
+        className={`inline-flex items-center gap-2 rounded-[4px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+          activeTab === 'local'
+            ? 'border-accent bg-accent-subtle text-accent'
+            : 'border-stroke-subtle bg-surface-base text-content-secondary hover:bg-surface-hover hover:text-content-primary'
+        }`}
+      >
+        <HardDrive className="h-3.5 w-3.5" aria-hidden />
+        <span>Local Projects ({projects.length})</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setActiveTab('cloud')}
+        data-testid="tab-cloud-projects"
+        className={`inline-flex items-center gap-2 rounded-[4px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+          activeTab === 'cloud'
+            ? 'border-accent bg-accent-subtle text-accent'
+            : 'border-stroke-subtle bg-surface-base text-content-secondary hover:bg-surface-hover hover:text-content-primary'
+        }`}
+      >
+        <Cloud className="h-3.5 w-3.5" aria-hidden />
+        <span>Private Cloud ({authUser ? cloudProjects.length : 'Sign-in optional'})</span>
+      </button>
+    </div>
+  );
+
+  const renderCloudAuthPrompt = () => (
+    <VscEmptyState
+      testId="cloud-auth-prompt"
+      icon={<Cloud className="h-5 w-5 text-accent" aria-hidden />}
+      title="Private Cloud Project Storage"
+      description="Sign in with your GitHub account to access private cloud projects stored in Supabase PostgreSQL and private object storage across your devices."
+      action={
+        <VscButton
+          variant="primary"
+          size="sm"
+          onClick={() => void signInWithGitHub('/app')}
+          icon={<Github className="h-3.5 w-3.5" aria-hidden />}
+        >
+          Sign in with GitHub
+        </VscButton>
+      }
+    />
+  );
+
+  const renderLocalList = (items: ProjectRecord[], layout: ViewMode) => (
+    <ul
+      className={
+        layout === 'grid'
+          ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3'
+          : 'space-y-2'
+      }
+      data-testid="dashboard-project-list"
+    >
+      {items.map((project) => (
+        <LocalProjectCardItem
+          key={project.id}
+          project={project}
+          viewMode={layout}
+          isEditing={editingProjectId === project.id}
+          editName={editName}
+          isRenaming={isRenaming}
+          isConfirmingDelete={pendingDeleteId === project.id}
+          isDeleting={isDeleting}
+          isBusy={busyProjectId === project.id}
+          isSavingToCloud={savingToCloudId === project.id}
+          isAuthenticated={Boolean(authUser)}
+          renameInputRef={renameInputRef}
+          onOpen={onOpen}
+          onStartRename={handleStartRename}
+          onEditNameChange={setEditName}
+          onSaveRename={(proj) => void handleSaveRename(proj)}
+          onCancelRename={() => setEditingProjectId(null)}
+          onDuplicate={(proj, e) => void handleDuplicate(proj, e)}
+          onExportZip={(proj, e) => void handleExportZip(proj, e)}
+          onSaveToCloud={(proj, e) => void handleSaveToCloud(proj, e)}
+          onRequestDelete={(id) => setPendingDeleteId(id)}
+          onConfirmDelete={(proj) => void handleConfirmDelete(proj)}
+          onCancelDelete={() => setPendingDeleteId(null)}
+        />
+      ))}
+    </ul>
+  );
+
+  const renderCloudList = (items: CloudProjectRecord[], layout: ViewMode) => (
+    <ul
+      className={
+        layout === 'grid'
+          ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3'
+          : 'space-y-2'
+      }
+      data-testid="dashboard-cloud-project-list"
+    >
+      {items.map((cloudProj) => (
+        <CloudProjectCardItem
+          key={cloudProj.id}
+          cloudProject={cloudProj}
+          viewMode={layout}
+          isOpening={openingCloudId === cloudProj.id}
+          isConfirmingDelete={pendingDeleteCloudId === cloudProj.id}
+          isDeleting={isDeletingCloud}
+          onOpen={(cp) => void handleOpenCloudProject(cp)}
+          onExportZip={(cp, e) => void handleExportCloudZip(cp, e)}
+          onRequestDelete={(id) => setPendingDeleteCloudId(id)}
+          onConfirmDelete={(cp) => void handleConfirmDeleteCloud(cp)}
+          onCancelDelete={() => setPendingDeleteCloudId(null)}
+        />
+      ))}
+    </ul>
+  );
+
+  const renderDashboardHome = () => {
+    const popularStarters = FRAMEWORK_STARTERS.slice(0, 6);
+
+    return (
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 space-y-6" data-testid="dashboard-home">
+        {/* Welcome Header & Quick Actions */}
+        <section className="flex flex-wrap items-center justify-between gap-4 border-b border-stroke-subtle pb-5">
           <div>
-            <h1 className="font-sans text-2xl font-bold tracking-tight text-content-primary">
-              Your Projects
+            <h1 className="text-lg font-semibold text-content-primary">
+              Workspace Dashboard
             </h1>
-            <p className="mt-1 text-sm text-content-secondary">
-              Pick up where you left off, create a project, or sync with GitHub and Supabase.
+            <p className="mt-0.5 text-xs text-content-secondary">
+              Free, privacy-first browser IDE. Projects save locally without an account.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+          <div className="flex flex-wrap items-center gap-2" data-testid="dashboard-quick-actions">
+            <VscButton
+              variant="primary"
+              size="sm"
+              onClick={() => onCreate()}
+              data-testid="dashboard-new-project"
+              icon={<Plus className="h-3.5 w-3.5" aria-hidden />}
+            >
+              New Project
+            </VscButton>
+            <VscButton
+              variant="secondary"
+              size="sm"
               onClick={() => setShowGitHubBrowser(true)}
               data-testid="dashboard-github-browser-btn"
-              title="Import public or private repository from GitHub"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              icon={<FolderGit2 className="h-3.5 w-3.5 text-accent" aria-hidden />}
             >
-              <FolderGit2 className="h-4 w-4 text-accent" />
-              <span>Import GitHub</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowGitHubCreate(true)}
-              data-testid="dashboard-github-create-btn"
-              title="Create new repository on GitHub"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              Import GitHub Repo
+            </VscButton>
+            <VscButton
+              variant="secondary"
+              size="sm"
+              onClick={onImport}
+              data-testid="dashboard-import"
+              icon={<Upload className="h-3.5 w-3.5" aria-hidden />}
             >
-              <Github className="h-4 w-4" />
-              <span>New Repo</span>
-            </button>
-            <button
-              type="button"
+              Import Folder / ZIP
+            </VscButton>
+            <VscButton
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setBackupTab('backup');
                 setShowBackupModal(true);
               }}
               data-testid="dashboard-backup"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              icon={<Archive className="h-3.5 w-3.5" aria-hidden />}
             >
-              <Archive className="h-4 w-4" />
-              <span>Backup</span>
-            </button>
-            <button
-              type="button"
+              Backup
+            </VscButton>
+            <VscButton
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setBackupTab('restore');
                 setShowBackupModal(true);
               }}
               data-testid="dashboard-restore"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              icon={<FolderDown className="h-3.5 w-3.5" aria-hidden />}
             >
-              <FolderDown className="h-4 w-4" />
-              <span>Restore</span>
-            </button>
+              Restore
+            </VscButton>
+          </div>
+        </section>
+
+        {/* Recently Opened Projects */}
+        <section aria-labelledby="recent-projects-heading" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 id="recent-projects-heading" className="text-sm font-semibold text-content-primary">
+                Recently Opened Projects
+              </h2>
+              {renderStorageTabs()}
+            </div>
             <button
               type="button"
-              onClick={onImport}
-              data-testid="dashboard-import"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              onClick={() => navigateSection('projects')}
+              data-testid="home-view-all-projects"
+              className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
             >
-              <Upload className="h-4 w-4" />
-              <span>Import Files</span>
-            </button>
-            <button
-              type="button"
-              onClick={onCreate}
-              data-testid="dashboard-new-project"
-              className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
-            >
-              <Plus className="h-4 w-4" />
-              <span>New Project</span>
+              <span>All Projects</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </button>
           </div>
-        </header>
 
-        {/* Tab Navigation: Local vs Private Cloud */}
-        <div className="mb-5 flex items-center gap-2 border-b border-stroke-subtle pb-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('local')}
-            data-testid="tab-local-projects"
-            className={`inline-flex items-center gap-2 rounded-[4px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === 'local'
-                ? 'bg-surface-raised border border-stroke-subtle text-accent'
-                : 'text-content-muted hover:text-content-primary hover:bg-surface-hover'
-            }`}
-          >
-            <HardDrive className="h-4 w-4" />
-            <span>Local Projects ({projects.length})</span>
-          </button>
+          {activeTab === 'local' ? (
+            isLoading ? (
+              <div
+                className="flex items-center justify-center gap-2 rounded-[6px] border border-stroke-subtle bg-surface-base py-12 text-xs text-content-muted"
+                data-testid="dashboard-loading"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
+                Loading your local projects...
+              </div>
+            ) : recentLocalProjects.length === 0 ? (
+              <VscEmptyState
+                testId="dashboard-empty"
+                icon={<FolderPlus className="h-5 w-5" aria-hidden />}
+                title="No projects yet"
+                description="Create a workspace from a framework starter, drop a folder onto this page, or import a repository from GitHub."
+                action={
+                  <>
+                    <VscButton
+                      variant="primary"
+                      size="sm"
+                      onClick={() => onCreate()}
+                      data-testid="dashboard-empty-create"
+                      icon={<Plus className="h-3.5 w-3.5" aria-hidden />}
+                    >
+                      New Project
+                    </VscButton>
+                    <VscButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setShowGitHubBrowser(true)}
+                      icon={<Github className="h-3.5 w-3.5" aria-hidden />}
+                    >
+                      Import GitHub
+                    </VscButton>
+                  </>
+                }
+              />
+            ) : (
+              <>
+                {renderLegacyMigrationBanner()}
+                {renderLocalList(recentLocalProjects, 'grid')}
+              </>
+            )
+          ) : !authUser ? (
+            renderCloudAuthPrompt()
+          ) : isLoadingCloud ? (
+            <div
+              className="flex items-center justify-center gap-2 rounded-[6px] border border-stroke-subtle bg-surface-base py-12 text-xs text-content-muted"
+              data-testid="cloud-loading"
+            >
+              <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
+              Loading your private cloud projects...
+            </div>
+          ) : recentCloudProjects.length === 0 ? (
+            <VscEmptyState
+              testId="cloud-empty"
+              icon={<Cloud className="h-5 w-5" aria-hidden />}
+              title="No cloud projects yet"
+              description="Save any local project to Private Cloud from its menu, or import a GitHub repository directly to cloud storage."
+              action={
+                <VscButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setShowGitHubBrowser(true)}
+                  icon={<Github className="h-3.5 w-3.5" aria-hidden />}
+                >
+                  Import from GitHub
+                </VscButton>
+              }
+            />
+          ) : (
+            renderCloudList(recentCloudProjects, 'grid')
+          )}
+        </section>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('cloud')}
-            data-testid="tab-cloud-projects"
-            className={`inline-flex items-center gap-2 rounded-[4px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === 'cloud'
-                ? 'bg-surface-raised border border-stroke-subtle text-accent'
-                : 'text-content-muted hover:text-content-primary hover:bg-surface-hover'
-            }`}
-          >
-            <Cloud className="h-4 w-4" />
-            <span>Private Cloud ({authUser ? cloudProjects.length : 'Sign-in required'})</span>
-          </button>
+        {/* Quick-Start Framework Templates */}
+        <section aria-labelledby="quickstart-heading" className="space-y-3 border-t border-stroke-subtle pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="quickstart-heading" className="text-sm font-semibold text-content-primary">
+                Quick-Start Framework Templates
+              </h2>
+              <p className="text-[11px] text-content-muted">
+                Launch a preconfigured workspace directly in VS Code IDE.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigateSection('templates')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+            >
+              <span>All starters</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {popularStarters.map((starter) => (
+              <VscCard
+                key={starter.id}
+                interactive
+                onClick={() => onCreate(starter)}
+                data-testid={`home-starter-${starter.id}`}
+                className="flex items-center justify-between gap-3 p-3 bg-surface-base"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-accent-subtle text-accent">
+                    {renderStarterIcon(starter.iconKey, 'h-4 w-4')}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold text-content-primary">
+                      {starter.name}
+                    </div>
+                    <div className="truncate text-[11px] text-content-muted">
+                      {starter.languageVariant}
+                    </div>
+                  </div>
+                </div>
+                <VscBadge tone={starter.compatibility === 'ready' ? 'success' : 'warning'}>
+                  {starter.compatibility === 'ready' ? 'Ready' : 'Exp.'}
+                </VscBadge>
+              </VscCard>
+            ))}
+          </div>
+        </section>
+
+        {/* Ready-Made Website Template Shortcuts */}
+        <section aria-labelledby="website-shortcuts-heading" className="space-y-3 border-t border-stroke-subtle pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="website-shortcuts-heading" className="text-sm font-semibold text-content-primary">
+                Ready-Made Website Templates
+              </h2>
+              <p className="text-[11px] text-content-muted">
+                Complete multi-section pages and interactive applications ready to customize.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenTemplatesModal) {
+                  onOpenTemplatesModal();
+                } else {
+                  navigateSection('templates');
+                }
+              }}
+              data-testid="home-browse-website-templates"
+              className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+            >
+              <span>Browse template gallery</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURED_WEBSITE_TEMPLATES.map((tpl) => (
+              <VscCard
+                key={tpl.id}
+                interactive
+                onClick={() => {
+                  if (onCreateFromWebsiteTemplateId) {
+                    onCreateFromWebsiteTemplateId(tpl.id);
+                  } else {
+                    navigateSection('templates');
+                  }
+                }}
+                data-testid={`home-website-template-${tpl.id}`}
+                className="flex flex-col justify-between p-3 bg-surface-base"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-surface-overlay text-content-secondary">
+                      {renderProjectTypeIcon(tpl.projectType, 'h-3.5 w-3.5')}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-xs font-semibold text-content-primary">
+                        {tpl.name}
+                      </h3>
+                      <p className="text-[10px] text-content-muted">{tpl.categoryLabel}</p>
+                    </div>
+                  </div>
+                  <VscBadge tone="neutral">{tpl.projectType.toUpperCase()}</VscBadge>
+                </div>
+                <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-content-secondary">
+                  {tpl.description}
+                </p>
+              </VscCard>
+            ))}
+          </div>
+        </section>
+
+        <p className="text-[11px] text-content-muted pt-2" data-testid="dashboard-storage-note">
+          Local projects are stored in this browser&apos;s IndexedDB. Optional cloud projects are
+          secured under Row Level Security in Supabase.
+        </p>
+      </div>
+    );
+  };
+
+  const renderProjectsPage = () => (
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 space-y-5" data-testid="projects-page">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-content-primary">Projects</h1>
+          <p className="mt-0.5 text-xs text-content-secondary">
+            Manage local IndexedDB workspaces and optional private cloud backups.
+          </p>
         </div>
 
-        {/* Search, Filter & Sort Controls */}
-        <div className="mb-5 flex flex-wrap items-center gap-2.5 rounded-[6px] border border-stroke-subtle bg-surface-base p-3">
-          {/* Search Input */}
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-content-muted" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search projects by name..."
-              aria-label="Search projects"
-              data-testid="dashboard-search-input"
-              className="w-full rounded-[2px] border border-stroke-subtle bg-[var(--vscode-input-background)] pl-8 pr-7 py-1.5 text-xs text-content-primary outline-none focus:border-accent"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-2 text-content-muted hover:text-content-primary"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <VscButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setShowGitHubBrowser(true)}
+            data-testid="dashboard-github-browser-btn"
+            icon={<FolderGit2 className="h-3.5 w-3.5 text-accent" aria-hidden />}
+          >
+            Import GitHub
+          </VscButton>
+          <VscButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setShowGitHubCreate(true)}
+            data-testid="dashboard-github-create-btn"
+            icon={<Github className="h-3.5 w-3.5" aria-hidden />}
+          >
+            New Repo
+          </VscButton>
+          <VscButton
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setBackupTab('backup');
+              setShowBackupModal(true);
+            }}
+            data-testid="dashboard-backup"
+            icon={<Archive className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Backup
+          </VscButton>
+          <VscButton
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setBackupTab('restore');
+              setShowBackupModal(true);
+            }}
+            data-testid="dashboard-restore"
+            icon={<FolderDown className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Restore
+          </VscButton>
+          <VscButton
+            variant="secondary"
+            size="sm"
+            onClick={onImport}
+            data-testid="dashboard-import"
+            icon={<Upload className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Import Files
+          </VscButton>
+          <VscButton
+            variant="primary"
+            size="sm"
+            onClick={() => onCreate()}
+            data-testid="dashboard-new-project"
+            icon={<Plus className="h-3.5 w-3.5" aria-hidden />}
+          >
+            New Project
+          </VscButton>
+        </div>
+      </div>
 
-          {/* Framework Filter */}
-          <div className="w-40">
-            <VscSelect
-              value={typeFilter}
-              onChange={(val) => setTypeFilter(val as 'all' | 'plain' | 'react' | 'vue')}
-              ariaLabel="Filter by project framework"
-              testId="dashboard-type-filter"
-              options={[
-                { value: 'all', label: 'All Frameworks' },
-                { value: 'plain', label: 'Static HTML' },
-                { value: 'react', label: 'React' },
-                { value: 'vue', label: 'Vue' },
-              ]}
-            />
-          </div>
+      {/* Storage Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stroke-subtle pb-3">
+        {renderStorageTabs()}
 
-          {/* Sort Selector */}
-          <div className="w-44">
-            <VscSelect
-              value={sortOption}
-              onChange={(val) => setSortOption(val as SortOption)}
-              ariaLabel="Sort projects"
-              testId="dashboard-sort-select"
-              options={[
-                { value: 'lastOpened', label: 'Recently Opened' },
-                { value: 'name-asc', label: 'Name (A to Z)' },
-                { value: 'name-desc', label: 'Name (Z to A)' },
-                { value: 'created-desc', label: 'Created (Newest)' },
-                { value: 'created-asc', label: 'Created (Oldest)' },
-              ]}
-            />
-          </div>
+        <div className="inline-flex items-center rounded-[4px] border border-stroke-subtle bg-surface-base p-0.5">
+          <button
+            type="button"
+            onClick={() => handleSetViewMode('grid')}
+            aria-label="Grid view"
+            aria-pressed={viewMode === 'grid'}
+            data-testid="projects-view-grid"
+            className={`inline-flex h-7 items-center gap-1 rounded-[2px] px-2 text-xs transition-colors ${
+              viewMode === 'grid'
+                ? 'bg-accent text-accent-fg'
+                : 'text-content-muted hover:text-content-primary'
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
+            <span className="hidden sm:inline">Grid</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSetViewMode('list')}
+            aria-label="List view"
+            aria-pressed={viewMode === 'list'}
+            data-testid="projects-view-list"
+            className={`inline-flex h-7 items-center gap-1 rounded-[2px] px-2 text-xs transition-colors ${
+              viewMode === 'list'
+                ? 'bg-accent text-accent-fg'
+                : 'text-content-muted hover:text-content-primary'
+            }`}
+          >
+            <List className="h-3.5 w-3.5" aria-hidden />
+            <span className="hidden sm:inline">List</span>
+          </button>
+        </div>
+      </div>
 
-          {/* Clear filters button */}
-          {hasActiveFilters && (
+      {/* Search, Filter & Sort Controls */}
+      <div className="flex flex-wrap items-center gap-2.5 rounded-[6px] border border-stroke-subtle bg-surface-base p-3">
+        <div className="relative min-w-[200px] flex-1">
+          <Search
+            className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-content-muted"
+            aria-hidden
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search projects by name..."
+            aria-label="Search projects"
+            data-testid="dashboard-search-input"
+            className="h-8 w-full rounded-[4px] border border-[var(--vscode-input-border)] bg-[var(--vscode-input-background)] pl-8 pr-7 text-xs text-[var(--vscode-input-foreground)] placeholder:text-[var(--vscode-input-placeholderForeground)] outline-none focus:border-accent"
+          />
+          {searchQuery && (
             <button
               type="button"
-              onClick={clearFilters}
-              data-testid="dashboard-clear-filters"
-              className="flex items-center gap-1 rounded-[4px] px-2.5 py-1.5 text-xs text-accent hover:bg-accent-subtle transition-colors"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-2 text-content-muted hover:text-content-primary"
             >
-              <RotateCcw className="h-3 w-3" />
-              Reset
+              <X className="h-3.5 w-3.5" aria-hidden />
             </button>
           )}
         </div>
 
-        {/* ─── TAB 1: LOCAL PROJECTS ────────────────────────────────────────── */}
-        {activeTab === 'local' && (
-          <>
-            {isLoading ? (
-              <div
-                className="flex items-center justify-center gap-2 rounded-[6px] border border-stroke-subtle bg-surface-base py-16 text-sm text-content-muted"
-                data-testid="dashboard-loading"
-              >
-                <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                Loading your local projects...
-              </div>
-            ) : projects.length === 0 ? (
-              <div
-                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-16 text-center"
-                data-testid="dashboard-empty"
-              >
-                <FolderPlus className="mx-auto mb-3 h-10 w-10 text-content-muted" />
-                <p className="text-base font-semibold text-content-primary">No local projects yet</p>
-                <p className="mx-auto mt-1.5 max-w-sm text-xs text-content-secondary leading-relaxed">
-                  Create your first project, explore the template library, or import an existing
-                  repository from GitHub.
-                </p>
-                <div className="mt-5 flex items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={onCreate}
-                    data-testid="dashboard-empty-create"
-                    className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
-                  >
-                    <Plus className="h-4 w-4" />
-                    New Project
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowGitHubBrowser(true)}
-                    className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-4 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
-                  >
-                    <Github className="h-4 w-4" />
-                    Import GitHub
-                  </button>
-                </div>
-              </div>
-            ) : filteredLocalProjects.length === 0 ? (
-              <div
-                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
-                data-testid="dashboard-no-search-results"
-              >
-                <Search className="mx-auto mb-3 h-8 w-8 text-content-muted" />
-                <p className="text-sm font-semibold text-content-primary">No matching projects found</p>
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  Clear filters
-                </button>
-              </div>
-            ) : (
-              <>
-                {legacyPlainProjects.length > 0 && (
-                  <div
-                    className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-stroke-subtle bg-surface-base px-4 py-3 text-xs"
-                    data-testid="legacy-migration-banner"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-content-primary">
-                        {legacyPlainProjects.length} legacy Static Editor project
-                        {legacyPlainProjects.length === 1 ? '' : 's'} preserved
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-content-secondary">
-                        Open any project to run it safely in the VS Code IDE, or export ZIP / JSON
-                        backups for Standalone Static Editor.
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void (async () => {
-                            const target = legacyPlainProjects[0];
-                            const targetFiles = await readProjectFiles(target.id);
-                            downloadPortableStaticEditorBackup(target, targetFiles);
-                            toast.success(`Exported portable JSON backup for "${target.name}".`);
-                          })();
-                        }}
-                        data-testid="legacy-export-json-first"
-                        className="rounded-lg border border-stroke-subtle px-2.5 py-1.5 text-[11px] font-medium text-content-secondary hover:bg-surface-hover hover:text-content-primary transition-colors"
-                      >
-                        Backup Latest JSON
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void (async () => {
-                            const target = legacyPlainProjects[0];
-                            const targetFiles = await readProjectFiles(target.id);
-                            await downloadLegacyProjectZip(target, targetFiles);
-                            toast.success(`Exported ZIP for "${target.name}".`);
-                          })();
-                        }}
-                        data-testid="legacy-export-zip-first"
-                        className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
-                      >
-                        Export Latest ZIP
-                      </button>
-                    </div>
-                  </div>
-                )}
+        <div className="w-40">
+          <VscSelect
+            value={typeFilter}
+            onChange={(val) => setTypeFilter(val as 'all' | 'plain' | 'react' | 'vue')}
+            ariaLabel="Filter by project framework"
+            testId="dashboard-type-filter"
+            options={[
+              { value: 'all', label: 'All Frameworks' },
+              { value: 'plain', label: 'Static HTML' },
+              { value: 'react', label: 'React' },
+              { value: 'vue', label: 'Vue' },
+            ]}
+          />
+        </div>
 
-              <ul className="space-y-2.5" data-testid="dashboard-project-list">
-                {filteredLocalProjects.map((project) => {
-                  const isConfirming = pendingDeleteId === project.id;
-                  const isEditing = editingProjectId === project.id;
-                  const isBusy = busyProjectId === project.id;
-                  const isSavingToCloud = savingToCloudId === project.id;
+        <div className="w-48">
+          <VscSelect
+            value={sortOption}
+            onChange={(val) => handleSetSortOption(val as SortOption)}
+            ariaLabel="Sort projects"
+            testId="dashboard-sort-select"
+            options={[
+              { value: 'lastOpened', label: 'Last Modified / Opened' },
+              { value: 'name-asc', label: 'Name (A to Z)' },
+              { value: 'name-desc', label: 'Name (Z to A)' },
+              { value: 'created-desc', label: 'Created (Newest)' },
+              { value: 'created-asc', label: 'Created (Oldest)' },
+            ]}
+          />
+        </div>
 
-                  return (
-                    <li
-                      key={project.id}
-                      data-testid="dashboard-project-item"
-                      data-project-id={project.id}
-                      className="group relative flex items-center justify-between gap-3 rounded-[6px] border border-stroke-subtle bg-surface-base px-4 py-3 transition-colors hover:border-stroke-strong"
-                    >
-                      {/* Left: Project icon & metadata */}
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <span
-                          className="grid h-10 w-10 shrink-0 place-items-center rounded-[4px] bg-accent-subtle text-accent transition-colors"
-                          aria-hidden
-                        >
-                          <PanelsTopLeft className="h-5 w-5" />
-                        </span>
-
-                        <div className="min-w-0 flex-1">
-                          {isEditing ? (
-                            <div
-                              className="flex items-center gap-1.5 max-w-md"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <input
-                                ref={renameInputRef}
-                                type="text"
-                                value={editName}
-                                disabled={isRenaming}
-                                onChange={(e) => setEditName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') void handleSaveRename(project);
-                                  if (e.key === 'Escape') setEditingProjectId(null);
-                                }}
-                                data-testid="dashboard-rename-input"
-                                className="w-full rounded-lg border border-accent bg-surface-base px-2.5 py-1 text-xs text-content-primary outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveRename(project)}
-                                disabled={isRenaming}
-                                data-testid="dashboard-rename-save"
-                                aria-label="Save project name"
-                                className="p-1 rounded-md text-emerald-400 hover:bg-emerald-500/10"
-                              >
-                                <Check className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingProjectId(null)}
-                                disabled={isRenaming}
-                                data-testid="dashboard-rename-cancel"
-                                aria-label="Cancel rename"
-                                className="p-1 rounded-md text-content-muted hover:text-content-primary hover:bg-surface-hover"
-                              >
-                                <X className="h-4 w-4" />
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onOpen(project)}
-                              data-testid="dashboard-open-project"
-                              className="text-left w-full truncate block group/link"
-                            >
-                              <div className="flex items-center gap-2">
-                                <span className="truncate text-sm font-semibold text-content-primary group-hover/link:text-accent transition-colors">
-                                  {project.name}
-                                </span>
-                                <span
-                                  className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium text-content-muted bg-surface-hover"
-                                  data-testid="project-framework-badge"
-                                >
-                                  {FRAMEWORK_LABEL[project.projectType || 'plain'] || 'Static'}
-                                </span>
-                                {isLegacyPlainProject(project) && (
-                                  <span
-                                    className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium uppercase tracking-wide text-content-muted"
-                                    data-testid="project-style-badge"
-                                  >
-                                    Legacy Static
-                                  </span>
-                                )}
-                              </div>
-                              <span className="mt-0.5 block truncate text-[11px] text-content-muted">
-                                Opened {formatOpenedAt(project.lastOpenedAt)} ·{' '}
-                                {project.fileCount} file{project.fileCount === 1 ? '' : 's'}
-                              </span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Right Actions */}
-                      <div className="flex shrink-0 items-center gap-1">
-                        {isConfirming ? (
-                          <span className="flex items-center gap-1.5 animate-fadeIn">
-                            <span className="hidden text-xs text-content-secondary sm:inline">
-                              Delete permanently?
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleConfirmDelete(project)}
-                              disabled={isDeleting}
-                              data-testid="dashboard-confirm-delete"
-                              className="rounded-lg bg-danger px-2.5 py-1 text-xs font-semibold text-content-on-dark hover:bg-danger transition-colors disabled:opacity-50"
-                            >
-                              {isDeleting ? 'Deleting...' : 'Delete'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPendingDeleteId(null)}
-                              disabled={isDeleting}
-                              data-testid="dashboard-cancel-delete"
-                              className="rounded-lg border border-stroke-subtle px-2.5 py-1 text-xs font-medium text-content-secondary hover:bg-surface-hover transition-colors"
-                            >
-                              Cancel
-                            </button>
-                          </span>
-                        ) : (
-                          <>
-                            {/* Save to Cloud Action */}
-                            <button
-                              type="button"
-                              onClick={(e) => void handleSaveToCloud(project, e)}
-                              disabled={isBusy || isSavingToCloud}
-                              aria-label={`Save ${project.name} to Cloud`}
-                              data-testid={`dashboard-save-cloud-btn-${project.id}`}
-                              title={
-                                authUser
-                                  ? 'Save to private Supabase Cloud Projects'
-                                  : 'Sign in with GitHub to enable cloud backup'
-                              }
-                              className="rounded-lg p-1.5 text-content-muted opacity-80 sm:opacity-0 transition-opacity hover:bg-surface-hover hover:text-accent group-hover:opacity-100 disabled:opacity-50"
-                            >
-                              {isSavingToCloud ? (
-                                <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                              ) : (
-                                <UploadCloud className="h-4 w-4" />
-                              )}
-                            </button>
-
-                            {/* Rename Action */}
-                            <button
-                              type="button"
-                              onClick={(e) => handleStartRename(project, e)}
-                              aria-label={`Rename ${project.name}`}
-                              data-testid={`dashboard-rename-btn-${project.id}`}
-                              title="Rename project"
-                              className="rounded-lg p-1.5 text-content-muted opacity-80 sm:opacity-0 transition-opacity hover:bg-surface-hover hover:text-content-primary group-hover:opacity-100"
-                            >
-                              <Edit3 className="h-4 w-4" />
-                            </button>
-
-                            {/* Duplicate Action */}
-                            <button
-                              type="button"
-                              onClick={(e) => void handleDuplicate(project, e)}
-                              disabled={isBusy}
-                              aria-label={`Duplicate ${project.name}`}
-                              data-testid={`dashboard-duplicate-btn-${project.id}`}
-                              title="Duplicate project"
-                              className="rounded-lg p-1.5 text-content-muted opacity-80 sm:opacity-0 transition-opacity hover:bg-surface-hover hover:text-content-primary group-hover:opacity-100 disabled:opacity-50"
-                            >
-                              <Copy className="h-4 w-4" />
-                            </button>
-
-                            {/* Export Action */}
-                            <button
-                              type="button"
-                              onClick={(e) => void handleExportZip(project, e)}
-                              disabled={isBusy}
-                              aria-label={`Export ${project.name} as ZIP`}
-                              data-testid={`dashboard-export-btn-${project.id}`}
-                              title="Export as ZIP"
-                              className="rounded-lg p-1.5 text-content-muted opacity-80 sm:opacity-0 transition-opacity hover:bg-surface-hover hover:text-content-primary group-hover:opacity-100 disabled:opacity-50"
-                            >
-                              <Download className="h-4 w-4" />
-                            </button>
-
-                            {/* Delete Action */}
-                            <button
-                              type="button"
-                              onClick={() => setPendingDeleteId(project.id)}
-                              aria-label={`Delete ${project.name}`}
-                              data-testid={`dashboard-delete-btn-${project.id}`}
-                              title="Delete project"
-                              className="rounded-lg p-1.5 text-content-muted opacity-80 sm:opacity-0 transition-opacity hover:bg-surface-hover hover:text-danger group-hover:opacity-100"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              </>
-            )}
-          </>
+        {hasActiveFilters && (
+          <VscButton
+            variant="ghost"
+            size="sm"
+            onClick={clearFilters}
+            data-testid="dashboard-clear-filters"
+            icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Reset
+          </VscButton>
         )}
-
-        {/* ─── TAB 2: PRIVATE CLOUD PROJECTS ──────────────────────────────── */}
-        {activeTab === 'cloud' && (
-          <>
-            {!authUser ? (
-              <div
-                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-12 text-center space-y-4"
-                data-testid="cloud-auth-prompt"
-              >
-                <div className="grid h-12 w-12 mx-auto place-items-center rounded-[6px] bg-accent-subtle text-accent">
-                  <Cloud className="h-6 w-6" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-content-primary">
-                    Private Cloud Project Storage
-                  </h3>
-                  <p className="mx-auto mt-1 max-w-md text-xs text-content-secondary leading-relaxed">
-                    Sign in with your GitHub account to access private cloud projects stored in
-                    Supabase PostgreSQL and private object storage across your devices.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void signInWithGitHub('/app')}
-                  className="inline-flex items-center gap-2 rounded-[4px] bg-accent px-5 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
-                >
-                  <Github className="h-4 w-4" />
-                  <span>Sign in with GitHub</span>
-                </button>
-              </div>
-            ) : isLoadingCloud ? (
-              <div
-                className="flex items-center justify-center gap-2 rounded-[6px] border border-stroke-subtle bg-surface-base py-16 text-sm text-content-muted"
-                data-testid="cloud-loading"
-              >
-                <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                Loading your private cloud projects...
-              </div>
-            ) : cloudProjects.length === 0 ? (
-              <div
-                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
-                data-testid="cloud-empty"
-              >
-                <Cloud className="mx-auto mb-3 h-10 w-10 text-content-muted" />
-                <p className="text-base font-semibold text-content-primary">No cloud projects yet</p>
-                <p className="mx-auto mt-1 max-w-sm text-xs text-content-secondary leading-relaxed">
-                  Save a local project to the cloud with the cloud icon, or import a repository
-                  directly into your private cloud storage.
-                </p>
-                <div className="mt-5 flex justify-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('local')}
-                    className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-4 py-2 text-xs font-medium text-content-secondary hover:bg-surface-hover hover:text-content-primary transition-colors"
-                  >
-                    <HardDrive className="h-4 w-4" />
-                    <span>View Local Projects</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowGitHubBrowser(true)}
-                    className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
-                  >
-                    <Github className="h-4 w-4" />
-                    <span>Import from GitHub</span>
-                  </button>
-                </div>
-              </div>
-            ) : filteredCloudProjects.length === 0 ? (
-              <div
-                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
-                data-testid="cloud-no-search-results"
-              >
-                <Search className="mx-auto mb-3 h-8 w-8 text-content-muted" />
-                <p className="text-sm font-semibold text-content-primary">No matching cloud projects</p>
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  Clear filters
-                </button>
-              </div>
-            ) : (
-              <ul className="space-y-2.5" data-testid="dashboard-cloud-project-list">
-                {filteredCloudProjects.map((cloudProj) => {
-                  const isConfirmingDelete = pendingDeleteCloudId === cloudProj.id;
-                  const isOpening = openingCloudId === cloudProj.id;
-
-                  return (
-                    <li
-                      key={cloudProj.id}
-                      data-testid="dashboard-cloud-project-item"
-                      data-cloud-project-id={cloudProj.id}
-                      className="group relative flex items-center justify-between gap-3 rounded-[6px] border border-stroke-subtle bg-surface-base px-4 py-3 transition-colors hover:border-stroke-strong"
-                    >
-                      {/* Left: Project icon & metadata */}
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <span
-                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-[4px] ${
-                            cloudProj.editor_style === 'vscode'
-                              ? 'bg-accent-subtle text-accent'
-                              : 'bg-surface-raised text-content-secondary'
-                          }`}
-                          aria-hidden
-                        >
-                          <Cloud className="h-5 w-5" />
-                        </span>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-sm font-semibold text-content-primary">
-                              {cloudProj.name}
-                            </span>
-                            <span
-                              className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium text-accent bg-accent-subtle/30"
-                              title="Optimistic Cloud Revision"
-                            >
-                              Rev {cloudProj.cloud_revision}
-                            </span>
-                            <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium text-content-muted bg-surface-hover">
-                              {FRAMEWORK_LABEL[cloudProj.project_type || 'plain'] || 'Static'}
-                            </span>
-                            {cloudProj.editor_style === 'plain' && (
-                              <span className="shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-medium uppercase tracking-wide text-content-muted">
-                                Legacy Static
-                              </span>
-                            )}
-                            {cloudProj.source_repo_full_name && (
-                              <span
-                                className="inline-flex items-center gap-1 shrink-0 rounded border border-stroke-subtle px-1.5 py-0.2 text-[10px] font-mono text-content-secondary bg-surface-canvas"
-                                title={`GitHub Repository: ${cloudProj.source_repo_full_name} (${cloudProj.source_branch || 'default'})`}
-                              >
-                                <Github className="h-2.5 w-2.5" />
-                                <span className="truncate max-w-[120px]">
-                                  {cloudProj.source_repo_full_name}
-                                </span>
-                              </span>
-                            )}
-                          </div>
-                          <span className="mt-0.5 block truncate text-[11px] text-content-muted">
-                            Updated {formatOpenedAt(new Date(cloudProj.updated_at).getTime())} ·{' '}
-                            {cloudProj.file_count} file{cloudProj.file_count === 1 ? '' : 's'} ·
-                            Private Supabase Storage
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Right: Actions */}
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {isConfirmingDelete ? (
-                          <span className="flex items-center gap-1.5 animate-fadeIn">
-                            <span className="hidden text-xs text-content-secondary sm:inline">
-                              Delete from cloud?
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleConfirmDeleteCloud(cloudProj)}
-                              disabled={isDeletingCloud}
-                              data-testid="dashboard-confirm-delete-cloud"
-                              className="rounded-lg bg-danger px-2.5 py-1 text-xs font-semibold text-content-on-dark hover:bg-danger transition-colors disabled:opacity-50"
-                            >
-                              {isDeletingCloud ? 'Deleting...' : 'Delete'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPendingDeleteCloudId(null)}
-                              disabled={isDeletingCloud}
-                              className="rounded-lg border border-stroke-subtle px-2.5 py-1 text-xs font-medium text-content-secondary hover:bg-surface-hover transition-colors"
-                            >
-                              Cancel
-                            </button>
-                          </span>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => void handleOpenCloudProject(cloudProj)}
-                              disabled={isOpening}
-                              data-testid={`dashboard-open-cloud-btn-${cloudProj.id}`}
-                              className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-50"
-                            >
-                              {isOpening ? (
-                                <>
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                  <span>Opening...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <PanelsTopLeft className="h-3.5 w-3.5" />
-                                  <span>Open in IDE</span>
-                                </>
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => void handleExportCloudZip(cloudProj, e)}
-                              aria-label={`Export ${cloudProj.name} as ZIP`}
-                              title="Export cloud project as ZIP"
-                              className="rounded-lg p-1.5 text-content-muted opacity-80 sm:opacity-0 transition-opacity hover:bg-surface-hover hover:text-content-primary group-hover:opacity-100"
-                            >
-                              <Download className="h-4 w-4" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setPendingDeleteCloudId(cloudProj.id)}
-                              aria-label={`Delete ${cloudProj.name} from Cloud`}
-                              title="Delete from Supabase Cloud"
-                              className="rounded-lg p-1.5 text-content-muted opacity-80 sm:opacity-0 transition-opacity hover:bg-surface-hover hover:text-danger group-hover:opacity-100"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </>
-        )}
-
-        {/* Local Storage Clarification Note */}
-        <p className="mt-6 text-xs text-content-muted" data-testid="dashboard-storage-note">
-          Local projects are stored in this browser&apos;s IndexedDB. Cloud projects are secured under
-          Row Level Security in Supabase PostgreSQL and private storage.
-        </p>
       </div>
+
+      {/* Tab Content */}
+      {activeTab === 'local' ? (
+        isLoading ? (
+          <div
+            className="flex items-center justify-center gap-2 rounded-[6px] border border-stroke-subtle bg-surface-base py-16 text-xs text-content-muted"
+            data-testid="dashboard-loading"
+          >
+            <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
+            Loading your local projects...
+          </div>
+        ) : projects.length === 0 ? (
+          <VscEmptyState
+            testId="dashboard-empty"
+            icon={<FolderPlus className="h-5 w-5" aria-hidden />}
+            title="No local projects yet"
+            description="Create your first project, explore the template library, or import an existing repository from GitHub."
+            action={
+              <>
+                <VscButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => onCreate()}
+                  data-testid="dashboard-empty-create"
+                  icon={<Plus className="h-3.5 w-3.5" aria-hidden />}
+                >
+                  New Project
+                </VscButton>
+                <VscButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowGitHubBrowser(true)}
+                  icon={<Github className="h-3.5 w-3.5" aria-hidden />}
+                >
+                  Import GitHub
+                </VscButton>
+              </>
+            }
+          />
+        ) : filteredLocalProjects.length === 0 ? (
+          <VscEmptyState
+            testId="dashboard-no-search-results"
+            icon={<Search className="h-5 w-5" aria-hidden />}
+            title="No matching projects found"
+            description="Adjust your search query or framework filter to view your local projects."
+            action={
+              <VscButton
+                variant="primary"
+                size="sm"
+                onClick={clearFilters}
+                icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
+              >
+                Clear filters
+              </VscButton>
+            }
+          />
+        ) : (
+          <>
+            {renderLegacyMigrationBanner()}
+            {renderLocalList(filteredLocalProjects, viewMode)}
+          </>
+        )
+      ) : !authUser ? (
+        renderCloudAuthPrompt()
+      ) : isLoadingCloud ? (
+        <div
+          className="flex items-center justify-center gap-2 rounded-[6px] border border-stroke-subtle bg-surface-base py-16 text-xs text-content-muted"
+          data-testid="cloud-loading"
+        >
+          <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
+          Loading your private cloud projects...
+        </div>
+      ) : cloudProjects.length === 0 ? (
+        <VscEmptyState
+          testId="cloud-empty"
+          icon={<Cloud className="h-5 w-5" aria-hidden />}
+          title="No cloud projects yet"
+          description="Save a local project to the cloud with the cloud icon, or import a repository directly into your private cloud storage."
+          action={
+            <>
+              <VscButton
+                variant="secondary"
+                size="sm"
+                onClick={() => setActiveTab('local')}
+                icon={<HardDrive className="h-3.5 w-3.5" aria-hidden />}
+              >
+                View Local Projects
+              </VscButton>
+              <VscButton
+                variant="primary"
+                size="sm"
+                onClick={() => setShowGitHubBrowser(true)}
+                icon={<Github className="h-3.5 w-3.5" aria-hidden />}
+              >
+                Import from GitHub
+              </VscButton>
+            </>
+          }
+        />
+      ) : filteredCloudProjects.length === 0 ? (
+        <VscEmptyState
+          testId="cloud-no-search-results"
+          icon={<Search className="h-5 w-5" aria-hidden />}
+          title="No matching cloud projects"
+          description="Try clearing your filters to view all private cloud workspaces."
+          action={
+            <VscButton
+              variant="primary"
+              size="sm"
+              onClick={clearFilters}
+              icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
+            >
+              Clear filters
+            </VscButton>
+          }
+        />
+      ) : (
+        renderCloudList(filteredCloudProjects, viewMode)
+      )}
+
+      <p className="text-[11px] text-content-muted" data-testid="dashboard-storage-note">
+        Local projects are stored in this browser&apos;s IndexedDB. Cloud projects are secured under
+        Row Level Security in Supabase PostgreSQL and private storage.
+      </p>
+    </div>
+  );
+
+  return (
+    <DashboardShell
+      activeSection={currentSection}
+      onNavigateSection={navigateSection}
+      onCreateNew={() => onCreate()}
+      projectSearch={searchQuery}
+      onProjectSearchChange={setSearchQuery}
+      localProjectCount={projects.length}
+    >
+      {currentSection === 'projects' && renderProjectsPage()}
+      {currentSection === 'collections' && (
+        <DashboardCollectionsView
+          onOpenProjects={() => navigateSection('projects')}
+          onCreateNew={() => onCreate()}
+        />
+      )}
+      {currentSection === 'templates' && (
+        <Suspense
+          fallback={
+            <div className="p-8 text-center text-xs text-content-muted">Loading templates...</div>
+          }
+        >
+          <DashboardTemplatesView
+            onSelectStarter={(starter) => onCreate(starter)}
+            onSelectWebsiteTemplate={(tpl) => {
+              if (onCreateFromWebsiteTemplate) {
+                onCreateFromWebsiteTemplate(tpl);
+              } else {
+                onOpenTemplatesModal?.();
+              }
+            }}
+            onOpenTemplateGallery={() => onOpenTemplatesModal?.()}
+          />
+        </Suspense>
+      )}
+      {currentSection === 'settings' && (
+        <DashboardSettingsView
+          projectCount={projects.length}
+          onOpenBackup={() => {
+            setBackupTab('backup');
+            setShowBackupModal(true);
+          }}
+          onOpenRestore={() => {
+            setBackupTab('restore');
+            setShowBackupModal(true);
+          }}
+        />
+      )}
+      {currentSection === 'docs' && (
+        <Suspense
+          fallback={
+            <div className="p-8 text-center text-xs text-content-muted">
+              Loading documentation...
+            </div>
+          }
+        >
+          <div data-testid="dashboard-docs-view">
+            <DocumentationPage />
+          </div>
+        </Suspense>
+      )}
+      {currentSection === 'home' && renderDashboardHome()}
 
       {/* Backup / Restore Modal */}
       {showBackupModal && (
-        <React.Suspense fallback={null}>
+        <Suspense fallback={null}>
           <BackupRestoreModal
             isOpen={showBackupModal}
             onClose={() => setShowBackupModal(false)}
@@ -1225,7 +1363,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             initialTab={backupTab}
             onRestored={onProjectsChanged}
           />
-        </React.Suspense>
+        </Suspense>
       )}
 
       {/* GitHub Repo Browser Modal */}
@@ -1251,7 +1389,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           }}
         />
       )}
-    </div>
+    </DashboardShell>
   );
 };
 
