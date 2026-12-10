@@ -378,7 +378,6 @@ button:active:not(:disabled) {
 
 * {
     scrollbar-color: var(--stroke-strong) transparent;
-    box-shadow: none !important;
 }
 
 /* Dark product surfaces get a light-tinted scrollbar, since the hairline ramp
