@@ -50,6 +50,8 @@ import { createZipBlob, downloadBlob, zipFilename } from '../../services/project
 import { MultiFileProject } from '../../types/files';
 import toast from 'react-hot-toast';
 import UserAccountMenu from '../auth/UserAccountMenu';
+import ThemeToggleButton from '../ui/ThemeToggleButton';
+import { VscSelect } from '../ui/vscPrimitives';
 import { useAuth } from '../../features/auth/useAuth';
 import GitHubRepoBrowserModal from '../github/GitHubRepoBrowserModal';
 import GitHubCreateRepoModal from '../github/GitHubCreateRepoModal';
@@ -474,9 +476,12 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     >
       <div className="mx-auto w-full max-w-4xl px-5 py-8 sm:py-14">
         {/* Brand Header */}
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex items-center justify-between gap-3">
           <LadeStackLogo size={28} subtitle="GB Coder" />
-          <UserAccountMenu />
+          <div className="flex items-center gap-2">
+            <ThemeToggleButton />
+            <UserAccountMenu />
+          </div>
         </div>
 
         {/* Dashboard Title & Actions Bar */}
@@ -496,7 +501,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               onClick={() => setShowGitHubBrowser(true)}
               data-testid="dashboard-github-browser-btn"
               title="Import public or private repository from GitHub"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stroke-subtle px-3 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
             >
               <FolderGit2 className="h-4 w-4 text-accent" />
               <span>Import GitHub</span>
@@ -506,7 +511,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               onClick={() => setShowGitHubCreate(true)}
               data-testid="dashboard-github-create-btn"
               title="Create new repository on GitHub"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stroke-subtle px-3 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
             >
               <Github className="h-4 w-4" />
               <span>New Repo</span>
@@ -518,7 +523,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 setShowBackupModal(true);
               }}
               data-testid="dashboard-backup"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stroke-subtle px-3 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
             >
               <Archive className="h-4 w-4" />
               <span>Backup</span>
@@ -530,7 +535,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 setShowBackupModal(true);
               }}
               data-testid="dashboard-restore"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stroke-subtle px-3 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
             >
               <FolderDown className="h-4 w-4" />
               <span>Restore</span>
@@ -539,7 +544,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               type="button"
               onClick={onImport}
               data-testid="dashboard-import"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stroke-subtle px-3 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
             >
               <Upload className="h-4 w-4" />
               <span>Import Files</span>
@@ -548,7 +553,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               type="button"
               onClick={onCreate}
               data-testid="dashboard-new-project"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-colors hover:bg-accent-hover shadow-md"
+              className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
             >
               <Plus className="h-4 w-4" />
               <span>New Project</span>
@@ -562,10 +567,10 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             type="button"
             onClick={() => setActiveTab('local')}
             data-testid="tab-local-projects"
-            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-[4px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               activeTab === 'local'
-                ? 'bg-surface-base border border-stroke-subtle text-accent shadow-sm'
-                : 'text-content-muted hover:text-content-primary'
+                ? 'bg-surface-raised border border-stroke-subtle text-accent'
+                : 'text-content-muted hover:text-content-primary hover:bg-surface-hover'
             }`}
           >
             <HardDrive className="h-4 w-4" />
@@ -576,10 +581,10 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             type="button"
             onClick={() => setActiveTab('cloud')}
             data-testid="tab-cloud-projects"
-            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-[4px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               activeTab === 'cloud'
-                ? 'bg-surface-base border border-stroke-subtle text-accent shadow-sm'
-                : 'text-content-muted hover:text-content-primary'
+                ? 'bg-surface-raised border border-stroke-subtle text-accent'
+                : 'text-content-muted hover:text-content-primary hover:bg-surface-hover'
             }`}
           >
             <Cloud className="h-4 w-4" />
@@ -588,10 +593,10 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
         </div>
 
         {/* Search, Filter & Sort Controls */}
-        <div className="mb-5 flex flex-wrap items-center gap-2.5 rounded-2xl border border-stroke-subtle bg-surface-base p-3">
+        <div className="mb-5 flex flex-wrap items-center gap-2.5 rounded-[6px] border border-stroke-subtle bg-surface-base p-3">
           {/* Search Input */}
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-content-muted" />
+            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-content-muted" />
             <input
               type="text"
               value={searchQuery}
@@ -599,14 +604,14 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               placeholder="Search projects by name..."
               aria-label="Search projects"
               data-testid="dashboard-search-input"
-              className="w-full rounded-xl border border-stroke-subtle bg-surface-base pl-8 pr-7 py-1.5 text-xs text-content-primary outline-none focus:border-accent"
+              className="w-full rounded-[2px] border border-stroke-subtle bg-[var(--vscode-input-background)] pl-8 pr-7 py-1.5 text-xs text-content-primary outline-none focus:border-accent"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-2.5 text-content-muted hover:text-content-primary"
+                className="absolute right-2.5 top-2 text-content-muted hover:text-content-primary"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -614,33 +619,37 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           </div>
 
           {/* Framework Filter */}
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as 'all' | 'plain' | 'react' | 'vue')}
-            aria-label="Filter by project framework"
-            data-testid="dashboard-type-filter"
-            className="rounded-xl border border-stroke-subtle bg-surface-base px-2.5 py-1.5 text-xs text-content-secondary outline-none focus:border-accent"
-          >
-            <option value="all">All Frameworks</option>
-            <option value="plain">Static HTML</option>
-            <option value="react">React</option>
-            <option value="vue">Vue</option>
-          </select>
+          <div className="w-40">
+            <VscSelect
+              value={typeFilter}
+              onChange={(val) => setTypeFilter(val as 'all' | 'plain' | 'react' | 'vue')}
+              ariaLabel="Filter by project framework"
+              testId="dashboard-type-filter"
+              options={[
+                { value: 'all', label: 'All Frameworks' },
+                { value: 'plain', label: 'Static HTML' },
+                { value: 'react', label: 'React' },
+                { value: 'vue', label: 'Vue' },
+              ]}
+            />
+          </div>
 
           {/* Sort Selector */}
-          <select
-            value={sortOption}
-            onChange={(e) => setSortOption(e.target.value as SortOption)}
-            aria-label="Sort projects"
-            data-testid="dashboard-sort-select"
-            className="rounded-xl border border-stroke-subtle bg-surface-base px-2.5 py-1.5 text-xs text-content-secondary outline-none focus:border-accent"
-          >
-            <option value="lastOpened">Recently Opened</option>
-            <option value="name-asc">Name (A–Z)</option>
-            <option value="name-desc">Name (Z–A)</option>
-            <option value="created-desc">Created (Newest)</option>
-            <option value="created-asc">Created (Oldest)</option>
-          </select>
+          <div className="w-44">
+            <VscSelect
+              value={sortOption}
+              onChange={(val) => setSortOption(val as SortOption)}
+              ariaLabel="Sort projects"
+              testId="dashboard-sort-select"
+              options={[
+                { value: 'lastOpened', label: 'Recently Opened' },
+                { value: 'name-asc', label: 'Name (A to Z)' },
+                { value: 'name-desc', label: 'Name (Z to A)' },
+                { value: 'created-desc', label: 'Created (Newest)' },
+                { value: 'created-asc', label: 'Created (Oldest)' },
+              ]}
+            />
+          </div>
 
           {/* Clear filters button */}
           {hasActiveFilters && (
@@ -648,7 +657,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               type="button"
               onClick={clearFilters}
               data-testid="dashboard-clear-filters"
-              className="flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-accent hover:bg-accent-subtle transition-colors"
+              className="flex items-center gap-1 rounded-[4px] px-2.5 py-1.5 text-xs text-accent hover:bg-accent-subtle transition-colors"
             >
               <RotateCcw className="h-3 w-3" />
               Reset
