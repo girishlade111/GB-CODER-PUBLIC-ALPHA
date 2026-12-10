@@ -71,10 +71,22 @@ export const AUTH_CALLBACK_ROUTE = '/app/auth/callback';
 /** Account and profile settings screen. */
 export const ACCOUNT_ROUTE = '/app/account';
 
+/** Dashboard shell section routes (Phase 06). */
+export const COLLECTIONS_ROUTE = '/app/collections';
+export const TEMPLATES_ROUTE = '/app/templates';
+export const SETTINGS_ROUTE = '/app/settings';
+export const DOCS_ROUTE = '/app/docs';
+
+export type DashboardSection = 'home' | 'projects' | 'collections' | 'templates' | 'settings' | 'docs';
+
 export type ParsedAppRoute =
   | { kind: 'auth-callback' }
   | { kind: 'account' }
   | { kind: 'dashboard' }
+  | { kind: 'collections' }
+  | { kind: 'templates' }
+  | { kind: 'settings' }
+  | { kind: 'docs' }
   | { kind: 'new' }
   | { kind: 'project'; projectId: string }
   | { kind: 'editor'; projectId: string }
@@ -105,6 +117,10 @@ export const parseAppRoute = (pathname?: string): ParsedAppRoute => {
     return { kind: 'dashboard' };
   }
   if (clean === NEW_PROJECT_ROUTE) return { kind: 'new' };
+  if (clean === COLLECTIONS_ROUTE) return { kind: 'collections' };
+  if (clean === TEMPLATES_ROUTE) return { kind: 'templates' };
+  if (clean === SETTINGS_ROUTE) return { kind: 'settings' };
+  if (clean === DOCS_ROUTE) return { kind: 'docs' };
   if (clean === AUTH_CALLBACK_ROUTE) return { kind: 'auth-callback' };
   if (clean === ACCOUNT_ROUTE) return { kind: 'account' };
   if (clean === STATIC_EDITOR_ROUTE) return { kind: 'legacy-editor' };
@@ -163,6 +179,42 @@ export const isDashboardPath = (pathname?: string): boolean => {
     path === PROJECTS_ROUTE ||
     path === `${PROJECTS_ROUTE}/`
   );
+};
+
+/**
+ * Resolves the active Dashboard Shell section from a pathname.
+ */
+export const getDashboardSection = (pathname?: string): DashboardSection => {
+  const path = pathname ?? currentPathname();
+  if (!path) return 'home';
+  const clean = path.endsWith('/') && path.length > 1 ? path.slice(0, -1) : path;
+  if (clean === PROJECTS_ROUTE || clean === NEW_PROJECT_ROUTE) return 'projects';
+  if (clean === COLLECTIONS_ROUTE) return 'collections';
+  if (clean === TEMPLATES_ROUTE) return 'templates';
+  if (clean === SETTINGS_ROUTE) return 'settings';
+  if (clean === DOCS_ROUTE) return 'docs';
+  return 'home';
+};
+
+/**
+ * Returns the canonical URL for a Dashboard Shell section.
+ */
+export const routeForDashboardSection = (section: DashboardSection): string => {
+  switch (section) {
+    case 'projects':
+      return PROJECTS_ROUTE;
+    case 'collections':
+      return COLLECTIONS_ROUTE;
+    case 'templates':
+      return TEMPLATES_ROUTE;
+    case 'settings':
+      return SETTINGS_ROUTE;
+    case 'docs':
+      return DOCS_ROUTE;
+    case 'home':
+    default:
+      return APP_BASE_ROUTE;
+  }
 };
 
 /**

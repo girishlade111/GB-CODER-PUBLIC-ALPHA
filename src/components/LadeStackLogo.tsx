@@ -29,13 +29,13 @@ export const LadeStackLogo: React.FC<LadeStackLogoProps> = ({
 
       {/* Brand Wordmark & IDE Badge */}
       {showText && (
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-sm tracking-tight text-white flex items-center gap-1.5 font-sans">
-            LadeStack
-            <span className="text-slate-400 font-normal">/</span>
-            <span className="font-medium text-slate-200">{subtitle}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-sm tracking-tight text-content-primary flex items-center gap-1.5 font-sans truncate">
+            <span>LadeStack</span>
+            <span className="text-content-muted font-normal">/</span>
+            <span className="font-medium text-content-secondary">{subtitle}</span>
           </span>
-          <span className="hidden sm:inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
+          <span className="hidden sm:inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-accent-subtle text-accent border border-accent/30">
             IDE
           </span>
         </div>
