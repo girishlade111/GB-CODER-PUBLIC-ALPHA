@@ -3,8 +3,6 @@ import {
   Atom,
   Blocks,
   BookOpen,
-  Code2,
-  Cpu,
   FileCode2,
   FilePlus2,
   Globe,
@@ -321,5 +319,3 @@ export const FRAMEWORK_DISPLAY_LABEL: Record<string, string> = {
   vue: 'Vue (Vite)',
   nextjs: 'Next.js',
 };
-
-export { Code2, Cpu };

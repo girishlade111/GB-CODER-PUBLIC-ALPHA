@@ -20,7 +20,7 @@ import { isLegacyPlainProject } from '../../services/projects/legacyProjectMigra
 import { VscBadge, VscCard } from '../ui/vscPrimitives';
 import { FRAMEWORK_DISPLAY_LABEL, renderProjectTypeIcon } from './dashboardTemplatesCatalog';
 
-export const formatRelativeTimestamp = (timestamp: number): string => {
+const formatRelativeTimestamp = (timestamp: number): string => {
   const elapsed = Date.now() - timestamp;
   const minute = 60_000;
   const hour = 60 * minute;
