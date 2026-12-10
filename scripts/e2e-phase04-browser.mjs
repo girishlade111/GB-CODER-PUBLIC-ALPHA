@@ -107,7 +107,7 @@ try {
     page.on('console', (msg) => {
       if (msg.type() === 'error') console.error('[console.error]', msg.text());
     });
-    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
 
     await page.waitForSelector('[data-testid="project-dashboard"]');
     assert.equal(await page.locator('[data-testid="dashboard-editor-filter"]').count(), 0, 'Editor style filter must be removed');
@@ -153,7 +153,7 @@ try {
   {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
     await page.click('[data-testid="dashboard-new-project"]');
     await page.waitForSelector('[data-testid="new-project-browse-templates"]');
     await page.click('[data-testid="new-project-browse-templates"]');
@@ -184,7 +184,7 @@ try {
   {
     const context = await browser.newContext({ acceptDownloads: true });
     const page = await context.newPage();
-    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
 
     const legacyId = 'legacy-plain-smoke';
     const badId = 'legacy-bad-smoke';
@@ -238,7 +238,7 @@ try {
       },
     ]);
 
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="legacy-migration-banner"]');
     const bannerText = await page.locator('[data-testid="legacy-migration-banner"]').innerText();
     assert.ok(bannerText.includes('2 legacy Static Editor projects preserved'), `Unexpected banner: ${bannerText}`);
@@ -271,7 +271,7 @@ try {
     assert.match(migrated.files.find((f) => f.path === 'index.html')?.content ?? '', /\.\/style\.css/);
 
     // Legacy route /app/projects/:id/editor redirects safely to /app/projects/:id/ide
-    await page.goto(`${BASE_URL}/app/projects/${existingVscodeId}/editor`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/app/projects/${existingVscodeId}/editor`, { waitUntil: 'domcontentloaded' });
     await page.waitForURL(new RegExp(`/app/projects/${existingVscodeId}/ide$`), { timeout: 15000 });
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 25000 });
 
@@ -284,15 +284,15 @@ try {
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    await page.goto(`${BASE_URL}/app/editor`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/app/editor`, { waitUntil: 'domcontentloaded' });
     await page.waitForURL(/\/app\/projects$/, { timeout: 10000 });
     await page.waitForSelector('[data-testid="project-dashboard"]');
 
-    await page.goto(`${BASE_URL}/mpreview/abcdefghijklmnopqrstuvwxyz123456`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/mpreview/abcdefghijklmnopqrstuvwxyz123456`, { waitUntil: 'domcontentloaded' });
     const bodyText = await page.locator('body').innerText();
     assert.ok(bodyText.includes('Legacy Mobile Preview Retired'));
 
-    await page.goto(`${BASE_URL}/preview-popout`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/preview-popout`, { waitUntil: 'domcontentloaded' });
     assert.ok((await page.locator('body').innerText()).includes('GB Coder Live'));
 
     results.push('4. Legacy /app/editor fallback, retired /mpreview & /preview-popout verified');
