@@ -10,7 +10,6 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { useTheme } from '../hooks/useTheme';
 import { formatBytes } from '../services/projectArchiveService';
 import type { ImportPlan } from '../services/import/importEngine';
 import type { DetectedProjectKind } from '../services/import/projectDetection';
@@ -67,7 +66,6 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
   onConfirm,
   hasActiveProject = false,
 }) => {
-  const { isDark } = useTheme();
   const [kind, setKind] = useState<DetectedProjectKind>(plan.detection.kind);
   const [projectName, setProjectName] = useState(() => sanitizeImportName(plan.sourceName));
   const [isNewProject, setIsNewProject] = useState(true);
