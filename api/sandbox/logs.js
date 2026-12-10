@@ -14,7 +14,15 @@
 
 'use strict';
 
-const { guard, sendJson, connectSandbox, describeError, redact } = require('./_shared');
+const {
+  guard,
+  sendJson,
+  connectSandbox,
+  describeError,
+  redact,
+  shellQuote,
+  safeAbsolutePath,
+} = require('./_shared');
 
 const PROJECT_ROOT = '/home/user/project';
 const DEFAULT_LOG = `${PROJECT_ROOT}/.gbcoder-dev.log`;
@@ -26,9 +34,7 @@ module.exports = async function handler(req, res) {
   if (!checked.ok) return;
 
   const { body, apiKey } = checked;
-  const logPath = typeof body.logPath === 'string' && body.logPath.startsWith('/')
-    ? body.logPath
-    : DEFAULT_LOG;
+  const logPath = safeAbsolutePath(body.logPath, DEFAULT_LOG);
   const offset = Number.isFinite(body.offset) && body.offset >= 0 ? Math.floor(body.offset) : 0;
 
   try {
@@ -79,7 +85,3 @@ module.exports = async function handler(req, res) {
     return sendJson(res, described.status, { error: described.error });
   }
 };
-
-function shellQuote(value) {
-  return `'${String(value).split("'").join(`'\\''`)}'`;
-}

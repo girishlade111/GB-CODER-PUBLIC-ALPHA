@@ -22,7 +22,15 @@
 
 'use strict';
 
-const { guard, sendJson, connectSandbox, describeError, redact } = require('./_shared');
+const {
+  guard,
+  sendJson,
+  connectSandbox,
+  describeError,
+  redact,
+  shellQuote,
+  safeAbsolutePath,
+} = require('./_shared');
 
 const PROJECT_ROOT = '/home/user/project';
 /** Kept under the platform's function ceiling so a hang returns a real error. */
@@ -50,6 +58,8 @@ module.exports = async function handler(req, res) {
   if (!command) return sendJson(res, 400, { error: 'A command is required.' });
   if (command.length > 4000) return sendJson(res, 400, { error: 'Command is too long.' });
 
+  const cwd = safeAbsolutePath(body.cwd, PROJECT_ROOT);
+
   for (const rule of BLOCKED) {
     if (rule.pattern.test(command)) {
       return sendJson(res, 200, {
@@ -58,12 +68,10 @@ module.exports = async function handler(req, res) {
           `This terminal cannot run ${rule.reason}: it executes each command and returns its ` +
           `output, rather than holding a live TTY. Try a non-interactive equivalent.`,
         exitCode: 1,
-        cwd: typeof body.cwd === 'string' ? body.cwd : PROJECT_ROOT,
+        cwd,
       });
     }
   }
-
-  const cwd = typeof body.cwd === 'string' && body.cwd.startsWith('/') ? body.cwd : PROJECT_ROOT;
 
   try {
     const sandbox = await connectSandbox(body.sandboxId, apiKey);
@@ -108,10 +116,6 @@ module.exports = async function handler(req, res) {
     return sendJson(res, described.status, { error: described.error });
   }
 };
-
-function shellQuote(value) {
-  return `'${String(value).split("'").join(`'\\''`)}'`;
-}
 
 function truncate(text) {
   if (text.length <= MAX_OUTPUT_CHARS) return text;

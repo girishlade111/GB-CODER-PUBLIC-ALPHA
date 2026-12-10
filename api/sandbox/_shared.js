@@ -215,6 +215,47 @@ function totalBytes(files) {
   return files.reduce((sum, file) => sum + Buffer.byteLength(file.content || '', 'utf8'), 0);
 }
 
+/* ── Shell-path safety ────────────────────────────────────────────────────────
+ *
+ * Caller-supplied paths (`projectRoot`, `logPath`, `cwd`) reach shell commands
+ * inside the sandbox. Two complementary rules:
+ *
+ *  1. `shellQuote` — every interpolation into a shell string is single-quoted,
+ *     so spaces, `;`, `$()`, backticks, and embedded quotes in a legitimate
+ *     path stay inert data instead of becoming command structure.
+ *  2. `isSafeAbsolutePath` — reject values that are not plausible absolute
+ *     paths at all: relative paths, `..` traversal segments, backslashes,
+ *     control characters (including newline, which quote-splitting consumers
+ *     and log files do not survive), and absurd lengths. Callers fall back to
+ *     their known-good default root rather than erroring, matching the
+ *     previous `startsWith('/')` behaviour.
+ *
+ * This is defence for the caller's own sandbox under their own key — the
+ * terminal endpoint intentionally executes caller commands. The point is that
+ * *orchestration* commands built by this proxy (tail/stat/cd wrappers) must
+ * never be constructible by a path string.
+ */
+
+/** Single-quotes a string for POSIX sh. */
+function shellQuote(value) {
+  return `'${String(value).split("'").join(`'\\''`)}'`;
+}
+
+/** True when `value` is a plausible absolute POSIX path with no traversal. */
+function isSafeAbsolutePath(value) {
+  if (typeof value !== 'string') return false;
+  if (value.length === 0 || value.length > 1024) return false;
+  if (!value.startsWith('/')) return false;
+  if (/[\x00-\x1f\x7f\\]/.test(value)) return false;
+  if (value.split('/').includes('..')) return false;
+  return true;
+}
+
+/** Returns `value` when it is a safe absolute path, else `fallback`. */
+function safeAbsolutePath(value, fallback) {
+  return isSafeAbsolutePath(value) ? value : fallback;
+}
+
 module.exports = {
   Sandbox,
   SANDBOX_TIMEOUT_MS,
@@ -227,6 +268,9 @@ module.exports = {
   describeError,
   redact,
   totalBytes,
+  shellQuote,
+  isSafeAbsolutePath,
+  safeAbsolutePath,
   clientIp,
   checkRateLimit,
 };
