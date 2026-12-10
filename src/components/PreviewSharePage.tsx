@@ -148,7 +148,7 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
       <iframe
         title="Live Preview"
         srcDoc={srcDoc}
-        sandbox="allow-scripts allow-same-origin"
+        sandbox="allow-scripts"
         className="block h-screen w-screen border-0"
       />
 

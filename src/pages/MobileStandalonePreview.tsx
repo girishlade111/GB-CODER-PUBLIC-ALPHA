@@ -264,7 +264,7 @@ const MobileStandalonePreview: React.FC<MobileStandalonePreviewProps> = ({ sessi
          * expected to run, so scripts and same-origin are both granted and the
          * isolation is the frame itself. No credentials live on this origin.
          */
-        sandbox="allow-scripts allow-same-origin"
+        sandbox="allow-scripts"
         className="block h-screen w-screen border-0"
       />
 

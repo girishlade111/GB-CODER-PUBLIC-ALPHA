@@ -54,13 +54,14 @@ const PreviewRunTab: React.FC<PreviewRunTabProps> = ({
   const [messages, setMessages] = useState<PreviewMessage[]>([]);
   const [metrics, setMetrics] = useState({ loadTime: 0, memoryUsage: 0, domNodes: 0 });
   const idRef = useRef(0);
+  const activeRun = useRef(0);
 
   useEffect(() => onCountChange(messages.length), [messages.length, onCountChange]);
 
   const addMessage = useCallback((type: PreviewMessage['type'], message: string) => {
     idRef.current += 1;
     setMessages((current) => [
-      ...current,
+      ...current.slice(-199),
       { id: `preview-${idRef.current}`, type, message, timestamp: Date.now() },
     ]);
   }, []);
@@ -70,24 +71,20 @@ const PreviewRunTab: React.FC<PreviewRunTabProps> = ({
     if (!iframe) return;
     setMessages([]);
 
-    const document_ = iframe.contentDocument;
-    if (!document_) return;
-
-    document_.open();
-    document_.write(`<!DOCTYPE html>
+    const runId = ++activeRun.current;
+    iframe.srcdoc = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><style>${css}</style></head>
-<body>
-${html}
+<head><meta charset="UTF-8">
 <script>
   var forward = function (level, args) {
     window.parent.postMessage({
       type: 'gb-preview-run',
+      runId: ${runId},
       level: level,
       message: args.map(function (a) {
         try { return typeof a === 'object' && a !== null ? JSON.stringify(a) : String(a); }
         catch (e) { return String(a); }
-      }).join(' ')
+      }).join(' ').slice(0, 8192)
     }, '*');
   };
   ['log', 'error', 'warn', 'info'].forEach(function (level) {
@@ -105,6 +102,7 @@ ${html}
   window.addEventListener('load', function () {
     window.parent.postMessage({
       type: 'gb-preview-perf',
+      runId: ${runId},
       data: {
         loadTime: performance.now(),
         memoryUsage: performance.memory ? performance.memory.usedJSHeapSize : 0,
@@ -112,11 +110,16 @@ ${html}
       }
     }, '*');
   });
-  try { ${javascript} } catch (error) { forward('error', ['Runtime error: ' + error.message]); }
+  window.addEventListener('unhandledrejection', function (event) {
+    forward('error', [event.reason]);
+  });
 </script>
+<style>${css}</style></head>
+<body>
+${html}
+<script>\n${javascript}\n</script>
 </body>
-</html>`);
-    document_.close();
+</html>`;
   }, [html, css, javascript]);
 
   // Run only on an explicit request, as before.
@@ -131,13 +134,17 @@ ${html}
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      // Scoped to this tab's own iframe.
-      if (event.source !== iframeRef.current?.contentWindow) return;
-      const data = event.data as { type?: string; level?: PreviewMessage['type']; message?: string; data?: typeof metrics };
-      if (data?.type === 'gb-preview-run' && data.level) {
-        addMessage(data.level, data.message ?? '');
-      } else if (data?.type === 'gb-preview-perf' && data.data) {
-        setMetrics((current) => ({ ...current, ...data.data }));
+      if (!iframeRef.current?.contentWindow || event.source !== iframeRef.current.contentWindow || event.origin !== 'null') return;
+      const data = event.data as { type?: string; runId?: number; level?: PreviewMessage['type']; message?: string; data?: typeof metrics } | null;
+      if (!data || activeRun.current === 0 || data.runId !== activeRun.current) return;
+      if (data.type === 'gb-preview-run' && data.level && Object.prototype.hasOwnProperty.call(ICONS, data.level)
+        && typeof data.message === 'string' && data.message.length <= 8192) {
+        addMessage(data.level, data.message);
+      } else if (data.type === 'gb-preview-perf' && data.data) {
+        const { loadTime, memoryUsage, domNodes } = data.data;
+        if ([loadTime, memoryUsage, domNodes].every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)) {
+          setMetrics({ loadTime, memoryUsage, domNodes });
+        }
       }
     };
     window.addEventListener('message', handleMessage);

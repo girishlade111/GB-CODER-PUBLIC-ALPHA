@@ -1,3 +1,5 @@
+import { keyManager } from '../ai/keyManager';
+
 export type LogCategory = 'system' | 'runtime' | 'server' | 'build' | 'fs';
 export type LogLevel = 'info' | 'warn' | 'error' | 'success';
 
@@ -24,9 +26,15 @@ class OutputLogService {
    * Cleanses sensitive strings from log messages.
    */
   private sanitize(message: string): string {
-    return message
+    let sanitized = message;
+    const activeKeys = keyManager.getAllActiveKeys().filter((key) => key.length >= 8);
+    for (const key of activeKeys.sort((a, b) => b.length - a.length)) {
+      sanitized = sanitized.split(key).join('[REDACTED_API_KEY]');
+    }
+    return sanitized
       .replace(/AIza[0-9A-Za-z-_]{35}/g, '[REDACTED_API_KEY]')
-      .replace(/ghp_[0-9A-Za-z]{36}/g, '[REDACTED_GH_TOKEN]')
+      .replace(/\b(?:gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})\b/g, '[REDACTED_GH_TOKEN]')
+      .replace(/(\b(?:x-api-key|api-key)\s*[:=]\s*['"]?)[^\s'";,]+/gi, '$1[REDACTED_API_KEY]')
       .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/g, 'Bearer [REDACTED_TOKEN]')
       .replace(/password\s*=\s*['"][^'"]+['"]/gi, 'password="[REDACTED]"');
   }

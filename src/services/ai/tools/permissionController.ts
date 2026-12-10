@@ -27,7 +27,7 @@ export class PermissionController {
     permission: ToolPermissionLevel,
     riskLevel: ToolRiskLevel
   ): boolean {
-    if (permission === 'terminal') return true;
+    if (permission !== 'read') return true;
     if (riskLevel === 'high') return true;
     return false;
   }

@@ -68,6 +68,7 @@ export interface SerializedEntry {
 export interface ConsoleBridgeConsoleMessage {
   channel: typeof CONSOLE_BRIDGE_CHANNEL;
   kind: 'console';
+  runId: string;
   level: ConsoleLevel;
   origin: ConsoleOrigin;
   args: SerializedValue[];
@@ -93,6 +94,7 @@ export interface ConsoleBridgeLifecycleMessage {
 export interface ConsoleBridgeHeartbeatMessage {
   channel: typeof CONSOLE_BRIDGE_CHANNEL;
   kind: 'heartbeat';
+  runId: string;
 }
 
 export type ConsoleBridgeMessage = ConsoleBridgeConsoleMessage | ConsoleBridgeLifecycleMessage | ConsoleBridgeHeartbeatMessage;
@@ -110,16 +112,61 @@ export const BRIDGE_LIMITS = {
  * come from the expected window, which is what stops one preview iframe's logs
  * from leaking into another panel's feed.
  */
+const bridgeRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const bridgeNumber = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
 export const parseBridgeMessage = (
   event: MessageEvent,
   expectedSource?: Window | null,
 ): ConsoleBridgeMessage | null => {
-  const data = event.data as ConsoleBridgeMessage | undefined;
-  if (!data || typeof data !== 'object') return null;
-  if (data.channel !== CONSOLE_BRIDGE_CHANNEL) return null;
-  if (expectedSource && event.source !== expectedSource) return null;
-  if (data.kind !== 'console' && data.kind !== 'lifecycle' && data.kind !== 'heartbeat') return null;
-  return data;
+  if (!expectedSource || event.source !== expectedSource || event.origin !== 'null') return null;
+  const data: unknown = event.data;
+  let textBudget = 65_536;
+  let nodeBudget = 1024;
+  const boundedText = (value: unknown): boolean => {
+    if (typeof value !== 'string' || value.length > BRIDGE_LIMITS.maxStringLength) return false;
+    textBudget -= value.length;
+    return textBudget >= 0;
+  };
+  const stack = (frames: unknown): boolean =>
+    Array.isArray(frames) && frames.length <= BRIDGE_LIMITS.maxStackFrames &&
+    frames.every((frame: unknown) => bridgeRecord(frame) && (frame.fn === null || boundedText(frame.fn)) &&
+      boundedText(frame.file) && boundedText(frame.raw) && bridgeNumber(frame.line) && bridgeNumber(frame.column));
+  const valueOk = (value: unknown, depth: number): boolean => {
+    if (--nodeBudget < 0 || depth > BRIDGE_LIMITS.maxDepth || !bridgeRecord(value)) return false;
+    switch (value.kind) {
+      case 'null': case 'undefined': case 'circular': return true;
+      case 'boolean': return typeof value.value === 'boolean';
+      case 'string': case 'number': case 'bigint': case 'symbol': case 'date': case 'regexp':
+        return boundedText(value.value);
+      case 'function': return boundedText(value.name) && typeof value.isClass === 'boolean';
+      case 'node': case 'max-depth': case 'unserializable': return boundedText(value.preview);
+      case 'error': return boundedText(value.name) && boundedText(value.message) && stack(value.stack);
+      case 'object': case 'array': case 'collection':
+        return (value.kind === 'object' ? boundedText(value.ctor) :
+          value.kind === 'array' ? bridgeNumber(value.length) :
+            (value.ctor === 'Map' || value.ctor === 'Set') && bridgeNumber(value.size)) &&
+          typeof value.truncated === 'boolean' && Array.isArray(value.entries) &&
+          value.entries.length <= BRIDGE_LIMITS.maxEntries &&
+          value.entries.every((entry: unknown) => bridgeRecord(entry) &&
+            boundedText(entry.key) && valueOk(entry.value, depth + 1));
+      default: return false;
+    }
+  };
+  if (!bridgeRecord(data) || data.channel !== CONSOLE_BRIDGE_CHANNEL ||
+      typeof data.runId !== 'string' || !data.runId || data.runId.length > 128) return null;
+  if (data.kind === 'heartbeat') return data as unknown as ConsoleBridgeHeartbeatMessage;
+  if (data.kind === 'lifecycle' && data.event === 'loaded' && bridgeNumber(data.timestamp)) {
+    return data as unknown as ConsoleBridgeLifecycleMessage;
+  }
+  if (data.kind !== 'console' || !['log', 'info', 'warn', 'error', 'debug'].some((level) => level === data.level) ||
+      !['console', 'window-error', 'unhandled-rejection'].some((origin) => origin === data.origin) ||
+      !bridgeNumber(data.timestamp) || !bridgeNumber(data.seq) || !bridgeNumber(data.groupDepth) ||
+      !Array.isArray(data.args) || data.args.length > 32 ||
+      !data.args.every((arg: unknown) => valueOk(arg, 0)) || !stack(data.stack)) return null;
+  return data as unknown as ConsoleBridgeConsoleMessage;
 };
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -449,7 +496,7 @@ const BRIDGE_SOURCE = String.raw`
 
   var send = function (level, origin, args, stack) {
     var serialized = [];
-    for (var i = 0; i < args.length; i++) {
+    for (var i = 0; i < Math.min(args.length, 32); i++) {
       try {
         serialized.push(serialize(args[i], 0, []));
       } catch (e) {
@@ -459,6 +506,7 @@ const BRIDGE_SOURCE = String.raw`
     post({
       channel: CHANNEL,
       kind: 'console',
+      runId: RUN_ID,
       level: level,
       origin: origin,
       args: serialized,

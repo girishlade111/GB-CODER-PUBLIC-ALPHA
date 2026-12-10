@@ -30,7 +30,7 @@ const getEnv = (): EnvConfig => {
     supabaseServiceRoleKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '',
     githubAppClientId: Deno.env.get('GITHUB_APP_CLIENT_ID') || '',
     githubAppClientSecret: Deno.env.get('GITHUB_APP_CLIENT_SECRET') || '',
-    githubAppEncryptionKey: Deno.env.get('GITHUB_APP_ENCRYPTION_KEY') || 'default-secret-key-32-chars-long!!',
+    githubAppEncryptionKey: Deno.env.get('GITHUB_APP_ENCRYPTION_KEY') ?? '',
   };
 };
 
@@ -50,16 +50,15 @@ export function parseEncryptionKey(secretKey: string): Uint8Array {
     }
     return bytes;
   }
-  try {
+  if (/^[A-Za-z0-9+/]{43}=$/.test(trimmed)) {
     const decoded = atob(trimmed);
-    if (decoded.length === 32) {
+    if (decoded.length === 32 && btoa(decoded) === trimmed) {
       return Uint8Array.from(decoded, (c) => c.charCodeAt(0));
     }
-  } catch {
-    // Fall back to text encoding
   }
-  const enc = new TextEncoder();
-  return enc.encode(trimmed.padEnd(32, '0').slice(0, 32));
+  const raw = new TextEncoder().encode(trimmed);
+  if (raw.length === 32 && !/[\u0000-\u001f\u007f]/.test(trimmed)) return raw;
+  throw new Error('Invalid GitHub App encryption configuration');
 }
 
 /** Decrypt ciphertext using AES-256-GCM */
@@ -140,6 +139,14 @@ serve(async (req: Request) => {
   }
 
   const env = getEnv();
+  try {
+    parseEncryptionKey(env.githubAppEncryptionKey);
+  } catch {
+    return new Response(JSON.stringify({ error: 'GitHub App encryption is not configured' }), {
+      status: 503,
+      headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+    });
+  }
   const serviceClient = createClient(env.supabaseUrl, env.supabaseServiceRoleKey);
 
   // Authenticate caller Supabase user

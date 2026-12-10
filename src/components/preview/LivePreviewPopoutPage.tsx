@@ -28,7 +28,7 @@ export const LivePreviewPopoutPage: React.FC = () => {
       if (urlParam) {
         return {
           type: 'dev_server',
-          url: decodeURIComponent(urlParam),
+          url: urlParam,
           port: portParam ? parseInt(portParam, 10) : 5173,
           label: `Port ${portParam || 5173}`,
           timestamp: Date.now(),
@@ -44,7 +44,7 @@ export const LivePreviewPopoutPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const srcDocIframeRef = useRef<HTMLIFrameElement>(null);
+  const [srcDocRevision, setSrcDocRevision] = useState(0);
 
   useEffect(() => {
     const unsubscribe = livePreviewChannel.subscribe((newPayload) => {
@@ -71,13 +71,7 @@ export const LivePreviewPopoutPage: React.FC = () => {
         iframeRef.current.src = currentSrc;
       }
     }
-    if (srcDocIframeRef.current) {
-      try {
-        srcDocIframeRef.current.contentWindow?.location?.reload();
-      } catch {
-        // Ignored
-      }
-    }
+    setSrcDocRevision((revision) => revision + 1);
   };
 
   const handleCopyUrl = async () => {
@@ -146,7 +140,17 @@ export const LivePreviewPopoutPage: React.FC = () => {
     `.trim();
   }, [payload]);
 
-  const devServerUrl = payload?.type === 'dev_server' ? payload.url : null;
+  const devServerUrl = useMemo(() => {
+    if (payload?.type !== 'dev_server') return null;
+    try {
+      const url = new URL(payload.url);
+      if (url.username || url.password || url.origin === window.location.origin) return null;
+      const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+      return url.protocol === 'https:' || (loopback && url.protocol === 'http:') ? url.href : null;
+    } catch {
+      return null;
+    }
+  }, [payload]);
   const devServerPort = payload?.type === 'dev_server' ? payload.port : null;
 
   return (
@@ -292,7 +296,7 @@ export const LivePreviewPopoutPage: React.FC = () => {
               src={devServerUrl}
               title="Live Dev Server"
               className="h-full w-full border-0 bg-white"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
+              sandbox="allow-scripts allow-forms allow-modals allow-downloads"
               data-testid="popout-preview-iframe"
             />
           </div>
@@ -302,11 +306,11 @@ export const LivePreviewPopoutPage: React.FC = () => {
             className="h-full max-h-full transition-all duration-200 flex flex-col shadow-2xl bg-white"
           >
             <iframe
-              ref={srcDocIframeRef}
+              key={srcDocRevision}
               srcDoc={srcDoc}
               title="Live Standalone Preview"
               className="h-full w-full border-0 bg-white"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
+              sandbox="allow-scripts"
               data-testid="popout-srcdoc-iframe"
             />
           </div>

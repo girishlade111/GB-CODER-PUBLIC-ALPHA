@@ -1,3 +1,4 @@
+import { keyManager, LEGACY_AI_SETTINGS_KEY, migrateLegacyAiSettings } from './ai/keyManager';
 import {
   EditorLanguage,
   SelectionOperationType,
@@ -52,28 +53,27 @@ export class SelectionOperationsService {
     const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
+      migrateLegacyAiSettings();
       let provider = request.provider;
-      let apiKey = request.apiKey;
       if (!provider) {
         try {
-          const raw = localStorage.getItem('gb-coder-settings');
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed.aiProvider) provider = parsed.aiProvider;
-            if (parsed.aiProvider === 'inception' && parsed.inceptionApiKey) apiKey = parsed.inceptionApiKey;
-            if (parsed.aiProvider === 'atria' && parsed.atriaApiKey) apiKey = parsed.atriaApiKey;
-            if (parsed.aiProvider === 'nvidia' && parsed.nvidiaApiKey) apiKey = parsed.nvidiaApiKey;
-          }
+          const raw = localStorage.getItem(LEGACY_AI_SETTINGS_KEY);
+          const candidate: unknown = raw ? JSON.parse(raw)?.aiProvider : undefined;
+          if (candidate === 'inception' || candidate === 'atria' || candidate === 'nvidia') provider = candidate;
         } catch {
-          // ignore localStorage failure or invalid json
+          // Use the configured default when preferences are unavailable.
         }
       }
+      provider ??= 'inception';
+      const apiKey = (request.apiKey || keyManager.getApiKey(provider)).trim();
+      if (!apiKey) throw new AiRequestError('Add your provider API key before using this AI feature.', 400, false);
 
       const response = await fetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...request, provider, apiKey }),
         signal: controller.signal,
+        redirect: 'error',
       });
 
       let data: AiResponseEnvelope | null = null;

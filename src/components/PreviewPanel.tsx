@@ -344,7 +344,7 @@ ${safeJavascript}
 
     const heartbeatScript = safeMode ? '' : `<script>
       setInterval(() => {
-        window.parent.postMessage({ channel: 'gb-coder-preview-bridge', kind: 'heartbeat' }, '*');
+        window.parent.postMessage({ channel: 'gb-coder-preview-bridge', kind: 'heartbeat', runId: ${JSON.stringify(runId)} }, '*');
       }, 2000);
     </script>`;
 
@@ -356,6 +356,7 @@ ${safeJavascript}
     <meta name="viewport" content="width=device-width, initial-scale=1.0${isMobileUA ? ', maximum-scale=1.0, user-scalable=0' : ''}">
     <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' 'unsafe-eval' https: http:; object-src 'none';">
     <title>Preview</title>
+    <script>${buildConsoleBridgeScript(runId)}</script>
     ${mockUAScript}
     ${heartbeatScript}
     ${externalLibsHTML}
@@ -376,7 +377,6 @@ ${importMapHTML}
 <body>
     ${beforeBodyInjections}
     ${effectiveHtml}
-    <script>${buildConsoleBridgeScript(runId)}</script>
     <script>
         // External Libraries Loading Indicator
         if (${externalLibraries.length} > 0) {
@@ -550,7 +550,7 @@ ${importMapHTML}
       // Scoped to this iframe: a bare `window` listener also caught messages
       // from unrelated frames and from other panels' preview documents.
       const message = parseBridgeMessage(event, iframeRef.current?.contentWindow ?? null);
-      if (!message) return;
+      if (!message || message.runId !== currentRunIdRef.current) return;
 
       if (message.kind === 'heartbeat') {
         resetHeartbeat();
@@ -558,7 +558,6 @@ ${importMapHTML}
       }
 
       if (message.kind === 'lifecycle') {
-        if (message.runId !== currentRunIdRef.current) return;
         onPreviewReset?.();
         return;
       }
@@ -961,41 +960,8 @@ ${importMapHTML}
             ref={iframeRef}
             className={`w-full h-full ${isProjectEmpty ? 'bg-transparent' : 'bg-white'}`}
             title="Code Preview"
-            /*
-             * Security posture — read this before changing it.
-             *
-             * `allow-scripts` + `allow-same-origin` together are NOT a sandbox. A
-             * document with both is same-origin with this page, which means:
-             *
-             *  - it can read this origin's `localStorage`, `sessionStorage` and
-             *    IndexedDB directly;
-             *  - it can reach `frameElement`, remove the `sandbox` attribute from
-             *    the DOM, and reload — the standard same-origin sandbox escape, so
-             *    the frame is isolated only for as long as it chooses to be.
-             *
-             * The previous comment here claimed `allow-same-origin` was "required for
-             * console message passing via postMessage". That was incorrect:
-             * `postMessage` crosses origins, and `parseBridgeMessage` already gates on
-             * `event.source === iframe.contentWindow` plus a channel marker, neither of
-             * which needs it. Removing the token is a one-line change and it breaks
-             * nothing on the bridge side.
-             *
-             * It is kept because five shipped templates (`todo`, `tasks`,
-             * `calculator`, `store`, `developer`) read and write `localStorage`, and an
-             * opaque-origin frame throws `SecurityError` on access — so dropping it
-             * would break the templates feature outright.
-             *
-             * The real fix is to give previews their own origin (a preview subdomain),
-             * after which `allow-same-origin` is genuinely safe and this becomes
-             * defence in depth rather than the only thing standing between an untrusted
-             * repository and this origin's storage.
-             *
-             * Mitigations applied in the meantime: the E2B API key is session-only by
-             * default (`storeKey`), and deploy/GitHub tokens are held by
-             * `credentialStore`, which documents that its encryption does not protect
-             * against script on this origin.
-             */
-            sandbox="allow-scripts allow-same-origin"
+            /* Project code runs in an opaque origin. Do not grant same-origin access. */
+            sandbox="allow-scripts"
             srcDoc={previewContent}
           />
         </div>

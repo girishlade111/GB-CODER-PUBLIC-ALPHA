@@ -9,6 +9,17 @@ export interface ExternalLibrary {
 
 const STORAGE_KEY = 'gb-coder-external-libraries';
 
+function libraryUrlAttribute(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    return url.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  } catch {
+    return null;
+  }
+}
+
 class ExternalLibraryService {
   private libraries: ExternalLibrary[] = [];
 
@@ -101,12 +112,16 @@ class ExternalLibraryService {
 
     // Add CSS links
     cssLibraries.forEach(lib => {
-      html += `    <link rel="stylesheet" href="${lib.url}" crossorigin="anonymous">\\n`;
+      const url = libraryUrlAttribute(lib.url);
+      if (!url) return;
+      html += `    <link rel="stylesheet" href="${url}" crossorigin="anonymous">\\n`;
     });
 
     // Add JS scripts
     jsLibraries.forEach(lib => {
-      html += `    <script src="${lib.url}" crossorigin="anonymous"></script>\\n`;
+      const url = libraryUrlAttribute(lib.url);
+      if (!url) return;
+      html += `    <script src="${url}" crossorigin="anonymous"></script>\\n`;
     });
 
     return html;

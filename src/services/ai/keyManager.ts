@@ -91,6 +91,8 @@ export function getDefaultProviderOrigin(provider: AiProviderId): string {
       return 'https://api.deepinfra.com';
     case 'nvidia':
       return 'https://integrate.api.nvidia.com';
+    case 'atria':
+      return 'https://api.atria-asi.ai';
     case 'inception':
       return 'https://api.inceptionlabs.ai';
     case 'moonshot':
@@ -142,6 +144,8 @@ class KeyManager {
         'deepinfra',
         'nvidia',
         'inception',
+        'atria',
+        'dashscope',
         'moonshot',
         'minimax',
         'huggingface',
@@ -194,6 +198,24 @@ class KeyManager {
         const sessionKey = window.sessionStorage.getItem(`${SESSION_PREFIX}${provider}`);
         if (sessionKey) {
           const cleaned = cleanApiKey(sessionKey);
+          if (!cleaned) return '';
+          const encodedOrigins = window.sessionStorage.getItem(`${SESSION_PREFIX}${provider}_origins`);
+          const origins = new Set<string>();
+          if (encodedOrigins) {
+            const decoded: unknown = JSON.parse(encodedOrigins);
+            if (!Array.isArray(decoded)) return '';
+            for (const item of decoded) {
+              if (typeof item !== 'string') continue;
+              const origin = extractOrigin(item);
+              if (origin && origin !== 'null') origins.add(origin);
+            }
+            if (origins.size === 0) return '';
+          } else {
+            const defaultOrigin = getDefaultProviderOrigin(provider);
+            if (!defaultOrigin) return '';
+            origins.add(defaultOrigin);
+          }
+          this.memoryOrigins.set(provider, origins);
           this.memoryKeys.set(provider, cleaned);
           return cleaned;
         }
@@ -366,6 +388,7 @@ class KeyManager {
     const targetOrigin = extractOrigin(targetUrlOrOrigin);
     if (!targetOrigin) return false;
 
+    if (!this.memoryOrigins.has(provider)) this.getApiKey(provider);
     const set = this.memoryOrigins.get(provider);
     if (set && set.has(targetOrigin)) {
       return true;
@@ -479,3 +502,41 @@ class KeyManager {
 }
 
 export const keyManager = new KeyManager();
+
+export const LEGACY_AI_SETTINGS_KEY = 'gb-coder-settings';
+const legacyCredentials = [
+  ['inceptionApiKey', 'inception'],
+  ['atriaApiKey', 'atria'],
+  ['nvidiaApiKey', 'nvidia'],
+] as const;
+
+export function withoutLegacyAiKeys<T extends object>(settings: T): T {
+  const clean = settings && typeof settings === 'object' && !Array.isArray(settings) ? { ...settings } : {} as T;
+  for (const [field] of legacyCredentials) Reflect.deleteProperty(clean, field);
+  return clean;
+}
+
+/** Move recognized credentials to tab memory, leaving existing keys untouched. */
+export function migrateLegacyAiSettings(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const storage = window.localStorage;
+    const raw = storage.getItem(LEGACY_AI_SETTINGS_KEY);
+    if (!raw) return;
+    const settings: unknown = JSON.parse(raw);
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return;
+    const values = settings as Record<string, unknown>;
+    let needsCleanup = false;
+    for (const [field, provider] of legacyCredentials) {
+      if (!Object.prototype.hasOwnProperty.call(values, field)) continue;
+      needsCleanup = true;
+      const value = values[field];
+      if (typeof value === 'string' && cleanApiKey(value) && !keyManager.getApiKey(provider)) {
+        keyManager.setApiKey(provider, value);
+      }
+    }
+    if (needsCleanup) storage.setItem(LEGACY_AI_SETTINGS_KEY, JSON.stringify(withoutLegacyAiKeys(values)));
+  } catch {
+    // Malformed settings or unavailable storage are left untouched.
+  }
+}

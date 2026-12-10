@@ -1,4 +1,5 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import { LEGACY_AI_SETTINGS_KEY, migrateLegacyAiSettings, withoutLegacyAiKeys } from '../services/ai/keyManager';
 import { useLocalStorage } from './useLocalStorage';
 
 /**
@@ -82,13 +83,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     voiceLanguage: 'en-US',
     inlineCopilotEnabled: false,
     aiProvider: 'inception',
-    inceptionApiKey: '',
-    atriaApiKey: '',
-    nvidiaApiKey: '',
 };
 
 /** localStorage key holding the persisted {@link AppSettings} blob. */
-export const SETTINGS_STORAGE_KEY = 'gb-coder-settings';
+export const SETTINGS_STORAGE_KEY = LEGACY_AI_SETTINGS_KEY;
 
 export const useSettings = () => {
     const [storedSettings, setSettings] = useLocalStorage<AppSettings>(
@@ -96,21 +94,23 @@ export const useSettings = () => {
         DEFAULT_SETTINGS
     );
 
+    useEffect(migrateLegacyAiSettings, []);
+
     /*
      * Installs that predate a newly added setting have it missing from their
      * persisted blob, which would otherwise surface as `undefined` and turn
      * controlled inputs uncontrolled. Defaults backfill on every read.
      */
     const settings = useMemo<AppSettings>(
-        () => ({ ...DEFAULT_SETTINGS, ...storedSettings, theme: 'light' }),
+        () => ({ ...DEFAULT_SETTINGS, ...withoutLegacyAiKeys(storedSettings), theme: 'light' }),
         [storedSettings]
     );
 
     // Update individual settings
     const updateSettings = useCallback((partial: Partial<AppSettings>) => {
         setSettings((prev) => ({
-            ...prev,
-            ...partial,
+            ...withoutLegacyAiKeys(prev),
+            ...withoutLegacyAiKeys(partial),
             // The theme is no longer user-selectable.
             theme: 'light',
         }));
