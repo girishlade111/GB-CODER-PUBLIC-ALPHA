@@ -12,6 +12,7 @@
  */
 
 import type { ProjectFile, ProjectType } from '../../types/files';
+import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../consoleBridge';
 
 export const STATIC_SERVER_DEFAULT_PORT = 4173;
 
@@ -239,6 +240,7 @@ export const buildStaticFallbackSrcDoc = (
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+${PREVIEW_STORAGE_SHIM_SCRIPT}
 ${cssTag}
 </head>
 <body>
@@ -248,5 +250,8 @@ ${jsTag}
 </html>`;
   }
 
-  return html;
+  if (/<head\b[^>]*>/i.test(html)) {
+    return html.replace(/<head\b([^>]*)>/i, `<head$1>\n${PREVIEW_STORAGE_SHIM_SCRIPT}`);
+  }
+  return `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${html}`;
 };

@@ -302,7 +302,7 @@ test('4. Static website adapter runs projects without package.json & handles mul
   assert.ok(doc);
   assert.match(doc, /<style[^>]*>[\s\S]*color: purple;[\s\S]*<\/style>/);
   assert.match(doc, /console\.log\("ok<\\\/script>"\)/);
-  assert.match(doc, /__gbPreviewStorageShim/);
+  assert.match(doc, /__gbcoder_storage_probe__/);
 });
 
 test('5. Route parsing supports safe legacy redirects', () => {
