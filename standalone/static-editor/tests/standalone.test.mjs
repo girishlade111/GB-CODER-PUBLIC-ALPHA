@@ -372,4 +372,29 @@ test('5. Security controls: sandbox isolation, scoped console bridge, BYOK-only 
   assert.ok(latestLog);
   assert.doesNotMatch(latestLog.message, /super_secret_token_999/);
   assert.doesNotMatch(latestLog.message, /AIzaSyDummyKeyValue/);
+
+  // 5f. Phase 03 storage shim injection & clean namespace storage keys
+  const rawDoc = '<!DOCTYPE html><html><head><title>Popout</title></head><body><h1>Pop</h1></body></html>';
+  const shimmed = bridgeMod.injectPreviewStorageShim(rawDoc);
+  assert.match(shimmed, /__static_editor_storage_probe__/);
+  // Idempotent: calling twice does not duplicate the shim
+  const doubleShimmed = bridgeMod.injectPreviewStorageShim(shimmed);
+  assert.equal(doubleShimmed, shimmed);
+
+  const templateModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/TemplateSelectorModal.tsx'), 'utf8');
+  assert.match(templateModalSrc, /PREVIEW_STORAGE_SHIM_SCRIPT/);
+  const popoutSrc = fs.readFileSync(path.join(ROOT, 'src/components/preview/LivePreviewPopoutPage.tsx'), 'utf8');
+  assert.match(popoutSrc, /injectPreviewStorageShim/);
+
+  const sidebarSrc = fs.readFileSync(path.join(ROOT, 'src/components/AppSidebar.tsx'), 'utf8');
+  assert.match(sidebarSrc, /static-editor-sidebar-expanded/);
+  assert.doesNotMatch(sidebarSrc, /gb-coder-sidebar-expanded/);
+
+  const tourSrc = fs.readFileSync(path.join(ROOT, 'src/components/WelcomeTourModal.tsx'), 'utf8');
+  assert.match(tourSrc, /static_editor_onboarded/);
+  assert.doesNotMatch(tourSrc, /gbcoder_onboarded/);
+
+  const errLogSrc = fs.readFileSync(path.join(ROOT, 'src/services/errorLogging.ts'), 'utf8');
+  assert.match(errLogSrc, /static-editor-error-logs/);
+  assert.doesNotMatch(errLogSrc, /gb-coder-error-logs/);
 });

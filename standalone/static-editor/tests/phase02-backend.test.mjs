@@ -576,11 +576,12 @@ test('3. Cloud CRUD, synthetic cross-user RLS denial, optimistic conflict, retry
     inlineCopilotEnabled: false,
     aiProvider: 'atria',
     inceptionApiKey: 'must-stay-local-only',
-  });
+  }, 'dark');
   assert.equal(prefSave.saved, true);
   const loadedPrefs = await prefs.loadCloudPreferences();
   assert.equal(loadedPrefs?.editorFontFamily, 'Fira Code');
   assert.equal(loadedPrefs?.editorFontSize, 15);
+  assert.equal(loadedPrefs?.theme, 'dark');
   assert.equal(loadedPrefs?.aiProvider, 'atria');
 
   sb._resetSupabaseClient();
@@ -613,9 +614,12 @@ test('4. Redis isolation, share/mobile preview validation, legacy URL removal & 
     assert.equal(redisHelpers.isValidShareId('AbCd1234'), true);
     assert.equal(redisHelpers.isValidShareId('../bad!!'), false);
 
-    // Unconfigured Redis: share/preview fail closed with 503 while mobile LAN session works in memory
+    // Generic/legacy UPSTASH_REDIS_REST_* must NEVER be used as fallback
     delete process.env.STATIC_EDITOR_UPSTASH_REDIS_REST_URL;
     delete process.env.STATIC_EDITOR_UPSTASH_REDIS_REST_TOKEN;
+    assert.equal(redisHelpers.getRedisCredentials(), null);
+
+    // Unconfigured Redis: share/preview fail closed with 503 while mobile LAN session works in memory
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
 

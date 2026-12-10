@@ -97,7 +97,8 @@ export const loadCloudPreferences = async (): Promise<CloudLoadedPreferences | n
 };
 
 export const saveCloudPreferences = async (
-  settings: AppSettings,
+  settings: AppSettings & { theme?: 'light' | 'dark' },
+  explicitTheme?: 'light' | 'dark',
 ): Promise<{ saved: boolean; error: string | null }> => {
   const client = getSupabaseClient();
   if (!client) {
@@ -109,7 +110,7 @@ export const saveCloudPreferences = async (
     return { saved: false, error: 'Not authenticated.' };
   }
 
-  const payload = sanitizePreferencesForCloud(session.user.id, settings);
+  const payload = sanitizePreferencesForCloud(session.user.id, settings, explicitTheme);
   const { error } = await client
     .from('user_preferences')
     .upsert(payload, { onConflict: 'user_id' });
