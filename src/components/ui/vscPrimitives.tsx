@@ -1,0 +1,490 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { AlertCircle, Check, ChevronDown, Loader2, X } from 'lucide-react';
+
+export type VscButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type VscButtonSize = 'xs' | 'sm' | 'md';
+
+export interface VscButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: VscButtonVariant;
+  size?: VscButtonSize;
+  loading?: boolean;
+  icon?: React.ReactNode;
+}
+
+const BUTTON_VARIANTS: Record<VscButtonVariant, string> = {
+  primary:
+    'bg-accent text-accent-fg border border-accent hover:bg-accent-hover disabled:bg-accent-disabled disabled:border-stroke-subtle disabled:text-content-muted',
+  secondary:
+    'bg-surface-raised text-content-primary border border-stroke-strong hover:bg-surface-hover disabled:opacity-50',
+  ghost:
+    'bg-transparent text-content-secondary border border-transparent hover:bg-surface-hover hover:text-content-primary disabled:opacity-50',
+  danger:
+    'bg-danger text-white border border-danger hover:opacity-90 disabled:opacity-50',
+};
+
+const BUTTON_SIZES: Record<VscButtonSize, string> = {
+  xs: 'h-7 px-2.5 text-[11px] gap-1.5 rounded-[4px]',
+  sm: 'h-8 px-3 text-xs gap-1.5 rounded-[4px]',
+  md: 'h-9 px-4 text-xs gap-2 rounded-[6px]',
+};
+
+export const VscButton: React.FC<VscButtonProps> = ({
+  variant = 'secondary',
+  size = 'sm',
+  loading = false,
+  disabled,
+  icon,
+  children,
+  className = '',
+  type = 'button',
+  ...rest
+}) => (
+  <button
+    type={type}
+    disabled={disabled || loading}
+    aria-busy={loading || undefined}
+    className={`inline-flex items-center justify-center font-medium transition-colors select-none cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+    {...rest}
+  >
+    {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden /> : icon}
+    {children}
+  </button>
+);
+
+export interface VscInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  label?: string;
+  error?: string;
+  hint?: string;
+  leadingIcon?: React.ReactNode;
+  trailingElement?: React.ReactNode;
+}
+
+export const VscInput = React.forwardRef<HTMLInputElement, VscInputProps>(
+  ({ label, error, hint, leadingIcon, trailingElement, id, className = '', ...rest }, ref) => {
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
+
+    return (
+      <div className="flex flex-col gap-1">
+        {label && (
+          <label htmlFor={inputId} className="text-[11px] font-medium text-content-secondary">
+            {label}
+          </label>
+        )}
+        <div className="relative flex items-center">
+          {leadingIcon && (
+            <span className="pointer-events-none absolute left-2.5 text-content-muted" aria-hidden>
+              {leadingIcon}
+            </span>
+          )}
+          <input
+            ref={ref}
+            id={inputId}
+            aria-invalid={Boolean(error) || undefined}
+            className={`w-full rounded-[4px] border bg-[var(--vscode-input-background)] py-1.5 text-xs text-[var(--vscode-input-foreground)] placeholder:text-[var(--vscode-input-placeholderForeground)] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50 ${
+              leadingIcon ? 'pl-8' : 'pl-2.5'
+            } ${trailingElement ? 'pr-8' : 'pr-2.5'} ${
+              error
+                ? 'border-danger focus:border-danger'
+                : 'border-[var(--vscode-input-border)] focus:border-accent'
+            } ${className}`}
+            {...rest}
+          />
+          {trailingElement && (
+            <span className="absolute right-2 flex items-center">{trailingElement}</span>
+          )}
+        </div>
+        {error ? (
+          <span className="inline-flex items-center gap-1 text-[11px] text-danger" role="alert">
+            <AlertCircle className="h-3 w-3 shrink-0" aria-hidden />
+            {error}
+          </span>
+        ) : hint ? (
+          <span className="text-[11px] text-content-muted">{hint}</span>
+        ) : null}
+      </div>
+    );
+  },
+);
+VscInput.displayName = 'VscInput';
+
+export interface VscSelectOption {
+  value: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}
+
+export interface VscSelectProps {
+  value: string;
+  onChange: (value: string) => void;
+  options: VscSelectOption[];
+  ariaLabel: string;
+  label?: string;
+  id?: string;
+  testId?: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+/**
+ * Accessible custom ARIA listbox select replacing native <select> controls.
+ * Supports ArrowUp, ArrowDown, Home, End, Enter/Space, Escape, and typeahead.
+ */
+export const VscSelect: React.FC<VscSelectProps> = ({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  label,
+  id,
+  testId,
+  disabled = false,
+  className = '',
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(() =>
+    Math.max(0, options.findIndex((o) => o.value === value)),
+  );
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const generatedId = useId();
+  const listboxId = `${generatedId}-listbox`;
+  const triggerId = id ?? `${generatedId}-trigger`;
+
+  const selectedOption = options.find((opt) => opt.value === value) ?? options[0];
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isOpen]);
+
+  const moveHighlight = (step: number) => {
+    if (options.length === 0) return;
+    let next = highlightedIndex;
+    for (let i = 0; i < options.length; i += 1) {
+      next = (next + step + options.length) % options.length;
+      if (!options[next].disabled) {
+        setHighlightedIndex(next);
+        return;
+      }
+    }
+  };
+
+  const commitIndex = (idx: number) => {
+    const opt = options[idx];
+    if (!opt || opt.disabled) return;
+    onChange(opt.value);
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault();
+        if (!isOpen) {
+          setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+          setIsOpen(true);
+        } else {
+          moveHighlight(1);
+        }
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        if (!isOpen) {
+          setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+          setIsOpen(true);
+        } else {
+          moveHighlight(-1);
+        }
+        break;
+      case 'Home':
+        if (isOpen) {
+          event.preventDefault();
+          const firstEnabled = options.findIndex((o) => !o.disabled);
+          if (firstEnabled !== -1) setHighlightedIndex(firstEnabled);
+        }
+        break;
+      case 'End':
+        if (isOpen) {
+          event.preventDefault();
+          for (let i = options.length - 1; i >= 0; i -= 1) {
+            if (!options[i].disabled) {
+              setHighlightedIndex(i);
+              break;
+            }
+          }
+        }
+        break;
+      case 'Enter':
+      case ' ':
+        event.preventDefault();
+        if (isOpen) {
+          commitIndex(highlightedIndex);
+        } else {
+          setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+          setIsOpen(true);
+        }
+        break;
+      case 'Escape':
+        if (isOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          setIsOpen(false);
+          triggerRef.current?.focus();
+        }
+        break;
+      default:
+        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          const char = event.key.toLowerCase();
+          const idx = options.findIndex((o) => !o.disabled && o.label.toLowerCase().startsWith(char));
+          if (idx !== -1) {
+            setHighlightedIndex(idx);
+            if (!isOpen) onChange(options[idx].value);
+          }
+        }
+        break;
+    }
+  };
+
+  return (
+    <div ref={containerRef} className={`relative flex flex-col gap-1 ${className}`}>
+      {label && (
+        <label htmlFor={triggerId} className="text-[11px] font-medium text-content-secondary">
+          {label}
+        </label>
+      )}
+      <button
+        ref={triggerRef}
+        id={triggerId}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? listboxId : undefined}
+        data-testid={testId}
+        onClick={() => {
+          setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+          setIsOpen((prev) => !prev);
+        }}
+        onKeyDown={handleKeyDown}
+        className="flex h-8 w-full items-center justify-between gap-2 rounded-[4px] border border-[var(--vscode-dropdown-border)] bg-[var(--vscode-dropdown-background)] px-2.5 text-xs text-[var(--vscode-dropdown-foreground)] transition-colors hover:border-stroke-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
+      >
+        <span className="truncate text-left">{selectedOption?.label ?? value}</span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-content-muted transition-transform ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+          aria-hidden
+        />
+      </button>
+
+      {isOpen && (
+        <ul
+          id={listboxId}
+          role="listbox"
+          aria-label={ariaLabel}
+          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-[4px] border border-[var(--vscode-menu-border)] bg-[var(--vscode-menu-background)] py-1 shadow-[var(--vscode-shadow-dropdown)]"
+        >
+          {options.map((option, index) => {
+            const isSelected = option.value === value;
+            const isHighlighted = index === highlightedIndex;
+            return (
+              <li
+                key={option.value}
+                role="option"
+                aria-selected={isSelected}
+                aria-disabled={option.disabled || undefined}
+                onMouseEnter={() => setHighlightedIndex(index)}
+                onClick={() => commitIndex(index)}
+                className={`flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-xs transition-colors ${
+                  option.disabled
+                    ? 'cursor-not-allowed opacity-50 text-content-muted'
+                    : isHighlighted || isSelected
+                      ? 'bg-[var(--vscode-menu-selectionBackground)] text-[var(--vscode-menu-selectionForeground)]'
+                      : 'text-[var(--vscode-menu-foreground)] hover:bg-[var(--vscode-list-hoverBackground)]'
+                }`}
+              >
+                <span className="truncate">{option.label}</span>
+                {isSelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+};
+
+export interface VscCardProps extends React.HTMLAttributes<HTMLDivElement> {
+  interactive?: boolean;
+  selected?: boolean;
+}
+
+export const VscCard: React.FC<VscCardProps> = ({
+  interactive = false,
+  selected = false,
+  className = '',
+  children,
+  ...rest
+}) => (
+  <div
+    className={`rounded-[6px] border transition-colors ${
+      selected
+        ? 'border-accent bg-accent-subtle'
+        : 'border-stroke-subtle bg-surface-raised'
+    } ${interactive ? 'hover:border-stroke-strong hover:bg-surface-overlay cursor-pointer' : ''} ${className}`}
+    {...rest}
+  >
+    {children}
+  </div>
+);
+
+export type VscBadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+
+const BADGE_TONES: Record<VscBadgeTone, string> = {
+  neutral: 'bg-surface-overlay text-content-secondary border-stroke-subtle',
+  accent: 'bg-accent-subtle text-accent border-accent/30',
+  success: 'bg-success-subtle text-success border-success/30',
+  warning: 'bg-warning-subtle text-warning border-warning/30',
+  danger: 'bg-danger-subtle text-danger border-danger/30',
+};
+
+export const VscBadge: React.FC<{
+  tone?: VscBadgeTone;
+  children: React.ReactNode;
+  className?: string;
+  testId?: string;
+}> = ({ tone = 'neutral', children, className = '', testId }) => (
+  <span
+    data-testid={testId}
+    className={`inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 text-[11px] font-medium leading-none ${BADGE_TONES[tone]} ${className}`}
+  >
+    {children}
+  </span>
+);
+
+export interface VscDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  icon?: React.ReactNode;
+  testId?: string;
+  maxWidthClass?: string;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+export const VscDialog: React.FC<VscDialogProps> = ({
+  isOpen,
+  onClose,
+  title,
+  subtitle,
+  icon,
+  testId,
+  maxWidthClass = 'max-w-lg',
+  footer,
+  children,
+}) => {
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      data-testid={testId}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`flex w-full ${maxWidthClass} max-h-[90vh] flex-col overflow-hidden rounded-[6px] border border-stroke-strong bg-surface-raised text-content-primary shadow-[var(--vscode-shadow-dialog)]`}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-stroke-subtle bg-surface-base px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {icon && (
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-accent-subtle text-accent">
+                {icon}
+              </span>
+            )}
+            <div className="min-w-0">
+              <h2 id={titleId} className="truncate text-sm font-semibold text-content-primary">
+                {title}
+              </h2>
+              {subtitle && (
+                <p className="truncate text-[11px] text-content-muted">{subtitle}</p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={`Close ${title}`}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-content-muted transition-colors hover:bg-surface-hover hover:text-content-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+
+        {footer && (
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-stroke-subtle bg-surface-base px-4 py-3">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export interface VscEmptyStateProps {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+  testId?: string;
+}
+
+export const VscEmptyState: React.FC<VscEmptyStateProps> = ({
+  icon,
+  title,
+  description,
+  action,
+  testId,
+}) => (
+  <div
+    data-testid={testId}
+    className="flex flex-col items-center justify-center rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-12 text-center"
+  >
+    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[6px] bg-surface-overlay text-content-muted">
+      {icon}
+    </div>
+    <p className="text-sm font-semibold text-content-primary">{title}</p>
+    <p className="mt-1 max-w-sm text-xs leading-relaxed text-content-secondary">{description}</p>
+    {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}
+  </div>
+);
