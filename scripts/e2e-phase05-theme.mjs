@@ -56,8 +56,8 @@ async function run() {
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     // 1. Default Dark Modern on Dashboard
-    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('[data-testid="project-dashboard"]');
+    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="project-dashboard"]', { timeout: 30000 });
 
     const darkCheck = await page.evaluate(() => {
       const root = document.documentElement;
@@ -106,8 +106,8 @@ async function run() {
     results.push('3. Custom VscSelect keyboard navigation & ARIA listbox: PASS');
 
     // 4. Reload persistence + no theme flash
-    await page.reload({ waitUntil: 'networkidle' });
-    await page.waitForSelector('[data-testid="project-dashboard"]');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="project-dashboard"]', { timeout: 30000 });
     const persistedTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
     assert.equal(persistedTheme, 'light');
     results.push('4. Light Modern persisted across reload via localStorage: PASS');
@@ -174,8 +174,8 @@ async function run() {
 
     // 9. Mobile viewport responsive check (375x812)
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('[data-testid="project-dashboard"]');
+    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="project-dashboard"]', { timeout: 30000 });
     const mobileOverflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
