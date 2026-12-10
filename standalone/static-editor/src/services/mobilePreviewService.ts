@@ -275,7 +275,10 @@ export class MobilePreviewSessionController {
      */
     this.inFlight = this.publish(document, this.session?.id ?? null)
       .then((session) => {
-        if (this.disposed) return null;
+        if (this.disposed) {
+          void deletePreviewSession(session.id);
+          return null;
+        }
         this.session = session;
         this.lastPublishedDocument = document;
         this.onSession(session);

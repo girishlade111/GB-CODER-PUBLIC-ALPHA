@@ -41,6 +41,8 @@ const MobilePreviewModal: React.FC<MobilePreviewModalProps> = ({ isOpen, onClose
   const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
 
   const controllerRef = useRef<MobilePreviewSessionController | null>(null);
+  const latestDocumentRef = useRef(document);
+  latestDocumentRef.current = document;
 
   /**
    * One controller for the modal's lifetime.
@@ -100,13 +102,13 @@ const MobilePreviewModal: React.FC<MobilePreviewModalProps> = ({ isOpen, onClose
       return;
     }
 
-    void getController().start(document);
+    void getController().start(latestDocumentRef.current);
 
     return () => {
       controllerRef.current?.dispose();
       controllerRef.current = null;
     };
-  }, [isOpen, document, getController]);
+  }, [isOpen, getController]);
 
   /* Push edits to the phone while the session is live. */
   useEffect(() => {

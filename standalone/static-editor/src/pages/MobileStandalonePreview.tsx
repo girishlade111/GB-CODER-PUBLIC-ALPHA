@@ -122,6 +122,7 @@ const MobileStandalonePreview: React.FC<MobileStandalonePreviewProps> = ({ sessi
    * instance the editor writes to — see mobilePreviewService for the full note.
    */
   useEffect(() => {
+    if (!sessionId) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
