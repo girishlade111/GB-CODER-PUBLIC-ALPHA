@@ -65,6 +65,7 @@ export function parseEncryptionKey(secretKey: string): Uint8Array {
     }
   }
   const raw = new TextEncoder().encode(trimmed);
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what is being rejected
   if (raw.length === 32 && !/[\u0000-\u001f\u007f]/.test(trimmed)) return raw;
   throw new Error('Invalid GitHub App encryption configuration');
 }
