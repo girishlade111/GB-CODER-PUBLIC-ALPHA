@@ -4,7 +4,6 @@ import React, {
   useEffect,
   useMemo,
   useRef,
-  useSyncExternalStore,
   Suspense,
 } from 'react';
 /*
@@ -27,7 +26,7 @@ import { useImportDrop } from './hooks/useImportDrop';
  * from the full-stack feature, so this does not pull that chunk into the initial
  * payload — `npm run verify:bundle` enforces that.
  */
-import { EDITOR_ROUTE, PROJECTS_ROUTE, VSCODE_ROUTE, isVSCodeModePath, navigateReplace, navigateTo, parseAppRoute, projectIdeUrl } from './utils/appRoutes';
+import { PROJECTS_ROUTE, VSCODE_ROUTE, isVSCodeModePath, navigateReplace, navigateTo, parseAppRoute, projectIdeUrl } from './utils/appRoutes';
 import {
   clearWorkspace,
   loadWorkspace,
@@ -89,7 +88,6 @@ const VoiceCommandPanel = lazyWithRecovery(() => import('./components/VoiceComma
 const TemplateSelectorModal = lazyWithRecovery(() => import('./components/TemplateSelectorModal'));
 const AuthCallback = lazyWithRecovery(() => import('./components/auth/AuthCallback'));
 
-const DependenciesPanel = lazyWithRecovery(() => import('./components/DependenciesPanel'));
 const ImportModal = lazyWithRecovery(() => import('./components/ImportModal'));
 const PreviewSharePage = lazyWithRecovery(() => import('./components/PreviewSharePage'));
 const LivePreviewPopoutPage = lazyWithRecovery(
@@ -132,27 +130,16 @@ const KeyboardShortcutsHelp = lazyWithRecovery(() => import('./components/Keyboa
 const CommandPalette = lazyWithRecovery(() => import('./components/CommandPalette'));
 
 import { useLocalStorage } from './hooks/useLocalStorage';
-import { useCodeHistory } from './hooks/useCodeHistory';
 import { useAutoSave } from './hooks/useAutoSave';
 import { useSnapshots } from './hooks/useSnapshots';
 import SessionRecoveryModal from './components/SessionRecoveryModal';
 import SnapshotManagerModal from './components/SnapshotManagerModal';
 import { snapshotService, SnapshotProjectState } from './services/snapshotService';
-import { useCodeSelection } from './hooks/useCodeSelection';
-import { useSelectionOperations } from './hooks/useSelectionOperations';
 import { useProject } from './hooks/useProject';
 import { useSettings } from './hooks/useSettings';
 import { useProgressiveLoad } from './hooks/useProgressiveLoad';
-import { useCodeWriter } from './hooks/useCodeWriter';
-import { useProjectBundle } from './hooks/useProjectBundle';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { useFileWorkspace } from './hooks/useFileWorkspace';
-import { useConsoleFeed } from './hooks/useConsoleFeed';
-import { useValidation } from './hooks/useValidation';
-import { validationService } from './services/validationService';
-import { editorNavigator } from './services/editorNavigator';
-import SelectionToolbar from './components/SelectionToolbar';
-import SelectionSidebar from './components/SelectionSidebar';
 import {
   buildStandaloneHtml,
   createZipBlob,
@@ -162,16 +149,12 @@ import {
   zipFilename,
 } from './services/projectArchiveService';
 import { ImportResult, applyImport } from './services/projectImportService';
-import { capturePreview, captureFilename, downloadCapture } from './services/captureService';
 import { clearShareHash, readShareLink } from './services/shareLinkService';
-import * as monacoHelper from './utils/monacoSelectionHelper';
-import { CodeSnippet, ConsoleLog, EditorLanguage, HistoryItem, JSEditorMode, SnippetType, SnippetScope } from './types';
 import {
   MultiFileProject,
   PLAIN_CSS_PATH,
   PLAIN_HTML_PATH,
   PLAIN_JS_PATH,
-  PROJECT_TYPE_LABEL,
   ProjectFile,
   ProjectType,
   createPlainProject,
@@ -181,25 +164,19 @@ import {
   projectToTriple,
   setFileContent,
 } from './types/files';
-import { migrateSnippets } from './utils/snippetUtils';
 import {
   validateWorkspaceFolder,
   validateWorkspacePath,
 } from './utils/workspaceCoordination';
 import { externalLibraryService, ExternalLibrary } from './services/externalLibraryService';
-import { formattingService } from './services/formattingService';
-import { SelectionOperationType } from './services/selectionOperationsService';
 import { fetchPreviewByID } from './services/shareExportService';
 import {
   UNRECOGNIZED_MESSAGE,
-  VoiceAttemptDetail,
   VoiceCommandDetail,
   VoiceExportTarget,
   VoiceModalTarget,
-  VoicePanelTarget,
   voiceCommandService,
 } from './services/voiceCommandService';
-import { customInjectionService } from './services/customInjectionService';
 /*
  * PreviewSharePage is intentionally NOT imported here. It is declared with
  * React.lazy below: the standalone share page is only reached via a /preview/:id
@@ -209,37 +186,6 @@ import { customInjectionService } from './services/customInjectionService';
 
 
 type AppView = 'editor' | 'history' | 'about' | 'documentation' | 'privacy' | 'terms' | 'cookies' | 'disclaimer' | 'contact' | 'preview-share' | 'preview-share-error' | 'mobile-preview' | 'preview-popout';
-
-/*
- * Start of the desktop range. Mirrors the `desktop` / `compact` screens in
- * tailwind.config.js — mobile ≤640, tablet 641–1024, desktop ≥1025 — so the
- * handful of places that must branch in JS use the same boundary the CSS does.
- */
-const DESKTOP_MIN_WIDTH = 1025;
-
-/*
- * ===== VOICE COMMAND GLUE =====
- * Module-level so the external-store subscription identity is stable across
- * renders, which `useSyncExternalStore` requires to avoid resubscribing.
- */
-const subscribeToVoice = (onStoreChange: () => void) => voiceCommandService.subscribe(onStoreChange);
-const getVoiceSnapshot = () => voiceCommandService.getState();
-
-/** Voice action -> the selection operation it maps onto. */
-const VOICE_SELECTION_OPERATIONS: Record<string, SelectionOperationType> = {
-  explain: 'explain',
-  fix: 'debug',
-  optimize: 'optimize',
-  enhance_design: 'improveUI',
-};
-
-/** Human labels for the "select some code first" message. */
-const VOICE_SELECTION_LABELS: Record<string, string> = {
-  explain: 'explain code',
-  fix: 'find and fix issues',
-  optimize: 'optimize performance',
-  enhance_design: 'enhance the design',
-};
 
 /*
  * Fire-and-forget WebContainer VFS writes.
@@ -256,17 +202,6 @@ const syncWebContainerFile = (path: string, content: string): void => {
   void loadWebContainerService().then(({ webcontainerService }) =>
     webcontainerService.syncFile(path, content),
   );
-};
-
-
-/** First unused `new-file-N` path, so "new file" never needs a dialog. */
-const nextVoiceFilePath = (project: MultiFileProject): string => {
-  const existing = new Set(project.files.map((file) => file.path));
-  for (let index = 1; index <= 99; index += 1) {
-    const candidate = `src/new-file-${index}.js`;
-    if (!existing.has(candidate)) return candidate;
-  }
-  return `src/new-file-${Date.now()}.js`;
 };
 
 /**
@@ -504,20 +439,6 @@ startBtn?.addEventListener('click', () => {
   }
 });`;
 
-/**
- * Shared styling for the icon-only buttons in the top toolbar: 8px radius and
- * a hairline-warm hover wash so every icon target reads as interactive.
- */
-const toolbarIconButtonClass =
-  'rounded-md p-2 text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary';
-
-/**
- * The workspace VS Code mode shows when nothing has been loaded into it yet —
- * someone opening `/ide` directly, before importing anything.
- *
- * Module-level so its identity is stable: a fresh object each render would look
- * like a new project to every effect and memo inside the mode.
- */
 const EMPTY_VSCODE_PROJECT: MultiFileProject = { projectType: 'plain', files: [] };
 
 /** How long to let edits settle before writing the workspace to storage. */
@@ -602,44 +523,7 @@ function App() {
       ),
     );
   }, []);
-  const [jsEditorMode, setJsEditorMode] = useLocalStorage<JSEditorMode>('gb-coder-js-editor-mode', 'javascript');
-  /*
-   * Console feed. Owns the cap, repeat collapsing, collision-free ids and the
-   * per-level counts that drive the badges.
-   */
-  const consoleFeed = useConsoleFeed();
-  /*
-   * Destructured because the hook's object identity changes on every new
-   * message, while these three callbacks are stable. Depending on the object
-   * would invalidate every consumer each time a log arrived.
-   */
-  const {
-    append: appendConsoleMessage,
-    appendText: appendConsoleText,
-    clear: clearConsole,
-    clearPageMessages: clearPreviewMessages,
-  } = consoleFeed;
-  const [snippets, setSnippets] = useLocalStorage<CodeSnippet[]>('gb-coder-snippets', []);
-  const [selectionHistory, setSelectionHistory] = useState<HistoryItem[]>([]);
-  const [isHistoryPanelOpen, setIsHistoryPanelOpen] = useState(false);
-  /*
-   * `isMobile` means "below the desktop breakpoint" — i.e. the ≤1024px compact
-   * range that Tailwind's `compact:` variant covers. Keeping the JS threshold
-   * and the CSS breakpoint on the same boundary (1025px) is what stops the
-   * layout from disagreeing with itself at 1024px exactly.
-   */
-  const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < DESKTOP_MIN_WIDTH);
-  /** Off-canvas nav drawer, compact viewports only. */
-  const [isNavDrawerOpen, setIsNavDrawerOpen] = useState<boolean>(false);
-  /**
-   * Which of the two stacked columns is on screen at ≤1024px. Desktop shows
-   * both side by side and ignores this entirely.
-   */
-  const [mobilePane, setMobilePane] = useState<'code' | 'preview'>('code');
   const [autoSaveEnabled, setAutoSaveEnabled] = useLocalStorage<boolean>('gb-coder-autosave-enabled', true);
-  const [showSnippets, setShowSnippets] = useState<boolean>(false);
-  const [showFileExplorer, setShowFileExplorer] = useState<boolean>(false);
-  const [showDependencies, setShowDependencies] = useState<boolean>(false);
   const [currentView, setCurrentView] = useState<AppView>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname;
@@ -651,33 +535,16 @@ function App() {
   });
   const [previewShareCode, setPreviewShareCode] = useState<{ html: string; css: string; javascript: string } | null>(null);
   const [previewShortId, setPreviewShortId] = useState('');
-  /** Session id from `/mpreview/:id`. The page fetches the document itself. */
-  const [mobilePreviewId, setMobilePreviewId] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [showExternalLibraryManager, setShowExternalLibraryManager] = useState<boolean>(false);
   const [externalLibraries, setExternalLibraries] = useState<ExternalLibrary[]>([]);
-  const [showExtensionsMarketplace, setShowExtensionsMarketplace] = useState<boolean>(false);
-  const [showSettings, setShowSettings] = useState<boolean>(false);
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState<boolean>(false);
   const [showCommandPalette, setShowCommandPalette] = useState<boolean>(false);
-  const [showExportShare, setShowExportShare] = useState<boolean>(false);
-  const [exportModalTab, setExportModalTab] = useState<'screenshot' | 'export' | 'share'>('screenshot');
   const [showImport, setShowImport] = useState<boolean>(false);
-  const [showDeploy, setShowDeploy] = useState<boolean>(false);
-  const [showGitHubSync, setShowGitHubSync] = useState<boolean>(false);
 
   // ===== NEW FEATURES STATE =====
   const [showVoiceCommands, setShowVoiceCommands] = useState(false);
-  /**
-   * Voice-driven request to focus a right-hand panel. The nonce makes repeat
-   * requests for the same tab distinguishable, so saying "open console" twice
-   * works even if the tab is already selected.
-   */
-  const [rightPanelRequest, setRightPanelRequest] = useState<{
-    tab: VoicePanelTarget;
-    nonce: number;
-  } | null>(null);
   /**
    * Set when a full-stack project is confirmed. Drives VS Code mode, and is kept
    * separate from `fileProject` so leaving the mode cannot disturb the plain /
@@ -846,63 +713,14 @@ function App() {
   /** Seeded starter array of a recovered-empty project: not auto-persisted until edited. */
   const seededFilesRef = React.useRef<ProjectFile[] | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
-  const [showStats, setShowStats] = useState(false);
-  const [aiSuggestionsUsed] = useState(0);
-  const [showInjectionManager, setShowInjectionManager] = useState(false);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [customInjections, setCustomInjections] = useState<any[]>([]);
-  const previewRef = React.useRef<HTMLDivElement>(null);
-  const [showWelcomeTour, setShowWelcomeTour] = useState(() => {
-    try {
-      return !localStorage.getItem('gbcoder_onboarded');
-    } catch {
-      return false;
-    }
-  });
 
   // Settings
   const { settings, updateSettings, getFontFamilyCSS } = useSettings();
 
-  // Focus Mode
-
   // Project Management
   const project = useProject(html, css, javascript, externalLibraries);
 
-  // Format loading states
-  const [formatLoadingStates, setFormatLoadingStates] = useState<Record<EditorLanguage, boolean>>({
-    html: false,
-    css: false,
-    javascript: false
-  });
-
-
-  // Selection operations
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const htmlEditorRef = React.useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const cssEditorRef = React.useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const jsEditorRef = React.useRef<any>(null);
-  const { selection, updateSelection, clearSelection, hasSelection } = useCodeSelection();
-  const selectionOps = useSelectionOperations();
-
-  /** Live microphone state, so the toolbar mic reflects it. */
-  const voiceState = useSyncExternalStore(subscribeToVoice, getVoiceSnapshot, getVoiceSnapshot);
-  useCodeWriter();
-
-  // Code history for undo/redo functionality
-  const codeHistory = useCodeHistory({ html, css, javascript });
-  
-  /**
-   * Editor-facing view of the project: open tabs, focused file, per-file dirty
-   * state and file CRUD.
-   *
-   * Identity key = project + editor location: switching either resets tabs and
-   * the dirty baseline to the freshly loaded revision (same-type switches
-   * previously leaked stale tabs and phantom dots). Dirty markers clear only
-   * via markFilesSaved() on a confirmed IndexedDB commit — never on a timer.
-   */
-  const workspaceKey = activeProjectId ? `${activeProjectId}:${isVSCodeRoute ? 'ide' : 'editor'}` : null;
+  const workspaceKey = activeProjectId ? `${activeProjectId}:ide` : null;
 
   const workspace = useFileWorkspace(
     fileProject,
@@ -910,16 +728,8 @@ function App() {
     workspaceKey,
   );
 
-  // Stable callback identity (the workspace object itself is fresh per render).
   const { markFilesSaved: markFlushedSaved } = workspace;
 
-  /**
-   * Confirmed-persist notifications for the Advanced IDE's own dirty markers.
-   *
-   * Carries the committed revision so the IDE clears a path only when its
-   * live content still matches what was written — edits typed mid-flush stay
-   * dirty. Scoped by project id so a late flush never clears a newer project.
-   */
   const [persistSignal, setPersistSignal] = useState<{
     seq: number;
     projectId: string;
@@ -935,88 +745,12 @@ function App() {
     settings: { autoSaveEnabled, theme: settings.theme, editorFontSize: settings.editorFontSize },
   }), [fileProject, workspace.openPaths, workspace.activePath, externalLibraries, autoSaveEnabled, settings.theme, settings.editorFontSize]);
 
-  // LocalStorage mirror writes (crash-recovery source). Dirty dots are driven
-  // by confirmed IndexedDB commits instead — see flushProjectSave.
   useAutoSave({
     projectState: snapshotProjectState,
     intervalMs: 2000,
     enabled: autoSaveEnabled,
   });
 
-  /*
-   * Validation. Debounced inside the hook, and driven from App rather than from
-   * the console panel so the problem count stays live even while the user is
-   * looking at the Live Preview tab.
-   *
-   * `isValidationReady` flips once an editor has mounted and handed its Monaco
-   * instance to the service, which is what owns the language workers.
-   */
-  const [isValidationReady, setIsValidationReady] = useState(validationService.isReady());
-  const validation = useValidation(fileProject, isValidationReady, workspace.activePath);
-
-  /**
-   * Called by every editor on mount. Registers the instance for click-to-jump
-   * navigation and hands Monaco to the validation service.
-   */
-  const handleEditorReady = useCallback(
-    (key: string, editor: unknown, monaco: unknown) => {
-      editorNavigator.register(key, editor as never);
-      if (monaco) {
-        validationService.setMonaco(monaco as never);
-        setIsValidationReady(true);
-        
-        // Let Monaco pass Ctrl+S to the global app shortcut handler
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const m = monaco as any;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const e = editor as any;
-        if (m.KeyMod && m.KeyCode && e.addCommand) {
-          e.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, () => {
-            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', ctrlKey: true }));
-          });
-        }
-      }
-    },
-    [],
-  );
-
-  /*
-   * Multi-file navigation needs the target file open before its line can be
-   * revealed. Plain mode needs nothing: all three editors are always mounted.
-   */
-  useEffect(() => {
-    editorNavigator.setActivationHandler((file) => {
-      if (fileProject.projectType === 'plain') return;
-      if (fileProject.files.some((projectFile) => projectFile.path === file)) {
-        workspace.openFile(file);
-      }
-    });
-    return () => editorNavigator.setActivationHandler(null);
-  }, [fileProject, workspace]);
-
-  /*
-   * Switching project type unmounts one editor surface and mounts the other.
-   * Dropping the registry avoids holding disposed Monaco instances.
-   */
-  useEffect(() => {
-    editorNavigator.reset();
-  }, [fileProject.projectType]);
-
-
-  React.useEffect(() => {
-    const handleResize = () => {
-      const compact = window.innerWidth < DESKTOP_MIN_WIDTH;
-      setIsMobile(compact);
-      // Crossing into desktop dismisses the drawer, which has no desktop
-      // representation.
-      if (!compact) setIsNavDrawerOpen(false);
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  // /preview/:id route and ?fork=:id detection - runs once on app init.
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -1045,7 +779,6 @@ function App() {
         setIsVSCodeRoute(true);
         setIsRestoringWorkspace(false);
         navigateTo(VSCODE_ROUTE);
-        clearConsole();
         toast.success('Preview opened in VS Code IDE.');
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : String(error);
@@ -1081,12 +814,6 @@ function App() {
     }
 
     if (window.location.pathname.startsWith('/mpreview/')) {
-      const sessionId = window.location.pathname.split('/mpreview/')[1]?.split('/')[0] || '';
-      if (!/^[A-Za-z0-9_-]{32}$/.test(sessionId)) {
-        setCurrentView('preview-share-error');
-        return;
-      }
-      setMobilePreviewId(sessionId);
       setCurrentView('mobile-preview');
       return;
     }
@@ -1127,7 +854,6 @@ function App() {
 
       loadSharedPreview(forkId, 'fork');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Handle navigation events
@@ -1180,145 +906,38 @@ function App() {
   }, [isPhase3Ready]);
 
 
-  // Migrate snippets to new format with type and scope (deferred to Phase 3)
-  useEffect(() => {
-    // Don't migrate snippets until Phase 3 is ready
-    if (!isPhase3Ready) return;
-
-    const migratedSnippets = migrateSnippets(snippets);
-    // Only update if migration changed anything
-    if (JSON.stringify(migratedSnippets) !== JSON.stringify(snippets)) {
-      setSnippets(migratedSnippets);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPhase3Ready]); // Run when Phase 3 is ready
-
-  // Sync project code when html/css/javascript changes
-  useEffect(() => {
-    if (project.currentProject) {
-      project.updateProjectCode(html, css, javascript);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, css, javascript]);
-
-  // Sync external libraries with project
-  useEffect(() => {
-    if (project.currentProject) {
-      project.updateExternalLibraries(externalLibraries);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalLibraries]);
-
-  // Load project code when project changes
-  useEffect(() => {
-    /*
-     * Suppressed while a project from the project layer is open. This syncs from
-     * the older localStorage record, which only ever holds an html/css/js triple —
-     * letting it run would overwrite a multi-file project with a flattened copy of
-     * something else.
-     */
-    if (activeProjectId) return;
-
-    if (project.currentProject && !project.isLoading) {
-      const proj = project.currentProject;
-      if (proj.html !== html || proj.css !== css || proj.javascript !== javascript) {
-        setHtml(proj.html);
-        setCss(proj.css);
-        setJavascript(proj.javascript);
-        setExternalLibraries(proj.externalLibraries);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.currentProject?.id]);
-
   // External Library Manager handlers
   const handleExternalLibraryManagerToggle = () => {
     setShowExternalLibraryManager(!showExternalLibraryManager);
   };
 
-  const handleSettingsToggle = () => {
-    setShowSettings(!showSettings);
-  };
-
   const handleExternalLibrariesChange = (libraries: ExternalLibrary[]) => {
     setExternalLibraries(libraries);
-
     window.dispatchEvent(new CustomEvent('external-libraries-updated'));
   };
 
-  /**
-   * Bundler diagnostics arrive as flat text. Adapted onto the structured feed so
-   * build output and runtime output share one list, one cap and one clear.
-   */
-  const handleConsoleLog = useCallback((log: ConsoleLog) => {
-    appendConsoleText(log.type, log.message, 'build');
-  }, [appendConsoleText]);
-
-  const clearConsoleLogs = useCallback(() => {
-    clearConsole();
-  }, [clearConsole]);
-
-  /**
-   * Client-side build for React/Vue projects. A no-op for plain projects, so
-   * the default experience pays nothing for this.
-   */
-  const projectBundle = useProjectBundle({
-    project: fileProject,
-    onConsoleLog: handleConsoleLog,
-  });
-
-  /**
-   * Selection handler for the multi-file editor, so the AI selection toolbar
-   * works there too. Framework file languages are mapped onto the editor's
-   * three-language union that the AI layer expects.
-   */
-  const handleMultiFileSelectionChange = useCallback(
-    (editor: unknown, path: string) => {
-      const language = languageForPath(path);
-      const editorLanguage: EditorLanguage =
-        language === 'css' ? 'css' : language === 'html' ? 'html' : 'javascript';
-      updateSelection(editor, editorLanguage);
-    },
-    [updateSelection],
-  );
-
-  /**
-   * Switches project type, replacing the workspace with that type's starter
-   * files. Plain keeps the user's current code so toggling back is lossless.
-   */
-  /**
-   * Single ZIP path for every caller (menu, terminal, voice, page footers).
-   * Previously `downloadUtils.downloadAsZip` wrote an index.html with no
-   * <link>/<script>, so the archive rendered unstyled and inert; it also could
-   * not represent a multi-file project at all.
-   */
   const handleExportZip = useCallback(async () => {
     try {
-      const blob = await createZipBlob(fileProject, {
-        projectName: project.currentProject?.name ?? 'gb-coder-project',
+      const activeFiles = fullStackProject ?? fileProject;
+      const blob = await createZipBlob(activeFiles, {
+        projectName: activeProject?.name ?? project.currentProject?.name ?? 'gb-coder-project',
         externalLibraries,
-        resolvedVersions: Object.fromEntries(
-          projectBundle.resolvedPackages.map((pkg) => [pkg.name, pkg.resolvedVersion ?? pkg.version]),
-        ),
+        resolvedVersions: {},
       });
-      downloadBlob(blob, zipFilename(project.currentProject?.name));
+      downloadBlob(blob, zipFilename(activeProject?.name ?? project.currentProject?.name));
       toast.success(`Exported ZIP (${formatBytes(blob.size)}).`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Export failed.');
     }
-  }, [fileProject, externalLibraries, project.currentProject?.name, projectBundle.resolvedPackages]);
+  }, [fullStackProject, fileProject, externalLibraries, activeProject?.name, project.currentProject?.name]);
 
-  /** Applies a parsed import, preserving undo history. */
   const handleImportResult = useCallback(
     (result: ImportResult) => {
-      codeHistory.saveState({ html, css, javascript }, 'Imported files');
-      // Merged outside the state updater: updaters must stay pure, and
-      // `fileProject` is already a dependency so it is never stale here.
       const { project: merged, summary } = applyImport(fileProject, result);
       setFileProject(merged);
       toast.success(summary);
     },
-    [codeHistory, html, css, javascript, fileProject],
+    [fileProject],
   );
 
   /**
@@ -1468,7 +1087,6 @@ function App() {
       setActiveProjectId(record.id);
       setActiveProject(record);
       applyProjectToEditor(record, [], { navigate: true, seededEmpty: true });
-      codeHistory.saveState({ html: '', css: '', javascript: '' }, 'Fresh start');
       setSessionRecoveryData(null);
       setIsOpeningProject(false);
       toast.success('Started fresh — the previous project was kept intact.');
@@ -1481,10 +1099,9 @@ function App() {
     seededFilesRef.current = null;
     setFileProject(empty);
     markFlushedSaved(empty.files);
-    codeHistory.saveState({ html: '', css: '', javascript: '' }, 'Fresh start');
     setSessionRecoveryData(null);
     toast.success('Started fresh.');
-  }, [activeProjectId, flushProjectSave, projects, applyProjectToEditor, codeHistory, markFlushedSaved]);
+  }, [activeProjectId, flushProjectSave, projects, applyProjectToEditor, markFlushedSaved]);
 
   /*
    * ===== DRAG & DROP IMPORT =====
@@ -2010,12 +1627,6 @@ function App() {
     [fullStackProject],
   );
 
-  /** Keeps legacy callers safe; GB Coder now operates exclusively in VS Code IDE. */
-  const handleEnterVSCodeMode = useCallback(() => {
-    setIsVSCodeRoute(true);
-    navigateTo(activeProjectId ? projectIdeUrl(activeProjectId) : VSCODE_ROUTE);
-  }, [activeProjectId]);
-
   /*
    * Rebuilds the workspace after a refresh, or on a direct visit to the route.
    *
@@ -2340,7 +1951,7 @@ function App() {
         if (isLegacyPlainProject(opened)) {
           const migration = await migrateLegacyProjectToVSCode(opened.id);
           if (!isCurrentTransition(transition)) return false;
-          if (!migration.ok) {
+          if (!migration.ok || !migration.record || !migration.files) {
             setActiveProjectId(null);
             setActiveProject(null);
             setFullStackProject(null);
@@ -2350,7 +1961,7 @@ function App() {
             setLegacyMigrationRecovery({
               record: opened,
               files,
-              reason: migration.reason,
+              reason: migration.reason ?? 'Project could not be migrated automatically.',
             });
             navigateReplace(PROJECTS_ROUTE);
             toast.error('Legacy project needs manual export before opening.');
@@ -2684,6 +2295,63 @@ function App() {
         route.kind === 'editor' || route.kind === 'ide' || route.kind === 'project'
           ? route.projectId
           : null;
+      const id = routeId ?? readActiveProjectId();
+      const record = id ? await getProject(id) : null;
+      if (cancelled) return;
+
+      if (!record) {
+        if (routeId) {
+          setActiveProjectId(null);
+          setActiveProject(null);
+          setFullStackProject(null);
+          setVsCodeReturn(null);
+          setIsVSCodeRoute(false);
+          setIsRestoringWorkspace(false);
+          setUnavailableProjectId(id ?? routeId);
+          if (readActiveProjectId() === (id ?? routeId)) writeActiveProjectId(null);
+        } else {
+          writeActiveProjectId(null);
+          setActiveProjectId(null);
+          setFullStackProject(null);
+          setVsCodeReturn(null);
+          setIsVSCodeRoute(false);
+          setIsRestoringWorkspace(false);
+        }
+        setIsOpeningProject(false);
+        return;
+      }
+
+      let opened = (await touchProject(record.id)) ?? record;
+      let files = await readProjectFiles(record.id);
+      if (cancelled) return;
+
+      if (isLegacyPlainProject(opened)) {
+        const migration = await migrateLegacyProjectToVSCode(opened.id);
+        if (cancelled) return;
+        if (!migration.ok || !migration.record || !migration.files) {
+          setActiveProjectId(null);
+          setActiveProject(null);
+          setFullStackProject(null);
+          setVsCodeReturn(null);
+          setIsVSCodeRoute(false);
+          setIsRestoringWorkspace(false);
+          setLegacyMigrationRecovery({
+            record: opened,
+            files,
+            reason: migration.reason ?? 'Project could not be migrated automatically.',
+          });
+          navigateReplace(PROJECTS_ROUTE);
+          setIsOpeningProject(false);
+          return;
+        }
+        opened = migration.record;
+        files = migration.files;
+      }
+
+      writeActiveProjectId(opened.id);
+      setActiveProjectId(opened.id);
+      setActiveProject(opened);
+      setProjects((current) => [opened, ...current.filter((item) => item.id !== opened.id)]);
       applyProjectToEditor(opened, files, {
         navigate: false,
         seededEmpty: files.length === 0,
@@ -2819,34 +2487,12 @@ function App() {
    * rather than reactive effects, preserving user choice reliably.
    */
 
-  /** Ctrl/Cmd+Shift+S — capture and save a PNG without opening the modal. */
-  const handleQuickScreenshot = useCallback(async () => {
-    try {
-      const capture = await capturePreview(previewRef.current, { format: 'png' });
-      downloadCapture(capture, captureFilename('png', project.currentProject?.name ?? 'gb-coder'));
-      toast.success('Screenshot saved.');
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Screenshot failed.');
-    }
-  }, [project.currentProject?.name]);
-
-  const handleOpenExport = useCallback((tab: 'screenshot' | 'export' | 'share' = 'export') => {
-    setExportModalTab(tab);
-    setShowExportShare(true);
-  }, []);
-
   useAppShortcuts({
-    onOpenExport: () => handleOpenExport('export'),
+    onOpenExport: () => void handleExportZip(),
     onOpenImport: () => setShowImport(true),
-    onQuickScreenshot: handleQuickScreenshot,
-    onSave: async () => {
-      // Format-on-save functionality
-      await Promise.all([
-        handleFormatHtml(),
-        handleFormatCss(),
-        handleFormatJavascript()
-      ]);
-      toast.success('Code formatted on save.');
+    onQuickScreenshot: () => toast('Use browser or Preview tools to capture screenshots.'),
+    onSave: () => {
+      void flushProjectSave();
     },
     onOpenCommandPalette: () => setShowCommandPalette(true),
     onOpenShortcutsHelp: () => setShowKeyboardShortcuts(true),
@@ -2913,85 +2559,16 @@ function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  /** Pins a package version so it survives before the import is written. */
-  const handlePinDependency = useCallback((name: string, version: string) => {
-    setFileProject((current) => ({
-      ...current,
-      dependencies: { ...(current.dependencies ?? {}), [name]: version },
-    }));
-    setFullStackProject((current) => {
-      if (!current) return current;
-      return {
-        ...current,
-        dependencies: { ...(current.dependencies ?? {}), [name]: version },
-      };
-    });
-  }, []);
-
-  const handleUnpinDependency = useCallback((name: string) => {
-    setFileProject((current) => {
-      const { [name]: removed, ...rest } = current.dependencies ?? {};
-      void removed;
-      return { ...current, dependencies: rest };
-    });
-    setFullStackProject((current) => {
-      if (!current) return current;
-      const { [name]: removed, ...rest } = current.dependencies ?? {};
-      void removed;
-      return { ...current, dependencies: rest };
-    });
-  }, []);
-
-  const handleUpdatePackageFile = useCallback(
-    (path: string, content: string) => {
-      if (isVSCodeRoute || fullStackProject) {
-        handleFullStackFileChange(path, content);
-      } else {
-        setFileProject((current) => setFileContent(current, path, content));
-      }
-    },
-    [isVSCodeRoute, fullStackProject, handleFullStackFileChange],
-  );
-
-  const handleNewProject = useCallback((projectType: ProjectType) => {
-    setFileProject((current) => {
-      if (current.projectType === projectType) return current;
-
-      /*
-       * Returning to plain mode restores the exact files the user last had
-       * there. Deriving them from the framework project instead would hand back
-       * an empty index.html, silently destroying their work.
-       */
-      if (projectType === 'plain') {
-        return lastPlainProjectRef.current ?? createPlainProject(defaultHTML, defaultCSS, defaultJS);
-      }
-
-      return createProjectOfType(projectType);
-    });
-    clearConsole();
-    toast.success(`Started a new ${PROJECT_TYPE_LABEL[projectType]} project.`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const handleCommand = async (command: string) => {
     const [cmd, ...args] = command.toLowerCase().split(' ');
 
     switch (cmd) {
-      case 'run':
-        clearConsole();
-        break;
-      case 'clear':
-        clearConsoleLogs();
-        break;
       case 'download':
         void handleExportZip();
         break;
-      case 'theme':
-        // DESIGN.md ships a single light system — there is no theme to switch.
-        break;
       case 'toggle':
         if (args[0] === 'theme') {
-          toast('The editor uses a single fixed theme.');
+          toast('Theme settings are available inside VS Code IDE.');
         }
         break;
       case 'history':
@@ -3017,168 +2594,14 @@ function App() {
     }
   };
 
-  const saveSnippet = (name: string, htmlCode: string, cssCode: string, jsCode: string, description?: string, tags?: string[], category?: string, type?: SnippetType, scope?: SnippetScope) => {
-    const snippetId = (() => {
-      try {
-        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-          return crypto.randomUUID();
-        }
-      } catch {}
-      return `snip-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-    })();
-
-    const snippet: CodeSnippet = {
-      id: snippetId,
-      name,
-      description,
-      html: htmlCode,
-      css: cssCode,
-      javascript: jsCode,
-      createdAt: new Date().toISOString(),
-      tags,
-      category,
-      type: type || 'full',
-      scope: scope || 'private',
-    };
-    setSnippets(prev => [...prev, snippet]);
-  };
-
-  const updateSnippet = (id: string, updates: Partial<CodeSnippet>) => {
-    setSnippets(prev => prev.map(snippet =>
-      snippet.id === id
-        ? { ...snippet, ...updates, updatedAt: new Date().toISOString() }
-        : snippet
-    ));
-  };
-
-  const loadSnippet = (snippet: CodeSnippet) => {
-    codeHistory.saveState({ html, css, javascript }, `Loaded snippet: ${snippet.name}`);
-
-    setHtml(snippet.html);
-    setCss(snippet.css);
-    setJavascript(snippet.javascript);
-    clearConsole();
-  };
-
-
-
-
-
-  // NEW: Insert snippet (append to editors)
-  const insertSnippet = (snippet: CodeSnippet) => {
-    codeHistory.saveState({ html, css, javascript }, `Inserted snippet: ${snippet.name}`);
-
-    // Insert based on snippet type
-    const snippetType = snippet.type || 'full';
-    switch (snippetType) {
-      case 'html':
-        setHtml(prev => prev + '\n' + snippet.html);
-        break;
-      case 'css':
-        setCss(prev => prev + '\n' + snippet.css);
-        break;
-      case 'javascript':
-        setJavascript(prev => prev + '\n' + snippet.javascript);
-        break;
-      case 'full':
-        // For full snippets, append all non-empty sections
-        if (snippet.html) setHtml(prev => prev + '\n' + snippet.html);
-        if (snippet.css) setCss(prev => prev + '\n' + snippet.css);
-        if (snippet.javascript) setJavascript(prev => prev + '\n' + snippet.javascript);
-        break;
-    }
-
-    clearConsole();
-  };
-  const deleteSnippet = (id: string) => {
-    setSnippets(prev => prev.filter(s => s.id !== id));
-  };
-
   const handleClearAll = async () => {
-    // Save current state to history before clearing
-    codeHistory.saveState({ html, css, javascript }, 'Clear all code');
-
-    // Clear all code completely
     setHtml('');
     setCss('');
     setJavascript('');
-    clearConsole();
-
-    // Clear auto-save data
     localStorage.removeItem('gb-coder-autosave');
     if (project.currentProject) {
       localStorage.removeItem(`gb-coder-project-autosave-${project.currentProject.id}`);
-    }
-
-    // Reset project name if exists
-    if (project.currentProject) {
       await project.updateProjectName('Untitled Project');
-    }
-  };
-
-  // History Panel Handlers
-  const handleJumpToSnapshot = (snapshotId: string) => {
-    const state = codeHistory.jumpToSnapshot(snapshotId);
-    if (state) {
-      setHtml(state.html);
-      setCss(state.css);
-      setJavascript(state.javascript);
-    }
-  };
-
-  const handleCreateSnapshot = () => {
-    codeHistory.createSnapshot();
-  };
-
-  // Format handlers
-  const handleFormatHtml = async () => {
-    setFormatLoadingStates(prev => ({ ...prev, html: true }));
-    try {
-      const result = await formattingService.formatCode(html, 'html');
-      if (result.success && result.formattedCode !== html) {
-        codeHistory.saveState({ html, css, javascript }, 'Formatted HTML');
-        setHtml(result.formattedCode);
-      } else if (result.error) {
-        console.error('HTML formatting error:', result.error);
-      }
-    } catch (error) {
-      console.error('Failed to format HTML:', error);
-    } finally {
-      setFormatLoadingStates(prev => ({ ...prev, html: false }));
-    }
-  };
-
-  const handleFormatCss = async () => {
-    setFormatLoadingStates(prev => ({ ...prev, css: true }));
-    try {
-      const result = await formattingService.formatCode(css, 'css');
-      if (result.success && result.formattedCode !== css) {
-        codeHistory.saveState({ html, css, javascript }, 'Formatted CSS');
-        setCss(result.formattedCode);
-      } else if (result.error) {
-        console.error('CSS formatting error:', result.error);
-      }
-    } catch (error) {
-      console.error('Failed to format CSS:', error);
-    } finally {
-      setFormatLoadingStates(prev => ({ ...prev, css: false }));
-    }
-  };
-
-  const handleFormatJavascript = async () => {
-    setFormatLoadingStates(prev => ({ ...prev, javascript: true }));
-    try {
-      const result = await formattingService.formatCode(javascript, 'javascript');
-      if (result.success && result.formattedCode !== javascript) {
-        codeHistory.saveState({ html, css, javascript }, 'Formatted JavaScript');
-        setJavascript(result.formattedCode);
-      } else if (result.error) {
-        console.error('JavaScript formatting error:', result.error);
-      }
-    } catch (error) {
-      console.error('Failed to format JavaScript:', error);
-    } finally {
-      setFormatLoadingStates(prev => ({ ...prev, javascript: false }));
     }
   };
 
@@ -3233,191 +2656,25 @@ function App() {
 
 
 
-  const loadInjections = useCallback(() => {
-    setCustomInjections(customInjectionService.getCustomInjections(project.currentProject?.id));
-  }, [project.currentProject?.id]);
-
-  useEffect(() => {
-    loadInjections();
-  }, [loadInjections]);
-
-  const handleUpdateInjections = useCallback(() => {
-    loadInjections();
-  }, [loadInjections]);
-
-  // Selection Operation Handlers
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handleSelectionChange = useCallback((editor: any, language: EditorLanguage) => {
-    updateSelection(editor, language);
-  }, [updateSelection]);
-
-  const handleSelectionOperation = useCallback(async (operation: SelectionOperationType) => {
-    if (!hasSelection || !selection.code || !selection.language) return;
-
-    // Always send the FULL contents of all three files so the AI can see
-    // cross-file dependencies. `selection.fullFileCode` comes straight from the
-    // Monaco model, so it is the freshest copy of the targeted file.
-    /*
-     * For a plain project the three fixed files are the whole context. For a
-     * React/Vue project the AI gets every file plus which one is focused, so it
-     * can reason about imports between them rather than a single snippet.
-     */
-    const isFrameworkProject = fileProject.projectType !== 'plain';
-
-    const projectContext = {
-      html: selection.language === 'html' ? selection.fullFileCode : html,
-      css: selection.language === 'css' ? selection.fullFileCode : css,
-      javascript: selection.language === 'javascript' ? selection.fullFileCode : javascript,
-      ...(isFrameworkProject
-        ? {
-            projectType: fileProject.projectType,
-            activePath: workspace.activePath ?? undefined,
-            files: fileProject.files.map((file) => ({
-              path: file.path,
-              language: file.language,
-              content: file.content,
-            })),
-          }
-        : {}),
-    };
-
-    const result = await selectionOps.executeOperation(operation, selection.code, selection.language, projectContext);
-
-    // Save to history if successful.
-    // Errors are surfaced by useSelectionOperations via toast.error — no outer
-    // catch block is needed here, and adding one would silently swallow errors
-    // that the user needs to see.
-    if (result) {
-      const newItem: HistoryItem = {
-        id: Date.now().toString(),
-        timestamp: Date.now(),
-        operation: operation,
-        language: selection.language,
-        codePreview: selection.code.substring(0, 100) + (selection.code.length > 100 ? '...' : ''),
-        result: result
-      };
-      setSelectionHistory(prev => [newItem, ...prev]);
-    }
-  }, [hasSelection, selection, selectionOps, html, css, javascript, fileProject, workspace.activePath]);
-
-  const handleApplySelectionChanges = useCallback((newCode: string) => {
-    const activeResult = selectionOps.result;
-
-    if (!activeResult || typeof newCode !== 'string' || !newCode.trim()) {
-      toast.error('Nothing to apply — the AI returned no code.');
-      return;
-    }
-
-    // The AI reports which file its code belongs to. Only a same-file result
-    // paired with a live selection may be applied as a range replacement;
-    // anything else is a complete file replacement.
-    const targetFile: EditorLanguage = activeResult.targetFile || selection.language || 'html';
-    const canReplaceSelection =
-      activeResult.appliesToSelection !== false &&
-      targetFile === selection.language &&
-      !!selection.editorInstance &&
-      !!selection.range;
-
-    const originalContent = canReplaceSelection ? (selection.code || '') : (targetFile === 'html' ? html : targetFile === 'css' ? css : javascript);
-
-    setDiffData({
-      isOpen: true,
-      title: `Review: ${activeResult.operation}`,
-      files: [{
-        path: targetFile === 'html' ? 'index.html' : targetFile === 'css' ? 'styles.css' : 'script.js',
-        original: originalContent,
-        suggested: newCode,
-        language: targetFile,
-      }],
-      onApplyFile: () => {}, // Handled by applyAll for single file
-      onApplyAll: () => {
-        codeHistory.saveState({ html, css, javascript }, `Applied ${activeResult.operation}`);
-
-        if (canReplaceSelection) {
-          const success = monacoHelper.replaceSelectedCode(selection.editorInstance!, newCode, selection.range!);
-
-          if (!success) {
-            toast.error('Could not apply the change to the editor.');
-            return;
-          }
-        } else {
-          // Whole-file replacement — including the cross-file case where the real
-          // fix lives in a file the user did not have selected.
-          const setterByFile: Record<EditorLanguage, (value: string) => void> = {
-            html: setHtml,
-            css: setCss,
-            javascript: setJavascript,
-          };
-
-          setterByFile[targetFile](newCode);
-
-          if (targetFile !== selection.language) {
-            toast.success(`Applied to the ${targetFile.toUpperCase()} file — that is where the fix belonged.`);
-          }
-        }
-
-        clearSelection();
-        selectionOps.clearResult();
-        setDiffData(null);
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, selectionOps, codeHistory, html, css, javascript, clearSelection]);
-
-  const handleCloseSelectionResult = useCallback(() => {
-    selectionOps.clearResult();
-  }, [selectionOps]);
-
-  /* ===================================================================== */
-  /* ===== VOICE COMMANDS ================================================ */
-  /* ===================================================================== */
-
-  /**
-   * Every voice action below has an equivalent button, menu item, or shortcut
-   * elsewhere in the app. Voice is an additional way in, never the only one.
-   */
-
-  /** "Export as PNG / JPEG / SVG / HTML / ZIP", plus CodePen and JSFiddle. */
+  /** "Export as HTML / ZIP". */
   const runVoiceExport = useCallback(
     async (target: VoiceExportTarget) => {
       switch (target) {
-        case 'png':
-          await handleQuickScreenshot();
-          voiceCommandService.speak('Screenshot saved');
-          return;
-        case 'jpeg':
-        case 'svg':
-          try {
-            const capture = await capturePreview(previewRef.current, { format: target });
-            downloadCapture(
-              capture,
-              captureFilename(target, project.currentProject?.name ?? 'gb-coder'),
-            );
-            toast.success(`Saved ${target.toUpperCase()}.`);
-            voiceCommandService.speak('Export complete');
-          } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Capture failed.');
-            voiceCommandService.speak('Export failed');
-          }
-          return;
-        case 'html':
-          /*
-           * A multi-file project cannot collapse into one .html file, so it
-           * falls back to the ZIP that preserves its structure.
-           */
-          if (fileProject.projectType !== 'plain') {
+        case 'html': {
+          const activeFiles = fullStackProject ?? fileProject;
+          if (activeFiles.projectType !== 'plain') {
             toast.success('Multi-file projects export as a ZIP — building it now.');
             await handleExportZip();
             return;
           }
           try {
-            const standalone = buildStandaloneHtml(fileProject, {
-              projectName: project.currentProject?.name ?? 'GB Coder Project',
+            const standalone = buildStandaloneHtml(activeFiles, {
+              projectName: activeProject?.name ?? project.currentProject?.name ?? 'GB Coder Project',
               externalLibraries,
             });
             downloadBlob(
               standalone,
-              htmlFilename(project.currentProject?.name),
+              htmlFilename(activeProject?.name ?? project.currentProject?.name),
               'text/html;charset=utf-8',
             );
             toast.success('Exported standalone HTML.');
@@ -3427,113 +2684,56 @@ function App() {
             voiceCommandService.speak('Export failed');
           }
           return;
+        }
         case 'zip':
           await handleExportZip();
           voiceCommandService.speak('Export complete');
           return;
-        case 'codepen':
-        case 'jsfiddle':
-          // These need a user gesture on a real form/window, so hand off to the
-          // Share tab rather than trying to pop a blocked window.
-          handleOpenExport('share');
-          toast.success(`Open ${target === 'codepen' ? 'CodePen' : 'JSFiddle'} from the Share tab.`);
-          return;
         default:
-          handleOpenExport('export');
+          await handleExportZip();
       }
     },
     [
-      handleQuickScreenshot,
       handleExportZip,
-      handleOpenExport,
+      fullStackProject,
       fileProject,
       externalLibraries,
+      activeProject?.name,
       project.currentProject?.name,
     ],
   );
 
-  /** "Open templates / settings / statistics / …" */
-  const runVoiceOpen = useCallback(
-    (target: VoiceModalTarget) => {
-      switch (target) {
-        case 'templates':
-          setShowTemplates(true);
-          return 'Templates';
-        case 'settings':
-          setShowSettings(true);
-          return 'Settings';
-        case 'statistics':
-          setShowStats(true);
-          return 'Statistics';
-        case 'export':
-          handleOpenExport('export');
-          return 'Export';
-        case 'share':
-          handleOpenExport('share');
-          return 'Share';
-        case 'import':
-          setShowImport(true);
-          return 'Import';
-        case 'history':
-          setCurrentView('history');
-          return 'History';
-        case 'snippets':
-          setShowSnippets(true);
-          return 'Snippets';
-        case 'shortcuts':
-          setShowKeyboardShortcuts(true);
-          return 'Keyboard shortcuts';
-        case 'dependencies':
-          setShowDependencies(true);
-          return 'Dependencies';
-        case 'libraries':
-          setShowExternalLibraryManager(true);
-          return 'External libraries';
-        case 'extensions':
-          setShowExtensionsMarketplace(true);
-          return 'Extensions';
-        case 'injection':
-          setShowInjectionManager(true);
-          return 'Custom injection';
-        case 'voice':
-          setShowVoiceCommands(true);
-          return 'Voice commands';
-        default:
-          return null;
-      }
-    },
-    [handleOpenExport],
-  );
-
-  /** "New file" / "Create a new file called utils.js" */
-  const runVoiceNewFile = useCallback(
-    (spokenPath?: string) => {
-      if (fileProject.projectType === 'plain') {
-        toast.error('Single-file projects have a fixed HTML, CSS and JS set. Start a React or Vue project to add files.');
-        voiceCommandService.speak('New files need a React or Vue project');
-        return;
-      }
-
-      const path = spokenPath?.trim() || nextVoiceFilePath(fileProject);
-      const result = workspace.createFile(path);
-
-      if (!result.ok) {
-        toast.error(result.error ?? `Could not create ${path}.`);
-        voiceCommandService.speak('Could not create the file');
-        return;
-      }
-
-      toast.success(`Created ${path}.`);
-      voiceCommandService.speak('File created');
-    },
-    [fileProject, workspace],
-  );
+  /** "Open templates / shortcuts / import / voice" */
+  const runVoiceOpen = useCallback((target: VoiceModalTarget) => {
+    switch (target) {
+      case 'templates':
+        setShowTemplates(true);
+        return 'Templates';
+      case 'import':
+        setShowImport(true);
+        return 'Import';
+      case 'history':
+        setCurrentView('history');
+        return 'History';
+      case 'shortcuts':
+        setShowKeyboardShortcuts(true);
+        return 'Keyboard shortcuts';
+      case 'libraries':
+        setShowExternalLibraryManager(true);
+        return 'External libraries';
+      case 'voice':
+        setShowVoiceCommands(true);
+        return 'Voice commands';
+      default:
+        return null;
+    }
+  }, []);
 
   /** Copies the runnable single-file bundle to the clipboard. */
   const runVoiceCopy = useCallback(async () => {
     try {
-      const standalone = buildStandaloneHtml(fileProject, {
-        projectName: project.currentProject?.name ?? 'GB Coder Project',
+      const standalone = buildStandaloneHtml(fullStackProject ?? fileProject, {
+        projectName: activeProject?.name ?? project.currentProject?.name ?? 'GB Coder Project',
         externalLibraries,
       });
       await navigator.clipboard.writeText(standalone);
@@ -3543,32 +2743,10 @@ function App() {
       toast.error('Clipboard access was blocked by the browser.');
       voiceCommandService.speak('Copy failed');
     }
-  }, [fileProject, externalLibraries, project.currentProject?.name]);
+  }, [fullStackProject, fileProject, externalLibraries, activeProject?.name, project.currentProject?.name]);
 
-  /**
-   * Central dispatcher for the `voice-command` event. Reads live values from the
-   * render scope, so it is re-created every render and reached through a ref
-   * (below) to keep a single, permanent event listener.
-   */
-  /*
-   * Deliberately not memoized: it is only ever reached through the ref below,
-   * so a stable identity would buy nothing while risking stale reads of
-   * `handleCommand` and the formatters, which are plain per-render functions.
-   */
   const handleVoiceCommandDetail = async (detail: VoiceCommandDetail) => {
     const { action, param } = detail;
-
-    // Selection-driven AI operations share one guard and one code path.
-    const selectionOperation = VOICE_SELECTION_OPERATIONS[action];
-    if (selectionOperation) {
-      if (!hasSelection || !selection.code) {
-        toast.error(`Select some code first, then say it again to ${VOICE_SELECTION_LABELS[action]}.`);
-        voiceCommandService.speak('Error: no code selected');
-        return;
-      }
-      await handleSelectionOperation(selectionOperation);
-      return;
-    }
 
     switch (action) {
       case 'run':
@@ -3577,14 +2755,8 @@ function App() {
         voiceCommandService.speak('Running code');
         return;
 
-      case 'build_open':
-      case 'build':
-      case 'build_followup':
-        voiceCommandService.speak('Build with AI is no longer available');
-        return;
-
       case 'export':
-        await runVoiceExport((param as VoiceExportTarget) ?? 'png');
+        await runVoiceExport((param as VoiceExportTarget) ?? 'zip');
         return;
 
       case 'save_project':
@@ -3603,119 +2775,16 @@ function App() {
         return;
       }
 
-      case 'new_file':
-        runVoiceNewFile(param);
-        return;
-
-      case 'clear_console':
-        clearConsoleLogs();
-        toast.success('Console cleared.');
-        voiceCommandService.speak('Console cleared');
-        return;
-
-      case 'format':
-        await handleFormatHtml();
-        await handleFormatCss();
-        await handleFormatJavascript();
-        voiceCommandService.speak('Code formatted');
-        return;
-
       case 'copy':
         await runVoiceCopy();
         return;
 
-      case 'toggle_theme': {
-        // DESIGN.md ships a single light system — nothing to toggle.
-        toast('The editor uses a single fixed theme.');
-        voiceCommandService.speak('This editor uses a single fixed theme.');
-        return;
-      }
-
-      case 'open_panel': {
-        const target = (param as VoicePanelTarget) ?? 'console';
-        setRightPanelRequest({ tab: target, nonce: Date.now() });
-        toast.success(`Opened the ${target} panel.`);
-        voiceCommandService.speak(`${target} open`);
-        return;
-      }
-
-      case 'validate_now':
-        setRightPanelRequest({ tab: 'validator', nonce: Date.now() });
-        validation.revalidate();
-        toast.success('Re-running validation.');
-        voiceCommandService.speak('Checking your code');
-        return;
-
-      case 'open_file': {
-        if (!param) return;
-        /*
-         * Normalization lower-cases everything, so the spoken name is matched
-         * against real paths case-insensitively rather than guessing casing.
-         */
-        const wanted = param.toLowerCase();
-        const target = fileProject.files.find((file) => {
-          const path = file.path.toLowerCase();
-          return path === wanted || path.endsWith(`/${wanted}`);
-        });
-
-        if (!target) {
-          toast.error(`No file matching "${param}".`);
-          voiceCommandService.speak('File not found');
-          return;
-        }
-        if (fileProject.projectType === 'plain') {
-          toast.success(`${target.path} is already open below.`);
-          return;
-        }
-        workspace.openFile(target.path);
-        toast.success(`Opened ${target.path}.`);
-        voiceCommandService.speak('File open');
-        return;
-      }
-
-      case 'undo': {
-        const restored = codeHistory.undo();
-        if (!restored) {
-          toast.error('Nothing left to undo.');
-          voiceCommandService.speak('Nothing to undo');
-          return;
-        }
-        setHtml(restored.html);
-        setCss(restored.css);
-        setJavascript(restored.javascript);
-        toast.success('Undone.');
-        voiceCommandService.speak('Undone');
-        return;
-      }
-
-      case 'redo': {
-        const restored = codeHistory.redo();
-        if (!restored) {
-          toast.error('Nothing to redo.');
-          voiceCommandService.speak('Nothing to redo');
-          return;
-        }
-        setHtml(restored.html);
-        setCss(restored.css);
-        setJavascript(restored.javascript);
-        toast.success('Redone.');
-        voiceCommandService.speak('Redone');
-        return;
-      }
-
-      case 'share_link':
-        handleOpenExport('share');
-        toast.success('Create a share link from the Share tab.');
-        voiceCommandService.speak('Share options open');
-        return;
-
-      case 'set_language': {
-        // The service already swapped the recognition instance; persist it.
+      case 'set_language':
         if (param) updateSettings({ voiceLanguage: param });
         return;
-      }
 
       case 'start_listening':
+      case 'help':
         setShowVoiceCommands(true);
         return;
 
@@ -3723,11 +2792,6 @@ function App() {
       case 'sandbox_stop':
         toast('In-browser WebContainer is active.', { icon: '⚡' });
         voiceCommandService.speak('WebContainer is active');
-        return;
-
-      case 'help':
-        setShowVoiceCommands(true);
-        voiceCommandService.speak('Here are the commands');
         return;
 
       case 'unrecognized':
@@ -3739,11 +2803,6 @@ function App() {
     }
   };
 
-  /*
-   * A ref keeps exactly one listener attached for the app's lifetime while the
-   * handler itself always sees fresh state. Re-subscribing on every dependency
-   * change would risk dropping an event mid-command.
-   */
   const voiceHandlerRef = useRef(handleVoiceCommandDetail);
   useEffect(() => {
     voiceHandlerRef.current = handleVoiceCommandDetail;
@@ -3760,41 +2819,6 @@ function App() {
     return () => window.removeEventListener('voice-command', listener);
   }, []);
 
-  /*
-   * Every recognition attempt is mirrored into the Console tab at INFO level, so
-   * a misfire can be diagnosed from inside the app rather than from devtools.
-   */
-  useEffect(() => {
-    const listener = (event: Event) => {
-      const detail = (event as CustomEvent<VoiceAttemptDetail>).detail;
-      if (!detail) return;
-
-      const confidence = `${Math.round(detail.score * 100)}%`;
-      const resolved =
-        detail.action === null
-          ? 'no match'
-          : `${detail.action}${detail.param ? `(${detail.param})` : ''}`;
-
-      appendConsoleText(
-        'info',
-        `[voice] "${detail.transcript}" -> ${resolved} · ${confidence} · ${detail.outcome}` +
-          (detail.matchedPhrase ? ` · matched "${detail.matchedPhrase}"` : ''),
-        'voice',
-      );
-    };
-
-    window.addEventListener('voice-attempt', listener);
-    return () => window.removeEventListener('voice-attempt', listener);
-  }, [appendConsoleText]);
-
-  /**
-   * Settings own the voice preferences; the service is told about changes.
-   *
-   * Language is reconciled rather than pushed on the first pass. The service
-   * restores its own persisted language in its constructor, so blindly applying
-   * the settings value here would overwrite a restored choice with the default
-   * on every reload.
-   */
   const voiceLanguageReconciled = useRef(false);
   useEffect(() => {
     voiceCommandService.setVoiceFeedback(settings.voiceFeedback);
@@ -3812,31 +2836,9 @@ function App() {
     voiceCommandService.setLanguage(settings.voiceLanguage);
   }, [settings.voiceFeedback, settings.voiceContinuous, settings.voiceLanguage, updateSettings]);
 
-  /*
-   * Gated voice actions. Cloud Sandbox is disabled; WebContainer handles execution.
-   */
   useEffect(() => {
     voiceCommandService.setCapabilities({ sandbox: false });
   }, []);
-
-  /** Toolbar mic: opens the overlay and starts listening, or stops it. */
-  const handleToggleVoice = useCallback(() => {
-    if (voiceState.isListening) {
-      voiceCommandService.stopListening();
-      return;
-    }
-
-    /*
-     * Opening the overlay auto-starts listening, but if it is *already* open and
-     * merely paused (single-command mode stops after each command), setting the
-     * same state changes nothing and the mic would stay off. Start it explicitly.
-     */
-    if (showVoiceCommands) {
-      voiceCommandService.startListening();
-      return;
-    }
-    setShowVoiceCommands(true);
-  }, [voiceState.isListening, showVoiceCommands]);
 
 
   /*
@@ -4065,7 +3067,7 @@ function App() {
               </div>
             </div>
           }>
-            <CodeHistoryPage selectionHistory={selectionHistory} />
+            <CodeHistoryPage selectionHistory={[]} />
           </Suspense>
         </div>
 
@@ -4284,7 +3286,6 @@ function App() {
                 onDuplicateFile={handleFullStackDuplicateFile}
                 onExit={handleExitFullStack}
                 onAddImport={handleAddToFullStackProject}
-                onOpenDependencies={() => setShowDependencies(true)}
                 onOpenVoiceCommands={() => setShowVoiceCommands(true)}
                 onOpenProjects={() => void handleReturnToDashboard()}
                 fontFamily={getFontFamilyCSS(settings.editorFontFamily)}

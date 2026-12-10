@@ -3,7 +3,6 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
-  Code2,
   FilePlus2,
   FlaskConical,
   Layers,

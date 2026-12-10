@@ -201,7 +201,7 @@ export const buildStaticFallbackSrcDoc = (
   // Inline local <link rel="stylesheet" href="..."> references
   html = html.replace(
     /<link\b([^>]*?)href=["']([^"']+)["']([^>]*)>/gi,
-    (full, before, href, after) => {
+    (full, before, href) => {
       if (!/rel=["']?stylesheet["']?/i.test(full) || /^(https?:|data:|\/\/)/i.test(href)) {
         return full;
       }

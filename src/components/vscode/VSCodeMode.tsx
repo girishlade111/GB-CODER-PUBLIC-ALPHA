@@ -2560,6 +2560,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       handleStartDevServer,
       handleInstallDependencies,
       handleRestartDevServer,
+      staticFallbackDoc,
       isInfoOpen,
       isOutlineOpen,
       isTimelineOpen,

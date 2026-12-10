@@ -43,18 +43,18 @@ export const DOCS_TRANSLATIONS: Record<string, DocsTranslations> = {
           },
           {
             title: 'Launching Your First Workspace',
-            content: 'Navigate to /app/projects to open the Projects Dashboard. From there, click "New Project" to choose between a Static HTML/CSS/JS sandbox, a React 18 template, a Vue 3 template, or a full WebContainer Node.js environment. Your project is created immediately in local memory.',
+            content: 'Navigate to /app/projects to open the Projects Dashboard. From there, click "New Project" to create a Static HTML/CSS/JS website, a React 18 template, a Vue 3 template, or an empty VS Code workspace. Your project is created immediately in local memory.',
           },
         ],
       },
       {
         id: 'static-workflow',
         title: '2. Static HTML/CSS/JS Workflow',
-        description: 'Instant feedback without compilation steps or local tooling.',
+        description: 'Instant feedback inside the VS Code IDE without local tooling.',
         subsections: [
           {
-            title: 'Three-Panel Prototyping',
-            content: 'The Static Editor organizes your workspace into HTML, CSS, and JavaScript panes with a real-time preview iframe below or beside them. Every keystroke evaluates in a debounced sandbox, updating the DOM instantly while preserving scroll position.',
+            title: 'Multi-File Static Workspaces',
+            content: 'Open HTML, CSS, and JavaScript files side-by-side inside the VS Code IDE with a live preview pane beside them. Static websites run directly with built-in static serving and sandboxed live preview fallback.',
             codeSnippet: `<!-- index.html -->
 <div class="card">
   <h1 id="headline">Hello GB Coder</h1>
@@ -102,7 +102,7 @@ export const DOCS_TRANSLATIONS: Record<string, DocsTranslations> = {
         subsections: [
           {
             title: 'React 18 Component Prototyping',
-            content: 'GB Coder supports React 18 with JSX and TypeScript. In the Advanced IDE, Vite compiles JSX on the fly. In the Static Editor, React components can also be run via Babel standalone or pre-bundled CDN modules.',
+            content: 'GB Coder supports React 18 with JSX and TypeScript in the VS Code IDE, where Vite compiles JSX rapidly inside WebContainer.',
             codeSnippet: `import React, { useState } from 'react';
 
 export default function Counter() {

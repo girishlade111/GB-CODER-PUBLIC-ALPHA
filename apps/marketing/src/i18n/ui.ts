@@ -29,8 +29,8 @@ export interface UiTranslations {
 
 export const UI_TRANSLATIONS: Record<string, UiTranslations> = {
   en: {
-    envLabel: 'Editing environment',
-    envStatic: 'Static Editor',
+    envLabel: 'Workspace mode',
+    envStatic: 'Static Websites',
     envContainer: 'WebContainer IDE',
     explorerLabel: 'Explorer',
     palettePlaceholder: 'Search files, commands, docs',
