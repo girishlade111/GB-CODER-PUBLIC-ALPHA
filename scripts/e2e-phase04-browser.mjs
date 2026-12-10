@@ -18,6 +18,7 @@ async function startDevServer() {
     ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'],
     {
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, VITE_BASE_PATH: '/' },
     },
   );
 
@@ -288,13 +289,18 @@ try {
     await page.waitForSelector('[data-testid="project-dashboard"]');
 
     await page.goto(`${BASE_URL}/mpreview/abcdefghijklmnopqrstuvwxyz123456`, { waitUntil: 'domcontentloaded' });
-    const bodyText = await page.locator('body').innerText();
-    assert.ok(bodyText.includes('Legacy Mobile Preview Retired'));
+    await page.waitForSelector('text=Legacy Mobile Preview Retired', { timeout: 15000 });
 
     await page.goto(`${BASE_URL}/preview-popout`, { waitUntil: 'domcontentloaded' });
-    assert.ok((await page.locator('body').innerText()).includes('GB Coder Live'));
+    await page.waitForSelector('text=GB Coder Live', { timeout: 15000 });
 
-    results.push('4. Legacy /app/editor fallback, retired /mpreview & /preview-popout verified');
+    await page.goto(`${BASE_URL}/preview/bad`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(
+      () => document.body.innerText.includes('expired') || document.body.innerText.includes('Invalid'),
+      { timeout: 15000 },
+    );
+
+    results.push('4. Legacy /app/editor fallback, retired /mpreview, preserved /preview/:id & /preview-popout verified');
     await context.close();
   }
 
