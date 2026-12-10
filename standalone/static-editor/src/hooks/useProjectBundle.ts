@@ -63,7 +63,10 @@ export const useProjectBundle = ({
   debounceMs = 400,
   enabled = true,
 }: UseProjectBundleOptions) => {
-  const [bundle, setBundle] = useState<ProjectBundle>(EMPTY_BUNDLE);
+  const [bundleState, setBundleState] = useState<{
+    projectType: MultiFileProject['projectType'] | null;
+    bundle: ProjectBundle;
+  }>({ projectType: null, bundle: EMPTY_BUNDLE });
   const [errors, setErrors] = useState<BundleError[]>([]);
   const [isBuilding, setIsBuilding] = useState(false);
   const [isResolvingPackages, setIsResolvingPackages] = useState(false);
@@ -72,6 +75,12 @@ export const useProjectBundle = ({
 
   const isFrameworkProject = isBundledProjectType(project.projectType);
   const signature = useMemo(() => buildSignature(project), [project]);
+  // Expose only a bundle that matches the active projectType so switching e.g.
+  // React -> Vue never executes the previous framework's entry against the new mount node.
+  const bundle =
+    isFrameworkProject && enabled && bundleState.projectType === project.projectType
+      ? bundleState.bundle
+      : EMPTY_BUNDLE;
 
   // Kept in a ref so a new callback identity from the parent cannot retrigger
   // builds or, worse, feed a console-log loop.
@@ -99,13 +108,18 @@ export const useProjectBundle = ({
 
   useEffect(() => {
     if (!isFrameworkProject || !enabled) {
-      setBundle(EMPTY_BUNDLE);
+      setBundleState({ projectType: null, bundle: EMPTY_BUNDLE });
       setErrors([]);
       setIsBuilding(false);
       return;
     }
 
     let cancelled = false;
+    setBundleState((prev) =>
+      prev.projectType === project.projectType
+        ? prev
+        : { projectType: null, bundle: EMPTY_BUNDLE },
+    );
     setIsBuilding(true);
     // Only show the CDN overlay for a genuinely cold resolution.
     setIsResolvingPackages(hasUncachedPackages(project));
@@ -151,7 +165,10 @@ export const useProjectBundle = ({
         emit('info', 'Build succeeded.');
       }
 
-      setBundle({ code: result.code, css: result.css, importMap: result.importMap });
+      setBundleState({
+        projectType: project.projectType,
+        bundle: { code: result.code, css: result.css, importMap: result.importMap },
+      });
     }, debounceMs);
 
     return () => {

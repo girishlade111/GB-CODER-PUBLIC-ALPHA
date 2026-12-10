@@ -397,4 +397,13 @@ test('5. Security controls: sandbox isolation, scoped console bridge, BYOK-only 
   const errLogSrc = fs.readFileSync(path.join(ROOT, 'src/services/errorLogging.ts'), 'utf8');
   assert.match(errLogSrc, /static-editor-error-logs/);
   assert.doesNotMatch(errLogSrc, /gb-coder-error-logs/);
+
+  const mobileModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/MobilePreviewModal.tsx'), 'utf8');
+  assert.match(mobileModalSrc, /\}, \[isOpen, getController\]\);/);
+
+  const mobileServiceSrc = fs.readFileSync(path.join(ROOT, 'src/services/mobilePreviewService.ts'), 'utf8');
+  assert.match(mobileServiceSrc, /if \(this\.disposed\)\s*\{\s*void deletePreviewSession\(session\.id\)/);
+
+  const bundleHookSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useProjectBundle.ts'), 'utf8');
+  assert.match(bundleHookSrc, /bundleState\.projectType === project\.projectType/);
 });
