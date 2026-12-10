@@ -243,10 +243,8 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             variant="ghost"
             size="sm"
             onClick={() => {
-              const removed = cleanUpOldSnapshots();
-              toast.success(
-                removed > 0 ? `Cleaned up ${removed} old snapshot(s).` : 'No old snapshots to clean up.',
-              );
+              cleanUpOldSnapshots();
+              toast.success('Snapshot cleanup completed.');
             }}
             icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />}
           >
