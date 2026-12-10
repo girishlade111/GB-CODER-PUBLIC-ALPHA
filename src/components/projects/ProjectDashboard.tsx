@@ -670,15 +670,15 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           <>
             {isLoading ? (
               <div
-                className="flex items-center justify-center gap-2 rounded-2xl border border-stroke-subtle bg-surface-base py-16 text-sm text-content-muted"
+                className="flex items-center justify-center gap-2 rounded-[6px] border border-stroke-subtle bg-surface-base py-16 text-sm text-content-muted"
                 data-testid="dashboard-loading"
               >
                 <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                Loading your local projects…
+                Loading your local projects...
               </div>
             ) : projects.length === 0 ? (
               <div
-                className="rounded-2xl border border-stroke-subtle bg-surface-base px-6 py-16 text-center"
+                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-16 text-center"
                 data-testid="dashboard-empty"
               >
                 <FolderPlus className="mx-auto mb-3 h-10 w-10 text-content-muted" />
@@ -692,7 +692,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                     type="button"
                     onClick={onCreate}
                     data-testid="dashboard-empty-create"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-colors hover:bg-accent-hover shadow-md"
+                    className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
                   >
                     <Plus className="h-4 w-4" />
                     New Project
@@ -700,7 +700,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowGitHubBrowser(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-stroke-subtle px-4 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
+                    className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-4 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary"
                   >
                     <Github className="h-4 w-4" />
                     Import GitHub
@@ -709,7 +709,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               </div>
             ) : filteredLocalProjects.length === 0 ? (
               <div
-                className="rounded-2xl border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
+                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
                 data-testid="dashboard-no-search-results"
               >
                 <Search className="mx-auto mb-3 h-8 w-8 text-content-muted" />
@@ -717,7 +717,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Clear filters
@@ -727,7 +727,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               <>
                 {legacyPlainProjects.length > 0 && (
                   <div
-                    className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stroke-subtle bg-surface-base px-4 py-3 text-xs"
+                    className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-stroke-subtle bg-surface-base px-4 py-3 text-xs"
                     data-testid="legacy-migration-banner"
                   >
                     <div className="min-w-0 flex-1">
@@ -787,12 +787,12 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                       key={project.id}
                       data-testid="dashboard-project-item"
                       data-project-id={project.id}
-                      className="group relative flex items-center justify-between gap-3 rounded-2xl border border-stroke-subtle bg-surface-base px-4 py-3 transition-all hover:border-stroke-strong hover:shadow-sm"
+                      className="group relative flex items-center justify-between gap-3 rounded-[6px] border border-stroke-subtle bg-surface-base px-4 py-3 transition-colors hover:border-stroke-strong"
                     >
                       {/* Left: Project icon & metadata */}
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <span
-                          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-subtle text-accent transition-colors"
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-[4px] bg-accent-subtle text-accent transition-colors"
                           aria-hidden
                         >
                           <PanelsTopLeft className="h-5 w-5" />
@@ -988,10 +988,10 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           <>
             {!authUser ? (
               <div
-                className="rounded-2xl border border-stroke-subtle bg-surface-base px-6 py-12 text-center space-y-4"
+                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-12 text-center space-y-4"
                 data-testid="cloud-auth-prompt"
               >
-                <div className="grid h-12 w-12 mx-auto place-items-center rounded-2xl bg-accent-subtle text-accent">
+                <div className="grid h-12 w-12 mx-auto place-items-center rounded-[6px] bg-accent-subtle text-accent">
                   <Cloud className="h-6 w-6" />
                 </div>
                 <div>
@@ -1006,7 +1006,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => void signInWithGitHub('/app')}
-                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors shadow-md"
+                  className="inline-flex items-center gap-2 rounded-[4px] bg-accent px-5 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
                 >
                   <Github className="h-4 w-4" />
                   <span>Sign in with GitHub</span>
@@ -1014,15 +1014,15 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               </div>
             ) : isLoadingCloud ? (
               <div
-                className="flex items-center justify-center gap-2 rounded-2xl border border-stroke-subtle bg-surface-base py-16 text-sm text-content-muted"
+                className="flex items-center justify-center gap-2 rounded-[6px] border border-stroke-subtle bg-surface-base py-16 text-sm text-content-muted"
                 data-testid="cloud-loading"
               >
                 <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                Loading your private cloud projects…
+                Loading your private cloud projects...
               </div>
             ) : cloudProjects.length === 0 ? (
               <div
-                className="rounded-2xl border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
+                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
                 data-testid="cloud-empty"
               >
                 <Cloud className="mx-auto mb-3 h-10 w-10 text-content-muted" />
@@ -1035,7 +1035,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('local')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-stroke-subtle px-4 py-2 text-xs font-medium text-content-secondary hover:bg-surface-hover hover:text-content-primary transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-[4px] border border-stroke-subtle bg-surface-raised px-4 py-2 text-xs font-medium text-content-secondary hover:bg-surface-hover hover:text-content-primary transition-colors"
                   >
                     <HardDrive className="h-4 w-4" />
                     <span>View Local Projects</span>
@@ -1043,7 +1043,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowGitHubBrowser(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors shadow-md"
+                    className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
                   >
                     <Github className="h-4 w-4" />
                     <span>Import from GitHub</span>
@@ -1052,7 +1052,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               </div>
             ) : filteredCloudProjects.length === 0 ? (
               <div
-                className="rounded-2xl border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
+                className="rounded-[6px] border border-stroke-subtle bg-surface-base px-6 py-14 text-center"
                 data-testid="cloud-no-search-results"
               >
                 <Search className="mx-auto mb-3 h-8 w-8 text-content-muted" />
@@ -1060,7 +1060,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Clear filters
@@ -1077,12 +1077,12 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                       key={cloudProj.id}
                       data-testid="dashboard-cloud-project-item"
                       data-cloud-project-id={cloudProj.id}
-                      className="group relative flex items-center justify-between gap-3 rounded-2xl border border-stroke-subtle bg-surface-base px-4 py-3 transition-all hover:border-stroke-strong hover:shadow-sm"
+                      className="group relative flex items-center justify-between gap-3 rounded-[6px] border border-stroke-subtle bg-surface-base px-4 py-3 transition-colors hover:border-stroke-strong"
                     >
                       {/* Left: Project icon & metadata */}
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <span
-                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
+                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-[4px] ${
                             cloudProj.editor_style === 'vscode'
                               ? 'bg-accent-subtle text-accent'
                               : 'bg-surface-raised text-content-secondary'
@@ -1163,7 +1163,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                               onClick={() => void handleOpenCloudProject(cloudProj)}
                               disabled={isOpening}
                               data-testid={`dashboard-open-cloud-btn-${cloudProj.id}`}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-50 shadow-sm"
+                              className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-50"
                             >
                               {isOpening ? (
                                 <>

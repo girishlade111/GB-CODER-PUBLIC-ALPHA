@@ -453,6 +453,17 @@ const WORKSPACE_SAVE_DEBOUNCE_MS = 600;
  */
 const PROJECT_SAVE_DEBOUNCE_MS = 1200;
 
+const APP_TOASTER_OPTIONS = {
+  style: {
+    background: 'var(--vscode-menu-background)',
+    color: 'var(--vscode-menu-foreground)',
+    border: '1px solid var(--vscode-menu-border)',
+    borderRadius: '4px',
+    fontSize: '12px',
+    boxShadow: 'var(--vscode-shadow-dropdown)',
+  },
+} as const;
+
 function App() {
   // Progressive loading phases
   const { isPhase3Ready } = useProgressiveLoad();
@@ -3454,7 +3465,7 @@ function App() {
           />
         )}
 
-        <Toaster position="bottom-right" />
+        <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </div>
     );
   }
@@ -3489,7 +3500,7 @@ function App() {
     return (
       <Suspense fallback={<LazyFallback label="Signing in" variant="overlay" />}>
         <AuthCallback />
-        <Toaster position="bottom-right" />
+        <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </Suspense>
     );
   }
@@ -3514,7 +3525,7 @@ function App() {
             setShowImport(true);
           }}
         />
-        <Toaster position="bottom-right" />
+        <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </>
     );
   }
@@ -3604,7 +3615,7 @@ function App() {
             data-testid="legacy-migration-recovery-modal"
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           >
-            <div className="w-full max-w-md rounded-xl border border-stroke-subtle bg-surface-raised p-6 shadow-xl">
+            <div className="w-full max-w-md rounded-[6px] border border-stroke-subtle bg-surface-raised p-6 shadow-[var(--vscode-shadow-dialog)]">
               <h2 className="text-base font-semibold text-content-primary">
                 Legacy Project Recovery Needed
               </h2>
@@ -3622,7 +3633,7 @@ function App() {
                       legacyMigrationRecovery.files,
                     ).then(() => toast.success('Exported ZIP archive.'))
                   }
-                  className="rounded-lg border border-stroke-subtle bg-surface-base px-3 py-1.5 text-xs font-medium text-content-primary hover:bg-surface-hover"
+                  className="rounded-[4px] border border-stroke-subtle bg-surface-base px-3 py-1.5 text-xs font-medium text-content-primary hover:bg-surface-hover"
                 >
                   Export ZIP
                 </button>
@@ -3636,7 +3647,7 @@ function App() {
                     );
                     toast.success('Exported Static Editor JSON backup.');
                   }}
-                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                  className="rounded-[4px] bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:bg-accent-hover"
                 >
                   Export Portable JSON
                 </button>
@@ -3644,7 +3655,7 @@ function App() {
                   type="button"
                   data-testid="legacy-recovery-dismiss"
                   onClick={() => setLegacyMigrationRecovery(null)}
-                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-hover"
+                  className="rounded-[4px] px-3 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-hover"
                 >
                   Close
                 </button>
@@ -3653,7 +3664,7 @@ function App() {
           </div>
         )}
 
-        <Toaster position="bottom-right" />
+        <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </>
     );
   }

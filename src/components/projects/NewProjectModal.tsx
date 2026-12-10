@@ -3,15 +3,16 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
+  Code2,
   FilePlus2,
   FlaskConical,
+  Globe,
   Layers,
   Loader2,
   Shapes,
   Sparkles,
   X,
 } from 'lucide-react';
-import { useTheme } from '../../hooks/useTheme';
 import {
   EditorStyle,
   ProjectRecord,
@@ -107,7 +108,6 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
   onOpenTemplates,
   initialTemplate = null,
 }) => {
-  const { isDark } = useTheme();
   const [name, setName] = useState(suggestedName);
   const [nameTouched, setNameTouched] = useState(false);
   const [template, setTemplate] = useState<NewProjectTemplate>(
@@ -184,8 +184,6 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
     }
   };
 
-  const surface = isDark ? 'bg-surface-raised' : 'bg-white';
-
   return (
     <div
       role="dialog"
@@ -195,12 +193,12 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
       className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm overflow-y-auto"
     >
       <div
-        className={`w-full max-w-lg rounded-2xl border border-stroke-subtle ${surface} shadow-2xl overflow-hidden my-6 transition-all`}
+        className="w-full max-w-lg rounded-[6px] border border-stroke-subtle bg-surface-raised shadow-[var(--vscode-shadow-dialog)] overflow-hidden my-6 transition-all"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-stroke-subtle px-5 py-4">
+        <div className="flex items-center justify-between border-b border-stroke-subtle px-5 py-4 bg-surface-base">
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg bg-accent-subtle p-2 text-accent">
+            <div className="rounded-[4px] bg-accent-subtle p-2 text-accent">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
@@ -218,7 +216,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
             disabled={isSubmitting}
             aria-label="Close"
             data-testid="new-project-cancel"
-            className="rounded-lg p-1.5 text-content-muted transition-colors hover:bg-surface-hover hover:text-content-primary disabled:opacity-50"
+            className="rounded-[4px] p-1.5 text-content-muted transition-colors hover:bg-surface-hover hover:text-content-primary disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
@@ -228,10 +226,10 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
         <form className="px-5 py-4 space-y-4" onSubmit={handleSubmit}>
           {submitError && (
             <div
-              className="flex items-start gap-2.5 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-red-300"
+              className="flex items-start gap-2.5 rounded-[4px] border border-danger/30 bg-danger/10 p-3 text-xs text-danger"
               data-testid="new-project-error"
             >
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-400 mt-0.5" />
+              <AlertCircle className="h-4 w-4 shrink-0 text-danger mt-0.5" />
               <span>{submitError}</span>
             </div>
           )}
@@ -246,7 +244,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 Project name
               </label>
               {nameTouched && nameValidation.isDuplicate && (
-                <span className="text-[11px] text-amber-400">Name already in use</span>
+                <span className="text-[11px] text-warning">Name already in use</span>
               )}
             </div>
             <input
@@ -262,15 +260,15 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
               data-testid="new-project-name"
               autoComplete="off"
               aria-invalid={nameTouched && !nameValidation.valid}
-              className={`w-full rounded-xl border px-3 py-2 text-sm text-content-primary outline-none transition-colors ${
+              className={`w-full rounded-[2px] border px-3 py-2 text-sm text-content-primary outline-none transition-colors ${
                 nameTouched && !nameValidation.valid
                   ? 'border-danger bg-danger/5'
-                  : 'border-stroke-subtle bg-surface-base focus:border-accent'
+                  : 'border-stroke-subtle bg-[var(--vscode-input-background)] focus:border-accent'
               }`}
               placeholder="e.g. My Next Project"
             />
             {nameTouched && !nameValidation.valid && nameValidation.error && (
-              <p className="mt-1 text-xs text-red-400">{nameValidation.error}</p>
+              <p className="mt-1 text-xs text-danger">{nameValidation.error}</p>
             )}
           </div>
 
@@ -294,20 +292,20 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
             {/* If a template from gallery was chosen */}
             {selectedGalleryTemplate && template === 'template' ? (
-              <div className="rounded-xl border border-accent bg-accent-subtle/20 p-3.5 relative">
+              <div className="rounded-[4px] border border-accent bg-accent-subtle p-3.5 relative">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5">
-                    <div className="w-9 h-9 rounded-lg bg-surface-hover grid place-items-center text-lg shrink-0">
-                      {selectedGalleryTemplate.meta.projectType === 'react'
-                        ? '⚛️'
-                        : selectedGalleryTemplate.meta.projectType === 'vue'
-                          ? '💚'
-                          : selectedGalleryTemplate.meta.projectType === 'nextjs'
-                            ? '▲'
-                            : '🌐'}
+                    <div className="w-9 h-9 rounded-[4px] bg-surface-base border border-stroke-subtle grid place-items-center text-accent shrink-0">
+                      {selectedGalleryTemplate.meta.projectType === 'react' ||
+                      selectedGalleryTemplate.meta.projectType === 'vue' ||
+                      selectedGalleryTemplate.meta.projectType === 'nextjs' ? (
+                        <Code2 className="h-4 w-4" />
+                      ) : (
+                        <Globe className="h-4 w-4" />
+                      )}
                     </div>
                     <div>
-                      <span className="inline-block text-[10px] uppercase font-mono px-1.5 py-0.2 rounded bg-accent text-accent-fg font-semibold mb-1">
+                      <span className="inline-block text-[10px] uppercase font-mono px-1.5 py-0.5 rounded-[2px] bg-accent text-accent-fg font-semibold mb-1">
                         Gallery Template
                       </span>
                       <h4 className="text-xs font-bold text-content-primary">
@@ -324,7 +322,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                       setSelectedGalleryTemplate(null);
                       setTemplate('starter');
                     }}
-                    className="p-1 rounded text-content-muted hover:text-content-primary"
+                    className="p-1 rounded-[2px] text-content-muted hover:text-content-primary"
                     title="Change starting point"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -332,8 +330,8 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 </div>
 
                 {selectedGalleryTemplate.meta.projectType === 'nextjs' && (
-                  <div className="mt-2.5 pt-2 border-t border-accent/20 flex items-start gap-1.5 text-[11px] text-amber-300">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-400" />
+                  <div className="mt-2.5 pt-2 border-t border-accent/20 flex items-start gap-1.5 text-[11px] text-warning">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-warning" />
                     <span>Next.js simulation: client components preview in browser; server routes require sandbox.</span>
                   </div>
                 )}
@@ -351,9 +349,9 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                       disabled={isSubmitting}
                       onClick={() => selectStarter(option.value)}
                       data-testid={`new-project-template-${option.value}`}
-                      className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                      className={`flex w-full items-center justify-between rounded-[4px] border px-3 py-2.5 text-left transition-colors ${
                         isSelected
-                          ? 'border-accent bg-accent-subtle/30 ring-1 ring-accent'
+                          ? 'border-accent bg-accent-subtle ring-1 ring-accent'
                           : 'border-stroke-subtle hover:bg-surface-hover bg-surface-base'
                       }`}
                     >
@@ -371,7 +369,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                             <span className="text-xs font-semibold text-content-primary truncate">
                               {option.title}
                             </span>
-                            <span className="text-[10px] rounded px-1.5 py-0.2 bg-surface-hover text-content-muted border border-stroke-subtle">
+                            <span className="text-[10px] rounded-[2px] px-1.5 py-0.5 bg-surface-hover text-content-muted border border-stroke-subtle">
                               {option.framework}
                             </span>
                           </div>
@@ -391,12 +389,12 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="pt-2 flex items-center justify-end gap-2 border-t border-stroke-subtle">
+          <div className="pt-3 flex items-center justify-end gap-2 border-t border-stroke-subtle">
             <button
               type="button"
               onClick={onCancel}
               disabled={isSubmitting}
-              className="rounded-xl border border-stroke-subtle px-3.5 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary disabled:opacity-50"
+              className="rounded-[4px] border border-stroke-subtle px-3.5 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary disabled:opacity-50"
             >
               Cancel
             </button>
@@ -404,7 +402,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
               type="submit"
               disabled={isSubmitting || (nameTouched && !nameValidation.valid)}
               data-testid="new-project-create"
-              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-50 flex items-center gap-2 shadow-md"
+              className="rounded-[4px] bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-50 flex items-center gap-2"
             >
               {isSubmitting ? (
                 <>
