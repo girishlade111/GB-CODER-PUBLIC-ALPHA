@@ -14,6 +14,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
 
+await import('fake-indexeddb/auto');
+
 function installBrowserShims() {
   const storage = new Map();
   const localStorage = {
@@ -33,13 +35,14 @@ function installBrowserShims() {
       removeEventListener() {},
       dispatchEvent() { return true; },
       localStorage,
+      indexedDB: globalThis.indexedDB,
+      crypto: globalThis.crypto,
     },
     configurable: true,
   });
 }
 
 installBrowserShims();
-await import('fake-indexeddb/auto');
 
 const outdir = mkdtempSync(join(tmpdir(), 'gb-phase04-'));
 await build({
@@ -251,7 +254,7 @@ test('2. React & Vue conversion, incompatible refusal, ZIP + Portable JSON compa
 });
 
 test('3. Ready-made website templates preserved (54 total: plain=43, react=8, vue=3) & convertible', async () => {
-  const templates = await mods.enhancedTemplateService.getAllTemplates();
+  const templates = mods.enhancedTemplateService.getAllTemplatesMetadata();
   const counts = templates.reduce(
     (acc, t) => {
       acc[t.projectType] = (acc[t.projectType] || 0) + 1;
@@ -292,7 +295,8 @@ test('4. Static website adapter runs projects without package.json & handles mul
 
   const cmd = mods.getStaticServerCommand(4173);
   assert.match(cmd, /^node -e /);
-  assert.ok(cmd.includes('4173'));
+  assert.ok(cmd.includes("Buffer.from('"));
+  assert.ok(Buffer.from(cmd.split("'")[1], 'base64').toString('utf8').includes('4173'));
 
   const doc = mods.buildStaticFallbackSrcDoc(staticFiles);
   assert.ok(doc);
