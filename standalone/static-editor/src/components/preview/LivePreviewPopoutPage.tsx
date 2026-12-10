@@ -325,11 +325,10 @@ export const LivePreviewPopoutPage: React.FC = () => {
               Waiting for Live Preview...
             </h2>
             <p className="mt-1 text-xs max-w-sm leading-relaxed text-[#8e8b82]">
-              Start your dev server (e.g. <code className="text-accent">npm run dev</code>)
-              in the GB Coder IDE terminal or make an edit to display your live preview here.
+              Make an edit or run your code in the Static Editor to display your live preview here.
             </p>
             <p className="mt-3 text-[11px] max-w-xs text-[#6e6b62]">
-              ⚡ Live WebContainer preview is served dynamically by the active GB Coder IDE session in this browser.
+              Live preview updates synchronize automatically from the active Static Editor tab in this browser.
             </p>
           </div>
         )}
