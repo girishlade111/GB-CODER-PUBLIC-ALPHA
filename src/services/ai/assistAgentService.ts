@@ -26,6 +26,7 @@ import { EditProposalService } from './editProposalService.ts';
 import { ConversationStore } from './conversationStore.ts';
 import { ToolRegistry } from './tools/toolRegistry.ts';
 import { ToolExecutor } from './tools/toolExecutor.ts';
+import { PermissionController } from './tools/permissionController.ts';
 import { ToolCallRecord } from './tools/types.ts';
 import { agentEngine } from './agent/agentEngine.ts';
 
@@ -455,7 +456,11 @@ class AssistAgentService {
           if (generationId !== this.generationId) return;
           const toolCall = ToolExecutor.createToolCallRecord(rawCall.toolName, rawCall.args, rawCall.id);
 
-          if (toolCall.permission === 'read') {
+          // Auto-execute only reads the permission policy clears outright. A
+          // high-risk read must go through approval like everything else —
+          // gating on permission alone would silently skip that check here
+          // (executeToolCall is called with skipApprovalCheck=true below).
+          if (toolCall.permission === 'read' && !PermissionController.requiresApproval(toolCall.permission, toolCall.riskLevel)) {
             // Auto-execute safe read tools in workspace context
             try {
               await ToolExecutor.executeToolCall(
