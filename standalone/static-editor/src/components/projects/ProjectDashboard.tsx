@@ -47,6 +47,7 @@ import { MultiFileProject } from '../../types/files';
 import toast from 'react-hot-toast';
 import UserAccountMenu from '../auth/UserAccountMenu';
 import { useAuth } from '../../features/auth/useAuth';
+import { isSupabaseConfigured } from '../../services/auth/supabaseClient';
 import GitHubRepoBrowserModal from '../github/GitHubRepoBrowserModal';
 import GitHubCreateRepoModal from '../github/GitHubCreateRepoModal';
 
@@ -67,7 +68,7 @@ interface ProjectDashboardProps {
 
 const EDITOR_STYLE_LABEL: Record<EditorStyle, string> = {
   plain: 'Static Editor',
-  vscode: 'Advanced IDE',
+  vscode: 'Static Editor',
 };
 
 const FRAMEWORK_LABEL: Record<string, string> = {
@@ -182,8 +183,8 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       onProjectsChanged?.();
       void refreshCloudProjects();
     };
-    window.addEventListener('gb-coder:projects-updated', handleProjectsUpdated);
-    return () => window.removeEventListener('gb-coder:projects-updated', handleProjectsUpdated);
+    window.addEventListener('static-editor:projects-updated', handleProjectsUpdated);
+    return () => window.removeEventListener('static-editor:projects-updated', handleProjectsUpdated);
   }, [onProjectsChanged, refreshCloudProjects]);
 
   useEffect(() => {
@@ -634,7 +635,6 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           >
             <option value="all">All Editors</option>
             <option value="plain">Static Editor</option>
-            <option value="vscode">Advanced IDE</option>
           </select>
 
           {/* Framework Filter */}
@@ -967,19 +967,28 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   <h3 className="text-base font-bold text-content-primary">
                     Private Cloud Project Storage
                   </h3>
-                  <p className="mx-auto mt-1 max-w-md text-xs text-content-secondary leading-relaxed">
-                    Sign in with your GitHub account to access private cloud projects stored in
-                    Supabase PostgreSQL and private object storage across your devices.
-                  </p>
+                  {isSupabaseConfigured() ? (
+                    <p className="mx-auto mt-1 max-w-md text-xs text-content-secondary leading-relaxed">
+                      Sign in with your GitHub account to access private cloud projects stored in
+                      Supabase PostgreSQL and private object storage across your devices.
+                    </p>
+                  ) : (
+                    <p className="mx-auto mt-1 max-w-md text-xs text-content-secondary leading-relaxed">
+                      Cloud storage is not provisioned in this standalone instance yet (Phase 02).
+                      Local projects in IndexedDB work fully offline in Guest Mode.
+                    </p>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void signInWithGitHub('/app')}
-                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors shadow-md"
-                >
-                  <Github className="h-4 w-4" />
-                  <span>Sign in with GitHub</span>
-                </button>
+                {isSupabaseConfigured() && (
+                  <button
+                    type="button"
+                    onClick={() => void signInWithGitHub('/')}
+                    className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors shadow-md"
+                  >
+                    <Github className="h-4 w-4" />
+                    <span>Sign in with GitHub</span>
+                  </button>
+                )}
               </div>
             ) : isLoadingCloud ? (
               <div
@@ -1140,7 +1149,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                               ) : (
                                 <>
                                   <PanelsTopLeft className="h-3.5 w-3.5" />
-                                  <span>Open in IDE</span>
+                                  <span>Open in Editor</span>
                                 </>
                               )}
                             </button>

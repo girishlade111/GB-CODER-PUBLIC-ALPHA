@@ -8,7 +8,6 @@ import {
   FlaskConical,
   Layers,
   Loader2,
-  PanelsTopLeft,
   Shapes,
   Sparkles,
   X,
@@ -66,14 +65,8 @@ const STYLE_OPTIONS: {
   {
     value: 'plain',
     title: 'Static Editor',
-    description: 'Three panels and live preview. Best for pure HTML, CSS, and vanilla JS.',
+    description: 'Live browser workspace for HTML, CSS, JavaScript, TypeScript, React, and Vue.',
     icon: <Code2 className="h-5 w-5" />,
-  },
-  {
-    value: 'vscode',
-    title: 'Advanced IDE',
-    description: 'Multi-file tree, tabs, terminal, and bundler. For React, Vue, and modern apps.',
-    icon: <PanelsTopLeft className="h-5 w-5" />,
   },
 ];
 
@@ -87,7 +80,7 @@ const BUILTIN_STARTERS: {
 }[] = [
   {
     value: 'starter',
-    styles: ['plain', 'vscode'],
+    styles: ['plain'],
     title: 'Starter HTML/CSS/JS',
     framework: 'Static HTML',
     description: 'A responsive starter scaffold to build on.',
@@ -95,34 +88,26 @@ const BUILTIN_STARTERS: {
   },
   {
     value: 'blank',
-    styles: ['plain', 'vscode'],
+    styles: ['plain'],
     title: 'Blank Canvas',
     framework: 'Static HTML',
     description: 'Genuinely empty HTML, CSS, and JavaScript buffers.',
     icon: <FilePlus2 className="h-5 w-5" />,
   },
   {
-    value: 'empty',
-    styles: ['vscode'],
-    title: 'Empty Workspace',
-    framework: 'Custom / Multi-file',
-    description: 'Zero files. Create, import, or scaffold only what you need.',
-    icon: <FilePlus2 className="h-5 w-5" />,
-  },
-  {
     value: 'react',
-    styles: ['vscode'],
-    title: 'React (Vite)',
+    styles: ['plain'],
+    title: 'React Starter',
     framework: 'React 18',
-    description: 'Vite-ready React scaffold, generated once at creation.',
+    description: 'Browser-bundled React 18 multi-file starter.',
     icon: <FlaskConical className="h-5 w-5" />,
   },
   {
     value: 'vue',
-    styles: ['vscode'],
-    title: 'Vue (Vite)',
+    styles: ['plain'],
+    title: 'Vue 3 SFC Starter',
     framework: 'Vue 3',
-    description: 'Vite-ready Vue scaffold, generated once at creation.',
+    description: 'Browser-bundled Vue 3 single-file component starter.',
     icon: <FlaskConical className="h-5 w-5" />,
   },
 ];
@@ -138,9 +123,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const { isDark } = useTheme();
   const [name, setName] = useState(suggestedName);
   const [nameTouched, setNameTouched] = useState(false);
-  const [editorStyle, setEditorStyle] = useState<EditorStyle>(
-    initialTemplate && initialTemplate.meta.projectType !== 'plain' ? 'vscode' : 'plain',
-  );
+  const [editorStyle, setEditorStyle] = useState<EditorStyle>('plain');
   const [template, setTemplate] = useState<NewProjectTemplate>(
     initialTemplate ? 'template' : 'starter',
   );
@@ -166,30 +149,15 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
       selectedGalleryTemplate &&
       selectedGalleryTemplate.meta.projectType !== 'plain');
 
-  // Enforce editor compatibility: framework/multi-file templates must open in Advanced IDE
-  useEffect(() => {
-    if (isTemplateMultiFile && editorStyle !== 'vscode') {
-      setEditorStyle('vscode');
-    }
-  }, [isTemplateMultiFile, editorStyle]);
-
   const selectStyle = (style: EditorStyle) => {
-    if (isTemplateMultiFile && style === 'plain') {
-      return; // Framework/multi-file templates cannot run in plain 3-buffer editor
-    }
     setEditorStyle(style);
-    if (style === 'plain' && (template === 'empty' || template === 'react' || template === 'vue')) {
-      setTemplate('starter');
-    }
   };
 
   const selectStarter = (optionValue: NewProjectTemplate) => {
     setTemplate(optionValue);
     setSelectedGalleryTemplate(null);
     setSubmitError(null);
-    if (optionValue === 'react' || optionValue === 'vue' || optionValue === 'empty') {
-      setEditorStyle('vscode');
-    }
+    setEditorStyle('plain');
   };
 
   /*
@@ -226,7 +194,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
     try {
       const result = await onCreate({
         name: finalName,
-        editorStyle: isTemplateMultiFile ? 'vscode' : editorStyle,
+        editorStyle: 'plain',
         template,
         selectedTemplate: template === 'template' && selectedGalleryTemplate ? selectedGalleryTemplate : undefined,
       });
@@ -335,10 +303,9 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
           {/* Editor Style Selector */}
           <div>
             <p className="mb-2 text-xs font-medium text-content-secondary">Editor style</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Editor style">
+            <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Editor style">
               {STYLE_OPTIONS.map((option) => {
                 const isSelected = editorStyle === option.value;
-                const isDisabled = isTemplateMultiFile && option.value === 'plain';
 
                 return (
                   <button
@@ -346,15 +313,13 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     type="button"
                     role="radio"
                     aria-checked={isSelected}
-                    disabled={isDisabled || isSubmitting}
+                    disabled={isSubmitting}
                     onClick={() => selectStyle(option.value)}
                     data-testid={`new-project-style-${option.value}`}
                     className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-all ${
                       isSelected
                         ? 'border-accent bg-accent-subtle/30 ring-1 ring-accent'
-                        : isDisabled
-                          ? 'border-stroke-subtle opacity-40 cursor-not-allowed bg-surface-base'
-                          : 'border-stroke-subtle hover:bg-surface-hover bg-surface-base'
+                        : 'border-stroke-subtle hover:bg-surface-hover bg-surface-base'
                     }`}
                   >
                     <span
@@ -372,11 +337,6 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                       <span className="mt-0.5 block text-[11px] leading-relaxed text-content-muted">
                         {option.description}
                       </span>
-                      {isDisabled && (
-                        <span className="mt-1 block text-[10px] text-amber-400">
-                          Not supported for multi-file templates
-                        </span>
-                      )}
                     </span>
                   </button>
                 );

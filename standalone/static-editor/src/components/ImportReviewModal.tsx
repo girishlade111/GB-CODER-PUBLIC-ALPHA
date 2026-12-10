@@ -6,7 +6,6 @@ import {
   FolderTree,
   Info,
   Layers,
-  PanelsTopLeft,
   Code2,
   Search,
   ShieldCheck,
@@ -75,18 +74,13 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
   const [fileSearchQuery, setFileSearchQuery] = useState('');
   const [showAllFiles, setShowAllFiles] = useState(false);
 
-  // Recommended editor: React/Vue/Full-stack -> vscode; Simple -> plain
-  const defaultEditorForKind = (k: DetectedProjectKind): EditorStyle =>
-    k === 'simple' ? 'plain' : 'vscode';
-
-  const [editorStyle, setEditorStyle] = useState<EditorStyle>(() =>
-    defaultEditorForKind(plan.detection.kind),
-  );
+  // Standalone Static Editor handles plain, React, and Vue projects directly.
+  const [editorStyle, setEditorStyle] = useState<EditorStyle>('plain');
 
   // Update editor recommendation when kind is overridden
   const handleKindChange = (newKind: DetectedProjectKind) => {
     setKind(newKind);
-    setEditorStyle(defaultEditorForKind(newKind));
+    setEditorStyle('plain');
   };
 
   useEffect(() => {
@@ -130,7 +124,7 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
     // Deliver structured payload with fallback to kind for legacy callers
     const payload: ImportConfirmationPayload = {
       kind,
-      editorStyle: isFullStack ? 'vscode' : editorStyle,
+      editorStyle: 'plain',
       isNewProject,
       projectName: projectName.trim() || sanitizeImportName(plan.sourceName),
     };
@@ -309,49 +303,25 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
             )}
           </div>
 
-          {/* Editor Recommendation Selection */}
+          {/* Editor Target */}
           <div className="rounded-xl border border-stroke-subtle bg-surface-base p-4">
             <span className="block text-xs font-semibold text-content-primary mb-2">
-              Recommended Editor
+              Target Editor
             </span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setEditorStyle('plain')}
-                disabled={isFullStack || kind === 'react' || kind === 'vue'}
-                data-testid="import-editor-plain"
-                className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs transition-colors ${
-                  editorStyle === 'plain'
-                    ? 'border-accent bg-accent-subtle/30 text-content-primary ring-1 ring-accent'
-                    : isFullStack || kind === 'react' || kind === 'vue'
-                      ? 'border-stroke-subtle opacity-40 cursor-not-allowed bg-surface-base text-content-muted'
-                      : 'border-stroke-subtle bg-surface-base text-content-secondary hover:bg-surface-hover'
-                }`}
-              >
-                <Code2 className="h-4 w-4 shrink-0 text-accent" />
-                <div>
-                  <span className="font-medium block">Static Editor</span>
-                  <span className="text-[10px] text-content-muted">HTML/CSS/JS panels</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setEditorStyle('vscode')}
-                data-testid="import-editor-vscode"
-                className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs transition-colors ${
-                  editorStyle === 'vscode'
-                    ? 'border-accent bg-accent-subtle/30 text-content-primary ring-1 ring-accent'
-                    : 'border-stroke-subtle bg-surface-base text-content-secondary hover:bg-surface-hover'
-                }`}
-              >
-                <PanelsTopLeft className="h-4 w-4 shrink-0 text-accent" />
-                <div>
-                  <span className="font-medium block">Advanced IDE</span>
-                  <span className="text-[10px] text-content-muted">File tree, tabs, terminal</span>
-                </div>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setEditorStyle('plain')}
+              data-testid="import-editor-plain"
+              className="flex w-full items-center gap-2 p-2.5 rounded-lg border border-accent bg-accent-subtle/30 text-left text-xs text-content-primary ring-1 ring-accent"
+            >
+              <Code2 className="h-4 w-4 shrink-0 text-accent" />
+              <div>
+                <span className="font-medium block">Static Editor</span>
+                <span className="text-[10px] text-content-muted">
+                  HTML/CSS/JS panels and in-browser React/Vue bundling
+                </span>
+              </div>
+            </button>
           </div>
 
           {/* Full-stack Notice */}

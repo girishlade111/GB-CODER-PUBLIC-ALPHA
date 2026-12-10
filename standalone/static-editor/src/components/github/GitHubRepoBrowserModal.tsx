@@ -99,7 +99,7 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
   const [importDestination, setImportDestination] = useState<'local' | 'cloud'>(
     authUser ? 'cloud' : 'local',
   );
-  const [selectedEditorStyle, setSelectedEditorStyle] = useState<EditorStyle>('vscode');
+  const [selectedEditorStyle, setSelectedEditorStyle] = useState<EditorStyle>('plain');
   const [isImporting, setIsImporting] = useState(false);
   const [importStatusText, setImportStatusText] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -360,7 +360,7 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
         toast.success(`Imported repository: ${selectedRepo.name}`);
       }
 
-      window.dispatchEvent(new CustomEvent('gb-coder:projects-updated'));
+      window.dispatchEvent(new CustomEvent('static-editor:projects-updated'));
       onImportSuccess?.(localRecord.id, selectedEditorStyle);
       onClose();
     } catch (err) {
@@ -717,7 +717,6 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
                         disabled={isImporting}
                         className="w-full rounded-xl border border-stroke-subtle bg-surface-base px-3 py-1.5 text-xs text-content-primary outline-none focus:border-accent"
                       >
-                        <option value="vscode">Advanced IDE (WebContainer + Monaco)</option>
                         <option value="plain">Static Editor</option>
                       </select>
                     </div>
