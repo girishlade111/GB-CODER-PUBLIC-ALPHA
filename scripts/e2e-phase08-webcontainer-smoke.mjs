@@ -127,11 +127,6 @@ async function run() {
 
     const errors = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
-    page.on('response', (res) => {
-      if (res.status() >= 400) {
-        console.log(`[BROWSER HTTP ${res.status()}] ${res.url()}`);
-      }
-    });
     page.on('requestfailed', (req) => {
       console.log(`[BROWSER REQ FAILED] ${req.url()} (${req.failure()?.errorText})`);
     });
