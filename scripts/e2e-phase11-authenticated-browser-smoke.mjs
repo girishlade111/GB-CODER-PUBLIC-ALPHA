@@ -124,13 +124,29 @@ async function run() {
     const page = context.pages()[0] || (await context.newPage());
 
     const consoleErrors = [];
+    const pageErrors = [];
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+      console.error('[Page Error]', err.message);
+    });
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         consoleErrors.push(msg.text());
       }
     });
 
-    await page.goto(`${BASE}/app`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/app/`, { waitUntil: 'domcontentloaded' });
+    try {
+      await page.getByTestId('dashboard-github-browser-btn').first().waitFor({ state: 'visible', timeout: 25000 });
+    } catch (waitErr) {
+      const diag = await page.evaluate(() => ({
+        url: window.location.href,
+        title: document.title,
+        text: document.body?.innerText?.slice(0, 600),
+      })).catch(() => ({}));
+      console.error('[Phase 11 Smoke] Dashboard diagnostics:', JSON.stringify(diag), 'pageErrors:', pageErrors);
+      throw waitErr;
+    }
     await page.getByTestId('dashboard-github-browser-btn').first().click();
     await page.getByTestId('github-repo-browser-modal').waitFor({ state: 'visible', timeout: 15000 });
 
