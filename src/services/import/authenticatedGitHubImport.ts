@@ -15,7 +15,6 @@
 
 import * as git from 'isomorphic-git';
 import {
-  languageForPath,
   normalizePath,
   type ProjectFile,
   type ProjectType,

@@ -19,7 +19,14 @@ export interface RepositoryTrustIdentity {
   ref: string;
   commitSha?: string;
   subdirectory?: string;
-  importKind?: 'public-snapshot' | 'authenticated-pull' | 'archive' | 'local';
+  isPrivate?: boolean;
+  importKind?:
+    | 'public-snapshot'
+    | 'authenticated-snapshot'
+    | 'authenticated-clone'
+    | 'authenticated-pull'
+    | 'archive'
+    | 'local';
 }
 
 export interface RepositoryTrustDialogProps {
@@ -137,8 +144,16 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
                 {repository.fullName}
               </span>
               <VscBadge tone="neutral">
-                {repository.importKind === 'public-snapshot' ? 'Source Snapshot' : 'Imported Repo'}
+                {repository.importKind === 'authenticated-clone'
+                  ? 'Git Clone'
+                  : repository.importKind === 'public-snapshot' ||
+                      repository.importKind === 'authenticated-snapshot'
+                    ? 'Source Snapshot'
+                    : 'Imported Repo'}
               </VscBadge>
+              {repository.isPrivate && (
+                <VscBadge tone="warning">Private (Local Only)</VscBadge>
+              )}
             </div>
             <a
               href={repository.url}
@@ -157,8 +172,9 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
             {repository.subdirectory && <span>Subdirectory: {repository.subdirectory}</span>}
           </div>
           <p className="text-[11px] text-content-muted">
-            Source snapshot import copies workspace files at this revision without downloading full Git
-            history. No scripts have been executed.
+            {repository.importKind === 'authenticated-clone'
+              ? 'Git clone initializes local branch history and origin remote tracking (credentials are never saved in project metadata). No scripts have been executed.'
+              : 'Source snapshot import copies workspace files at this revision without downloading full Git history. No scripts have been executed.'}
           </p>
         </VscCard>
 
