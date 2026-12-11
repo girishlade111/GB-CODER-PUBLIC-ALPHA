@@ -725,7 +725,10 @@ export const getPublicCollectionBySlug = async (
           message: 'Unable to reach collection service. Check your connection and try again.',
         };
       }
-      return { status: 'error', message: error.message };
+      return {
+        status: 'error',
+        message: 'Public collection service is currently unavailable.',
+      };
     }
 
     if (!data || typeof data !== 'object') {

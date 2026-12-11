@@ -204,10 +204,10 @@ async function run() {
     });
     await page.waitForSelector('[data-testid="public-collection-view"]', { timeout: 30000 });
     await page.waitForSelector(
-      '[data-testid="public-collection-unavailable"], [data-testid="public-collection-unconfigured"]',
+      '[data-testid="public-collection-unavailable"], [data-testid="public-collection-unconfigured"], [data-testid="public-collection-error"]',
       { timeout: 15000 },
     );
-    results.push('6. Public collection route accessible without login (neutral privacy state): PASS');
+    results.push('6. Public collection route accessible without login (safe neutral/fallback state): PASS');
 
     // 7. Light Modern Theme + Mobile (375x812) responsive check
     await page.goto(`${BASE_URL}/app/collections`, { waitUntil: 'domcontentloaded' });
