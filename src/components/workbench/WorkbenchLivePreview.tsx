@@ -326,6 +326,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               }`}
             >
               <iframe
+                key={previewProvenance?.requiresUnsandboxedServiceWorker ? 'wc-isolated' : 'sandboxed'}
                 ref={previewIframeRef}
                 src={safePreviewUrl}
                 title="Simple Browser preview"

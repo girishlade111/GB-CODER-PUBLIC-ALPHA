@@ -1712,12 +1712,29 @@ class WebContainerManager {
           }
         }
 
+        if (
+          this.devServerStartEpoch !== null &&
+          this.devServerStartEpoch !== this.sessionEpoch
+        ) {
+          return;
+        }
+        if (
+          this.devServerStartProjectId !== null &&
+          this.devServerStartProjectId !== this.activeProjectId
+        ) {
+          return;
+        }
+
         const newServer: WebContainerServerInfo = {
           port,
           url,
           projectId: this.activeProjectId,
           sessionEpoch: this.sessionEpoch,
         };
+        const verifiedOrigin = normalizeOrigin(url);
+        if (verifiedOrigin) {
+          this.verifiedPreviewOrigins.add(verifiedOrigin);
+        }
         const updated = [
           ...this.state.activeServers.filter((s) => s.port !== port),
           newServer,
