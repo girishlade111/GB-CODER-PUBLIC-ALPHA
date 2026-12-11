@@ -49,6 +49,10 @@ import { terminalSessionManager } from '../../services/webcontainer/terminalSess
 import { devServerManager } from '../../services/webcontainer/devServerManager';
 import { ataService } from '../../services/ata/ataService';
 import { getPackageManagerInstallArgs } from '../../services/webcontainer/projectCommandDetection';
+import {
+  evaluateAutoExecutionPolicy,
+  runtimeTrustRegistry,
+} from '../../services/webcontainer/runtimeTrust';
 import { livePreviewChannel } from '../../services/preview/livePreviewChannel';
 import { previewReloadService } from '../../services/preview/previewReloadService';
 import {
@@ -430,6 +434,236 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     }));
   }, []);
 
+  /**
+   * Flushes pending WebContainer writes and persists current workspace files
+   * to IndexedDB before reporting save completion.
+   */
+  const persistWorkspaceNow = useCallback(async () => {
+    const curPath = activePathMirrorRef.current;
+    if (curPath && editorConflictService.hasConflict(effectiveProjectId, curPath)) {
+      toast.error(
+        'Cannot save: file has an unresolved external conflict. Please resolve the conflict first.',
+        { duration: 4000 },
+      );
+      return false;
+    }
+
+    await webcontainerService.flushFileSync();
+
+    if (!effectiveProjectId || projectFilesMirrorRef.current.length === 0) {
+      toast('No active project files to save.');
+      return false;
+    }
+
+    const res = await saveProjectFiles(effectiveProjectId, projectFilesMirrorRef.current);
+    if (!res.persisted) {
+      toast.error('Failed to persist workspace changes to local storage.');
+      return false;
+    }
+
+    dirtyPathsMirrorRef.current.clear();
+    setDirtyPaths(new Set());
+    toast.success(curPath ? `Saved ${curPath}` : 'Workspace saved');
+    if (typeof window !== 'undefined') {
+      (window as unknown as Record<string, unknown>).__GBCODER_LAST_PERSIST__ = {
+        seq: Date.now(),
+        projectId: effectiveProjectId,
+        at: Date.now(),
+      };
+      window.dispatchEvent(
+        new CustomEvent('gb-coder:autosave-complete', {
+          detail: { projectId: effectiveProjectId, timestamp: Date.now() },
+        }),
+      );
+    }
+    return true;
+  }, [effectiveProjectId]);
+
+  /**
+   * Shared startup / install / dev-server orchestrator that enforces trust
+   * boundaries, CLI-only distinction, install-before-start guarantees, and
+   * epoch isolation across initial boot, watcher detection, manual start,
+   * and restart requests.
+   */
+  const runManagedProjectStartup = useCallback(
+    async (options: {
+      container: Awaited<ReturnType<typeof webcontainerService.boot>>;
+      files: ProjectFile[];
+      dependencies?: Record<string, string>;
+      projectType?: MultiFileProject['projectType'];
+      targetProjectId: string;
+      mode?: 'auto' | 'manual_start' | 'restart';
+      isCancelled?: () => boolean;
+      sessionId?: string;
+    }): Promise<void> => {
+      const {
+        container,
+        files,
+        dependencies,
+        projectType,
+        targetProjectId,
+        mode = 'auto',
+        isCancelled = () => false,
+      } = options;
+
+      if (files.length === 0) {
+        webcontainerService.setStartupStage('runtime_ready');
+        return;
+      }
+
+      const session =
+        (options.sessionId ? terminalSessionManager.getSession(options.sessionId) : undefined) ??
+        (await terminalSessionManager.getOrCreateSession(container, {
+          title: 'Terminal 1',
+          projectId: targetProjectId,
+          epoch: webcontainerService.getSessionEpoch(),
+        }));
+      if (isCancelled()) return;
+
+      const hasPackageJson = webcontainerService.hasNpmManifest(
+        files,
+        dependencies,
+        projectType,
+      );
+
+      if (!hasPackageJson) {
+        if (isStaticPreviewable(files, projectType)) {
+          if (mode === 'restart') {
+            webcontainerService.setStartupStage('starting_server');
+            await devServerManager.restart(getStaticServerCommand(), targetProjectId);
+            return;
+          }
+          if (!devServerManager.isRunning(targetProjectId) && !devServerManager.isStarting(targetProjectId)) {
+            webcontainerService.setStartupStage('starting_server');
+            void devServerManager.start(
+              getStaticServerCommand(),
+              session.id,
+              targetProjectId,
+              webcontainerService.getSessionEpoch(),
+            );
+          }
+        } else {
+          webcontainerService.setStartupStage('runtime_ready');
+          if (mode === 'manual_start') {
+            toast('No package.json or runnable HTML files found.');
+          }
+        }
+        return;
+      }
+
+      const trustState = runtimeTrustRegistry.getTrust(targetProjectId);
+      const trustPolicy = evaluateAutoExecutionPolicy({
+        files,
+        trustLevel: trustState.level,
+        userConsented: trustState.userConsented,
+      });
+
+      if (mode === 'auto' && (!trustPolicy.canAutoInstall || !trustPolicy.canAutoStart)) {
+        webcontainerService.setStartupStage('error', {
+          phase: 'install',
+          message:
+            trustPolicy.reason ||
+            'Imported project requires explicit user consent before automatic execution.',
+          timestamp: Date.now(),
+          recoverable: true,
+          retryAction: 'retry_install',
+        });
+        return;
+      }
+
+      const cmdInfo = webcontainerService.detectCommands(files);
+      if (cmdInfo.manifestParseError) {
+        const msg = cmdInfo.runtimeWarning || `Invalid package.json: ${cmdInfo.manifestParseError}`;
+        webcontainerService.setStartupStage('error', {
+          phase: 'install',
+          message: msg,
+          timestamp: Date.now(),
+          recoverable: true,
+          retryAction: 'retry_install',
+        });
+        if (mode !== 'auto') toast.error(msg);
+        return;
+      }
+
+      if (cmdInfo.compatibilityStatus === 'unsupported_version' || cmdInfo.executionKind === 'unsupported') {
+        const warnMsg = cmdInfo.runtimeWarning || 'Unsupported package manager or runtime configuration.';
+        if (mode !== 'auto') toast.error(warnMsg);
+        webcontainerService.setStartupStage('error', {
+          phase: 'install',
+          message: warnMsg,
+          timestamp: Date.now(),
+          recoverable: false,
+        });
+        return;
+      }
+
+      const depCheck = await webcontainerService.needsDependencyInstall(
+        files,
+        dependencies,
+        projectType,
+      );
+      if (isCancelled()) return;
+
+      if (depCheck.needsInstall) {
+        webcontainerService.setStartupStage('installing');
+        const installRes = await webcontainerService.installDependencies({
+          command: cmdInfo.packageManager,
+          args:
+            cmdInfo.installArgs ||
+            getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
+          ignoreScripts: trustPolicy.useIgnoreScripts,
+        });
+        if (isCancelled()) return;
+        if (!installRes.ok) {
+          console.warn('[VSCodeMode] Dependency install failed, aborting dev server startup.');
+          if (mode !== 'auto') {
+            toast.error('Dependency installation failed. Check terminal logs.');
+          }
+          return;
+        }
+        webcontainerService.recordInstallComplete(depCheck.fingerprint);
+      }
+
+      if (cmdInfo.executionKind === 'cli-only') {
+        webcontainerService.setStartupStage('runtime_ready');
+        if (mode !== 'auto') {
+          toast('CLI/library project detected (no HTTP dev server). Run scripts directly in Terminal.');
+        }
+        return;
+      }
+
+      if (!cmdInfo.devCommand) {
+        const missingMsg =
+          'No dev/start/serve script found in package.json. Run custom commands manually in Terminal.';
+        webcontainerService.setStartupStage('error', {
+          phase: 'server',
+          message: missingMsg,
+          timestamp: Date.now(),
+          recoverable: true,
+        });
+        if (mode !== 'auto') toast(missingMsg);
+        return;
+      }
+
+      if (mode === 'restart') {
+        webcontainerService.setStartupStage('starting_server');
+        await devServerManager.restart(cmdInfo.devCommand, targetProjectId);
+        return;
+      }
+
+      if (!devServerManager.isRunning(targetProjectId) && !devServerManager.isStarting(targetProjectId)) {
+        webcontainerService.setStartupStage('starting_server');
+        void devServerManager.start(
+          cmdInfo.devCommand,
+          session.id,
+          targetProjectId,
+          webcontainerService.getSessionEpoch(),
+        );
+      }
+    },
+    [],
+  );
+
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const [_isExplorerDropTarget, setIsExplorerDropTarget] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -570,90 +804,26 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           );
         }
 
-        // 1. Ensure primary terminal session is ready and matches current project
-        const activeId = terminalSessionManager.getActiveSessionId();
-        let session = activeId ? terminalSessionManager.getSession(activeId) : undefined;
-        if (session && session.projectId && session.projectId !== effectiveProjectId) {
-          const projectSessions = terminalSessionManager.getSessionsForProject(effectiveProjectId);
-          session = projectSessions.length > 0 ? projectSessions[0] : undefined;
-        }
-        if (!session) {
-          session = await terminalSessionManager.createSession(container, {
-            title: 'Terminal 1',
-            projectId: effectiveProjectId,
-            epoch: webcontainerService.getSessionEpoch(),
-          });
-          terminalSessionManager.setActiveSessionId(session.id);
-        } else {
-          terminalSessionManager.setActiveSessionId(session.id);
-        }
+        // 1. Ensure primary terminal session is ready and matches current project (atomic deduplicated creation)
+        const session = await terminalSessionManager.getOrCreateSession(container, {
+          title: 'Terminal 1',
+          projectId: effectiveProjectId,
+          epoch: webcontainerService.getSessionEpoch(),
+        });
+        if (isCancelled) return;
+        terminalSessionManager.setActiveSessionId(session.id);
 
-        // 2. Auto-run dependencies install & dev server if package.json/dependencies exist (StackBlitz style)
-        if (project.files.length === 0) {
-          webcontainerService.setStartupStage('runtime_ready');
-        } else {
-          const hasPackageJson = webcontainerService.hasNpmManifest(
-            project.files,
-            project.dependencies,
-            project.projectType,
-          );
-          if (hasPackageJson && !devServerManager.isRunning(effectiveProjectId) && !devServerManager.isStarting(effectiveProjectId)) {
-            const cmdInfo = webcontainerService.detectCommands(project.files);
-            const devCmd = cmdInfo.devCommand || 'npm run dev';
-
-            const depCheck = await webcontainerService.needsDependencyInstall(
-              project.files,
-              project.dependencies,
-              project.projectType,
-            );
-
-            if (depCheck.needsInstall) {
-              if (cmdInfo.compatibilityStatus === 'unsupported_version') {
-                const warnMsg = cmdInfo.runtimeWarning || 'Unsupported package manager version.';
-                toast.error(warnMsg);
-                webcontainerService.setStartupStage('error', {
-                  phase: 'install',
-                  message: warnMsg,
-                  timestamp: Date.now(),
-                  recoverable: false,
-                });
-                return;
-              }
-              webcontainerService.setStartupStage('installing');
-              const installRes = await webcontainerService.installDependencies({
-                command: cmdInfo.packageManager,
-                args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
-              });
-              if (isCancelled) return;
-              if (installRes.ok) {
-                webcontainerService.recordInstallComplete(depCheck.fingerprint);
-                webcontainerService.setStartupStage('starting_server');
-                void devServerManager.start(devCmd, session.id, effectiveProjectId, webcontainerService.getSessionEpoch());
-              } else {
-                console.warn('[VSCodeMode] Dependency install failed, stopping auto-start.');
-              }
-            } else {
-              webcontainerService.setStartupStage('starting_server');
-              void devServerManager.start(devCmd, session.id, effectiveProjectId, webcontainerService.getSessionEpoch());
-            }
-          } else if (!hasPackageJson) {
-            if (
-              isStaticPreviewable(project.files, project.projectType) &&
-              !devServerManager.isRunning(effectiveProjectId) &&
-              !devServerManager.isStarting(effectiveProjectId)
-            ) {
-              webcontainerService.setStartupStage('starting_server');
-              void devServerManager.start(
-                getStaticServerCommand(),
-                session.id,
-                effectiveProjectId,
-                webcontainerService.getSessionEpoch(),
-              );
-            } else {
-              webcontainerService.setStartupStage('runtime_ready');
-            }
-          }
-        }
+        // 2. Auto-run dependencies install & dev server if package.json or static previewable files exist
+        await runManagedProjectStartup({
+          container,
+          files: project.files,
+          dependencies: project.dependencies,
+          projectType: project.projectType,
+          targetProjectId: effectiveProjectId,
+          mode: 'auto',
+          isCancelled: () => isCancelled,
+          sessionId: session.id,
+        });
 
         if (isCancelled) return;
 
@@ -702,45 +872,22 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onChangeFileRef.current(filePath, content);
             }
 
-            // If package.json was created or added, automatically trigger dependencies install & dev server (StackBlitz style)
+            // If package.json was created or added, automatically trigger startup flow
             const isPackageJson = filePath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json';
             if (isPackageJson && !devServerManager.isRunning(effectiveProjectId) && !devServerManager.isStarting(effectiveProjectId) && !webcontainerService.isDevServerStarting()) {
               const currentStage = webcontainerService.getState().startupStage;
               if (currentStage === 'installing' || currentStage === 'booting' || currentStage === 'mounting_files' || currentStage === 'starting_server') {
                 return;
               }
-              const currentFiles = projectFilesMirrorRef.current;
-              const cmdInfo = webcontainerService.detectCommands(currentFiles);
-              const devCmd = cmdInfo.devCommand || 'npm run dev';
-              void (async () => {
-                const depCheck = await webcontainerService.needsDependencyInstall(
-                  currentFiles,
-                  project.dependencies,
-                  project.projectType,
-                );
-                if (depCheck.needsInstall) {
-                  if (cmdInfo.compatibilityStatus === 'unsupported_version') {
-                    const warnMsg = cmdInfo.runtimeWarning || 'Unsupported package manager version.';
-                    toast.error(warnMsg);
-                    return;
-                  }
-                  webcontainerService.setStartupStage('installing');
-                  const installRes = await webcontainerService.installDependencies({
-                    command: cmdInfo.packageManager,
-                    args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
-                  });
-                  if (installRes.ok) {
-                    webcontainerService.recordInstallComplete(depCheck.fingerprint);
-                    webcontainerService.setStartupStage('starting_server');
-                    const activeId = terminalSessionManager.getActiveSessionId();
-                    void devServerManager.start(devCmd, activeId || undefined, effectiveProjectId, webcontainerService.getSessionEpoch());
-                  }
-                } else {
-                  webcontainerService.setStartupStage('starting_server');
-                  const activeId = terminalSessionManager.getActiveSessionId();
-                  void devServerManager.start(devCmd, activeId || undefined, effectiveProjectId, webcontainerService.getSessionEpoch());
-                }
-              })();
+              void runManagedProjectStartup({
+                container,
+                files: projectFilesMirrorRef.current,
+                dependencies: project.dependencies,
+                projectType: project.projectType,
+                targetProjectId: effectiveProjectId,
+                mode: 'auto',
+                isCancelled: () => isCancelled,
+              });
             }
           },
           onFileChange: (filePath, content) => {
@@ -790,12 +937,68 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       webcontainerWatcher.stop();
       void webcontainerService.flushFileSync();
     };
-  }, [effectiveProjectId, project.projectType, project.files.length > 0]);
+  }, [effectiveProjectId, project.projectType, project.files.length > 0, runManagedProjectStartup]);
 
-  // Live dependency change detection when package.json updates in an already mounted project
+  // Execute requested restarts / retries (from Retry Installation, Container Reset, App restore, etc.)
+  useEffect(() => {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let isDisposed = false;
+
+    const unsubscribe = webcontainerService.onRestartRequest(() => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      const requestedEpoch = webcontainerService.getSessionEpoch();
+      debounceTimer = setTimeout(() => {
+        void (async () => {
+          if (isDisposed) return;
+          if (webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
+          if (webcontainerService.getSessionEpoch() !== requestedEpoch) return;
+
+          try {
+            await webcontainerService.flushFileSync();
+            const container = await webcontainerService.boot();
+            if (isDisposed || webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
+
+            if (!webcontainerService.isProjectMounted(effectiveProjectId) && projectFilesMirrorRef.current.length > 0) {
+              const mounted = await webcontainerService.mountProject(
+                projectFilesMirrorRef.current,
+                project.dependencies,
+                project.projectType,
+                effectiveProjectId,
+                requestedEpoch,
+              );
+              if (!mounted || isDisposed) return;
+              mountedProjectIdRef.current = effectiveProjectId;
+            }
+
+            await runManagedProjectStartup({
+              container,
+              files: projectFilesMirrorRef.current,
+              dependencies: project.dependencies,
+              projectType: project.projectType,
+              targetProjectId: effectiveProjectId,
+              mode: 'restart',
+              isCancelled: () =>
+                isDisposed ||
+                webcontainerService.getActiveProjectId() !== effectiveProjectId ||
+                webcontainerService.getSessionEpoch() !== requestedEpoch,
+            });
+          } catch (err) {
+            console.warn('[VSCodeMode] Restart execution failed:', err);
+          }
+        })();
+      }, 60);
+    });
+
+    return () => {
+      isDisposed = true;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      unsubscribe();
+    };
+  }, [effectiveProjectId, project.dependencies, project.projectType, runManagedProjectStartup]);
+
+  // Debounced dependency change detection when package.json / lockfile settles in a mounted project
   useEffect(() => {
     projectFilesMirrorRef.current = project.files;
-    const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
     if (mountedProjectIdRef.current !== effectiveProjectId) return;
 
     const currentFingerprint = webcontainerService.computeDependencyFingerprint(
@@ -804,57 +1007,92 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       project.projectType,
     );
 
-    if (prevFingerprintRef.current && prevFingerprintRef.current !== currentFingerprint) {
+    if (!prevFingerprintRef.current || prevFingerprintRef.current === currentFingerprint) {
+      return;
+    }
+
+    const pkgFile = project.files.find(
+      (f) => f.path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json',
+    );
+    if (pkgFile) {
+      try {
+        JSON.parse(pkgFile.content || '');
+      } catch {
+        // Wait for valid JSON before updating fingerprint or triggering install
+        return;
+      }
+    }
+
+    let cancelled = false;
+    const debounceTimer = setTimeout(() => {
+      if (cancelled || mountedProjectIdRef.current !== effectiveProjectId) return;
       prevFingerprintRef.current = currentFingerprint;
+
       void (async () => {
         try {
           await webcontainerService.boot();
-          const pkgFile = project.files.find(
-            (f) => f.path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json',
-          );
           if (pkgFile) {
             await webcontainerService.syncFile('package.json', pkgFile.content, effectiveProjectId);
           }
-          const cmdInfo = webcontainerService.detectCommands(project.files);
-          const devCmd = cmdInfo.devCommand || 'npm run dev';
+          await webcontainerService.flushFileSync();
+          if (cancelled || webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
 
-          if (devServerManager.isRunning()) {
-            toast('New dependencies detected. Installing & restarting dev server...');
-            webcontainerService.setStartupStage('installing');
-            const installRes = await webcontainerService.installDependencies({
-              command: cmdInfo.packageManager,
-              args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
-            });
-            if (installRes.ok) {
-              const depCheck = await webcontainerService.needsDependencyInstall(
-                project.files,
-                project.dependencies,
-                project.projectType,
-              );
-              webcontainerService.recordInstallComplete(depCheck.fingerprint);
-              await devServerManager.restart(devCmd);
-            }
+          const trustState = runtimeTrustRegistry.getTrust(effectiveProjectId);
+          const trustPolicy = evaluateAutoExecutionPolicy({
+            files: project.files,
+            trustLevel: trustState.level,
+            userConsented: trustState.userConsented,
+          });
+          if (!trustPolicy.canAutoInstall) {
+            return;
+          }
+
+          const cmdInfo = webcontainerService.detectCommands(project.files);
+          if (cmdInfo.compatibilityStatus === 'unsupported_version' || cmdInfo.executionKind === 'unsupported') {
+            return;
+          }
+
+          const wasRunning = devServerManager.isRunning(effectiveProjectId);
+          toast(
+            wasRunning
+              ? 'Dependencies updated. Installing & restarting dev server...'
+              : 'Dependencies updated in package.json. Installing...',
+          );
+          webcontainerService.setStartupStage('installing');
+          const installRes = await webcontainerService.installDependencies({
+            command: cmdInfo.packageManager,
+            args:
+              cmdInfo.installArgs ||
+              getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
+            ignoreScripts: trustPolicy.useIgnoreScripts,
+          });
+          if (cancelled) return;
+          if (!installRes.ok) {
+            toast.error('Dependency install failed. Dev server was not started.');
+            return;
+          }
+          const depCheck = await webcontainerService.needsDependencyInstall(
+            project.files,
+            project.dependencies,
+            project.projectType,
+          );
+          webcontainerService.recordInstallComplete(depCheck.fingerprint);
+          if (wasRunning && cmdInfo.devCommand) {
+            await devServerManager.restart(cmdInfo.devCommand, effectiveProjectId);
           } else {
-            toast('New dependencies detected in package.json. Installing...');
-            const installRes = await webcontainerService.installDependencies({
-              command: cmdInfo.packageManager,
-              args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
-            });
-            if (installRes.ok) {
-              const depCheck = await webcontainerService.needsDependencyInstall(
-                project.files,
-                project.dependencies,
-                project.projectType,
-              );
-              webcontainerService.recordInstallComplete(depCheck.fingerprint);
-            }
+            webcontainerService.setStartupStage('runtime_ready');
           }
         } catch (err) {
           console.warn('[VSCodeMode] Auto-reinstall on dependency modification failed:', err);
         }
       })();
-    }
-  }, [project.files, project.dependencies, project.projectType, activeProjectId]);
+    }, 750);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(debounceTimer);
+    };
+  }, [project.files, project.dependencies, project.projectType, effectiveProjectId]);
 
   const openFile = useCallback((path: string) => {
     setOpenPaths((current) => {
@@ -1347,36 +1585,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       monaco.editor.onDidChangeMarkers(updateMarkers);
 
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
-        const curPath = activePathMirrorRef.current;
-        if (curPath && editorConflictService.hasConflict(effectiveProjectId, curPath)) {
-          toast.error(
-            'Cannot save: file has an unresolved external conflict. Please resolve the conflict first.',
-            { duration: 4000 },
-          );
-          return;
-        }
-        if (effectiveProjectId && projectFilesMirrorRef.current.length > 0) {
-          const res = await saveProjectFiles(effectiveProjectId, projectFilesMirrorRef.current);
-          if (res.persisted) {
-            dirtyPathsMirrorRef.current.clear();
-            setDirtyPaths(new Set());
-            if (curPath) {
-              toast.success(`Saved ${curPath}`);
-            }
-            if (typeof window !== 'undefined') {
-              (window as unknown as Record<string, unknown>).__GBCODER_LAST_PERSIST__ = {
-                seq: Date.now(),
-                projectId: effectiveProjectId,
-                at: Date.now(),
-              };
-              window.dispatchEvent(
-                new CustomEvent('gb-coder:autosave-complete', {
-                  detail: { projectId: effectiveProjectId, timestamp: Date.now() },
-                }),
-              );
-            }
-          }
-        }
+        await persistWorkspaceNow();
       });
 
       void ataService.init(monaco).then(() => {
@@ -1545,7 +1754,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       // Ctrl/Cmd + S: Save file
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
-        toast.success('Workspace saved');
+        void persistWorkspaceNow();
         return;
       }
 
@@ -1622,7 +1831,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     if (!webcontainer.serverUrl) return null;
     return {
       port: webcontainer.serverPort ?? 5173,
-      label: `⚡ WebContainer (Port ${webcontainer.serverPort ?? 5173})`,
+      label: `WebContainer (Port ${webcontainer.serverPort ?? 5173})`,
       url: webcontainer.serverUrl,
     };
   }, [webcontainer.serverUrl, webcontainer.serverPort]);
@@ -1638,11 +1847,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   useEffect(() => {
     if (activePreview?.url) {
-      livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label);
+      livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label, {
+        projectId: effectiveProjectId,
+        sessionEpoch: webcontainer.sessionEpoch,
+      });
     } else {
       livePreviewChannel.broadcastServerOffline();
     }
-  }, [activePreview?.url, activePreview?.port, activePreview?.label]);
+  }, [activePreview?.url, activePreview?.port, activePreview?.label, effectiveProjectId, webcontainer.sessionEpoch]);
 
   const handleOpenInNewTab = useCallback(() => {
     if (!activePreview?.url) {
@@ -1683,7 +1895,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         webcontainer.startupStage === 'booting' ||
         webcontainer.startupStage === 'starting_server'
       ) {
-        toast('Development server is still starting. Please wait for it to be ready.', { icon: '⏳' });
+        toast('Development server is still starting. Please wait for it to be ready.');
       } else {
         toast.error('Development server is not running. Please start or restart the dev server.');
       }
@@ -1786,92 +1998,29 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return;
     }
     openTerminal();
-    const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
     const container = await webcontainerService.boot();
 
-    // Ensure project files are mounted before starting server
-    await webcontainerService.mountProject(
-      project.files,
-      project.dependencies,
-      project.projectType,
-      effectiveProjectId,
-    );
-
-    const hasManifest = webcontainerService.hasNpmManifest(
-      project.files,
-      project.dependencies,
-      project.projectType,
-    );
-
-    if (!hasManifest) {
-      if (!isStaticPreviewable(project.files, project.projectType)) {
-        toast('No package.json or runnable HTML files found.');
-        return;
-      }
-      toast.success('Starting static preview server...');
-      const session = await terminalSessionManager.getOrCreateSession(container, {
-        title: 'Terminal 1',
-        projectId: effectiveProjectId,
-        epoch: webcontainerService.getSessionEpoch(),
-      });
-      const started = await devServerManager.start(
-        getStaticServerCommand(),
-        session.id,
+    if (webcontainerService.isProjectMounted(effectiveProjectId)) {
+      await webcontainerService.flushFileSync();
+    } else {
+      await webcontainerService.mountProject(
+        project.files,
+        project.dependencies,
+        project.projectType,
         effectiveProjectId,
-        webcontainerService.getSessionEpoch(),
       );
-      if (!started && !devServerManager.isRunning(effectiveProjectId)) {
-        await devServerManager.restart(getStaticServerCommand());
-      }
-      return;
+      mountedProjectIdRef.current = effectiveProjectId;
     }
 
-    const cmdInfo = webcontainerService.detectCommands(project.files);
-    const devCmd = cmdInfo.devCommand || 'npm run dev';
-    const depCheck = await webcontainerService.needsDependencyInstall(
-      project.files,
-      project.dependencies,
-      project.projectType,
-    );
-
-    if (depCheck.needsInstall) {
-      if (cmdInfo.compatibilityStatus === 'unsupported_version') {
-        const warnMsg = cmdInfo.runtimeWarning || 'Unsupported package manager version.';
-        toast.error(warnMsg);
-        return;
-      }
-      toast(`Installing dependencies via ${cmdInfo.packageManager}...`);
-      const installRes = await webcontainerService.installDependencies({
-        command: cmdInfo.packageManager,
-        args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
-      });
-      if (!installRes.ok) {
-        toast.error('Dependency installation failed. Check terminal for error logs.');
-        return;
-      }
-      webcontainerService.recordInstallComplete(depCheck.fingerprint);
-    }
-
-    toast.success('Starting development server...');
-    const session = await terminalSessionManager.getOrCreateSession(container, {
-      title: 'Terminal 1',
-      projectId: effectiveProjectId,
-      epoch: webcontainerService.getSessionEpoch(),
+    await runManagedProjectStartup({
+      container,
+      files: project.files,
+      dependencies: project.dependencies,
+      projectType: project.projectType,
+      targetProjectId: effectiveProjectId,
+      mode: 'manual_start',
     });
-    const started = await devServerManager.start(devCmd, session.id, effectiveProjectId, webcontainerService.getSessionEpoch());
-    if (!started) {
-      if (devServerManager.isRunning()) {
-        const port = devServerManager.getState().serverPort;
-        toast.success(port ? `Dev server is running on port ${port}` : 'Dev server is running');
-      } else {
-        toast('Restarting development server...');
-        const restarted = await devServerManager.restart(devCmd);
-        if (!restarted) {
-          toast.error('Could not start dev server. Check terminal for error logs.');
-        }
-      }
-    }
-  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, activeProjectId]);
+  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup]);
 
   const handleInstallDependencies = useCallback(async () => {
     if (!hasFiles) {
@@ -1879,24 +2028,35 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return;
     }
     openTerminal();
-    const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
-    await webcontainerService.mountProject(
-      project.files,
-      project.dependencies,
-      project.projectType,
-      effectiveProjectId,
-    );
+    if (webcontainerService.isProjectMounted(effectiveProjectId)) {
+      await webcontainerService.flushFileSync();
+    } else {
+      await webcontainerService.mountProject(
+        project.files,
+        project.dependencies,
+        project.projectType,
+        effectiveProjectId,
+      );
+      mountedProjectIdRef.current = effectiveProjectId;
+    }
 
     const cmdInfo = webcontainerService.detectCommands(project.files);
-    if (cmdInfo.compatibilityStatus === 'unsupported_version') {
+    if (cmdInfo.compatibilityStatus === 'unsupported_version' || cmdInfo.executionKind === 'unsupported') {
       const warnMsg = cmdInfo.runtimeWarning || 'Unsupported package manager version.';
       toast.error(warnMsg);
       return;
     }
+    const trustState = runtimeTrustRegistry.getTrust(effectiveProjectId);
+    const trustPolicy = evaluateAutoExecutionPolicy({
+      files: project.files,
+      trustLevel: trustState.level,
+      userConsented: trustState.userConsented,
+    });
     toast.success(`Running ${cmdInfo.packageManager} install...`);
     const installRes = await webcontainerService.installDependencies({
       command: cmdInfo.packageManager,
       args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
+      ignoreScripts: trustPolicy.useIgnoreScripts,
     });
     if (installRes.ok) {
       const depCheck = await webcontainerService.needsDependencyInstall(
@@ -1908,39 +2068,38 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       webcontainerService.setStartupStage('runtime_ready');
       toast.success(`${cmdInfo.packageManager} install completed successfully!`);
     } else {
-      webcontainerService.setStartupStage('runtime_ready');
       toast.error(`${cmdInfo.packageManager} install failed. Check terminal for error logs.`);
     }
-  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, activeProjectId]);
+  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId]);
 
   const handleRestartDevServer = useCallback(async () => {
     if (!hasFiles) {
       toast('Nothing to restart — load or create project files first.');
       return;
     }
-    const hasManifest = webcontainerService.hasNpmManifest(project.files, project.dependencies, project.projectType);
-    const staticSite = !hasManifest && isStaticPreviewable(project.files, project.projectType);
-    if (!hasManifest && !staticSite) {
-      toast('No package.json or static HTML files — nothing to install or serve.');
-      return;
-    }
     openTerminal();
-    toast.success(staticSite ? 'Restarting static server...' : 'Restarting development server...');
-    const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
-    await webcontainerService.mountProject(
-      project.files,
-      project.dependencies,
-      project.projectType,
-      effectiveProjectId,
-    );
-    if (staticSite) {
-      await devServerManager.restart(getStaticServerCommand());
-      return;
+    const container = await webcontainerService.boot();
+    if (webcontainerService.isProjectMounted(effectiveProjectId)) {
+      await webcontainerService.flushFileSync();
+    } else {
+      await webcontainerService.mountProject(
+        project.files,
+        project.dependencies,
+        project.projectType,
+        effectiveProjectId,
+      );
+      mountedProjectIdRef.current = effectiveProjectId;
     }
-    const cmdInfo = webcontainerService.detectCommands(project.files);
-    const devCmd = cmdInfo.devCommand || 'npm run dev';
-    await devServerManager.restart(devCmd);
-  }, [openTerminal, hasFiles, project.files, project.dependencies, project.projectType, activeProjectId]);
+
+    await runManagedProjectStartup({
+      container,
+      files: project.files,
+      dependencies: project.dependencies,
+      projectType: project.projectType,
+      targetProjectId: effectiveProjectId,
+      mode: 'restart',
+    });
+  }, [openTerminal, hasFiles, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup]);
 
   const handleNewTerminal = useCallback(() => {
     openTerminal();
@@ -3047,7 +3206,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             section: 'File',
             shortcut: 'Ctrl+S',
             perform: () => {
-              toast.success('Workspace saved');
+              void persistWorkspaceNow();
             },
           },
           {
