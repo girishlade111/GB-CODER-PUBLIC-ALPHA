@@ -631,7 +631,7 @@ export async function inspectPublicGitHubRepo(
     fetchFn?: FetchLike;
     signal?: AbortSignal;
   } = {},
-): Promise<PublicGitHubImportResult extends never ? never : PublicGitHubRepoInfo> {
+): Promise<PublicGitHubRepoInfo> {
   const fetchFn = options.fetchFn ?? getDefaultFetch();
   const parsed =
     typeof rawUrlOrParsed === 'string' ? parsePublicGitHubUrl(rawUrlOrParsed) : rawUrlOrParsed;
@@ -1462,6 +1462,17 @@ async function fetchViaTreeAndRaw(
           code: 'GIT_LFS_POINTER',
           file: target.scopedPath,
           message: `"${target.scopedPath}" is a Git LFS pointer; actual LFS binary content is unavailable in snapshot import.`,
+        });
+      }
+
+      if (
+        /^\.env(\..+)?$/i.test(target.scopedPath.split('/').pop() || '') &&
+        !/example|sample|template/i.test(target.scopedPath)
+      ) {
+        warnings.push({
+          code: 'ENV_LOCAL_ONLY',
+          file: target.scopedPath,
+          message: `"${target.scopedPath}" will remain in local browser storage only.`,
         });
       }
 
