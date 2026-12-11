@@ -2239,7 +2239,7 @@ class WebContainerManager {
     }
 
     const pkgManager = options.command || 'npm';
-    const rawArgs = options.args || getPackageManagerInstallArgs(pkgManager as any);
+    const rawArgs = options.args || getPackageManagerInstallArgs(pkgManager as 'npm' | 'pnpm' | 'yarn');
     const installArgs = [...rawArgs];
     if (options.ignoreScripts && !installArgs.includes('--ignore-scripts')) {
       installArgs.push('--ignore-scripts');

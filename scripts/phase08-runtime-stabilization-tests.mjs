@@ -199,8 +199,12 @@ describe('Phase 08 — WebContainer Runtime Stabilization', () => {
     assert.equal(webcontainerService.isProjectMounted('proj-npmrc'), true);
 
     // Without user .npmrc, mountProject writes OPTIMIZED_NPMRC
+    webcontainerService.attachProject('proj-npmrc-2');
+    webcontainerService.instance = mockContainer;
+    webcontainerService.updateState({ isSupported: true, status: 'ready' });
     const filesWithoutNpmrc = [{ path: 'package.json', content: JSON.stringify({ name: 'default-npmrc-app' }) }];
-    await webcontainerService.mountProject(filesWithoutNpmrc, undefined, undefined, 'proj-npmrc-2');
+    const mounted2 = await webcontainerService.mountProject(filesWithoutNpmrc, undefined, undefined, 'proj-npmrc-2');
+    assert.equal(mounted2, true);
     assert.equal(
       mockContainer._writes.has('.npmrc'),
       true,
