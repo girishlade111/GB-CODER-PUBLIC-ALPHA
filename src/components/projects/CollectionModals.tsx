@@ -267,12 +267,16 @@ export const AddProjectsToCollectionDialog: React.FC<AddProjectsToCollectionDial
 }) => {
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const sessionKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const nextKey = isOpen ? collection?.id ?? '__open__' : null;
+    if (sessionKeyRef.current === nextKey) return;
+    sessionKeyRef.current = nextKey;
     if (!isOpen) return;
     setSearch('');
     setSelectedIds(new Set(currentMemberIds));
-  }, [isOpen, currentMemberIds]);
+  }, [isOpen, collection?.id, currentMemberIds]);
 
   const filteredProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -435,12 +439,16 @@ export const ProjectCollectionsDialog: React.FC<ProjectCollectionsDialogProps> =
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [newCollectionName, setNewCollectionName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const sessionKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const nextKey = isOpen ? project?.id ?? '__open__' : null;
+    if (sessionKeyRef.current === nextKey) return;
+    sessionKeyRef.current = nextKey;
     if (!isOpen) return;
     setSelectedIds(new Set(assignedCollectionIds));
     setNewCollectionName('');
-  }, [isOpen, assignedCollectionIds]);
+  }, [isOpen, project?.id, assignedCollectionIds]);
 
   const toggleCollection = (collectionId: string) => {
     setSelectedIds((prev) => {
