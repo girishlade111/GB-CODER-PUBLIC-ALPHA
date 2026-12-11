@@ -158,8 +158,17 @@ async function run() {
     await page.getByTestId('github-token-input').fill(disposableToken);
     await page.getByTestId('github-connect-btn').click();
 
-    // Wait for real GitHub repositories list to load
-    await page.getByTestId('github-repo-list').waitFor({ state: 'visible', timeout: 20000 });
+    // Wait for real GitHub repositories list or error notice
+    const repoList = page.getByTestId('github-repo-list');
+    const errorBox = page.getByTestId('github-browser-error');
+    const outcome = await Promise.race([
+      repoList.waitFor({ state: 'visible', timeout: 20000 }).then(() => 'list'),
+      errorBox.waitFor({ state: 'visible', timeout: 20000 }).then(() => 'error'),
+    ]);
+    if (outcome === 'error') {
+      const errText = await errorBox.innerText();
+      throw new Error(`Authenticated connect failed in browser: ${errText}`);
+    }
     await page.getByTestId('github-repo-search-input').fill(repoShortName);
 
     const repoBtn = page.getByTestId(`github-repo-item-${repoShortName}`);
