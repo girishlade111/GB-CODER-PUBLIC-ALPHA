@@ -15,6 +15,7 @@ import {
   livePreviewChannel,
   LivePreviewPayload,
 } from '../../services/preview/livePreviewChannel';
+import { isSafePreviewUrl } from '../../services/webcontainer/previewProvenance';
 import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../../services/consoleBridge';
 
 type DeviceWidth = '100%' | '1440px' | '768px' | '375px';
@@ -144,14 +145,8 @@ export const LivePreviewPopoutPage: React.FC = () => {
 
   const devServerUrl = useMemo(() => {
     if (payload?.type !== 'dev_server') return null;
-    try {
-      const url = new URL(payload.url);
-      if (url.username || url.password || url.origin === window.location.origin) return null;
-      const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-      return url.protocol === 'https:' || (loopback && url.protocol === 'http:') ? url.href : null;
-    } catch {
-      return null;
-    }
+    const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+    return isSafePreviewUrl(payload.url, hostOrigin) ? payload.url.trim() : null;
   }, [payload]);
   const devServerPort = payload?.type === 'dev_server' ? payload.port : null;
 
@@ -329,7 +324,7 @@ export const LivePreviewPopoutPage: React.FC = () => {
               in the GB Coder IDE terminal or make an edit to display your live preview here.
             </p>
             <p className="mt-3 text-[11px] max-w-xs text-[#6e6b62]">
-              ⚡ Live WebContainer preview is served dynamically by the active GB Coder IDE session in this browser.
+              Live WebContainer preview is served dynamically by the active GB Coder IDE session in this browser.
             </p>
           </div>
         )}

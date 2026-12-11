@@ -251,17 +251,14 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         }
       }
 
-      // Check if session already exists
-      let session = terminalSessionManager.getSession(terminalSessionManager.getActiveSessionId() || '');
-      if (!session) {
-        session = await terminalSessionManager.createSession(container, {
-          title: 'Terminal 1',
-          cols: termRef.current?.cols || 80,
-          rows: termRef.current?.rows || 24,
-          projectId: effectiveProjectId,
-          epoch: webcontainerService.getSessionEpoch(),
-        });
-      }
+      // Deduplicate initial Terminal 1 creation per project across concurrent mounts
+      const session = await terminalSessionManager.getOrCreateSession(container, {
+        title: 'Terminal 1',
+        cols: termRef.current?.cols || 80,
+        rows: termRef.current?.rows || 24,
+        projectId: effectiveProjectId,
+        epoch: webcontainerService.getSessionEpoch(),
+      });
 
       terminalSessionManager.setActiveSessionId(session.id);
       const currentStage = webcontainerService.getState().startupStage;
@@ -568,7 +565,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         void initWebContainerSession();
       } else {
         term.write(
-          `\r\n${ANSI.yellow}⚠ WebContainers require Cross-Origin Isolation headers. Falling back to Local mode.${ANSI.reset}\r\n`,
+          `\r\n${ANSI.yellow}WebContainers require Cross-Origin Isolation headers. Falling back to Local mode.${ANSI.reset}\r\n`,
         );
         setMode('local');
       }

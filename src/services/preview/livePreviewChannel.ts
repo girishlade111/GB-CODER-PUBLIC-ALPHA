@@ -15,6 +15,8 @@ export interface DevServerPreviewState {
   url: string;
   port: number;
   label?: string;
+  projectId?: string | null;
+  sessionEpoch?: number;
   timestamp: number;
 }
 
@@ -117,12 +119,19 @@ class LivePreviewChannel {
   /**
    * Broadcasts an active dev server URL (e.g. WebContainer Vite server).
    */
-  public broadcastDevServer(url: string, port: number, label?: string): void {
+  public broadcastDevServer(
+    url: string,
+    port: number,
+    label?: string,
+    meta?: { projectId?: string | null; sessionEpoch?: number },
+  ): void {
     this.persistAndNotify({
       type: 'dev_server',
       url,
       port,
       label: label || `Port ${port}`,
+      projectId: meta?.projectId ?? undefined,
+      sessionEpoch: meta?.sessionEpoch,
       timestamp: Date.now(),
     });
   }

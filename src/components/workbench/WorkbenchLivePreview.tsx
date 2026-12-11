@@ -9,6 +9,7 @@ import {
   ProjectStartupStage,
   WebContainerRuntimeError,
 } from '../../services/webcontainer/webcontainerService';
+import { evaluatePreviewProvenance } from '../../services/webcontainer/previewProvenance';
 
 interface WorkbenchLivePreviewProps {
   activePreview: { url: string; port: number; label: string } | null;
@@ -66,6 +67,21 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
     () => devServerManager.getState(),
   );
   const activePorts = devServerState.ports.filter((p) => p.active);
+  const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+  const previewProvenance = activePreview?.url
+    ? evaluatePreviewProvenance(
+        activePreview.url,
+        webcontainerService.getVerifiedPreviewOrigins(),
+        hostOrigin,
+      )
+    : null;
+  const safePreviewUrl =
+    previewProvenance?.allowed && activePreview?.url ? activePreview.url : null;
+  const effectivePreviewError =
+    previewLoadError ||
+    (activePreview?.url && previewProvenance && !previewProvenance.allowed
+      ? previewProvenance.reason || 'Preview URL rejected by provenance check.'
+      : null);
 
   return (
     <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#1f1f1f] select-none">
@@ -283,7 +299,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
 
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-hidden relative bg-[#1f1f1f]">
-        {activePreview?.url ? (
+        {safePreviewUrl ? (
           <div
             className={`h-full w-full flex items-center justify-center ${
               deviceViewport === 'mobile'
@@ -311,21 +327,25 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             >
               <iframe
                 ref={previewIframeRef}
-                src={activePreview.url}
+                src={safePreviewUrl}
                 title="Simple Browser preview"
                 onLoad={onIframeLoad}
                 onError={onIframeError}
                 className="min-h-0 flex-1 border-0 bg-white"
-                allow="cross-origin-isolated"
-                sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
+                allow={previewProvenance?.isIsolatedRuntime ? 'cross-origin-isolated' : undefined}
+                sandbox={
+                  previewProvenance?.isIsolatedRuntime
+                    ? 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads'
+                    : 'allow-scripts allow-forms allow-modals allow-downloads'
+                }
                 data-testid="preview-iframe"
               />
             </div>
-            {previewLoadError && (
+            {effectivePreviewError && (
               <div className="absolute top-2 inset-x-4 z-20 flex items-center justify-between gap-2 rounded-[2px] bg-[#252526] border border-[#f14c4c] px-3 py-1.5 text-xs text-[#f14c4c] shadow-lg">
                 <span className="flex items-center gap-1.5">
                   <Codicon name="error" className="text-[14px]" />
-                  {previewLoadError}
+                  {effectivePreviewError}
                 </span>
                 <button
                   type="button"
@@ -336,6 +356,16 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                 </button>
               </div>
             )}
+          </div>
+        ) : effectivePreviewError ? (
+          <div className="flex h-full w-full items-center justify-center p-6">
+            <div className="max-w-md rounded-[2px] border border-[#f14c4c] bg-[#252526] p-4 text-xs text-[#f14c4c]">
+              <div className="flex items-center gap-2 font-medium">
+                <Codicon name="shield" className="text-[14px]" />
+                <span>Blocked unsafe preview URL</span>
+              </div>
+              <p className="mt-1.5 text-[#cccccc]">{effectivePreviewError}</p>
+            </div>
           </div>
         ) : staticFallbackDoc ? (
           <div

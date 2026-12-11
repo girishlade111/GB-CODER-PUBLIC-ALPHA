@@ -1775,6 +1775,9 @@ class WebContainerManager {
         }
 
         const updated = this.state.activeServers.filter((s) => s.port !== port);
+        if (updated.length === 0) {
+          this.verifiedPreviewOrigins.clear();
+        }
         const wasActive = this.state.serverPort === port;
         const nextServer = updated[updated.length - 1] ?? null;
         if (wasActive) {
@@ -2212,6 +2215,7 @@ class WebContainerManager {
     command?: string;
     args?: string[];
     cwd?: string;
+    ignoreScripts?: boolean;
     onOutput?: (chunk: string) => void;
     signal?: AbortSignal;
     timeoutMs?: number;
@@ -2229,37 +2233,58 @@ class WebContainerManager {
       return { ok: false, exitCode: -1, error: errMsg };
     }
 
-    if (this.currentInstallPromise) {
+    const owner = this.captureStartupOwner();
+    if (this.currentInstallPromise && this.currentInstallOwner && this.isStartupOwner(this.currentInstallOwner)) {
       return this.currentInstallPromise;
     }
 
-    const owner = this.captureStartupOwner();
     const pkgManager = options.command || 'npm';
     const rawArgs = options.args || getPackageManagerInstallArgs(pkgManager as any);
     const installArgs = [...rawArgs];
+    if (options.ignoreScripts && !installArgs.includes('--ignore-scripts')) {
+      installArgs.push('--ignore-scripts');
+    }
     const cwd = options.cwd || '/';
     const timeoutMs = options.timeoutMs ?? 300000;
+
+    const resolveProjectTerminalId = (): string | null => {
+      const activeId = terminalSessionManager.getActiveSessionId();
+      if (activeId) {
+        const active = terminalSessionManager.getSession(activeId);
+        if (active && !active.isDisposed && (!owner.projectId || active.projectId === owner.projectId)) {
+          return active.id;
+        }
+      }
+      if (owner.projectId) {
+        const projectSessions = terminalSessionManager.getSessionsForProject(owner.projectId);
+        if (projectSessions.length > 0) return projectSessions[0].id;
+      }
+      return null;
+    };
+
+    const emitInstallOutput = (chunk: string) => {
+      if (options.onOutput) options.onOutput(chunk);
+      if (!this.isStartupOwner(owner)) return;
+      const targetTermId = resolveProjectTerminalId();
+      if (targetTermId) {
+        terminalSessionManager.pushSystemOutput(targetTermId, chunk);
+      }
+    };
 
     const runInstall = async (): Promise<{ ok: boolean; exitCode: number; error?: string }> => {
       try {
         await container.fs.rm('/home/.npm', { recursive: true }).catch(() => {});
       } catch {}
 
+      if (!this.isStartupOwner(owner)) {
+        return { ok: false, exitCode: -1, error: 'Project switched before install started' };
+      }
+
       this.setStartupStage('installing');
       this.diagnostics.record(this.diagnosticAttempt, 'install', 'started');
 
-      const startMsg = `\r\n\x1b[36m⚡ [GB Coder] Running ${pkgManager} ${installArgs.join(' ')}...\x1b[0m\r\n`;
-      if (options.onOutput) options.onOutput(startMsg);
-      const activeTermId = terminalSessionManager.getActiveSessionId();
-      if (activeTermId) {
-        const session = terminalSessionManager.getSession(activeTermId);
-        if (session) {
-          session.outputBuffer.push(startMsg);
-          session.dataListeners.forEach((l) => {
-            try { l(startMsg); } catch {}
-          });
-        }
-      }
+      const startMsg = `\r\n\x1b[36m[GB Coder] Running ${pkgManager} ${installArgs.join(' ')}...\x1b[0m\r\n`;
+      emitInstallOutput(startMsg);
 
       let installProcess: WebContainerProcess;
       try {
@@ -2268,29 +2293,22 @@ class WebContainerManager {
       } catch (err) {
         const errMsg = `Failed to spawn ${pkgManager}: ${(err as Error)?.message || String(err)}`;
         this.diagnostics.record(this.diagnosticAttempt, 'install', 'failed', { code: 'UNKNOWN' });
-        this.setStartupStage('error', {
-          phase: 'install',
-          message: errMsg,
-          timestamp: Date.now(),
-          recoverable: true,
-          retryAction: 'retry_install',
-        });
+        if (this.isStartupOwner(owner)) {
+          this.setStartupStage('error', {
+            phase: 'install',
+            message: errMsg,
+            timestamp: Date.now(),
+            recoverable: true,
+            retryAction: 'retry_install',
+          });
+        }
         return { ok: false, exitCode: -1, error: errMsg };
       }
 
       void installProcess.output.pipeTo(
         new WritableStream({
           write: (chunk: string) => {
-            if (options.onOutput) options.onOutput(chunk);
-            if (activeTermId) {
-              const session = terminalSessionManager.getSession(activeTermId);
-              if (session) {
-                session.outputBuffer.push(chunk);
-                session.dataListeners.forEach((l) => {
-                  try { l(chunk); } catch {}
-                });
-              }
-            }
+            emitInstallOutput(chunk);
           },
         }),
       ).catch(() => {});
@@ -2324,7 +2342,9 @@ class WebContainerManager {
       try {
         const exitCode = await installProcess.exit;
         clearTimeout(timer);
-        this.currentInstallProcess = null;
+        if (this.currentInstallProcess === installProcess) {
+          this.currentInstallProcess = null;
+        }
 
         if (!this.isStartupOwner(owner)) {
           return { ok: false, exitCode: -1, error: 'Project switched during install' };
@@ -2343,35 +2363,17 @@ class WebContainerManager {
         }
 
         if (exitCode === 0) {
-          const successMsg = `\r\n\x1b[32m✔ [GB Coder] Dependencies installed successfully.\x1b[0m\r\n`;
-          if (options.onOutput) options.onOutput(successMsg);
-          if (activeTermId) {
-            const session = terminalSessionManager.getSession(activeTermId);
-            if (session) {
-              session.outputBuffer.push(successMsg);
-              session.dataListeners.forEach((l) => {
-                try { l(successMsg); } catch {}
-              });
-            }
-          }
+          const successMsg = `\r\n\x1b[32m[GB Coder] Dependencies installed successfully.\x1b[0m\r\n`;
+          emitInstallOutput(successMsg);
           this.diagnostics.record(this.diagnosticAttempt, 'install', 'succeeded');
           return { ok: true, exitCode: 0 };
         } else {
-          const failMsg = `\r\n\x1b[31m✖ [GB Coder] Dependency install exited with code ${exitCode}.\x1b[0m\r\n`;
-          if (options.onOutput) options.onOutput(failMsg);
-          if (activeTermId) {
-            const session = terminalSessionManager.getSession(activeTermId);
-            if (session) {
-              session.outputBuffer.push(failMsg);
-              session.dataListeners.forEach((l) => {
-                try { l(failMsg); } catch {}
-              });
-            }
-          }
+          const failMsg = `\r\n\x1b[31m[GB Coder] ${pkgManager} install exited with code ${exitCode}.\x1b[0m\r\n`;
+          emitInstallOutput(failMsg);
           this.diagnostics.record(this.diagnosticAttempt, 'install', 'failed', { exitCode });
           this.setStartupStage('error', {
             phase: 'install',
-            message: `npm install exited with code ${exitCode}. Check terminal logs for package errors.`,
+            message: `${pkgManager} install exited with code ${exitCode}. Check terminal logs for package errors.`,
             timestamp: Date.now(),
             recoverable: true,
             retryAction: 'retry_install',
@@ -2380,24 +2382,34 @@ class WebContainerManager {
         }
       } catch (err) {
         clearTimeout(timer);
-        this.currentInstallProcess = null;
+        if (this.currentInstallProcess === installProcess) {
+          this.currentInstallProcess = null;
+        }
         const errMsg = (err as Error)?.message || String(err);
-        this.setStartupStage('error', {
-          phase: 'install',
-          message: `Dependency install error: ${errMsg}`,
-          timestamp: Date.now(),
-          recoverable: true,
-          retryAction: 'retry_install',
-        });
+        if (this.isStartupOwner(owner)) {
+          this.setStartupStage('error', {
+            phase: 'install',
+            message: `Dependency install error: ${errMsg}`,
+            timestamp: Date.now(),
+            recoverable: true,
+            retryAction: 'retry_install',
+          });
+        }
         return { ok: false, exitCode: -1, error: errMsg };
       }
     };
 
-    this.currentInstallPromise = runInstall().finally(() => {
-      this.currentInstallPromise = null;
+    const installPromise = runInstall().finally(() => {
+      if (this.currentInstallPromise === installPromise) {
+        this.currentInstallPromise = null;
+        this.currentInstallOwner = null;
+      }
     });
 
-    return this.currentInstallPromise;
+    this.currentInstallOwner = owner;
+    this.currentInstallPromise = installPromise;
+
+    return installPromise;
   }
 
   /**
