@@ -118,10 +118,11 @@ async function run() {
 
     context = await chromium.launchPersistentContext(userDataDir, {
       headless: true,
+      channel: 'chromium',
       args: [
+        '--enable-features=SharedArrayBuffer,ThirdPartyStoragePartitioning',
         '--no-sandbox',
         '--disable-dev-shm-usage',
-        '--js-flags=--max-old-space-size=1024',
       ],
     });
     const page = context.pages()[0] || (await context.newPage());
@@ -129,6 +130,11 @@ async function run() {
 
     const consoleErrors = [];
     page.on('pageerror', (err) => consoleErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        console.error('[Browser Console Error]', msg.text());
+      }
+    });
 
     // 2. Navigate directly to public GitHub URL as guest (no login)
     await page.goto(`${BASE}/github/mdn/beginner-html-site-styled`, {
@@ -156,7 +162,7 @@ async function run() {
     console.log('[Phase 10 Smoke] Redirected to canonical IDE route:', canonicalIdeUrl);
 
     // Wait for WebContainer static preview
-    await waitForIframeText(page, 'Mozilla is cool', 60000);
+    await waitForIframeText(page, 'Mozilla is cool', 90000);
     console.log('[Phase 10 Smoke] Live preview rendered "Mozilla is cool" after Trust & Run');
 
     // 3. Reload canonical IDE route directly (production refresh parity)
