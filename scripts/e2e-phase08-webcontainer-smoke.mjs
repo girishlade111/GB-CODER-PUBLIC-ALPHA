@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import http from 'node:http';
 
 const PORT = 4197;
-const BASE = `http://127.0.0.1:${PORT}`;
+const BASE = `http://localhost:${PORT}`;
 
 function healthOk() {
   return new Promise((resolve) => {
@@ -135,6 +135,7 @@ async function run() {
 
     context = await chromium.launchPersistentContext(userDataDir, {
       headless: true,
+      channel: 'chromium',
       args: [
         '--enable-features=SharedArrayBuffer,ThirdPartyStoragePartitioning',
         '--no-sandbox',
@@ -144,6 +145,15 @@ async function run() {
 
     const errors = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      const txt = msg.text();
+      if (
+        msg.type() === 'error' ||
+        /service|worker|partition|storage|corp|coep|sandbox|localservice/i.test(txt)
+      ) {
+        console.log(`[BROWSER ${msg.type()}] ${txt}`);
+      }
+    });
     page.on('requestfailed', (req) => {
       console.log(`[BROWSER REQ FAILED] ${req.url()} (${req.failure()?.errorText})`);
     });
