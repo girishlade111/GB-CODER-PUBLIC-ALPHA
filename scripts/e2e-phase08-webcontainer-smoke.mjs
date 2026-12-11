@@ -145,31 +145,14 @@ async function run() {
 
     const errors = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
-    page.on('console', (msg) => {
-      const txt = msg.text();
-      if (
-        msg.type() === 'error' ||
-        /service|worker|partition|storage|corp|coep|sandbox|localservice/i.test(txt)
-      ) {
-        console.log(`[BROWSER ${msg.type()}] ${txt}`);
-      }
-    });
     page.on('requestfailed', (req) => {
-      console.log(`[BROWSER REQ FAILED] ${req.url()} (${req.failure()?.errorText})`);
-    });
-    page.on('response', (res) => {
-      if (res.status() >= 400) {
-        console.log(`[BROWSER HTTP ${res.status()}] ${res.url()}`);
-      } else if (!res.url().startsWith(BASE)) {
-        console.log(`[EXT HTTP ${res.status()}] ${res.url()}`);
+      if (!req.url().includes('_vercel/insights')) {
+        console.log(`[BROWSER REQ FAILED] ${req.url()} (${req.failure()?.errorText})`);
       }
     });
-    page.on('frameattached', (frame) => {
-      console.log(`[FRAME ATTACHED] ${frame.url()}`);
-    });
-    page.on('framenavigated', (frame) => {
-      if (frame !== page.mainFrame()) {
-        console.log(`[FRAME NAVIGATED] ${frame.url()}`);
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && !msg.text().includes('_vercel/insights')) {
+        console.log(`[BROWSER error] ${msg.text()}`);
       }
     });
 
