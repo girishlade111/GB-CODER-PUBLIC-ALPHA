@@ -8,6 +8,7 @@
 import type { EditorStyle } from '../projects/projectDatabase';
 import type { ProjectFile, ProjectType } from '../../types/files';
 import type { StoredWorkspace } from '../vscodeWorkspaceStore';
+import type { CollectionMembershipRecord, CollectionRecord } from '../collections/collectionTypes';
 
 /** Formal schema version for the backup archive format. */
 export const BACKUP_FORMAT_NAME = 'gb-coder-backup' as const;
@@ -64,8 +65,16 @@ export interface BackupManifest {
   exportedFileCount: number;
   workspaceIncluded: boolean;
   preferencesIncluded: boolean;
+  collectionsIncluded?: boolean;
+  exportedCollectionCount?: number;
   integrityAlgorithm: typeof BACKUP_INTEGRITY_ALGORITHM;
   projects: BackupProjectMeta[];
+}
+
+export interface BackupCollectionsPayload {
+  version: 1;
+  collections: CollectionRecord[];
+  items: CollectionMembershipRecord[];
 }
 
 /** Map of relative file paths in the ZIP archive to their SHA-256 hex string. */
@@ -81,6 +90,7 @@ export interface BackupProjectPayload {
 export interface BackupData {
   manifest: BackupManifest;
   projects: BackupProjectPayload[];
+  collections?: BackupCollectionsPayload | null;
   workspace?: StoredWorkspace | null;
   preferences?: Record<string, string>;
   checksums: BackupChecksums;
@@ -112,6 +122,8 @@ export interface RestorePlan {
   restoreWorkspace: boolean;
   hasPreferences: boolean;
   restorePreferences: boolean;
+  hasCollections?: boolean;
+  exportedCollectionCount?: number;
   totalFilesToRestore: number;
   conflictsCount: number;
 }
@@ -131,6 +143,7 @@ export interface RestoreExecutionResult {
   restoredProjectCount: number;
   restoredFileCount: number;
   restoredProjects: Array<{ id: string; name: string }>;
+  restoredCollectionCount?: number;
   restoredWorkspace: boolean;
   restoredPreferences: boolean;
   errors?: string[];

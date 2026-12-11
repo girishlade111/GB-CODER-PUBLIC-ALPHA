@@ -9,6 +9,7 @@
  */
 
 import { listProjects, readProjectFiles } from '../projects/projectDatabase';
+import { listCollectionItems, listCollections } from '../collections/collectionDatabase';
 import { loadWorkspace } from '../vscodeWorkspaceStore';
 import {
   ALLOWLISTED_PREFERENCE_KEYS,
@@ -16,6 +17,7 @@ import {
   BACKUP_FORMAT_VERSION,
   BACKUP_INTEGRITY_ALGORITHM,
   type BackupChecksums,
+  type BackupCollectionsPayload,
   type BackupExportResult,
   type BackupManifest,
   type BackupProgressCallback,
@@ -143,6 +145,11 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     hasPreferences = Object.keys(preferences).length > 0;
   }
 
+  // Read local collections (private local-first metadata & memberships)
+  const collections = await listCollections();
+  const collectionItems = collections.length > 0 ? await listCollectionItems() : [];
+  const hasCollections = collections.length > 0;
+
   // Build manifest
   const now = Date.now();
   const exportedAtIso = new Date(now).toISOString();
@@ -161,6 +168,8 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     exportedFileCount: totalFilesCount,
     workspaceIncluded: hasWorkspace,
     preferencesIncluded: hasPreferences,
+    collectionsIncluded: hasCollections,
+    exportedCollectionCount: collections.length,
     integrityAlgorithm: BACKUP_INTEGRITY_ALGORITHM,
     projects: projectEntries.map((pe) => pe.meta),
   };
@@ -207,6 +216,19 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     const prefPath = 'preferences/settings.json';
     zip.file(prefPath, prefJson);
     checksums[prefPath] = await computeSha256(prefJson);
+  }
+
+  // 3b. Collections metadata & project memberships (when present)
+  if (hasCollections) {
+    const collectionsPayload: BackupCollectionsPayload = {
+      version: 1,
+      collections,
+      items: collectionItems,
+    };
+    const collectionsJson = JSON.stringify(collectionsPayload, null, 2);
+    const collectionsPath = 'collections/index.json';
+    zip.file(collectionsPath, collectionsJson);
+    checksums[collectionsPath] = await computeSha256(collectionsJson);
   }
 
   // 4. Checksums manifest

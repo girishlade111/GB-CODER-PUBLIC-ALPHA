@@ -57,6 +57,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const [isRestoring, setIsRestoring] = useState(false);
   const [restoreWorkspace, setRestoreWorkspace] = useState(false);
   const [restorePreferences, setRestorePreferences] = useState(false);
+  const [restoreCollections, setRestoreCollections] = useState(true);
   const [restoreResult, setRestoreResult] = useState<RestoreExecutionResult | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -123,6 +124,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       setAnalysis(parsedAnalysis);
       setRestoreWorkspace(false);
       setRestorePreferences(false);
+      setRestoreCollections(Boolean(parsedAnalysis.plan.hasCollections));
     } catch (err) {
       setRestoreError((err as Error).message || 'Failed to read or validate archive.');
     } finally {
@@ -143,6 +145,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       const result = await executeRestorePlan(analysis, {
         restoreWorkspace,
         restorePreferences,
+        restoreCollections,
       });
       setRestoreResult(result);
       if (result.success && onRestored) {
@@ -324,7 +327,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                     <div>
                       <p className="text-sm font-semibold">Backup downloaded successfully!</p>
                       <p className="text-xs text-emerald-400/80 mt-0.5">
-                        {exportResult.filename} ({formatBytes(exportResult.sizeBytes)} • {exportResult.projectCount} projects • {exportResult.fileCount} files)
+                        {exportResult.filename} ({formatBytes(exportResult.sizeBytes)} · {exportResult.projectCount} projects · {exportResult.fileCount} files{exportResult.manifest.exportedCollectionCount ? ` · ${exportResult.manifest.exportedCollectionCount} collections` : ''})
                       </p>
                     </div>
                   </div>
@@ -489,6 +492,20 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
                   {/* Optional Restorations */}
                   <div className="space-y-2 pt-1">
+                    {analysis.plan.hasCollections && (
+                      <label className="flex items-center gap-2 text-xs text-content-secondary cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={restoreCollections}
+                          onChange={(e) => setRestoreCollections(e.target.checked)}
+                          data-testid="checkbox-restore-collections"
+                          className="rounded border-stroke-subtle text-accent focus:ring-accent"
+                        />
+                        <span>
+                          Restore {analysis.plan.exportedCollectionCount || 0} project collection(s)
+                        </span>
+                      </label>
+                    )}
                     {analysis.plan.hasWorkspace && (
                       <label className="flex items-center gap-2 text-xs text-content-secondary cursor-pointer">
                         <input
@@ -554,7 +571,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                     <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400 mb-2" />
                     <h3 className="text-base font-semibold">Restore Completed Successfully!</h3>
                     <p className="text-xs text-emerald-400/80 mt-1">
-                      Restored {restoreResult.restoredProjectCount} project(s) and {restoreResult.restoredFileCount} files to your browser storage.
+                      Restored {restoreResult.restoredProjectCount} project(s) and {restoreResult.restoredFileCount} files{restoreResult.restoredCollectionCount ? ` across ${restoreResult.restoredCollectionCount} collection(s)` : ''} to your browser storage.
                     </p>
                   </div>
 

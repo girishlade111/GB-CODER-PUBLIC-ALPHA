@@ -7,6 +7,14 @@
  */
 
 import { getProject, listProjects, readProjectFiles, restoreProject, type EditorStyle, type ProjectRecord } from '../projects/projectDatabase';
+import { listCollections, restoreCollectionsBatch } from '../collections/collectionDatabase';
+import {
+  sanitizeCollectionColor,
+  sanitizeCollectionDescription,
+  sanitizeCollectionIcon,
+  type CollectionMembershipRecord,
+  type CollectionRecord,
+} from '../collections/collectionTypes';
 import { saveWorkspace, type StoredWorkspace } from '../vscodeWorkspaceStore';
 import {
   ALLOWLISTED_PREFERENCE_KEYS,
@@ -16,6 +24,7 @@ import {
   BACKUP_MAX_FILES_COUNT,
   BACKUP_MAX_UNCOMPRESSED_BYTES,
   type BackupChecksums,
+  type BackupCollectionsPayload,
   type BackupData,
   type BackupManifest,
   type BackupProjectPayload,
@@ -207,9 +216,31 @@ export async function analyzeBackupArchive(
     }
   }
 
+  // 6b. Extract optional collections index
+  let collectionsPayload: BackupCollectionsPayload | null = null;
+  const collectionsEntry = loadedZip.file('collections/index.json');
+  if (collectionsEntry) {
+    try {
+      const colRaw = await collectionsEntry.async('string');
+      const parsedCols = safeJsonParse<Partial<BackupCollectionsPayload>>(colRaw);
+      if (Array.isArray(parsedCols.collections) && Array.isArray(parsedCols.items)) {
+        collectionsPayload = {
+          version: 1,
+          collections: parsedCols.collections,
+          items: parsedCols.items,
+        };
+      } else {
+        warnings.push('Optional collections index had invalid shape; skipped.');
+      }
+    } catch {
+      warnings.push('Optional collections index was invalid; skipped.');
+    }
+  }
+
   const rawArchiveData: BackupData = {
     manifest,
     projects: projectPayloads,
+    collections: collectionsPayload,
     workspace,
     preferences,
     checksums,
@@ -277,6 +308,8 @@ export async function analyzeBackupArchive(
     restoreWorkspace: false, // Default: keep existing workspace untouched
     hasPreferences: Boolean(preferences && Object.keys(preferences).length > 0),
     restorePreferences: false, // Default: keep existing preferences untouched
+    hasCollections: Boolean(collectionsPayload && collectionsPayload.collections.length > 0),
+    exportedCollectionCount: collectionsPayload?.collections.length ?? 0,
     totalFilesToRestore,
     conflictsCount,
   };
@@ -292,6 +325,7 @@ export async function analyzeBackupArchive(
 export interface RestoreOptions {
   restoreWorkspace?: boolean;
   restorePreferences?: boolean;
+  restoreCollections?: boolean;
 }
 
 /**
@@ -304,11 +338,14 @@ export async function executeRestorePlan(
   const { plan, rawArchiveData } = analysis;
   const errors: string[] = [];
   const restoredProjects: Array<{ id: string; name: string }> = [];
+  const projectIdRemap = new Map<string, string>();
+  const skippedProjectIds = new Set<string>();
   let totalFilesRestored = 0;
 
   // 1. Restore projects to IndexedDB in isolated transactions
   for (const planProj of plan.projects) {
     if (planProj.action === 'skip') {
+      skippedProjectIds.add(planProj.originalId);
       continue;
     }
 
@@ -341,7 +378,92 @@ export async function executeRestorePlan(
     }
 
     restoredProjects.push({ id: verifiedRecord.id, name: verifiedRecord.name });
+    projectIdRemap.set(planProj.originalId, verifiedRecord.id);
     totalFilesRestored += verifiedFiles.length;
+  }
+
+  // 1b. Restore local collections (if included in archive) with remapped project IDs
+  let restoredCollectionCount = 0;
+  if (
+    options.restoreCollections !== false &&
+    rawArchiveData.collections &&
+    rawArchiveData.collections.collections.length > 0
+  ) {
+    try {
+      const existingCollections = await listCollections();
+      const existingColIds = new Set(existingCollections.map((c) => c.id));
+      const existingColNames = new Set(
+        existingCollections.map((c) => c.name.trim().toLowerCase()),
+      );
+
+      const colIdRemap = new Map<string, string>();
+      const colsToRestore: CollectionRecord[] = [];
+      const now = Date.now();
+
+      for (const rawCol of rawArchiveData.collections.collections) {
+        if (!rawCol || typeof rawCol.id !== 'string' || typeof rawCol.name !== 'string') continue;
+        const isConflict = existingColIds.has(rawCol.id);
+        let targetColId = rawCol.id;
+        let targetName = rawCol.name.trim() || 'Restored Collection';
+
+        if (isConflict) {
+          targetColId = createNewId();
+          let candidateName = `${targetName} (Restored)`;
+          let counter = 2;
+          while (existingColNames.has(candidateName.toLowerCase())) {
+            candidateName = `${targetName} (Restored ${counter})`;
+            counter += 1;
+          }
+          targetName = candidateName;
+        }
+
+        existingColIds.add(targetColId);
+        existingColNames.add(targetName.toLowerCase());
+        colIdRemap.set(rawCol.id, targetColId);
+
+        colsToRestore.push({
+          id: targetColId,
+          name: targetName,
+          description: sanitizeCollectionDescription(rawCol.description ?? ''),
+          icon: sanitizeCollectionIcon(rawCol.icon),
+          color: sanitizeCollectionColor(rawCol.color),
+          visibility: 'private',
+          publicSlug: null,
+          cloudId: null,
+          lastSyncedAt: null,
+          createdAt: typeof rawCol.createdAt === 'number' ? rawCol.createdAt : now,
+          updatedAt: now,
+        });
+      }
+
+      const itemsToRestore: CollectionMembershipRecord[] = [];
+      for (const rawItem of rawArchiveData.collections.items) {
+        if (!rawItem || typeof rawItem.collectionId !== 'string' || typeof rawItem.projectId !== 'string') {
+          continue;
+        }
+        const mappedCollectionId = colIdRemap.get(rawItem.collectionId);
+        if (!mappedCollectionId || skippedProjectIds.has(rawItem.projectId)) continue;
+        const mappedProjectId = projectIdRemap.get(rawItem.projectId) ?? rawItem.projectId;
+        itemsToRestore.push({
+          collectionId: mappedCollectionId,
+          projectId: mappedProjectId,
+          addedAt: typeof rawItem.addedAt === 'number' ? rawItem.addedAt : now,
+          position: typeof rawItem.position === 'number' ? rawItem.position : 0,
+          publishable: false,
+        });
+      }
+
+      if (colsToRestore.length > 0) {
+        const ok = await restoreCollectionsBatch(colsToRestore, itemsToRestore);
+        if (ok) {
+          restoredCollectionCount = colsToRestore.length;
+        } else {
+          errors.push('Failed to restore collections to local database.');
+        }
+      }
+    } catch (err) {
+      errors.push(`Failed to restore collections: ${(err as Error).message}`);
+    }
   }
 
   // 2. Optional: Restore VS Code workspace
@@ -388,6 +510,7 @@ export async function executeRestorePlan(
   return {
     success: errors.length === 0,
     restoredProjectCount: restoredProjects.length,
+    restoredCollectionCount,
     restoredFileCount: totalFilesRestored,
     restoredProjects,
     restoredWorkspace,
