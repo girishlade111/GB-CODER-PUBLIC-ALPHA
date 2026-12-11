@@ -135,6 +135,11 @@ async function run() {
         console.error('[Browser Console Error]', msg.text());
       }
     });
+    page.on('response', (res) => {
+      if (res.status() >= 400) {
+        console.error('[HTTP >= 400]', res.status(), res.url());
+      }
+    });
 
     // 2. Navigate directly to public GitHub URL as guest (no login)
     await page.goto(`${BASE}/github/mdn/beginner-html-site-styled`, {
@@ -162,7 +167,23 @@ async function run() {
     console.log('[Phase 10 Smoke] Redirected to canonical IDE route:', canonicalIdeUrl);
 
     // Wait for WebContainer static preview
-    await waitForIframeText(page, 'Mozilla is cool', 90000);
+    try {
+      await waitForIframeText(page, 'Mozilla is cool', 90000);
+    } catch (err) {
+      const diag = await page.evaluate(() => ({
+        url: window.location.href,
+        crossOriginIsolated: window.crossOriginIsolated,
+        bodyText: document.body?.innerText?.slice(0, 1200),
+        iframeCount: document.querySelectorAll('iframe').length,
+        iframeSrcs: Array.from(document.querySelectorAll('iframe')).map((i) => ({
+          src: i.getAttribute('src'),
+          testId: i.getAttribute('data-testid'),
+          hasSrcdoc: Boolean(i.getAttribute('srcdoc')),
+        })),
+      })).catch(() => ({}));
+      console.error('[Phase 10 Smoke] Timeout diagnostics:', JSON.stringify(diag, null, 2));
+      throw err;
+    }
     console.log('[Phase 10 Smoke] Live preview rendered "Mozilla is cool" after Trust & Run');
 
     // 3. Reload canonical IDE route directly (production refresh parity)
