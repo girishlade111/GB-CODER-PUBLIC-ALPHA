@@ -334,7 +334,9 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                 className="min-h-0 flex-1 border-0 bg-white"
                 allow={previewProvenance?.isIsolatedRuntime ? 'cross-origin-isolated' : undefined}
                 sandbox={
-                  previewProvenance?.isIsolatedRuntime
+                  previewProvenance?.requiresUnsandboxedServiceWorker
+                    ? undefined
+                    : previewProvenance?.isIsolatedRuntime
                     ? 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads'
                     : 'allow-scripts allow-forms allow-modals allow-downloads'
                 }

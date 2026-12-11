@@ -62,6 +62,7 @@ export function isSafePreviewUrl(rawUrl: string | null | undefined, hostOrigin?:
 export interface PreviewProvenanceResult {
   allowed: boolean;
   isIsolatedRuntime: boolean;
+  requiresUnsandboxedServiceWorker: boolean;
   origin: string | null;
   reason?: string;
 }
@@ -71,7 +72,8 @@ export interface PreviewProvenanceResult {
  * session's registered runtime server origins and known isolated runtime hosts.
  *
  * Privileged iframe capabilities (`allow="cross-origin-isolated"` and
- * `allow-same-origin`) should only be granted when `isIsolatedRuntime === true`.
+ * unsandboxed ServiceWorker registration for `.localservice`) are only granted
+ * when provenance matches an active session's verified WebContainer origin.
  */
 export function evaluatePreviewProvenance(
   rawUrl: string | null | undefined,
@@ -79,20 +81,33 @@ export function evaluatePreviewProvenance(
   hostOrigin?: string | null,
 ): PreviewProvenanceResult {
   if (!rawUrl || typeof rawUrl !== 'string') {
-    return { allowed: false, isIsolatedRuntime: false, origin: null, reason: 'Empty preview URL.' };
+    return {
+      allowed: false,
+      isIsolatedRuntime: false,
+      requiresUnsandboxedServiceWorker: false,
+      origin: null,
+      reason: 'Empty preview URL.',
+    };
   }
 
   let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
   } catch {
-    return { allowed: false, isIsolatedRuntime: false, origin: null, reason: 'Malformed preview URL.' };
+    return {
+      allowed: false,
+      isIsolatedRuntime: false,
+      requiresUnsandboxedServiceWorker: false,
+      origin: null,
+      reason: 'Malformed preview URL.',
+    };
   }
 
   if (parsed.username || parsed.password) {
     return {
       allowed: false,
       isIsolatedRuntime: false,
+      requiresUnsandboxedServiceWorker: false,
       origin: null,
       reason: 'Preview URLs with embedded credentials are blocked.',
     };
@@ -102,6 +117,7 @@ export function evaluatePreviewProvenance(
     return {
       allowed: false,
       isIsolatedRuntime: false,
+      requiresUnsandboxedServiceWorker: false,
       origin: parsed.origin,
       reason: 'Preview URL cannot share the host application origin.',
     };
@@ -112,6 +128,7 @@ export function evaluatePreviewProvenance(
     return {
       allowed: false,
       isIsolatedRuntime: false,
+      requiresUnsandboxedServiceWorker: false,
       origin: null,
       reason: 'Preview URL must use HTTPS or loopback HTTP.',
     };
@@ -132,6 +149,7 @@ export function evaluatePreviewProvenance(
     return {
       allowed: false,
       isIsolatedRuntime: false,
+      requiresUnsandboxedServiceWorker: false,
       origin: parsed.origin,
       reason: 'Preview URL does not match an active runtime server for the current project session.',
     };
@@ -142,6 +160,7 @@ export function evaluatePreviewProvenance(
   return {
     allowed: true,
     isIsolatedRuntime,
+    requiresUnsandboxedServiceWorker: originRegistered && isolatedHost,
     origin: parsed.origin,
   };
 }
