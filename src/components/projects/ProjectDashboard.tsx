@@ -51,6 +51,12 @@ import DashboardShell from './DashboardShell';
 import { CloudProjectCardItem, LocalProjectCardItem } from './ProjectCardItem';
 import DashboardCollectionsView from './DashboardCollectionsView';
 import DashboardSettingsView from './DashboardSettingsView';
+import { ProjectCollectionsDialog } from './CollectionModals';
+import { useCollections } from '../../hooks/useCollections';
+import {
+  createCollection,
+  setProjectCollections,
+} from '../../services/collections/collectionDatabase';
 import {
   FEATURED_WEBSITE_TEMPLATES,
   FRAMEWORK_STARTERS,
@@ -76,7 +82,13 @@ interface ProjectDashboardProps {
   /** Distinguishes "still reading the database" from "there is nothing there". */
   isLoading: boolean;
   activeSection?: DashboardSection;
+  activeCollectionId?: string | null;
+  publicCollectionSlug?: string | null;
+  invalidCollectionRawId?: string | null;
   onNavigateSection?: (section: DashboardSection) => void;
+  onSelectCollection?: (collectionId: string) => void;
+  onBackToCollections?: () => void;
+  onOpenPublicCollection?: (slug: string) => void;
   onCreate: (starter?: FrameworkStarterSpec) => void;
   onCreateFromWebsiteTemplate?: (template: CodeTemplate) => void;
   onCreateFromWebsiteTemplateId?: (templateId: string) => void;
@@ -93,7 +105,13 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   projects,
   isLoading,
   activeSection = 'home',
+  activeCollectionId = null,
+  publicCollectionSlug = null,
+  invalidCollectionRawId = null,
   onNavigateSection,
+  onSelectCollection,
+  onBackToCollections,
+  onOpenPublicCollection,
   onCreate,
   onCreateFromWebsiteTemplate,
   onCreateFromWebsiteTemplateId,
@@ -104,18 +122,73 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   onProjectsChanged,
 }) => {
   const { user: authUser, signInWithGitHub } = useAuth();
+  const {
+    collections,
+    membershipsByCollection,
+    collectionsByProject,
+    isLoading: isCollectionsLoading,
+    error: collectionsLoadError,
+    refreshCollections,
+  } = useCollections();
+
   const [internalSection, setInternalSection] = useState<DashboardSection>(activeSection);
+  const [internalCollectionId, setInternalCollectionId] = useState<string | null>(activeCollectionId);
+  const [internalPublicSlug, setInternalPublicSlug] = useState<string | null>(publicCollectionSlug);
   const currentSection = onNavigateSection ? activeSection : internalSection;
+  const currentCollectionId = onSelectCollection ? activeCollectionId : internalCollectionId;
+  const currentPublicSlug = onOpenPublicCollection ? publicCollectionSlug : internalPublicSlug;
+
   const navigateSection = useCallback(
     (next: DashboardSection) => {
       if (onNavigateSection) {
         onNavigateSection(next);
       } else {
+        setInternalCollectionId(null);
+        setInternalPublicSlug(null);
         setInternalSection(next);
       }
     },
     [onNavigateSection],
   );
+
+  const handleSelectCollection = useCallback(
+    (collectionId: string) => {
+      if (onSelectCollection) {
+        onSelectCollection(collectionId);
+      } else {
+        setInternalSection('collections');
+        setInternalPublicSlug(null);
+        setInternalCollectionId(collectionId);
+      }
+    },
+    [onSelectCollection],
+  );
+
+  const handleBackToCollections = useCallback(() => {
+    if (onBackToCollections) {
+      onBackToCollections();
+    } else {
+      setInternalSection('collections');
+      setInternalPublicSlug(null);
+      setInternalCollectionId(null);
+    }
+  }, [onBackToCollections]);
+
+  const handleOpenPublicCollection = useCallback(
+    (slug: string) => {
+      if (onOpenPublicCollection) {
+        onOpenPublicCollection(slug);
+      } else {
+        setInternalSection('collections');
+        setInternalCollectionId(null);
+        setInternalPublicSlug(slug);
+      }
+    },
+    [onOpenPublicCollection],
+  );
+
+  const [projectForCollections, setProjectForCollections] = useState<ProjectRecord | null>(null);
+  const [isSavingProjectCollections, setIsSavingProjectCollections] = useState(false);
 
   // Storage Tab: 'local' | 'cloud'
   const [activeTab, setActiveTab] = useState<'local' | 'cloud'>('local');
@@ -654,6 +727,11 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           onDuplicate={(proj, e) => void handleDuplicate(proj, e)}
           onExportZip={(proj, e) => void handleExportZip(proj, e)}
           onSaveToCloud={(proj, e) => void handleSaveToCloud(proj, e)}
+          onManageCollections={(proj, e) => {
+            e.stopPropagation();
+            setProjectForCollections(proj);
+          }}
+          collectionCount={(collectionsByProject.get(project.id) ?? []).length}
           onRequestDelete={(id) => setPendingDeleteId(id)}
           onConfirmDelete={(proj) => void handleConfirmDelete(proj)}
           onCancelDelete={() => setPendingDeleteId(null)}
@@ -1298,12 +1376,34 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       projectSearch={searchQuery}
       onProjectSearchChange={setSearchQuery}
       localProjectCount={projects.length}
+      collectionCount={collections.length}
     >
       {currentSection === 'projects' && renderProjectsPage()}
       {currentSection === 'collections' && (
         <DashboardCollectionsView
+          projects={projects}
+          cloudProjects={cloudProjects}
+          collections={collections}
+          membershipsByCollection={membershipsByCollection}
+          collectionsByProject={collectionsByProject}
+          isLoading={isCollectionsLoading}
+          loadError={collectionsLoadError}
+          activeCollectionId={currentCollectionId}
+          publicSlug={currentPublicSlug}
+          invalidCollectionRawId={invalidCollectionRawId}
+          isAuthenticated={Boolean(authUser)}
+          onSignIn={() => void signInWithGitHub('/app/collections')}
+          onSelectCollection={handleSelectCollection}
+          onBackToCollections={handleBackToCollections}
+          onOpenPublicCollection={handleOpenPublicCollection}
           onOpenProjects={() => navigateSection('projects')}
-          onCreateNew={() => onCreate()}
+          onOpenProject={onOpen}
+          onDeleteProject={onDelete}
+          onCreateNewProject={() => onCreate()}
+          onManageProjectCollections={(proj) => setProjectForCollections(proj)}
+          onProjectsChanged={onProjectsChanged}
+          onRefreshCollections={refreshCollections}
+          onRefreshCloudProjects={refreshCloudProjects}
         />
       )}
       {currentSection === 'templates' && (
@@ -1361,10 +1461,48 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             onClose={() => setShowBackupModal(false)}
             projects={projects}
             initialTab={backupTab}
-            onRestored={onProjectsChanged}
+            onRestored={() => {
+              onProjectsChanged?.();
+              void refreshCollections();
+            }}
           />
         </Suspense>
       )}
+
+      {/* Assign Project to Collections Modal */}
+      <ProjectCollectionsDialog
+        isOpen={Boolean(projectForCollections)}
+        project={projectForCollections}
+        collections={collections}
+        assignedCollectionIds={
+          projectForCollections
+            ? (collectionsByProject.get(projectForCollections.id) ?? []).map((c) => c.id)
+            : []
+        }
+        isSaving={isSavingProjectCollections}
+        onClose={() => setProjectForCollections(null)}
+        onQuickCreateCollection={async (colName) => {
+          const created = await createCollection({ name: colName });
+          if (created) await refreshCollections();
+          return created;
+        }}
+        onSaveAssignments={async (collectionIds) => {
+          if (!projectForCollections) return;
+          setIsSavingProjectCollections(true);
+          try {
+            const ok = await setProjectCollections(projectForCollections.id, collectionIds);
+            if (ok) {
+              toast.success(`Updated collections for "${projectForCollections.name}".`);
+              setProjectForCollections(null);
+              await refreshCollections();
+            } else {
+              toast.error('Failed to update project collections.');
+            }
+          } finally {
+            setIsSavingProjectCollections(false);
+          }
+        }}
+      />
 
       {/* GitHub Repo Browser Modal */}
       {showGitHubBrowser && (
