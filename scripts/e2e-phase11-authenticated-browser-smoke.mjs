@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
 
-const PORT = 4198;
+const PORT = 4197;
 const BASE = `http://localhost:${PORT}`;
 
 function loadCredentials() {
@@ -80,26 +80,20 @@ function httpGet(url) {
   });
 }
 
-async function startViteServer() {
-  const existing = await httpGet(`${BASE}/app/`).catch(() => null);
-  if (existing && existing.statusCode && existing.statusCode < 500) {
+async function startPreviewServer() {
+  const existing = await httpGet(`${BASE}/api/health`).catch(() => null);
+  if (existing && existing.statusCode === 200) {
     return null;
   }
-  const isWin = process.platform === 'win32';
-  const viteBin = join(process.cwd(), 'node_modules', '.bin', isWin ? 'vite.cmd' : 'vite');
-  const child = spawn(
-    isWin ? 'cmd.exe' : viteBin,
-    isWin ? ['/c', viteBin, '--port', String(PORT), '--strictPort'] : ['--port', String(PORT), '--strictPort'],
-    {
-      cwd: process.cwd(),
-      stdio: 'ignore',
-    },
-  );
-  const deadline = Date.now() + 30000;
+  const child = spawn('node', ['scripts/preview-combined.mjs', `--port=${PORT}`], {
+    cwd: process.cwd(),
+    stdio: 'ignore',
+  });
+  const deadline = Date.now() + 25000;
   while (Date.now() < deadline) {
     try {
-      const res = await httpGet(`${BASE}/app/`);
-      if (res.statusCode && res.statusCode < 500) return child;
+      const res = await httpGet(`${BASE}/api/health`);
+      if (res.statusCode === 200) return child;
     } catch {
       // retry
     }
@@ -110,7 +104,7 @@ async function startViteServer() {
   } catch {
     // ignore
   }
-  throw new Error('Vite dev server failed to start within 30s');
+  throw new Error('Combined preview server failed to start within 25s');
 }
 
 async function run() {
@@ -119,12 +113,17 @@ async function run() {
   const userDataDir = mkdtempSync(join(tmpdir(), 'gb-smoke-p11-'));
 
   try {
-    server = await startViteServer();
-    console.log('[Phase 11 Smoke] Vite dev server ready on', BASE);
+    server = await startPreviewServer();
+    console.log('[Phase 11 Smoke] Preview server ready on', BASE);
 
     context = await chromium.launchPersistentContext(userDataDir, {
       headless: true,
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+      channel: 'chromium',
+      args: [
+        '--enable-features=SharedArrayBuffer,ThirdPartyStoragePartitioning',
+        '--no-sandbox',
+        '--disable-dev-shm-usage',
+      ],
     });
     const page = context.pages()[0] || (await context.newPage());
 
