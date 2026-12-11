@@ -68,6 +68,16 @@ async function handlePublicGitHubArchive(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
+  if (
+    (req.headers && req.headers.authorization) ||
+    (req.query && typeof req.query.token === 'string' && req.query.token.trim().length > 0)
+  ) {
+    return res.status(403).json({
+      error: 'Private repository credentials must not be sent through the public archive relay.',
+      code: 'PRIVATE_TOKEN_FORBIDDEN',
+    })
+  }
+
   const rate = checkArchiveRateLimit(req)
   if (!rate.allowed) {
     res.setHeader('Retry-After', String(rate.retryAfter))

@@ -166,8 +166,14 @@ serve(async (req: Request) => {
       }
 
       const body = await req.json().catch(() => ({}));
-      const returnPath = typeof body.returnPath === 'string' && body.returnPath.startsWith('/app')
-        ? body.returnPath
+      const rawReturnPath = typeof body.returnPath === 'string' ? body.returnPath.trim() : '';
+      const returnPath = (
+        rawReturnPath.startsWith('/app') &&
+        !rawReturnPath.includes('//') &&
+        !rawReturnPath.includes('\\') &&
+        !rawReturnPath.includes('..')
+      )
+        ? rawReturnPath
         : '/app';
 
       const state = generateRandomString(32);
@@ -352,7 +358,7 @@ serve(async (req: Request) => {
 
       const { data: authRecord } = await serviceClient
         .from('github_app_authorizations')
-        .select('github_user_id, github_username, token_expires_at, scope, installation_id')
+        .select('github_user_id, github_username, token_expires_at, refresh_token_expires_at, refresh_token_encrypted, scope, installation_id')
         .eq('user_id', user.id)
         .order('updated_at', { ascending: false })
         .limit(1)
@@ -366,6 +372,11 @@ serve(async (req: Request) => {
       }
 
       const isExpired = new Date(authRecord.token_expires_at).getTime() < Date.now();
+      const hasRefreshToken = Boolean(authRecord.refresh_token_encrypted);
+      const isRefreshExpired = authRecord.refresh_token_expires_at
+        ? new Date(authRecord.refresh_token_expires_at).getTime() < Date.now()
+        : false;
+      const needsReconnect = isExpired && (!hasRefreshToken || isRefreshExpired);
 
       return new Response(
         JSON.stringify({
@@ -373,7 +384,11 @@ serve(async (req: Request) => {
           githubUserId: authRecord.github_user_id,
           githubUsername: authRecord.github_username,
           tokenExpiresAt: authRecord.token_expires_at,
+          refreshTokenExpiresAt: authRecord.refresh_token_expires_at || null,
           isExpired,
+          hasRefreshToken,
+          isRefreshExpired,
+          needsReconnect,
           scope: authRecord.scope,
           installationId: authRecord.installation_id,
         }),
@@ -414,8 +429,26 @@ serve(async (req: Request) => {
         .single();
 
       if (recordError || !authRecord || !authRecord.refresh_token_encrypted) {
-        return new Response(JSON.stringify({ error: 'No refreshable authorization found' }), {
+        return new Response(JSON.stringify({
+          error: 'No refreshable authorization found',
+          code: 'NO_REFRESH_TOKEN',
+          needsReconnect: true,
+        }), {
           status: 404,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (
+        authRecord.refresh_token_expires_at &&
+        new Date(authRecord.refresh_token_expires_at).getTime() < Date.now()
+      ) {
+        return new Response(JSON.stringify({
+          error: 'GitHub refresh token expired. Please reconnect your GitHub account.',
+          code: 'REFRESH_EXPIRED',
+          needsReconnect: true,
+        }), {
+          status: 401,
           headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
         });
       }
@@ -485,8 +518,13 @@ serve(async (req: Request) => {
             .from('github_app_authorizations')
             .update({ refreshing_until: null })
             .eq('id', authRecord.id);
-          return new Response(JSON.stringify({ error: refreshData.error_description || 'Refresh failed' }), {
-            status: 400,
+          const errCode = refreshData.error === 'bad_refresh_token' ? 'REFRESH_REVOKED' : 'REFRESH_FAILED';
+          return new Response(JSON.stringify({
+            error: refreshData.error_description || 'Refresh failed',
+            code: errCode,
+            needsReconnect: true,
+          }), {
+            status: refreshData.error === 'bad_refresh_token' ? 401 : 400,
             headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
           });
         }

@@ -38,6 +38,8 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Expose-Headers':
+    'link, x-github-sso, x-oauth-scopes, retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset, x-ratelimit-used, x-ratelimit-resource, content-type',
 };
 
 /** Parse secretKey supporting 64-character hex, 44-character base64, or raw 32-byte string */
@@ -94,28 +96,49 @@ interface RouteRule {
   allowedMethods: string[];
 }
 
+const ALLOWED_ARCHIVE_REDIRECT_HOSTS = new Set(['api.github.com', 'codeload.github.com']);
+const MAX_ARCHIVE_REDIRECTS = 2;
+
+function isTrustedArchiveRedirect(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return ALLOWED_ARCHIVE_REDIRECT_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 /** Allowed GitHub REST API route rules with explicit HTTP method restrictions */
 const ROUTE_RULES: RouteRule[] = [
-  // 1. Current authenticated user profile
+  // 1. Current authenticated user profile & rate limit
   { pattern: /^\/user$/, allowedMethods: ['GET'] },
-  // 2. Repositories list for the user (least-privilege read-only)
+  { pattern: /^\/rate_limit$/, allowedMethods: ['GET'] },
+  // 2. Repositories & organizations list for the user (least-privilege read-only)
   { pattern: /^\/user\/repos(\?.*)?$/, allowedMethods: ['GET'] },
+  { pattern: /^\/user\/orgs(\?.*)?$/, allowedMethods: ['GET'] },
+  { pattern: /^\/orgs\/[a-zA-Z0-9._-]+\/repos(\?.*)?$/, allowedMethods: ['GET'] },
   // 3. User installations
   { pattern: /^\/user\/installations(\?.*)?$/, allowedMethods: ['GET'] },
   // 4. Repositories accessible in an installation
   { pattern: /^\/user\/installations\/\d+\/repositories(\?.*)?$/, allowedMethods: ['GET'] },
-  // 5. Repository metadata (only GET)
+  // 5. Repository metadata, branches, tags, and zipball archive
   { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/, allowedMethods: ['GET'] },
-  // 6. Branch head ref (GET to read, PATCH to update head)
+  { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/branches(\?.*)?$/, allowedMethods: ['GET'] },
+  { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/tags(\?.*)?$/, allowedMethods: ['GET'] },
+  { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/zipball(\/[a-zA-Z0-9._/%-]+)?$/, allowedMethods: ['GET'] },
+  // 6. Branch head ref & matching-refs (GET to read, PATCH to update head)
   { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/git\/ref\/heads\/[a-zA-Z0-9._/-]+(\?.*)?$/, allowedMethods: ['GET', 'PATCH'] },
+  { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/git\/matching-refs\/(heads|tags)\/[a-zA-Z0-9._/%-]+$/, allowedMethods: ['GET'] },
   // 7. Git refs list / create (GET to list, POST to create)
   { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/git\/refs(\/heads\/[a-zA-Z0-9._/-]+)?(\?.*)?$/, allowedMethods: ['GET', 'POST'] },
   // 8. Commit object by SHA (only GET)
   { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/git\/commits\/[0-9a-fA-F]{40}$/, allowedMethods: ['GET'] },
   // 9. Git commits (POST to create atomic commit object)
   { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/git\/commits$/, allowedMethods: ['POST'] },
-  // 10. Commits list (only GET)
-  { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/commits(\?.*)?$/, allowedMethods: ['GET'] },
+  // 10. Commits list & single commit resolution (only GET)
+  { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/commits(\/[a-zA-Z0-9._/%-]+)?(\?.*)?$/, allowedMethods: ['GET'] },
   // 11. Git trees (GET to read tree, POST to create tree)
   { pattern: /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/git\/trees(\/[0-9a-fA-F]{40})?(\?.*)?$/, allowedMethods: ['GET', 'POST'] },
   // 12. Git blobs (GET to read blob, POST to create blob)
@@ -352,11 +375,152 @@ serve(async (req: Request) => {
     }
   }
 
+  const isZipballRequest = /^\/repos\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+\/zipball(\/[a-zA-Z0-9._/%-]+)?$/.test(pathParam);
+
   try {
-    const upstreamRes = await fetch(targetUrl, {
+    let upstreamRes: Response | null = null;
+
+    if (isZipballRequest) {
+      let currentArchiveUrl = targetUrl;
+      for (let hop = 0; hop <= MAX_ARCHIVE_REDIRECTS; hop += 1) {
+        if (!isTrustedArchiveRedirect(currentArchiveUrl)) {
+          return new Response(JSON.stringify({ error: 'Blocked untrusted archive redirect destination.' }), {
+            status: 502,
+            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+          });
+        }
+        const parsedHost = new URL(currentArchiveUrl).hostname.toLowerCase();
+        const reqHeaders: Record<string, string> = {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'GB-Coder-IDE',
+        };
+        if (parsedHost === 'api.github.com') {
+          reqHeaders.Authorization = `Bearer ${accessToken}`;
+        }
+
+        upstreamRes = await fetch(currentArchiveUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          headers: reqHeaders,
+          signal: AbortSignal.timeout(25000),
+        });
+
+        if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+          const location = upstreamRes.headers.get('location');
+          if (!location) {
+            return new Response(JSON.stringify({ error: 'Archive redirect missing Location header.' }), {
+              status: 502,
+              headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+            });
+          }
+          const resolvedUrl = new URL(location, currentArchiveUrl).toString();
+          if (!isTrustedArchiveRedirect(resolvedUrl)) {
+            return new Response(JSON.stringify({ error: 'Blocked unsafe archive redirect host.' }), {
+              status: 502,
+              headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+            });
+          }
+          currentArchiveUrl = resolvedUrl;
+          continue;
+        }
+        break;
+      }
+
+      if (!upstreamRes) {
+        return new Response(JSON.stringify({ error: 'Failed to reach GitHub archive endpoint.' }), {
+          status: 502,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const forwardHeaders: Record<string, string> = {
+        ...CORS_HEADERS,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Type': upstreamRes.headers.get('Content-Type') || 'application/zip',
+      };
+      [
+        'link',
+        'x-github-sso',
+        'x-oauth-scopes',
+        'retry-after',
+        'x-ratelimit-limit',
+        'x-ratelimit-remaining',
+        'x-ratelimit-reset',
+        'x-ratelimit-used',
+        'x-ratelimit-resource',
+      ].forEach((h) => {
+        const val = upstreamRes!.headers.get(h);
+        if (val) forwardHeaders[h] = val;
+      });
+
+      if (!upstreamRes.ok) {
+        const errBody = await upstreamRes.text().catch(() => '');
+        return new Response(errBody || JSON.stringify({ error: `Archive download failed (${upstreamRes.status}).` }), {
+          status: upstreamRes.status,
+          headers: { ...forwardHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const declaredLen = Number(upstreamRes.headers.get('content-length') || 0);
+      if (declaredLen > MAX_BODY_BYTES) {
+        return new Response(JSON.stringify({ error: 'Archive exceeds 25 MB proxy limit.', code: 'ARCHIVE_RELAY_LIMIT' }), {
+          status: 413,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      if (upstreamRes.body && typeof upstreamRes.body.getReader === 'function') {
+        const reader = upstreamRes.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            totalBytes += value.byteLength;
+            if (totalBytes > MAX_BODY_BYTES) {
+              try { await reader.cancel(); } catch { /* ignore */ }
+              return new Response(JSON.stringify({ error: 'Archive exceeds 25 MB proxy limit.', code: 'ARCHIVE_RELAY_LIMIT' }), {
+                status: 413,
+                headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+              });
+            }
+            chunks.push(value);
+          }
+        }
+      } else {
+        const buf = new Uint8Array(await upstreamRes.arrayBuffer());
+        if (buf.byteLength > MAX_BODY_BYTES) {
+          return new Response(JSON.stringify({ error: 'Archive exceeds 25 MB proxy limit.', code: 'ARCHIVE_RELAY_LIMIT' }), {
+            status: 413,
+            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+          });
+        }
+        totalBytes = buf.byteLength;
+        chunks.push(buf);
+      }
+
+      const combined = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        combined.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+
+      forwardHeaders['Content-Length'] = String(combined.byteLength);
+      return new Response(combined, {
+        status: 200,
+        headers: forwardHeaders,
+      });
+    }
+
+    upstreamRes = await fetch(targetUrl, {
       method: req.method,
       headers: {
-        Accept: 'application/vnd.github.v3+json',
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
         Authorization: `Bearer ${accessToken}`,
         'User-Agent': 'GB-Coder-IDE',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -365,6 +529,20 @@ serve(async (req: Request) => {
       signal: AbortSignal.timeout(15000),
     });
 
+    if (upstreamRes.status === 401) {
+      return new Response(
+        JSON.stringify({
+          error: 'GitHub authorization expired or was revoked. Please reconnect your GitHub account.',
+          code: 'GITHUB_TOKEN_REVOKED',
+          needsReconnect: true,
+        }),
+        {
+          status: 401,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        },
+      );
+    }
+
     const responseText = await upstreamRes.text();
 
     const forwardHeaders: Record<string, string> = {
@@ -372,9 +550,19 @@ serve(async (req: Request) => {
       'Content-Type': upstreamRes.headers.get('Content-Type') || 'application/json',
     };
 
-    // Forward rate-limit headers
-    ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'x-ratelimit-used', 'x-ratelimit-resource'].forEach((h) => {
-      const val = upstreamRes.headers.get(h);
+    // Forward pagination, SSO, scope, and rate-limit headers (never tokens)
+    [
+      'link',
+      'x-github-sso',
+      'x-oauth-scopes',
+      'retry-after',
+      'x-ratelimit-limit',
+      'x-ratelimit-remaining',
+      'x-ratelimit-reset',
+      'x-ratelimit-used',
+      'x-ratelimit-resource',
+    ].forEach((h) => {
+      const val = upstreamRes!.headers.get(h);
       if (val) forwardHeaders[h] = val;
     });
 
