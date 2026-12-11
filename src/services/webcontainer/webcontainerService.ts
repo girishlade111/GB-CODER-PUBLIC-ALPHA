@@ -22,6 +22,7 @@ import {
   type ProjectCommandInfo,
 } from './projectCommandDetection';
 import { normalizeOrigin } from './previewProvenance';
+import { runtimeTrustRegistry } from './runtimeTrust';
 export { detectProjectCommands, type ProjectCommandInfo };
 export { FileSyncCoordinator, type FlushResult };
 
@@ -2238,6 +2239,12 @@ class WebContainerManager {
     signal?: AbortSignal;
     timeoutMs?: number;
   } = {}): Promise<{ ok: boolean; exitCode: number; error?: string }> {
+    const trustCheck = runtimeTrustRegistry.canExecute(this.activeProjectId);
+    if (!trustCheck.allowed) {
+      const errMsg = trustCheck.reason || 'Execution blocked until repository is trusted.';
+      return { ok: false, exitCode: -1, error: errMsg };
+    }
+
     const container = await this.boot();
     if (!container) {
       const errMsg = 'WebContainer runtime is unavailable. Cannot install dependencies.';
@@ -3184,6 +3191,11 @@ class WebContainerManager {
     process: WebContainerProcess;
     exitPromise: Promise<number>;
   }> {
+    const trustCheck = runtimeTrustRegistry.canExecute(this.activeProjectId);
+    if (!trustCheck.allowed) {
+      throw new Error(trustCheck.reason || 'Execution blocked until repository is trusted.');
+    }
+
     if (options?.signal?.aborted) {
       throw new Error('Command execution was cancelled before start.');
     }
@@ -3261,10 +3273,15 @@ class WebContainerManager {
     epoch?: number;
     onData?: (data: string) => void;
   }) {
+    const effectiveProjectId = options?.projectId !== undefined ? options.projectId : this.activeProjectId;
+    const trustCheck = runtimeTrustRegistry.canExecute(effectiveProjectId);
+    if (!trustCheck.allowed) {
+      throw new Error(trustCheck.reason || 'Terminal blocked until repository is trusted.');
+    }
     const container = await this.boot();
     return terminalSessionManager.createSession(container, {
       ...options,
-      projectId: options?.projectId !== undefined ? options.projectId : this.activeProjectId,
+      projectId: effectiveProjectId,
       epoch: options?.epoch !== undefined ? options.epoch : this.sessionEpoch,
     });
   }
@@ -3278,6 +3295,11 @@ class WebContainerManager {
   }
 
   public async restartTerminalSession(id: string): Promise<TerminalSession | null> {
+    const session = terminalSessionManager.getSession(id);
+    const trustCheck = runtimeTrustRegistry.canExecute(session?.projectId ?? this.activeProjectId);
+    if (!trustCheck.allowed) {
+      throw new Error(trustCheck.reason || 'Terminal blocked until repository is trusted.');
+    }
     const container = await this.boot();
     return terminalSessionManager.restartSession(id, container);
   }

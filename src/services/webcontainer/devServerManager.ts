@@ -1,5 +1,6 @@
 import { terminalSessionManager } from './terminalSessionManager';
 import { webcontainerService } from './webcontainerService';
+import { runtimeTrustRegistry } from './runtimeTrust';
 
 export type DevServerStatus = 'idle' | 'starting' | 'running' | 'stopping' | 'stopped' | 'error';
 
@@ -112,6 +113,12 @@ export class DevServerManager {
       targetProjectId !== undefined
         ? targetProjectId
         : webcontainerService.getActiveProjectId();
+
+    const trustCheck = runtimeTrustRegistry.canExecute(requestedProject);
+    if (!trustCheck.allowed) {
+      console.warn('[DevServerManager] Blocked dev server start on untrusted project:', requestedProject);
+      return false;
+    }
 
     if (this.state.status === 'running') {
       if (this.state.projectId && requestedProject && this.state.projectId !== requestedProject) {

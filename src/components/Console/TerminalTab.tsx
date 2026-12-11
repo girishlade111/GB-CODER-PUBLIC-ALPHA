@@ -17,6 +17,7 @@ import {
 import {
   terminalSessionManager,
 } from '../../services/webcontainer/terminalSessionManager';
+import { runtimeTrustRegistry } from '../../services/webcontainer/runtimeTrust';
 
 export type TerminalExecutionMode = 'webcontainer' | 'local';
 
@@ -188,6 +189,13 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
   const submitLocal = useCallback(
     (term: XTerm, input: string) => {
+      const effectiveId = projectId || (projectRef.current as unknown as { id?: string }).id;
+      const trustCheck = runtimeTrustRegistry.canExecute(effectiveId);
+      if (!trustCheck.allowed) {
+        term.write(`\r\n${ANSI.yellow}${trustCheck.reason || 'Terminal blocked until repository is trusted.'}${ANSI.reset}\r\n`);
+        writePrompt(term);
+        return;
+      }
       const trimmed = input.trim();
       term.write('\r\n');
       if (trimmed) {
@@ -206,7 +214,14 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       }
       writePrompt(term);
     },
-    [resolvedPackages, unresolvedPackages, isResolvingPackages, writePrompt],
+    [projectId, resolvedPackages, unresolvedPackages, isResolvingPackages, writePrompt],
+  );
+
+  const effectiveProjectId = projectId || (project as unknown as { id?: string }).id;
+  const executionTrust = useSyncExternalStore(
+    useCallback((cb) => runtimeTrustRegistry.subscribe(cb), []),
+    () => runtimeTrustRegistry.canExecute(effectiveProjectId),
+    () => runtimeTrustRegistry.canExecute(effectiveProjectId),
   );
 
   // Setup WebContainer subscription
@@ -226,6 +241,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
   /** Spawns or connects initial WebContainer interactive PTY shell without auto-running commands */
   const initWebContainerSession = useCallback(async () => {
+    const effectiveId = projectId || (projectRef.current as unknown as { id?: string }).id;
+    if (!runtimeTrustRegistry.canExecute(effectiveId).allowed) return;
     if (!isWebContainerSupported || isStartingShellRef.current) return;
     isStartingShellRef.current = true;
 
@@ -560,6 +577,10 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     const term = termRef.current;
     if (!term || !termReady) return;
 
+    if (!executionTrust.allowed) {
+      return;
+    }
+
     if (mode === 'webcontainer') {
       if (webcontainerService.isSupported()) {
         void initWebContainerSession();
@@ -580,7 +601,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       );
       term.write(PROMPT);
     }
-  }, [mode, termReady, initWebContainerSession]);
+  }, [mode, termReady, executionTrust.allowed, initWebContainerSession]);
 
   // Refit when tab becomes active
   useEffect(() => {
@@ -593,6 +614,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   }, [isActive, fit]);
 
   const handleNewTerminal = async () => {
+    if (!executionTrust.allowed) return;
     try {
       const container = await webcontainerService.boot();
       const newSession = await terminalSessionManager.createSession(container, {
@@ -606,6 +628,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   };
 
   const handleToggleSplit = async () => {
+    if (!executionTrust.allowed) return;
     if (splitSessionId) {
       terminalSessionManager.setSplitSessionId(null);
     } else {
@@ -704,7 +727,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           <button
             type="button"
             onClick={() => void handleNewTerminal()}
-            className="flex h-5 w-5 items-center justify-center rounded text-[#999999] hover:text-[#cccccc] hover:bg-white/10 transition-colors"
+            disabled={!executionTrust.allowed}
+            className="flex h-5 w-5 items-center justify-center rounded text-[#999999] hover:text-[#cccccc] hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             title="New Terminal (Ctrl+Shift+`)"
             data-testid="terminal-new-session-btn"
           >
@@ -714,7 +738,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           <button
             type="button"
             onClick={() => void handleToggleSplit()}
-            className={`flex h-5 w-5 items-center justify-center rounded transition-colors ${
+            disabled={!executionTrust.allowed}
+            className={`flex h-5 w-5 items-center justify-center rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
               splitSessionId
                 ? 'bg-[#04395e] text-white'
                 : 'text-[#999999] hover:text-[#cccccc] hover:bg-white/10'
@@ -747,6 +772,19 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           )}
         </div>
       </div>
+
+      {/* Trust Lock Banner when imported project has not consented to execution */}
+      {!executionTrust.allowed && (
+        <div
+          className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#252526] border-b border-[#3c3c3c] text-[11px] text-[#cca700]"
+          data-testid="terminal-trust-blocked-banner"
+        >
+          <span>
+            {executionTrust.reason ||
+              'Terminal execution is paused in Import Only mode until you choose Trust & Run.'}
+          </span>
+        </div>
+      )}
 
       {/* Terminal Viewport(s) */}
       <div className="flex-1 min-h-0 flex overflow-hidden bg-[#181818]">

@@ -206,7 +206,25 @@ export function evaluateAutoExecutionPolicy(options: {
 
 class RuntimeTrustRegistry {
   private entries = new Map<string, ProjectTrustState>();
+  private listeners = new Set<() => void>();
   private hydrated = false;
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch {
+        // Ignore subscriber errors
+      }
+    }
+  }
 
   private ensureHydrated(): void {
     if (this.hydrated) return;
@@ -282,7 +300,24 @@ class RuntimeTrustRegistry {
     };
     this.entries.set(projectId, state);
     this.persist();
+    this.notify();
     return state;
+  }
+
+  public canExecute(projectId: string | null | undefined): { allowed: boolean; reason?: string } {
+    this.ensureHydrated();
+    if (!projectId) {
+      return { allowed: true };
+    }
+    const state = this.getTrust(projectId);
+    if (state.level === 'untrusted' && !state.userConsented) {
+      return {
+        allowed: false,
+        reason:
+          'Execution blocked: this imported repository is untrusted (Import Only). Approve "Trust & Run" in Repository Trust controls before running scripts, installs, or terminal commands.',
+      };
+    }
+    return { allowed: true };
   }
 
   /**
@@ -381,6 +416,7 @@ class RuntimeTrustRegistry {
     };
     this.entries.set(projectId, next);
     this.persist();
+    this.notify();
     return next;
   }
 
@@ -395,6 +431,7 @@ class RuntimeTrustRegistry {
     };
     this.entries.set(projectId, next);
     this.persist();
+    this.notify();
     return next;
   }
 
@@ -406,6 +443,7 @@ class RuntimeTrustRegistry {
       this.entries.clear();
     }
     this.persist();
+    this.notify();
   }
 }
 

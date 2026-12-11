@@ -1112,7 +1112,7 @@ export async function extractGitHubZipArchive(
       break;
     }
 
-    // Pre-check uncompressed size metadata if available before inflating
+    // Pre-check uncompressed size metadata before inflating to bound allocation
     const metaSize = (entry as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize;
     if (typeof metaSize === 'number' && metaSize > PUBLIC_GITHUB_MAX_FILE_BYTES) {
       warnings.push({
@@ -1121,6 +1121,16 @@ export async function extractGitHubZipArchive(
         message: `Skipped "${scopedPath}" (${(metaSize / 1024 / 1024).toFixed(1)} MB exceeds 2 MB per-file cap).`,
       });
       continue;
+    }
+    if (
+      typeof metaSize === 'number' &&
+      metaSize >= 0 &&
+      extractedBytes + metaSize > PUBLIC_GITHUB_MAX_EXTRACTED_BYTES
+    ) {
+      throw new PublicGitHubImportError(
+        `Extracted repository exceeded ${(PUBLIC_GITHUB_MAX_EXTRACTED_BYTES / 1024 / 1024).toFixed(0)} MB safety limit (possible archive bomb).`,
+        { code: 'ARCHIVE_BOMB' },
+      );
     }
 
     const bytes = await entry.async('uint8array');

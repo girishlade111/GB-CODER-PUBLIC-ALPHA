@@ -13,6 +13,7 @@
  */
 
 import { webcontainerService } from '../../webcontainer/webcontainerService';
+import { runtimeTrustRegistry } from '../../webcontainer/runtimeTrust';
 import {
   ToolExecutionResult,
   ToolRiskLevel,
@@ -240,6 +241,18 @@ export class TerminalAdapter {
         success: false,
         error: 'Command cannot be empty.',
         errorCode: 'INVALID_ARGUMENTS',
+      };
+    }
+
+    const effectiveProjectId = projectId || webcontainerService.getActiveProjectId();
+    const trustCheck = runtimeTrustRegistry.canExecute(effectiveProjectId);
+    if (!trustCheck.allowed) {
+      return {
+        success: false,
+        error:
+          trustCheck.reason ||
+          'Execution blocked: approve "Trust & Run" on this imported repository before running commands.',
+        errorCode: 'PERMISSION_DENIED',
       };
     }
 
