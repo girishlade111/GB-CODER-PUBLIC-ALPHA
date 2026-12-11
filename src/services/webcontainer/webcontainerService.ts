@@ -966,6 +966,7 @@ class WebContainerManager {
     }
     const patch: Partial<WebContainerState> = { startupStage: stage };
     if (stage === 'error') {
+      patch.status = 'error';
       if (runtimeError) {
         const sanitizedError: WebContainerRuntimeError = {
           ...runtimeError,
@@ -1891,11 +1892,11 @@ class WebContainerManager {
     this.diagnostics.record(diagnosticAttempt, 'boot', 'started');
 
     const doBoot = async () => {
-      const BOOT_TIMEOUT_MS = 45000;
+      const BOOT_TIMEOUT_MS = 90000;
       let bootTimer: ReturnType<typeof setTimeout> | null = null;
       try {
         const container = await Promise.race([
-          WebContainer.boot(),
+          WebContainer.boot({ coep: 'require-corp' }),
           new Promise<never>((_, reject) => {
             bootTimer = setTimeout(() => {
               reject(new Error(`WebContainer.boot timed out after ${BOOT_TIMEOUT_MS}ms`));

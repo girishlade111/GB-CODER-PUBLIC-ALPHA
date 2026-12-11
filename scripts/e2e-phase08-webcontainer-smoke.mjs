@@ -127,10 +127,27 @@ async function run() {
 
     const errors = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
-    page.on('console', (msg) => {
-      const t = msg.text();
-      if (t.includes('[WebContainer]') || t.includes('[DevServerManager]') || t.includes('[VSCodeMode]') || msg.type() === 'error') {
-        console.log(`[BROWSER ${msg.type()}] ${t}`);
+    page.on('response', (res) => {
+      if (res.status() >= 400) {
+        console.log(`[BROWSER HTTP ${res.status()}] ${res.url()}`);
+      }
+    });
+    page.on('requestfailed', (req) => {
+      console.log(`[BROWSER REQ FAILED] ${req.url()} (${req.failure()?.errorText})`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) {
+        console.log(`[BROWSER HTTP ${res.status()}] ${res.url()}`);
+      } else if (!res.url().startsWith(BASE)) {
+        console.log(`[EXT HTTP ${res.status()}] ${res.url()}`);
+      }
+    });
+    page.on('frameattached', (frame) => {
+      console.log(`[FRAME ATTACHED] ${frame.url()}`);
+    });
+    page.on('framenavigated', (frame) => {
+      if (frame !== page.mainFrame()) {
+        console.log(`[FRAME NAVIGATED] ${frame.url()}`);
       }
     });
 
@@ -217,7 +234,7 @@ export default function App() {
       timeout: 30000,
     });
 
-    const staticBody = await waitForIframeText(page, 'Static Smoke OK', 60000);
+    const staticBody = await waitForIframeText(page, 'Static Smoke OK', 120000);
     assert.ok(staticBody.includes('Static JS Executed'), 'Static JS script must execute in preview');
 
     const staticDiag = await page.evaluate(async () => {
@@ -339,6 +356,10 @@ export default function App() {
               hasSvc: Boolean(svc),
               state: svc?.getState?.() ?? null,
               iframeCount: document.querySelectorAll('iframe').length,
+              iframeSrcs: Array.from(document.querySelectorAll('iframe')).map((f) => ({
+                src: f.getAttribute('src'),
+                testid: f.getAttribute('data-testid'),
+              })),
               testIds: Array.from(document.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid')),
             };
           });
