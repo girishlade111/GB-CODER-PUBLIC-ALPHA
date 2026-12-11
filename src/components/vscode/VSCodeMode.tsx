@@ -281,7 +281,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         consentedExecutionConfigHash: synced.executionConfigHash,
       });
     },
-    [evaluateProjectTrust],
+    [],
   );
 
   const currentTrustPolicy = useMemo(() => {
