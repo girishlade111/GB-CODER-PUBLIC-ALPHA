@@ -21,6 +21,7 @@ import {
   getPackageManagerInstallArgs,
   type ProjectCommandInfo,
 } from './projectCommandDetection';
+import { normalizeOrigin } from './previewProvenance';
 export { detectProjectCommands, type ProjectCommandInfo };
 export { FileSyncCoordinator, type FlushResult };
 
@@ -132,6 +133,18 @@ export function computeDependencyFingerprint(
   return (first >>> 0).toString(16) + '-' + (second >>> 0).toString(16) + '-' + input.length;
 }
 
+export type AuthoritativeLifecycleState =
+  | 'idle'
+  | 'initializing'
+  | 'mounting'
+  | 'installing'
+  | 'starting'
+  | 'ready'
+  | 'stopping'
+  | 'stopped'
+  | 'failed'
+  | 'unsupported';
+
 export type WebContainerStatus =
   | 'unsupported'
   | 'idle'
@@ -189,6 +202,7 @@ export interface WebContainerServerInfo {
 
 export interface WebContainerState {
   status: WebContainerStatus;
+  lifecycleState: AuthoritativeLifecycleState;
   isSupported: boolean;
   serverUrl: string | null;
   serverPort: number | null;
@@ -391,21 +405,21 @@ export function filesToFileSystemTree(
   // Built-in help command script for WebContainer
   const helpScriptContent = `#!/usr/bin/env node
 console.log(\`
-\\x1b[1m\\x1b[32m⚡ WebContainer & Node.js Commands Guide (GB Coder IDE)\\x1b[0m
+\\x1b[1m\\x1b[32mWebContainer & Node.js Commands Guide (GB Coder IDE)\\x1b[0m
 
-\\x1b[1m📦 Package Management:\\x1b[0m
+\\x1b[1mPackage Management:\\x1b[0m
   \\x1b[36mnpm install\\x1b[0m (or \\x1b[36mnpm i\\x1b[0m)            Install all dependencies from package.json
   \\x1b[36mnpm i <pkg>\\x1b[0m                   Install a package (e.g. npm i axios)
   \\x1b[36mnpm i -D <pkg>\\x1b[0m                Install as devDependency
   \\x1b[36mnpm uninstall <pkg>\\x1b[0m           Remove a package from project
   \\x1b[36mnpm ls --depth=0\\x1b[0m              List installed top-level packages
 
-\\x1b[1m🚀 Development & Live Preview:\\x1b[0m
+\\x1b[1mDevelopment & Live Preview:\\x1b[0m
   \\x1b[36mnpm run dev\\x1b[0m                   Start Vite / Next dev server (Live Preview)
   \\x1b[36mnpm run build\\x1b[0m                 Build production bundle
   \\x1b[36mnpm run preview\\x1b[0m               Preview production build
 
-\\x1b[1m📁 Filesystem & Navigation:\\x1b[0m
+\\x1b[1mFilesystem & Navigation:\\x1b[0m
   \\x1b[36mls\\x1b[0m (or \\x1b[36mls -la\\x1b[0m)                List files and directories
   \\x1b[36mpwd\\x1b[0m                          Print current working directory
   \\x1b[36mcd <dir>\\x1b[0m                     Change directory (e.g. cd src)
@@ -413,11 +427,11 @@ console.log(\`
   \\x1b[36mmkdir <dir>\\x1b[0m                  Create a directory
   \\x1b[36mrm -rf <path>\\x1b[0m               Delete file or directory (e.g. rm -rf node_modules)
 
-\\x1b[1m⚙️ Node.js Execution:\\x1b[0m
+\\x1b[1mNode.js Execution:\\x1b[0m
   \\x1b[36mnode <file.js>\\x1b[0m               Execute a JavaScript file with Node.js
   \\x1b[36mnpx <cmd>\\x1b[0m                     Run a package executable directly
 
-\\x1b[1m⌨️ IDE Shortcuts:\\x1b[0m
+\\x1b[1mIDE Shortcuts:\\x1b[0m
   \\x1b[33mCtrl + C\\x1b[0m                     Stop currently running server / process
   \\x1b[33mCtrl + L\\x1b[0m (or \\x1b[36mclear\\x1b[0m)           Clear terminal screen
   \\x1b[33mCtrl + \\\`\\x1b[0m                     Toggle / hide terminal panel
@@ -652,7 +666,10 @@ class WebContainerManager {
   private isExplicitlyTornDown = false;
   private currentInstallProcess: WebContainerProcess | null = null;
   private currentInstallPromise: Promise<{ ok: boolean; exitCode: number; error?: string }> | null = null;
+  private currentInstallOwner: StartupOwner | null = null;
   private lastMountedProjectId: string | null = null;
+  private mountedGeneration: number | null = null;
+  private verifiedPreviewOrigins = new Set<string>();
 
   public isTornDown(): boolean {
     return this.isExplicitlyTornDown;
@@ -865,6 +882,7 @@ class WebContainerManager {
 
   private state: WebContainerState = {
     status: typeof window !== 'undefined' && window.crossOriginIsolated ? 'idle' : 'unsupported',
+    lifecycleState: typeof window !== 'undefined' && window.crossOriginIsolated ? 'idle' : 'unsupported',
     isSupported: typeof window !== 'undefined' ? Boolean(window.crossOriginIsolated) : false,
     serverUrl: null,
     serverPort: null,
@@ -887,8 +905,46 @@ class WebContainerManager {
       this.state.isSupported = supported;
       if (!supported) {
         this.state.status = 'unsupported';
+        this.state.lifecycleState = 'unsupported';
       }
     }
+  }
+
+  private deriveLifecycleState(next: WebContainerState): AuthoritativeLifecycleState {
+    if (!next.isSupported || next.status === 'unsupported') return 'unsupported';
+    if (next.status === 'stopping') return 'stopping';
+    if (next.status === 'stopped') return 'stopped';
+    if (next.status === 'error' || next.startupStage === 'error') return 'failed';
+    if (next.status === 'booting' || next.startupStage === 'booting') return 'initializing';
+    if (next.startupStage === 'mounting_files') return 'mounting';
+    if (next.startupStage === 'installing') return 'installing';
+    if (next.startupStage === 'starting_server') return 'starting';
+    if (
+      next.startupStage === 'ready' ||
+      next.startupStage === 'runtime_ready' ||
+      next.status === 'ready' ||
+      next.status === 'running'
+    ) {
+      return 'ready';
+    }
+    return 'idle';
+  }
+
+  public getLifecycleState(): AuthoritativeLifecycleState {
+    return this.state.lifecycleState;
+  }
+
+  public getVerifiedPreviewOrigins(): string[] {
+    return Array.from(this.verifiedPreviewOrigins);
+  }
+
+  public isProjectMounted(projectId?: string | null): boolean {
+    const target = projectId ?? this.activeProjectId;
+    if (!target || !this.instance || this.isExplicitlyTornDown) return false;
+    return (
+      this.mountedGeneration === this.runtimeGeneration &&
+      this.lastMountedProjectId === target
+    );
   }
 
   public getState(): WebContainerState {
@@ -1054,6 +1110,9 @@ class WebContainerManager {
       this.currentInstallProcess = null;
     }
     this.currentInstallPromise = null;
+    this.currentInstallOwner = null;
+    this.mountedGeneration = null;
+    this.verifiedPreviewOrigins.clear();
     this.clearAutomaticStartup();
     this.invalidateDependencyCache();
     this.diagnostics.finish(this.diagnosticAttempt, 'cancelled');
@@ -1125,6 +1184,10 @@ class WebContainerManager {
     this.instance = null;
     this.bootPromise = null;
     this.lastMountedProjectId = null;
+    this.mountedGeneration = null;
+    this.currentInstallPromise = null;
+    this.currentInstallOwner = null;
+    this.verifiedPreviewOrigins.clear();
     this.isExplicitlyTornDown = true;
     shared.__GBCODER_WEBCONTAINER_INSTANCE__ = null;
     shared.__GBCODER_WEBCONTAINER_BOOT_PROMISE__ = null;
@@ -1396,6 +1459,7 @@ class WebContainerManager {
     this.isShellPromptReady = false;
     this.devServerStartEpoch = null;
     this.devServerStartProjectId = null;
+    this.verifiedPreviewOrigins.clear();
     this.updateState({
       serverUrl: null,
       serverPort: null,
@@ -1473,7 +1537,9 @@ class WebContainerManager {
   }
 
   public updateState(patch: Partial<WebContainerState>) {
-    this.state = { ...this.state, ...patch };
+    const merged = { ...this.state, ...patch };
+    merged.lifecycleState = patch.lifecycleState ?? this.deriveLifecycleState(merged);
+    this.state = merged;
     this.notify();
   }
 
@@ -1588,6 +1654,10 @@ class WebContainerManager {
           projectId: this.activeProjectId,
           sessionEpoch: this.sessionEpoch,
         };
+      const verifiedOrigin = normalizeOrigin(url);
+      if (verifiedOrigin) {
+        this.verifiedPreviewOrigins.add(verifiedOrigin);
+      }
       const updatedServers = [
         ...this.state.activeServers.filter((s) => s.port !== port),
         newServer,
@@ -1818,8 +1888,18 @@ class WebContainerManager {
     this.diagnostics.record(diagnosticAttempt, 'boot', 'started');
 
     const doBoot = async () => {
+      const BOOT_TIMEOUT_MS = 45000;
+      let bootTimer: ReturnType<typeof setTimeout> | null = null;
       try {
-        const container = await WebContainer.boot();
+        const container = await Promise.race([
+          WebContainer.boot(),
+          new Promise<never>((_, reject) => {
+            bootTimer = setTimeout(() => {
+              reject(new Error(`WebContainer.boot timed out after ${BOOT_TIMEOUT_MS}ms`));
+            }, BOOT_TIMEOUT_MS);
+          }),
+        ]);
+        if (bootTimer) clearTimeout(bootTimer);
         if (generation !== this.runtimeGeneration) {
           container.teardown();
           throw new Error('Project changed during boot; runtime retired');
@@ -1838,6 +1918,7 @@ class WebContainerManager {
         this.updateState({ status: 'ready', error: null, runtimeError: null });
         return container;
       } catch (err) {
+        if (bootTimer) clearTimeout(bootTimer);
         if (generation !== this.runtimeGeneration) throw err;
         const message = err instanceof Error ? err.message : String(err);
         // Seamlessly recover if another caller or hot-reload already booted WebContainer
@@ -2046,11 +2127,17 @@ class WebContainerManager {
         return false;
       }
 
-      try {
-        await container.fs.writeFile('.npmrc', OPTIMIZED_NPMRC);
-      } catch {
-        // ignore
+      const hasUserNpmrc = files.some(
+        (f) => (f.path || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === '.npmrc',
+      );
+      if (!hasUserNpmrc) {
+        try {
+          await container.fs.writeFile('.npmrc', OPTIMIZED_NPMRC);
+        } catch {
+          // ignore
+        }
       }
+      this.mountedGeneration = this.runtimeGeneration;
       endMount();
       this.diagnostics.record(diagnosticAttempt, 'mount', 'succeeded', {
         durationMs: Date.now() - mountStarted,

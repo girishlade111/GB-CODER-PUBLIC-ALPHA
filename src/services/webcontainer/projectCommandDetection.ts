@@ -126,6 +126,7 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
   const manifestFile = files.find((f) => (f.path || '').replace(/^\/+/, '').toLowerCase() === 'package.json');
   let packageJson: Record<string, unknown> | null = null;
   let manifestParseError: string | null = null;
+  let runtimeWarning: string | null = null;
   const scripts: Record<string, string> = {};
 
   if (manifestFile?.content) {
@@ -183,7 +184,6 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
   // Determine runtime availability and compatibility
   let runtimeAvailability: RuntimeAvailability = 'native';
   let compatibilityStatus: CompatibilityStatus = conflicts.length > 0 ? 'conflict_detected' : 'fully_supported';
-  let runtimeWarning: string | null = null;
 
   if (packageManager === 'yarn') {
     const yarnrcFile = files.find((f) => /^\.?yarnrc(\.ya?ml)?$/i.test((f.path || '').replace(/^\/+/, '')));
