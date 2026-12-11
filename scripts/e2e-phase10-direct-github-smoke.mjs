@@ -189,6 +189,10 @@ async function run() {
     // 3. Reload canonical IDE route directly (production refresh parity)
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 25000 });
+    const restoreBtn = page.locator('button:has-text("Restore Session")');
+    if ((await restoreBtn.count()) > 0 && (await restoreBtn.first().isVisible())) {
+      await restoreBtn.first().click();
+    }
     assert.equal(new URL(page.url()).pathname, canonicalIdeUrl);
     const isolated = await page.evaluate(() => window.crossOriginIsolated);
     assert.equal(isolated, true, 'Cross-origin isolation must remain active after reload');
