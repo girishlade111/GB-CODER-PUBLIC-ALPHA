@@ -5,8 +5,12 @@ import {
   Copy,
   Download,
   Edit3,
+  FolderMinus,
+  Folders,
   Github,
+  Globe,
   HardDrive,
+  Lock,
   Loader2,
   MoreVertical,
   PanelsTopLeft,
@@ -67,6 +71,11 @@ export interface LocalProjectCardProps {
   onDuplicate: (project: ProjectRecord, e: React.MouseEvent) => void;
   onExportZip: (project: ProjectRecord, e: React.MouseEvent) => void;
   onSaveToCloud: (project: ProjectRecord, e: React.MouseEvent) => void;
+  onManageCollections?: (project: ProjectRecord, e: React.MouseEvent) => void;
+  collectionCount?: number;
+  onRemoveFromCollection?: (project: ProjectRecord, e: React.MouseEvent) => void;
+  isPublishableInCollection?: boolean;
+  onTogglePublishable?: (project: ProjectRecord, e: React.MouseEvent) => void;
   onRequestDelete: (projectId: string) => void;
   onConfirmDelete: (project: ProjectRecord) => void;
   onCancelDelete: () => void;
@@ -92,6 +101,11 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
   onDuplicate,
   onExportZip,
   onSaveToCloud,
+  onManageCollections,
+  collectionCount,
+  onRemoveFromCollection,
+  isPublishableInCollection,
+  onTogglePublishable,
   onRequestDelete,
   onConfirmDelete,
   onCancelDelete,
@@ -208,6 +222,57 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
             <UploadCloud className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span>{isAuthenticated ? 'Save to Private Cloud' : 'Cloud Backup (Sign in)'}</span>
           </button>
+          {onManageCollections && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                setMenuOpen(false);
+                onManageCollections(project, e);
+              }}
+              data-testid={`project-menu-collections-${project.id}`}
+              className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-xs text-[var(--vscode-menu-foreground)] hover:bg-[var(--vscode-menu-selectionBackground)] hover:text-[var(--vscode-menu-selectionForeground)]"
+            >
+              <Folders className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>Add to Collection...</span>
+            </button>
+          )}
+          {onTogglePublishable && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                setMenuOpen(false);
+                onTogglePublishable(project, e);
+              }}
+              data-testid={`project-menu-publishable-${project.id}`}
+              className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-xs text-[var(--vscode-menu-foreground)] hover:bg-[var(--vscode-menu-selectionBackground)] hover:text-[var(--vscode-menu-selectionForeground)]"
+            >
+              {isPublishableInCollection ? (
+                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              ) : (
+                <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              )}
+              <span>
+                {isPublishableInCollection ? 'Keep Private in Share' : 'Allow in Public Share'}
+              </span>
+            </button>
+          )}
+          {onRemoveFromCollection && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                setMenuOpen(false);
+                onRemoveFromCollection(project, e);
+              }}
+              data-testid={`project-menu-remove-collection-${project.id}`}
+              className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-xs text-[var(--vscode-menu-foreground)] hover:bg-[var(--vscode-menu-selectionBackground)] hover:text-[var(--vscode-menu-selectionForeground)]"
+            >
+              <FolderMinus className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>Remove from Collection</span>
+            </button>
+          )}
           <div className="my-1 border-t border-[var(--vscode-menu-separatorBackground)]" />
           <button
             type="button"
@@ -345,6 +410,18 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
                     Legacy Static
                   </VscBadge>
                 )}
+                {typeof collectionCount === 'number' && collectionCount > 0 && (
+                  <VscBadge tone="accent" testId={`project-collections-badge-${project.id}`}>
+                    <Folders className="h-2.5 w-2.5" aria-hidden />
+                    <span>{collectionCount}</span>
+                  </VscBadge>
+                )}
+                {isPublishableInCollection && (
+                  <VscBadge tone="success" testId={`project-publishable-badge-${project.id}`}>
+                    <Globe className="h-2.5 w-2.5" aria-hidden />
+                    <span>Publishable</span>
+                  </VscBadge>
+                )}
               </div>
             </div>
           </div>
@@ -437,6 +514,18 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
                 {isLegacy && (
                   <VscBadge tone="warning" testId="project-style-badge">
                     Legacy Static
+                  </VscBadge>
+                )}
+                {typeof collectionCount === 'number' && collectionCount > 0 && (
+                  <VscBadge tone="accent" testId={`project-collections-badge-${project.id}`}>
+                    <Folders className="h-2.5 w-2.5" aria-hidden />
+                    <span>{collectionCount}</span>
+                  </VscBadge>
+                )}
+                {isPublishableInCollection && (
+                  <VscBadge tone="success" testId={`project-publishable-badge-${project.id}`}>
+                    <Globe className="h-2.5 w-2.5" aria-hidden />
+                    <span>Publishable</span>
                   </VscBadge>
                 )}
               </div>

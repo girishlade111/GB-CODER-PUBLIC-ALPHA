@@ -71,11 +71,24 @@ export const AUTH_CALLBACK_ROUTE = '/app/auth/callback';
 /** Account and profile settings screen. */
 export const ACCOUNT_ROUTE = '/app/account';
 
-/** Dashboard shell section routes (Phase 06). */
+/** Dashboard shell section routes (Phase 06 & Phase 07). */
 export const COLLECTIONS_ROUTE = '/app/collections';
+export const PUBLIC_COLLECTION_PREFIX = '/app/collections/public';
 export const TEMPLATES_ROUTE = '/app/templates';
 export const SETTINGS_ROUTE = '/app/settings';
 export const DOCS_ROUTE = '/app/docs';
+
+export const COLLECTION_SLUG_ROUTE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
+
+export const isValidCollectionId = (id: string): boolean => PROJECT_ID_PATTERN.test(id);
+export const isValidCollectionSlug = (slug: string): boolean =>
+  COLLECTION_SLUG_ROUTE_PATTERN.test(slug);
+
+export const collectionDetailUrl = (collectionId: string): string =>
+  `${COLLECTIONS_ROUTE}/${encodeURIComponent(collectionId)}`;
+
+export const publicCollectionUrl = (slug: string): string =>
+  `${PUBLIC_COLLECTION_PREFIX}/${encodeURIComponent(slug)}`;
 
 export type DashboardSection = 'home' | 'projects' | 'collections' | 'templates' | 'settings' | 'docs';
 
@@ -84,6 +97,9 @@ export type ParsedAppRoute =
   | { kind: 'account' }
   | { kind: 'dashboard' }
   | { kind: 'collections' }
+  | { kind: 'collection-detail'; collectionId: string }
+  | { kind: 'public-collection'; slug: string }
+  | { kind: 'collection-invalid'; rawId: string }
   | { kind: 'templates' }
   | { kind: 'settings' }
   | { kind: 'docs' }
@@ -118,6 +134,39 @@ export const parseAppRoute = (pathname?: string): ParsedAppRoute => {
   }
   if (clean === NEW_PROJECT_ROUTE) return { kind: 'new' };
   if (clean === COLLECTIONS_ROUTE) return { kind: 'collections' };
+  const collectionsPrefix = `${COLLECTIONS_ROUTE}/`;
+  if (clean.startsWith(collectionsPrefix)) {
+    const rest = clean.slice(collectionsPrefix.length);
+    const segments = rest.split('/');
+    if (segments[0] === 'public') {
+      if (segments.length !== 2 || !segments[1]) {
+        return { kind: 'collection-invalid', rawId: rest };
+      }
+      let slug: string;
+      try {
+        slug = decodeURIComponent(segments[1]);
+      } catch {
+        return { kind: 'collection-invalid', rawId: segments[1] };
+      }
+      if (!isValidCollectionSlug(slug)) {
+        return { kind: 'collection-invalid', rawId: segments[1] };
+      }
+      return { kind: 'public-collection', slug };
+    }
+    if (segments.length !== 1 || !segments[0]) {
+      return { kind: 'collection-invalid', rawId: rest };
+    }
+    let collectionId: string;
+    try {
+      collectionId = decodeURIComponent(segments[0]);
+    } catch {
+      return { kind: 'collection-invalid', rawId: segments[0] };
+    }
+    if (!isValidCollectionId(collectionId)) {
+      return { kind: 'collection-invalid', rawId: segments[0] };
+    }
+    return { kind: 'collection-detail', collectionId };
+  }
   if (clean === TEMPLATES_ROUTE) return { kind: 'templates' };
   if (clean === SETTINGS_ROUTE) return { kind: 'settings' };
   if (clean === DOCS_ROUTE) return { kind: 'docs' };
@@ -189,7 +238,7 @@ export const getDashboardSection = (pathname?: string): DashboardSection => {
   if (!path) return 'home';
   const clean = path.endsWith('/') && path.length > 1 ? path.slice(0, -1) : path;
   if (clean === PROJECTS_ROUTE || clean === NEW_PROJECT_ROUTE) return 'projects';
-  if (clean === COLLECTIONS_ROUTE) return 'collections';
+  if (clean === COLLECTIONS_ROUTE || clean.startsWith(`${COLLECTIONS_ROUTE}/`)) return 'collections';
   if (clean === TEMPLATES_ROUTE) return 'templates';
   if (clean === SETTINGS_ROUTE) return 'settings';
   if (clean === DOCS_ROUTE) return 'docs';
