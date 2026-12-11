@@ -254,19 +254,6 @@ const normalizeMembershipRecord = (
   publishable: Boolean(raw.publishable),
 });
 
-let syncChannel: BroadcastChannel | null = null;
-const getBroadcastChannel = (): BroadcastChannel | null => {
-  if (typeof BroadcastChannel === 'undefined') return null;
-  if (!syncChannel) {
-    try {
-      syncChannel = new BroadcastChannel(COLLECTIONS_SYNC_CHANNEL);
-    } catch {
-      return null;
-    }
-  }
-  return syncChannel;
-};
-
 /**
  * Notifies both same-tab React subscribers and other open browser tabs
  * whenever collections or memberships change.
@@ -286,10 +273,11 @@ export const notifyCollectionsUpdated = (): void => {
     }
   }
 
-  const channel = getBroadcastChannel();
-  if (channel) {
+  if (typeof BroadcastChannel !== 'undefined') {
     try {
+      const channel = new BroadcastChannel(COLLECTIONS_SYNC_CHANNEL);
       channel.postMessage({ type: 'collections-updated', at: Date.now() });
+      channel.close();
     } catch {
       // Ignore closed/unsupported channel
     }
