@@ -745,7 +745,6 @@ async function initializeClonedGitRepository(
   await syncWorkingTree(projectId, result.files);
 
   for (const f of result.files) {
-    if (f.encoding === 'base64') continue;
     await git.add({ fs, dir: projectDir, filepath: f.path });
   }
 

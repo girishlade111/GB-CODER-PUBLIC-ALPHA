@@ -135,7 +135,7 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
   onOpenExistingProject,
   onSwitchToPublicUrlImport,
 }) => {
-  const { user: authUser, session: authSession } = useAuth();
+  const { user: authUser } = useAuth();
   const appConfig = useMemo(() => getGitHubAppConfig(), []);
 
   // Auth & Connection state
@@ -330,7 +330,6 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
           const appAuth: GitHubBrowserAuth = {
             mode: 'github-app',
             supabaseUserId: authUser.id,
-            supabaseAccessToken: authSession?.access_token,
             githubUsername: appStatus.githubUsername,
           };
           await hydrateSessionWithAuth(appAuth);
@@ -445,7 +444,6 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
         const appAuth: GitHubBrowserAuth = {
           mode: 'github-app',
           supabaseUserId: authUser.id,
-          supabaseAccessToken: authSession?.access_token,
           githubUsername: status.githubUsername,
         };
         await hydrateSessionWithAuth(appAuth);

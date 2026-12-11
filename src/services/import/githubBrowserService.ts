@@ -236,23 +236,25 @@ function getDefaultProxyBaseUrl(): string {
 }
 
 async function resolveSupabaseToken(auth: Extract<GitHubBrowserAuth, { mode: 'github-app' }>): Promise<string> {
+  const client = getSupabaseClient();
+  if (client) {
+    const { data: { session } } = await client.auth.getSession();
+    if (session?.access_token) {
+      return session.access_token;
+    }
+    if (!auth.supabaseAccessToken) {
+      throw new GitHubBrowserError('Your GB Coder session has expired. Please sign in again.', {
+        code: 'REVOKED_OR_EXPIRED',
+        needsReconnect: true,
+      });
+    }
+  }
   if (auth.supabaseAccessToken) {
     return auth.supabaseAccessToken;
   }
-  const client = getSupabaseClient();
-  if (!client) {
-    throw new GitHubBrowserError('Supabase authentication is not configured.', {
-      code: 'UNAUTHENTICATED',
-    });
-  }
-  const { data: { session } } = await client.auth.getSession();
-  if (!session?.access_token) {
-    throw new GitHubBrowserError('Your GB Coder session has expired. Please sign in again.', {
-      code: 'REVOKED_OR_EXPIRED',
-      needsReconnect: true,
-    });
-  }
-  return session.access_token;
+  throw new GitHubBrowserError('Supabase authentication is not configured.', {
+    code: 'UNAUTHENTICATED',
+  });
 }
 
 function parseLinkPagination(linkHeader: string | null | undefined): {
