@@ -1594,7 +1594,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       });
     },
-    [activeFile?.content, activeProjectId, effectiveProjectId],
+    [activeFile?.content, activeProjectId, effectiveProjectId, persistWorkspaceNow],
   );
 
   const handleSplitEditorMount = useCallback<OnMount>((editor) => {
@@ -1794,6 +1794,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     openToSide,
     closeSplitPane,
     closeTab,
+    persistWorkspaceNow,
   ]);
 
   const submitFiles = useCallback(
