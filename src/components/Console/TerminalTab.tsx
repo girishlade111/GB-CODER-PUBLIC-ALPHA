@@ -218,11 +218,14 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   );
 
   const effectiveProjectId = projectId || (project as unknown as { id?: string }).id;
-  const executionTrust = useSyncExternalStore(
+  const isExecutionAllowed = useSyncExternalStore(
     useCallback((cb) => runtimeTrustRegistry.subscribe(cb), []),
-    () => runtimeTrustRegistry.canExecute(effectiveProjectId),
-    () => runtimeTrustRegistry.canExecute(effectiveProjectId),
+    () => runtimeTrustRegistry.canExecute(effectiveProjectId).allowed,
+    () => runtimeTrustRegistry.canExecute(effectiveProjectId).allowed,
   );
+  const executionBlockedReason = isExecutionAllowed
+    ? undefined
+    : runtimeTrustRegistry.canExecute(effectiveProjectId).reason;
 
   // Setup WebContainer subscription
   useEffect(() => {
@@ -577,7 +580,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     const term = termRef.current;
     if (!term || !termReady) return;
 
-    if (!executionTrust.allowed) {
+    if (!isExecutionAllowed) {
       return;
     }
 
@@ -601,7 +604,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       );
       term.write(PROMPT);
     }
-  }, [mode, termReady, executionTrust.allowed, initWebContainerSession]);
+  }, [mode, termReady, isExecutionAllowed, initWebContainerSession]);
 
   // Refit when tab becomes active
   useEffect(() => {
@@ -614,7 +617,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   }, [isActive, fit]);
 
   const handleNewTerminal = async () => {
-    if (!executionTrust.allowed) return;
+    if (!isExecutionAllowed) return;
     try {
       const container = await webcontainerService.boot();
       const newSession = await terminalSessionManager.createSession(container, {
@@ -628,7 +631,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   };
 
   const handleToggleSplit = async () => {
-    if (!executionTrust.allowed) return;
+    if (!isExecutionAllowed) return;
     if (splitSessionId) {
       terminalSessionManager.setSplitSessionId(null);
     } else {
@@ -727,7 +730,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           <button
             type="button"
             onClick={() => void handleNewTerminal()}
-            disabled={!executionTrust.allowed}
+            disabled={!isExecutionAllowed}
             className="flex h-5 w-5 items-center justify-center rounded text-[#999999] hover:text-[#cccccc] hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             title="New Terminal (Ctrl+Shift+`)"
             data-testid="terminal-new-session-btn"
@@ -738,7 +741,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           <button
             type="button"
             onClick={() => void handleToggleSplit()}
-            disabled={!executionTrust.allowed}
+            disabled={!isExecutionAllowed}
             className={`flex h-5 w-5 items-center justify-center rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
               splitSessionId
                 ? 'bg-[#04395e] text-white'
@@ -774,13 +777,13 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       </div>
 
       {/* Trust Lock Banner when imported project has not consented to execution */}
-      {!executionTrust.allowed && (
+      {!isExecutionAllowed && (
         <div
           className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#252526] border-b border-[#3c3c3c] text-[11px] text-[#cca700]"
           data-testid="terminal-trust-blocked-banner"
         >
           <span>
-            {executionTrust.reason ||
+            {executionBlockedReason ||
               'Terminal execution is paused in Import Only mode until you choose Trust & Run.'}
           </span>
         </div>
