@@ -50,9 +50,17 @@ import { devServerManager } from '../../services/webcontainer/devServerManager';
 import { ataService } from '../../services/ata/ataService';
 import { getPackageManagerInstallArgs } from '../../services/webcontainer/projectCommandDetection';
 import {
+  computeExecutionConfigHash,
   evaluateAutoExecutionPolicy,
+  inspectPackageLifecycleHooks,
   runtimeTrustRegistry,
 } from '../../services/webcontainer/runtimeTrust';
+import type {
+  ProjectImportSource,
+  ProjectTrustLevel,
+} from '../../services/projects/projectDatabase';
+import RepositoryTrustDialog from '../github/RepositoryTrustDialog';
+import { FRAMEWORK_LABELS } from '../../services/import/projectDetection';
 import { livePreviewChannel } from '../../services/preview/livePreviewChannel';
 import { previewReloadService } from '../../services/preview/previewReloadService';
 import {
@@ -91,6 +99,8 @@ import type {
 interface VSCodeModeProps {
   project: MultiFileProject;
   projectName?: string;
+  importSource?: ProjectImportSource;
+  trustLevel?: ProjectTrustLevel;
   onChangeFile: (path: string, content: string) => void;
   onCreateFile?: (path: string, content?: string) => boolean | void;
   onRenameFile?: (oldPath: string, newPath: string) => boolean | void;
@@ -147,6 +157,8 @@ const monacoLanguageForPath = (path: string): string => {
 const VSCodeMode: React.FC<VSCodeModeProps> = ({
   project,
   projectName = 'gb-coder-project',
+  importSource,
+  trustLevel,
   onChangeFile,
   onCreateFile,
   onRenameFile,
@@ -242,6 +254,40 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
+  const [trustRevision, setTrustRevision] = useState(0);
+  const [isTrustDialogOpen, setIsTrustDialogOpen] = useState(false);
+  const trustLevelRef = useRef<ProjectTrustLevel | undefined>(trustLevel);
+  trustLevelRef.current = trustLevel;
+  const importSourceRef = useRef<ProjectImportSource | undefined>(importSource);
+  importSourceRef.current = importSource;
+
+  const evaluateProjectTrust = useCallback(
+    (targetProjectId: string, files: ProjectFile[]) => {
+      const synced = runtimeTrustRegistry.syncProjectTrust({
+        projectId: targetProjectId,
+        recordTrustLevel: trustLevelRef.current,
+        source: importSourceRef.current?.repoFullName,
+        sourceRevision: importSourceRef.current?.commitSha,
+        files,
+      });
+      const currentHash = computeExecutionConfigHash(files);
+      return evaluateAutoExecutionPolicy({
+        files,
+        trustLevel: synced.level,
+        userConsented: synced.userConsented,
+        expectedSourceRevision: importSourceRef.current?.commitSha,
+        consentedSourceRevision: synced.sourceRevision,
+        expectedExecutionConfigHash: currentHash,
+        consentedExecutionConfigHash: synced.executionConfigHash,
+      });
+    },
+    [evaluateProjectTrust],
+  );
+
+  const currentTrustPolicy = useMemo(() => {
+    void trustRevision;
+    return evaluateProjectTrust(effectiveProjectId, project.files);
+  }, [effectiveProjectId, project.files, trustRevision, evaluateProjectTrust]);
 
   // Conflict tracking for active file
   const [, setConflictRevision] = useState(0);
@@ -520,6 +566,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }));
       if (isCancelled()) return;
 
+      const trustPolicy = evaluateProjectTrust(targetProjectId, files);
+      if (!trustPolicy.canAutoInstall || !trustPolicy.canAutoStart) {
+        webcontainerService.setStartupStage('runtime_ready');
+        if (mode !== 'auto') {
+          setIsTrustDialogOpen(true);
+        }
+        return;
+      }
+
       const hasPackageJson = webcontainerService.hasNpmManifest(
         files,
         dependencies,
@@ -548,26 +603,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             toast('No package.json or runnable HTML files found.');
           }
         }
-        return;
-      }
-
-      const trustState = runtimeTrustRegistry.getTrust(targetProjectId);
-      const trustPolicy = evaluateAutoExecutionPolicy({
-        files,
-        trustLevel: trustState.level,
-        userConsented: trustState.userConsented,
-      });
-
-      if (mode === 'auto' && (!trustPolicy.canAutoInstall || !trustPolicy.canAutoStart)) {
-        webcontainerService.setStartupStage('error', {
-          phase: 'install',
-          message:
-            trustPolicy.reason ||
-            'Imported project requires explicit user consent before automatic execution.',
-          timestamp: Date.now(),
-          recoverable: true,
-          retryAction: 'retry_install',
-        });
         return;
       }
 
@@ -661,7 +696,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         );
       }
     },
-    [],
+    [evaluateProjectTrust],
   );
 
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
@@ -1037,13 +1072,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           await webcontainerService.flushFileSync();
           if (cancelled || webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
 
-          const trustState = runtimeTrustRegistry.getTrust(effectiveProjectId);
-          const trustPolicy = evaluateAutoExecutionPolicy({
-            files: project.files,
-            trustLevel: trustState.level,
-            userConsented: trustState.userConsented,
-          });
+          const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
           if (!trustPolicy.canAutoInstall) {
+            setTrustRevision((n) => n + 1);
             return;
           }
 
@@ -1092,7 +1123,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       cancelled = true;
       clearTimeout(debounceTimer);
     };
-  }, [project.files, project.dependencies, project.projectType, effectiveProjectId]);
+  }, [project.files, project.dependencies, project.projectType, effectiveProjectId, evaluateProjectTrust]);
 
   const openFile = useCallback((path: string) => {
     setOpenPaths((current) => {
@@ -1829,22 +1860,36 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   );
 
   const activePreview = useMemo(() => {
+    if (currentTrustPolicy.requiresConsent || !currentTrustPolicy.canAutoStart) return null;
     if (!webcontainer.serverUrl) return null;
     return {
       port: webcontainer.serverPort ?? 5173,
       label: `WebContainer (Port ${webcontainer.serverPort ?? 5173})`,
       url: webcontainer.serverUrl,
     };
-  }, [webcontainer.serverUrl, webcontainer.serverPort]);
+  }, [
+    currentTrustPolicy.requiresConsent,
+    currentTrustPolicy.canAutoStart,
+    webcontainer.serverUrl,
+    webcontainer.serverPort,
+  ]);
 
   const staticFallbackDoc = useMemo(() => {
+    if (currentTrustPolicy.requiresConsent || !currentTrustPolicy.canAutoStart) return null;
     if (activePreview?.url) return null;
     if (!isStaticPreviewable(project.files, project.projectType)) return null;
     if (webcontainerService.isSupported() && webcontainer.startupStage !== 'error') {
       return null;
     }
     return buildStaticFallbackSrcDoc(project.files);
-  }, [activePreview?.url, project.files, project.projectType, webcontainer.startupStage]);
+  }, [
+    currentTrustPolicy.requiresConsent,
+    currentTrustPolicy.canAutoStart,
+    activePreview?.url,
+    project.files,
+    project.projectType,
+    webcontainer.startupStage,
+  ]);
 
   useEffect(() => {
     if (activePreview?.url) {
@@ -1998,6 +2043,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       toast('Nothing to serve — load or create project files first.');
       return;
     }
+    const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
+    if (!trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
+      setIsTrustDialogOpen(true);
+      return;
+    }
     openTerminal();
     const container = await webcontainerService.boot();
 
@@ -2021,11 +2071,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       targetProjectId: effectiveProjectId,
       mode: 'manual_start',
     });
-  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup]);
+  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust]);
 
   const handleInstallDependencies = useCallback(async () => {
     if (!hasFiles) {
       toast('Nothing to install — load or create project files first.');
+      return;
+    }
+    const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
+    if (!trustPolicy.canAutoInstall || trustPolicy.requiresConsent) {
+      setIsTrustDialogOpen(true);
       return;
     }
     openTerminal();
@@ -2047,12 +2102,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       toast.error(warnMsg);
       return;
     }
-    const trustState = runtimeTrustRegistry.getTrust(effectiveProjectId);
-    const trustPolicy = evaluateAutoExecutionPolicy({
-      files: project.files,
-      trustLevel: trustState.level,
-      userConsented: trustState.userConsented,
-    });
     toast.success(`Running ${cmdInfo.packageManager} install...`);
     const installRes = await webcontainerService.installDependencies({
       command: cmdInfo.packageManager,
@@ -2071,11 +2120,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     } else {
       toast.error(`${cmdInfo.packageManager} install failed. Check terminal for error logs.`);
     }
-  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId]);
+  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, evaluateProjectTrust]);
 
   const handleRestartDevServer = useCallback(async () => {
     if (!hasFiles) {
       toast('Nothing to restart — load or create project files first.');
+      return;
+    }
+    const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
+    if (!trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
+      setIsTrustDialogOpen(true);
       return;
     }
     openTerminal();
@@ -2100,7 +2154,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       targetProjectId: effectiveProjectId,
       mode: 'restart',
     });
-  }, [openTerminal, hasFiles, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup]);
+  }, [openTerminal, hasFiles, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust]);
 
   const handleNewTerminal = useCallback(() => {
     openTerminal();
@@ -2136,6 +2190,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       .then((mounted) => {
         if (!mounted || fileOperationProjectRef.current !== activeProjectId) return;
         mountedProjectIdRef.current = effectiveProjectId;
+        const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
+        if (!trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
+          toast('Filesystem remounted (execution paused until project is trusted).');
+          return;
+        }
         if (
           webcontainerService.hasNpmManifest(project.files) ||
           isStaticPreviewable(project.files, project.projectType)
@@ -2146,7 +2205,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           toast('Filesystem remounted — no package.json or static HTML, staying idle.');
         }
       });
-  }, [hasFiles, project.files, project.dependencies, project.projectType, activeProjectId, effectiveProjectId]);
+  }, [hasFiles, project.files, project.dependencies, project.projectType, activeProjectId, effectiveProjectId, evaluateProjectTrust]);
 
   const handleCloudSync = useCallback(async () => {
     if (!authUser) {
@@ -2528,6 +2587,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onRestartDevServer={handleRestartDevServer}
               onMaximizeWidth={handleTogglePreviewWidth}
               onFullscreen={() => setIsPreviewFullscreen(true)}
+              trustRequired={currentTrustPolicy.requiresConsent}
+              trustReason={currentTrustPolicy.reason}
+              onReviewTrust={() => setIsTrustDialogOpen(true)}
             />
           );
 
@@ -2724,7 +2786,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       handleStartDevServer,
       handleInstallDependencies,
       handleRestartDevServer,
+      handleTogglePreviewWidth,
       staticFallbackDoc,
+      currentTrustPolicy.requiresConsent,
+      currentTrustPolicy.reason,
       isInfoOpen,
       isOutlineOpen,
       isTimelineOpen,
@@ -2968,6 +3033,49 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onRestore={handleRestoreSnapshot}
         onPreview={() => {}}
       />
+
+      {isTrustDialogOpen && (() => {
+        const cmdInfo = webcontainerService.detectCommands(project.files);
+        const hooks = inspectPackageLifecycleHooks(project.files);
+        const fw = cmdInfo.frameworkInfo;
+        const fwLabel = fw
+          ? FRAMEWORK_LABELS[fw.primaryFramework] || fw.displayName
+          : 'Web Project';
+        return (
+          <RepositoryTrustDialog
+            isOpen={isTrustDialogOpen}
+            onClose={() => setIsTrustDialogOpen(false)}
+            repository={{
+              fullName: importSource?.repoFullName || projectName,
+              url: importSource?.repoUrl || 'https://github.com',
+              ref: importSource?.ref || 'snapshot',
+              commitSha: importSource?.commitSha,
+              subdirectory: importSource?.subdirectory,
+              importKind: importSource?.importKind || 'public-snapshot',
+            }}
+            frameworkLabel={fwLabel}
+            runtimeSupport={fw?.runtimeSupport}
+            commandInfo={cmdInfo}
+            lifecycleHooks={hooks}
+            mode="ide"
+            onImportOnly={() => {
+              runtimeTrustRegistry.revokeConsent(effectiveProjectId);
+              setTrustRevision((n) => n + 1);
+              setIsTrustDialogOpen(false);
+            }}
+            onTrustAndRun={() => {
+              runtimeTrustRegistry.grantConsent(effectiveProjectId, {
+                source: importSource?.repoFullName || projectName,
+                sourceRevision: importSource?.commitSha,
+                executionConfigHash: computeExecutionConfigHash(project.files),
+              });
+              setTrustRevision((n) => n + 1);
+              setIsTrustDialogOpen(false);
+              void handleStartDevServer();
+            }}
+          />
+        );
+      })()}
 
       {/* Command Palette */}
       <CommandPalette

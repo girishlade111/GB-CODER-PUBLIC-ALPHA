@@ -38,6 +38,7 @@ import {
   type StarterCategory,
 } from './dashboardTemplatesCatalog';
 import GitHubRepoBrowserModal from '../github/GitHubRepoBrowserModal';
+import PublicGitHubImportSection from '../github/PublicGitHubImportSection';
 
 export type NewProjectTemplate =
   | 'starter'
@@ -59,12 +60,15 @@ export interface NewProjectSubmitPayload {
   };
 }
 
-type CreationTab = 'templates' | 'github' | 'upload';
+export type NewProjectCreationTab = 'templates' | 'github' | 'upload';
+type CreationTab = NewProjectCreationTab;
 
 interface NewProjectModalProps {
   /** Pre-filled default, e.g. `Untitled Project 2`. */
   suggestedName: string;
   existingProjects?: ProjectRecord[];
+  /** Optional starting tab (e.g. `'github'` from Dashboard quick action). */
+  initialTab?: CreationTab;
   onCancel: () => void;
   onCreate: (input: NewProjectSubmitPayload) => Promise<boolean | void> | boolean | void;
   /** Opens the full Template Gallery modal */
@@ -89,6 +93,7 @@ interface NewProjectModalProps {
 const NewProjectModal: React.FC<NewProjectModalProps> = ({
   suggestedName,
   existingProjects = [],
+  initialTab = 'templates',
   onCancel,
   onCreate,
   onOpenTemplates,
@@ -99,7 +104,8 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
   onOpenImportModal,
   onGitHubImportSuccess,
 }) => {
-  const [activeTab, setActiveTab] = useState<CreationTab>('templates');
+  const [activeTab, setActiveTab] = useState<CreationTab>(initialTab);
+  const [isPublicGitHubBusy, setIsPublicGitHubBusy] = useState(false);
   const [name, setName] = useState(suggestedName);
   const [nameTouched, setNameTouched] = useState(false);
 
@@ -289,7 +295,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
       <VscDialog
         isOpen
         onClose={() => {
-          if (!isSubmitting) onCancel();
+          if (!isSubmitting && !isPublicGitHubBusy) onCancel();
         }}
         title="New Project"
         subtitle="Start from a framework starter, website template, GitHub repo, or local files"
@@ -678,6 +684,16 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
           {/* TAB 2: GITHUB IMPORT */}
           {activeTab === 'github' && (
             <div className="space-y-4" data-testid="new-project-github-panel">
+              <PublicGitHubImportSection
+                existingProjects={existingProjects}
+                onBusyChange={setIsPublicGitHubBusy}
+                onOpenAuthenticatedBrowser={() => setShowGitHubBrowser(true)}
+                onImportSuccess={(newId, editorStyle) => {
+                  onCancel();
+                  onGitHubImportSuccess?.(newId, editorStyle);
+                }}
+              />
+
               <VscCard className="p-4 bg-surface-base space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5">
@@ -689,18 +705,18 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                         <h3 className="text-xs font-semibold text-content-primary">
                           Authenticated GitHub Repository Browser
                         </h3>
-                        <VscBadge tone="success">Available</VscBadge>
+                        <VscBadge tone="neutral">Private &amp; Owned Repos</VscBadge>
                       </div>
                       <p className="mt-1 text-xs leading-relaxed text-content-secondary">
                         Browse your public or private repositories via GitHub App or Personal Access
-                        Token, choose a branch, and import directly into VS Code IDE.
+                        Token, choose a branch, and import into local or Supabase cloud storage.
                       </p>
                     </div>
                   </div>
                 </div>
                 <div className="flex justify-end">
                   <VscButton
-                    variant="primary"
+                    variant="secondary"
                     size="sm"
                     onClick={() => setShowGitHubBrowser(true)}
                     data-testid="new-project-open-github-browser"
@@ -709,23 +725,6 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     Browse GitHub Repositories
                   </VscButton>
                 </div>
-              </VscCard>
-
-              {/* Architectural preparation for Phase 09 Public URL Import (no active unimplemented import action) */}
-              <VscCard
-                className="p-4 bg-surface-base space-y-2.5"
-                data-testid="public-github-url-phase09-boundary"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-content-primary">
-                    Public GitHub URL Import (No Sign-In)
-                  </h3>
-                  <VscBadge tone="accent">Scheduled for Phase 09</VscBadge>
-                </div>
-                <p className="text-xs leading-relaxed text-content-secondary">
-                  Direct unauthenticated cloning from a public GitHub URL is reserved for Phase 09.
-                  Use the repository browser above to import GitHub projects today.
-                </p>
               </VscCard>
             </div>
           )}

@@ -67,12 +67,14 @@ export interface GitHubRepoBrowserModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImportSuccess?: (projectId: string, editorStyle: EditorStyle) => void;
+  onSwitchToPublicUrlImport?: () => void;
 }
 
 export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
   isOpen,
   onClose,
   onImportSuccess,
+  onSwitchToPublicUrlImport,
 }) => {
   const { user: authUser } = useAuth();
 
@@ -416,6 +418,24 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
           {/* Token Authentication Section */}
           {!viewer ? (
             <div className="space-y-4">
+              {onSwitchToPublicUrlImport && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-subtle px-4 py-3 text-xs">
+                  <span className="text-content-primary">
+                    Importing a public repository? No GitHub login or token is needed.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onSwitchToPublicUrlImport();
+                    }}
+                    data-testid="github-browser-switch-public-url"
+                    className="rounded-lg bg-accent px-3 py-1 text-[11px] font-medium text-accent-fg hover:bg-accent-hover transition-colors"
+                  >
+                    Import Public URL Instead
+                  </button>
+                </div>
+              )}
               <div className="rounded-xl border border-stroke-subtle bg-surface-canvas p-4 text-xs space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 font-semibold text-content-primary">

@@ -111,7 +111,10 @@ const LivePreviewPopoutPage = lazyWithRecovery(
 const ImportReviewModal = lazyWithRecovery(() => import('./components/ImportReviewModal'));
 import type { ImportConfirmationPayload } from './components/ImportReviewModal';
 const NewProjectModal = lazyWithRecovery(() => import('./components/projects/NewProjectModal'));
-import type { NewProjectSubmitPayload } from './components/projects/NewProjectModal';
+import type {
+  NewProjectCreationTab,
+  NewProjectSubmitPayload,
+} from './components/projects/NewProjectModal';
 import type { FrameworkStarterSpec } from './components/projects/dashboardTemplatesCatalog';
 import type { CodeTemplate, TemplatePayload } from './services/enhancedTemplateService';
 
@@ -706,6 +709,8 @@ function App() {
     return route.kind === 'collection-invalid' ? route.rawId : null;
   });
   const [pendingStarter, setPendingStarter] = useState<FrameworkStarterSpec | null>(null);
+  const [newProjectInitialTab, setNewProjectInitialTab] =
+    useState<NewProjectCreationTab>('templates');
   const [pendingWebsiteTemplate, setPendingWebsiteTemplate] = useState<{
     meta: CodeTemplate;
     payload?: TemplatePayload;
@@ -3378,6 +3383,9 @@ function App() {
               <VSCodeMode
                 key={activeProjectId || 'vscode'}
                 project={fullStackProject ?? EMPTY_VSCODE_PROJECT}
+                projectName={activeProject?.name}
+                importSource={activeProject?.importSource}
+                trustLevel={activeProject?.trustLevel}
                 entryReason={vsCodeReturn ? 'manual' : 'detected'}
                 onChangeFile={handleFullStackFileChange}
                 onCreateFile={handleFullStackCreateFile}
@@ -3424,11 +3432,13 @@ function App() {
             <NewProjectModal
               suggestedName={suggestProjectName(projects)}
               existingProjects={projects}
+              initialTab={newProjectInitialTab}
               initialStarter={pendingStarter}
               initialTemplate={pendingWebsiteTemplate}
               initialWebsiteTemplateId={pendingWebsiteTemplateId}
               onCancel={() => {
                 setShowNewProject(false);
+                setNewProjectInitialTab('templates');
                 setPendingStarter(null);
                 setPendingWebsiteTemplate(null);
                 setPendingWebsiteTemplateId(null);
@@ -3686,24 +3696,34 @@ function App() {
             navigateTo(publicCollectionUrl(slug));
           }}
           onCreate={(starter) => {
+            setNewProjectInitialTab('templates');
             setPendingStarter(starter ?? null);
             setPendingWebsiteTemplate(null);
             setPendingWebsiteTemplateId(null);
             setShowNewProject(true);
           }}
           onCreateFromWebsiteTemplate={(tpl) => {
+            setNewProjectInitialTab('templates');
             setPendingStarter(null);
             setPendingWebsiteTemplate({ meta: tpl });
             setPendingWebsiteTemplateId(null);
             setShowNewProject(true);
           }}
           onCreateFromWebsiteTemplateId={(templateId) => {
+            setNewProjectInitialTab('templates');
             setPendingStarter(null);
             setPendingWebsiteTemplate(null);
             setPendingWebsiteTemplateId(templateId);
             setShowNewProject(true);
           }}
           onOpenTemplatesModal={() => setShowTemplates(true)}
+          onImportPublicGitHub={() => {
+            setNewProjectInitialTab('github');
+            setPendingStarter(null);
+            setPendingWebsiteTemplate(null);
+            setPendingWebsiteTemplateId(null);
+            setShowNewProject(true);
+          }}
           onOpen={(record) => void handleOpenProject(record)}
           onDelete={(record) => void handleDeleteProject(record)}
           onImport={() => setShowImport(true)}
@@ -3715,11 +3735,13 @@ function App() {
             <NewProjectModal
               suggestedName={suggestProjectName(projects)}
               existingProjects={projects}
+              initialTab={newProjectInitialTab}
               initialStarter={pendingStarter}
               initialTemplate={pendingWebsiteTemplate}
               initialWebsiteTemplateId={pendingWebsiteTemplateId}
               onCancel={() => {
                 setShowNewProject(false);
+                setNewProjectInitialTab('templates');
                 setPendingStarter(null);
                 setPendingWebsiteTemplate(null);
                 setPendingWebsiteTemplateId(null);

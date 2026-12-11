@@ -93,6 +93,7 @@ interface ProjectDashboardProps {
   onCreateFromWebsiteTemplate?: (template: CodeTemplate) => void;
   onCreateFromWebsiteTemplateId?: (templateId: string) => void;
   onOpenTemplatesModal?: () => void;
+  onImportPublicGitHub?: () => void;
   onOpen: (project: ProjectRecord) => void;
   onDelete: (project: ProjectRecord) => void;
   /** Import straight from here, which also creates a project. */
@@ -116,6 +117,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   onCreateFromWebsiteTemplate,
   onCreateFromWebsiteTemplateId,
   onOpenTemplatesModal,
+  onImportPublicGitHub,
   onOpen,
   onDelete,
   onImport,
@@ -793,6 +795,17 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             >
               New Project
             </VscButton>
+            {onImportPublicGitHub && (
+              <VscButton
+                variant="secondary"
+                size="sm"
+                onClick={onImportPublicGitHub}
+                data-testid="dashboard-public-github-btn"
+                icon={<Github className="h-3.5 w-3.5 text-accent" aria-hidden />}
+              >
+                Import Public GitHub URL
+              </VscButton>
+            )}
             <VscButton
               variant="secondary"
               size="sm"
@@ -887,7 +900,11 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                     <VscButton
                       variant="secondary"
                       size="sm"
-                      onClick={() => setShowGitHubBrowser(true)}
+                      onClick={() => {
+                        if (onImportPublicGitHub) onImportPublicGitHub();
+                        else setShowGitHubBrowser(true);
+                      }}
+                      data-testid="dashboard-empty-github"
                       icon={<Github className="h-3.5 w-3.5" aria-hidden />}
                     >
                       Import GitHub
@@ -1069,6 +1086,17 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onImportPublicGitHub && (
+            <VscButton
+              variant="secondary"
+              size="sm"
+              onClick={onImportPublicGitHub}
+              data-testid="projects-public-github-btn"
+              icon={<Github className="h-3.5 w-3.5 text-accent" aria-hidden />}
+            >
+              Public GitHub URL
+            </VscButton>
+          )}
           <VscButton
             variant="secondary"
             size="sm"
@@ -1509,6 +1537,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
         <GitHubRepoBrowserModal
           isOpen={showGitHubBrowser}
           onClose={() => setShowGitHubBrowser(false)}
+          onSwitchToPublicUrlImport={onImportPublicGitHub}
           onImportSuccess={(_newId) => {
             onProjectsChanged?.();
             void refreshCloudProjects();

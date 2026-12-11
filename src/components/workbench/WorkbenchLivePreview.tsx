@@ -37,6 +37,9 @@ interface WorkbenchLivePreviewProps {
   onRestartDevServer: () => void;
   onMaximizeWidth?: () => void;
   onFullscreen?: () => void;
+  trustRequired?: boolean;
+  trustReason?: string;
+  onReviewTrust?: () => void;
 }
 
 export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
@@ -60,6 +63,9 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   onRestartDevServer,
   onMaximizeWidth,
   onFullscreen,
+  trustRequired = false,
+  trustReason,
+  onReviewTrust,
 }) => {
   const devServerState = React.useSyncExternalStore(
     (cb) => devServerManager.subscribe(cb),
@@ -370,6 +376,17 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               <p className="mt-1.5 text-[#cccccc]">{effectivePreviewError}</p>
             </div>
           </div>
+        ) : trustRequired ? (
+          <StackBlitzStartupLoader
+            operationPending={false}
+            stage={webcontainerState.startupStage}
+            serverPort={webcontainerState.serverPort}
+            runtimeError={webcontainerState.runtimeError}
+            onOpenTerminal={onOpenTerminal}
+            trustRequired={true}
+            trustReason={trustReason}
+            onReviewTrust={onReviewTrust}
+          />
         ) : staticFallbackDoc ? (
           <div
             className={`h-full w-full flex items-center justify-center ${

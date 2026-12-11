@@ -15,6 +15,9 @@ interface StackBlitzStartupLoaderProps {
   onStartDevServer?: () => void;
   onInstallDependencies?: () => void;
   operationPending?: boolean;
+  trustRequired?: boolean;
+  trustReason?: string;
+  onReviewTrust?: () => void;
 }
 
 export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = ({
@@ -27,7 +30,53 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   onStartDevServer,
   onInstallDependencies,
   operationPending = false,
+  trustRequired = false,
+  trustReason,
+  onReviewTrust,
 }) => {
+  if (trustRequired) {
+    return (
+      <div
+        className="relative flex h-full w-full flex-col items-center justify-center bg-[#1f1f1f] p-6 text-center select-none"
+        data-testid="trust-required-banner"
+      >
+        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-md bg-[#252526] border border-[#cca700]/40">
+          <Codicon name="shield" className="text-[#cca700] text-[28px]" />
+        </div>
+        <h2 className="text-[13px] font-semibold text-[#cccccc] tracking-normal">
+          Execution Paused (Trust Required)
+        </h2>
+        <p className="mt-1.5 max-w-sm text-[11px] leading-relaxed text-[#999999]">
+          {trustReason ||
+            'This imported repository is in edit-only mode. Review commands and lifecycle hooks before authorizing dependency installation or execution.'}
+        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          {onReviewTrust && (
+            <button
+              type="button"
+              onClick={onReviewTrust}
+              className="flex items-center gap-1.5 rounded-[2px] bg-[#0078d4] hover:bg-[#026ec1] px-3 py-1.5 text-[11px] font-medium text-white transition-colors"
+              data-testid="review-trust-btn"
+            >
+              <Codicon name="shield" className="text-[12px]" />
+              Review &amp; Trust Project
+            </button>
+          )}
+          {onOpenTerminal && (
+            <button
+              type="button"
+              onClick={onOpenTerminal}
+              className="flex items-center gap-1.5 rounded-[2px] bg-[#313131] hover:bg-[#3c3c3c] border border-[#3c3c3c] px-3 py-1.5 text-[11px] font-normal text-[#cccccc] transition-colors"
+              data-testid="loader-view-terminal-btn"
+            >
+              <Codicon name="terminal" className="text-[12px]" />
+              Open Terminal
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   const isBooting = stage === 'booting';
   const isMounting = stage === 'mounting_files';
   const isRuntimeReady = stage === 'runtime_ready';

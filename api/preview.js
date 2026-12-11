@@ -180,7 +180,8 @@ async function handlePublicGitHubArchive(req, res) {
     }
 
     const body = Buffer.concat(chunks)
-    res.statusCode = 200
+    if (typeof res.status === 'function') res.status(200)
+    else res.statusCode = 200
     res.setHeader('Content-Type', 'application/zip')
     res.setHeader('Content-Length', String(body.length))
     res.setHeader('Cache-Control', 'no-store')
