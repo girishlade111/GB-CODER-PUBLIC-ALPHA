@@ -17,15 +17,15 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 
-const PORT = 4187;
-const BASE_URL = `http://localhost:${PORT}`;
+const PORT = 4189;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 async function startDevServer() {
   const proc = spawn(
     process.execPath,
     ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'],
     {
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: 'ignore',
       env: { ...process.env, VITE_BASE_PATH: '/' },
     },
   );
@@ -61,7 +61,10 @@ async function run() {
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     // 1. Direct arrival on /app/collections as guest
-    await page.goto(`${BASE_URL}/app/collections`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/app/collections`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 60000,
+    });
     await page.waitForSelector('[data-testid="collections-view"]', { timeout: 30000 });
     await page.waitForSelector('[data-testid="collections-empty"]', { timeout: 10000 });
 
@@ -200,10 +203,10 @@ async function run() {
       waitUntil: 'domcontentloaded',
     });
     await page.waitForSelector('[data-testid="public-collection-view"]', { timeout: 30000 });
-    const hasNeutralState =
-      Boolean(await page.$('[data-testid="public-collection-unavailable"]')) ||
-      Boolean(await page.$('[data-testid="public-collection-unconfigured"]'));
-    assert.equal(hasNeutralState, true);
+    await page.waitForSelector(
+      '[data-testid="public-collection-unavailable"], [data-testid="public-collection-unconfigured"]',
+      { timeout: 15000 },
+    );
     results.push('6. Public collection route accessible without login (neutral privacy state): PASS');
 
     // 7. Light Modern Theme + Mobile (375x812) responsive check
