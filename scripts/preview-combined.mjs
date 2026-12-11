@@ -65,6 +65,9 @@ export const createPreviewServer = ({ beforeRequest } = {}) => http.createServer
     pathname === '/app' ||
     pathname === '/app/' ||
     pathname.startsWith('/app/') ||
+    pathname === '/github' ||
+    pathname === '/github/' ||
+    pathname.startsWith('/github/') ||
     pathname === '/ide' ||
     pathname === '/ide/' ||
     pathname.startsWith('/preview-popout');
@@ -151,7 +154,7 @@ export const createPreviewServer = ({ beforeRequest } = {}) => http.createServer
   // dist/about/index.html). Mirrors static-host clean-URL behavior so nested
   // public routes resolve identically in local preview and on Vercel.
   // Never applies under /app/* (React shell owns those paths).
-  if (!pathname.startsWith('/app/') && pathname !== '/app') {
+  if (!pathname.startsWith('/app/') && pathname !== '/app' && !pathname.startsWith('/github/') && pathname !== '/github') {
     const indexPath = join(DIST, pathname.replace(/^\//, ''), 'index.html');
     if (existsSync(indexPath) && statSync(indexPath).isFile()) {
       res.statusCode = 200;
@@ -177,6 +180,9 @@ export const createPreviewServer = ({ beforeRequest } = {}) => http.createServer
     pathname === '/app' ||
     pathname === '/app/' ||
     pathname.startsWith('/app/') ||
+    pathname === '/github' ||
+    pathname === '/github/' ||
+    pathname.startsWith('/github/') ||
     pathname === '/ide' ||
     pathname === '/ide/' ||
     pathname.startsWith('/preview/') ||

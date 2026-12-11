@@ -79,6 +79,18 @@ export const SETTINGS_ROUTE = '/app/settings';
 export const DOCS_ROUTE = '/app/docs';
 
 export const COLLECTION_SLUG_ROUTE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
+export const DIRECT_GITHUB_PREFIX = '/github';
+const GITHUB_OWNER_REPO_SEGMENT_RE = /^[A-Za-z0-9._-]{1,100}$/;
+
+export interface ParsedDirectGitHubRoute {
+  owner: string;
+  repo: string;
+  repoFullName: string;
+  sourceUrl: string;
+  ref?: string;
+  subdirectory?: string;
+  rawPath: string;
+}
 
 export const isValidCollectionId = (id: string): boolean => PROJECT_ID_PATTERN.test(id);
 export const isValidCollectionSlug = (slug: string): boolean =>
@@ -109,8 +121,239 @@ export type ParsedAppRoute =
   | { kind: 'ide'; projectId: string }
   | { kind: 'legacy-editor' }
   | { kind: 'legacy-ide' }
+  | { kind: 'github-import'; target: ParsedDirectGitHubRoute }
+  | { kind: 'github-invalid'; rawPath: string; reason: string }
   | { kind: 'invalid'; rawId: string }
   | { kind: 'unknown-app' };
+
+const sanitizeDirectSubdirectory = (raw: string): string | null => {
+  const normalized = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim();
+  if (!normalized) return '';
+  if (normalized.length > 300 || /[\x00-\x1f\x7f]/.test(normalized)) return null;
+  const parts = normalized.split('/').filter(Boolean);
+  if (parts.some((p) => p === '.' || p === '..')) return null;
+  return parts.join('/');
+};
+
+const sanitizeDirectRef = (raw: string): string | null => {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 256 || /[\x00-\x1f\x7f\\]/.test(trimmed)) return null;
+  if (trimmed.startsWith('/') || trimmed.endsWith('/') || trimmed.includes('..') || /\s/.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+};
+
+/**
+ * Parses direct GitHub import URLs:
+ * - `/github/owner/repo`
+ * - `/github/owner/repo.git`
+ * - `/github/owner/repo/tree/<branch-or-ref-and-optional-subdir>`
+ * - `/github/owner/repo?ref=<branch|tag|commitSHA>&path=<subdir>`
+ *
+ * Security: URL query parameters never carry or grant execution consent.
+ */
+export const parseDirectGitHubRoute = (
+  pathname?: string,
+  search?: string,
+): ParsedAppRoute | null => {
+  const rawPathname = pathname ?? currentPathname();
+  if (rawPathname === undefined) return null;
+  const clean =
+    rawPathname.endsWith('/') && rawPathname.length > 1 ? rawPathname.slice(0, -1) : rawPathname;
+
+  if (clean !== DIRECT_GITHUB_PREFIX && !clean.startsWith(`${DIRECT_GITHUB_PREFIX}/`)) {
+    return null;
+  }
+
+  const rawSearch =
+    search !== undefined
+      ? search
+      : typeof window !== 'undefined'
+      ? window.location.search
+      : '';
+  const fullRaw = `${clean}${rawSearch}`;
+  const rest = clean.slice(DIRECT_GITHUB_PREFIX.length).replace(/^\/+/, '');
+  if (!rest) {
+    return {
+      kind: 'github-invalid',
+      rawPath: fullRaw,
+      reason: 'Missing GitHub owner and repository in URL. Expected /github/owner/repo.',
+    };
+  }
+
+  const rawSegments = rest.split('/');
+  if (rawSegments.length < 2) {
+    return {
+      kind: 'github-invalid',
+      rawPath: fullRaw,
+      reason: 'Incomplete GitHub path. Expected /github/owner/repo.',
+    };
+  }
+
+  let owner: string;
+  let repoRaw: string;
+  try {
+    owner = decodeURIComponent(rawSegments[0]).trim();
+    repoRaw = decodeURIComponent(rawSegments[1]).trim();
+  } catch {
+    return {
+      kind: 'github-invalid',
+      rawPath: fullRaw,
+      reason: 'Malformed URL encoding in GitHub owner or repository name.',
+    };
+  }
+
+  const repo = repoRaw.replace(/\.git$/i, '');
+  if (
+    !GITHUB_OWNER_REPO_SEGMENT_RE.test(owner) ||
+    !GITHUB_OWNER_REPO_SEGMENT_RE.test(repo) ||
+    owner === '.' ||
+    owner === '..' ||
+    repo === '.' ||
+    repo === '..'
+  ) {
+    return {
+      kind: 'github-invalid',
+      rawPath: fullRaw,
+      reason: 'Invalid GitHub owner or repository name.',
+    };
+  }
+
+  let treeRefFromPath: string | undefined;
+  let subdirFromPath: string | undefined;
+  let hasEncodedSlashRef = false;
+  let rawTreeSegmentsDecoded: string[] = [];
+
+  if (rawSegments.length > 2) {
+    if (rawSegments[2] !== 'tree' || rawSegments.length < 4) {
+      return {
+        kind: 'github-invalid',
+        rawPath: fullRaw,
+        reason: 'Unsupported GitHub path shape. Use /github/owner/repo or /github/owner/repo/tree/<ref>.',
+      };
+    }
+
+    const tailSegments = rawSegments.slice(3);
+    if (tailSegments.some((seg) => !seg)) {
+      return {
+        kind: 'github-invalid',
+        rawPath: fullRaw,
+        reason: 'GitHub ref path contains empty segments.',
+      };
+    }
+
+    try {
+      rawTreeSegmentsDecoded = tailSegments.map((seg) => decodeURIComponent(seg));
+    } catch {
+      return {
+        kind: 'github-invalid',
+        rawPath: fullRaw,
+        reason: 'Malformed URL encoding in branch or subdirectory path.',
+      };
+    }
+
+    if (
+      rawTreeSegmentsDecoded.some(
+        (seg) => seg === '.' || seg === '..' || /[\x00-\x1f\x7f\\]/.test(seg) || seg.trim() === '',
+      )
+    ) {
+      return {
+        kind: 'github-invalid',
+        rawPath: fullRaw,
+        reason: 'Unsafe or invalid path segment in GitHub URL.',
+      };
+    }
+
+    // If the first segment after `/tree/` had an encoded slash (e.g. `feat%2Fauth`),
+    // it unambiguously names the branch/tag ref, with any trailing segments as subdirectory.
+    if (/%2f/i.test(tailSegments[0])) {
+      const checkedRef = sanitizeDirectRef(rawTreeSegmentsDecoded[0]);
+      if (!checkedRef) {
+        return {
+          kind: 'github-invalid',
+          rawPath: fullRaw,
+          reason: 'Invalid branch or ref name in GitHub URL.',
+        };
+      }
+      hasEncodedSlashRef = true;
+      treeRefFromPath = checkedRef;
+      if (rawTreeSegmentsDecoded.length > 1) {
+        const checkedSub = sanitizeDirectSubdirectory(rawTreeSegmentsDecoded.slice(1).join('/'));
+        if (checkedSub === null) {
+          return {
+            kind: 'github-invalid',
+            rawPath: fullRaw,
+            reason: 'Unsafe or invalid subdirectory path in GitHub URL.',
+          };
+        }
+        if (checkedSub) subdirFromPath = checkedSub;
+      }
+    }
+  }
+
+  let queryRef: string | undefined;
+  let queryPath: string | undefined;
+  if (rawSearch) {
+    try {
+      const params = new URLSearchParams(rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch);
+      const rawRefParam = params.get('ref');
+      if (rawRefParam !== null && rawRefParam.trim() !== '') {
+        const checkedRef = sanitizeDirectRef(rawRefParam);
+        if (!checkedRef) {
+          return {
+            kind: 'github-invalid',
+            rawPath: fullRaw,
+            reason: 'Invalid ref query parameter in GitHub URL.',
+          };
+        }
+        queryRef = checkedRef;
+      }
+      const rawPathParam = params.get('path');
+      if (rawPathParam !== null && rawPathParam.trim() !== '') {
+        const checkedSub = sanitizeDirectSubdirectory(rawPathParam);
+        if (checkedSub === null) {
+          return {
+            kind: 'github-invalid',
+            rawPath: fullRaw,
+            reason: 'Unsafe or invalid path query parameter in GitHub URL.',
+          };
+        }
+        if (checkedSub) queryPath = checkedSub;
+      }
+    } catch {
+      return {
+        kind: 'github-invalid',
+        rawPath: fullRaw,
+        reason: 'Malformed query string in GitHub URL.',
+      };
+    }
+  }
+
+  const repoFullName = `${owner}/${repo}`;
+  const effectiveRef = queryRef ?? treeRefFromPath;
+  const effectiveSubdirectory = queryPath ?? subdirFromPath;
+
+  // When `/tree/...` had multi-segment unencoded path and no overriding query `?ref=`/`?path=`,
+  // pass the full GitHub tree URL so Phase 09 longest-matching-ref resolution splits branch/subdir.
+  const sourceUrl =
+    rawTreeSegmentsDecoded.length > 0 && !hasEncodedSlashRef && !queryRef && !queryPath
+      ? `https://github.com/${owner}/${repo}/tree/${rawTreeSegmentsDecoded.map((s) => encodeURIComponent(s)).join('/')}`
+      : `https://github.com/${owner}/${repo}`;
+
+  return {
+    kind: 'github-import',
+    target: {
+      owner,
+      repo,
+      repoFullName,
+      sourceUrl,
+      ref: effectiveRef,
+      subdirectory: effectiveSubdirectory,
+      rawPath: fullRaw,
+    },
+  };
+};
 
 /**
  * Resolves an /app/* pathname to its logical screen.
@@ -121,9 +364,11 @@ export type ParsedAppRoute =
  * Anything else unrecognized under /app is 'unknown-app' (dashboard).
  * '/app/dashboard' never existed; it resolves as unknown-app → dashboard.
  */
-export const parseAppRoute = (pathname?: string): ParsedAppRoute => {
+export const parseAppRoute = (pathname?: string, search?: string): ParsedAppRoute => {
   const path = pathname ?? currentPathname();
   if (path === undefined) return { kind: 'unknown-app' };
+  const directGitHub = parseDirectGitHubRoute(path, search);
+  if (directGitHub) return directGitHub;
   const clean = path.endsWith('/') && path.length > 1 ? path.slice(0, -1) : path;
 
   if (
@@ -344,7 +589,10 @@ export const isPreviewPopoutPath = (pathname?: string): boolean => {
  */
 export const navigateTo = (path: string): void => {
   if (typeof window === 'undefined') return;
-  if (window.location.pathname === path) return;
+  const current = path.includes('?')
+    ? `${window.location.pathname}${window.location.search}`
+    : window.location.pathname;
+  if (current === path && (path.includes('?') || !window.location.search)) return;
   window.history.pushState({}, '', path);
 };
 
@@ -358,6 +606,9 @@ export const navigateTo = (path: string): void => {
  */
 export const navigateReplace = (path: string): void => {
   if (typeof window === 'undefined') return;
-  if (window.location.pathname === path) return;
+  const current = path.includes('?')
+    ? `${window.location.pathname}${window.location.search}`
+    : window.location.pathname;
+  if (current === path && (path.includes('?') || !window.location.search)) return;
   window.history.replaceState({}, '', path);
 };

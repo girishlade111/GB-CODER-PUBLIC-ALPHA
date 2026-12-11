@@ -125,6 +125,10 @@ for (const asset of rootAssetsToCopy) {
   const p = join(ROOT_DIR, 'public', asset);
   if (existsSync(p)) cpSync(p, join(FINAL_DIST, asset));
 }
+const rootBadgesDir = join(ROOT_DIR, 'public', 'badges');
+if (existsSync(rootBadgesDir)) {
+  cpSync(rootBadgesDir, join(FINAL_DIST, 'badges'), { recursive: true });
+}
 const rootFavicon = join(ROOT_DIR, 'public', 'favicon.ico');
 if (existsSync(rootFavicon)) {
   cpSync(rootFavicon, join(FINAL_DIST, 'favicon.ico'));

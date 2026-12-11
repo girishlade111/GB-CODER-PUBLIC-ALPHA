@@ -82,6 +82,19 @@ function localApiPlugin(): Plugin {
           return;
         }
 
+        const reqPathOnly = (req.url || '').split('?')[0];
+        if (reqPathOnly === '/badges/open-in-gbcoder.svg') {
+          req.url = '/app/badges/open-in-gbcoder.svg';
+          return next();
+        }
+        if (
+          (reqPathOnly === '/github' || reqPathOnly.startsWith('/github/')) &&
+          req.method === 'GET'
+        ) {
+          req.url = '/app/';
+          return next();
+        }
+
         if (!req.url?.startsWith('/api/')) {
           return next();
         }

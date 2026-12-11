@@ -260,6 +260,14 @@ if (!Array.isArray(headers)) {
   } else {
     pass('headers cover the Advanced IDE document route (/ide)');
   }
+  const coversDirectGithub = qualifying.some(
+    (r) => sourceMatches(r.source, '/github/owner/repo') || sourceMatches(r.source, '/'),
+  );
+  if (!coversDirectGithub) {
+    fail('no qualifying headers rule covers direct GitHub routes (/github/owner/repo)');
+  } else {
+    pass('headers cover direct GitHub routes (/github/owner/repo)');
+  }
 }
 
 /* ── live response check (opt-in, read-only) ────────────────────────────────
