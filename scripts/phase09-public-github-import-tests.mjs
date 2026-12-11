@@ -284,15 +284,17 @@ describe('Phase 09 — Public GitHub Repository Import', () => {
     zip.file(`${prefix}/dist/bundle.js`, 'should be skipped');
     zip.file(`${prefix}/src/App.js`, 'export const a = 1;');
     zip.file(`${prefix}/src/app.js`, 'duplicate case');
-    // Same-length placeholder rewritten to '../../evil.txt' in raw ZIP bytes to simulate real ZIP slip
-    zip.file(`${prefix}/zz.txt`, 'zip slip');
+    // Same-length placeholder rewritten to '../../../../../../../../evil.txt' in raw ZIP bytes to simulate real ZIP slip
+    const placeholder = `${prefix}/zipslip_target.txt`; // 36 bytes
+    const slipTarget = '../../../../../../../../zz_evil.txt'; // 35 bytes? Let's pad exact length
+    const exactSlip = '../../../../../../../../../zz_evil.txt'.slice(0, placeholder.length);
+    assert.equal(exactSlip.length, placeholder.length);
+    zip.file(placeholder, 'zip slip');
     zip.file(`${prefix}/link.txt`, '/etc/passwd', { unixPermissions: 0o120777 });
 
     const rawBuf = await zip.generateAsync({ type: 'uint8array', platform: 'UNIX' });
-    const needle = new TextEncoder().encode(`${prefix}/zz.txt`);
-    const slipPath = new TextEncoder().encode('../../../../evil/zz.txt'.slice(0, needle.length));
-    // Ensure exact length replacement
-    const replacement = new TextEncoder().encode('../../../../../../zz.txt'.slice(0, needle.length));
+    const needle = new TextEncoder().encode(placeholder);
+    const replacement = new TextEncoder().encode(exactSlip);
     const archiveBuf = new Uint8Array(rawBuf);
     for (let i = 0; i <= archiveBuf.length - needle.length; i += 1) {
       let match = true;
@@ -306,7 +308,7 @@ describe('Phase 09 — Public GitHub Repository Import', () => {
         archiveBuf.set(replacement, i);
       }
     }
-    void slipPath;
+    void slipTarget;
     const extracted = await extractGitHubZipArchive(archiveBuf);
 
     const paths = extracted.files.map((f) => f.path);
@@ -318,7 +320,7 @@ describe('Phase 09 — Public GitHub Repository Import', () => {
     assert.ok(paths.includes('public/logo.png'));
     assert.ok(!paths.some((p) => p.includes('node_modules')));
     assert.ok(!paths.some((p) => p.includes('dist/')));
-    assert.ok(!paths.some((p) => p.includes('zz.txt')));
+    assert.ok(!paths.some((p) => p.includes('zz_evil.txt')));
     assert.ok(!paths.includes('link.txt'));
     assert.ok(!paths.includes('src/app.js')); // duplicate rejected
 

@@ -884,6 +884,25 @@ function decodeArchiveBytesToProjectFile(
     }
   }
 
+  if (!containsNull && bytes.byteLength <= 1024) {
+    try {
+      const maybeText = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (isGitLfsPointer(maybeText)) {
+        return {
+          file: {
+            path,
+            content: maybeText,
+            language: languageForPath(path),
+            encoding: 'utf-8',
+          },
+          isLfs: true,
+        };
+      }
+    } catch {
+      // Not UTF-8; fall through to binary handling
+    }
+  }
+
   if (binaryExt || containsNull) {
     return {
       file: {
@@ -1003,11 +1022,13 @@ export async function extractGitHubZipArchive(
   const allDirPaths: string[] = [];
 
   for (const [rawPath, entry] of rawEntries) {
-    if (isUnsafePath(rawPath)) {
+    const originalEntryPath =
+      (entry as unknown as { unsafeOriginalName?: string }).unsafeOriginalName || rawPath;
+    if (isUnsafePath(originalEntryPath) || isUnsafePath(rawPath)) {
       warnings.push({
         code: 'PATH_TRAVERSAL',
-        file: rawPath,
-        message: `Blocked unsafe path "${rawPath}" in archive.`,
+        file: originalEntryPath,
+        message: `Blocked unsafe path "${originalEntryPath}" in archive.`,
       });
       continue;
     }
