@@ -36,6 +36,7 @@ import {
 } from '../../services/auth/profileService';
 import { isSupabaseConfigured, getSupabaseClient } from '../../services/auth/supabaseClient';
 import { hydrateThemeFromCloud, registerCloudThemeWriter } from '../../hooks/useTheme';
+import { clearAccountBrowserCache } from '../../services/import/githubBrowserService';
 
 export type AuthStatus =
   | 'initializing'
@@ -140,6 +141,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           }
         }
       } else if (event === 'SIGNED_OUT') {
+        clearAccountBrowserCache();
         profileRequestIdRef.current += 1;
         setSession(null);
         setUser(null);
@@ -227,6 +229,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
     setError(null);
+    clearAccountBrowserCache();
     profileRequestIdRef.current += 1;
     setSession(null);
     setUser(null);

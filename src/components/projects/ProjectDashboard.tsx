@@ -47,6 +47,10 @@ import { VscBadge, VscButton, VscCard, VscEmptyState, VscSelect } from '../ui/vs
 import { useAuth } from '../../features/auth/useAuth';
 import GitHubRepoBrowserModal from '../github/GitHubRepoBrowserModal';
 import GitHubCreateRepoModal from '../github/GitHubCreateRepoModal';
+import {
+  consumeGitHubAppCallbackParams,
+  getGitHubAppStatus,
+} from '../../services/git/gitGitHubAppService';
 import DashboardShell from './DashboardShell';
 import { CloudProjectCardItem, LocalProjectCardItem } from './ProjectCardItem';
 import DashboardCollectionsView from './DashboardCollectionsView';
@@ -206,6 +210,26 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   // GitHub integration modals
   const [showGitHubBrowser, setShowGitHubBrowser] = useState(false);
   const [showGitHubCreate, setShowGitHubCreate] = useState(false);
+
+  // Consume GitHub App OAuth callback parameters cleanly without leaving tokens/state in URL
+  useEffect(() => {
+    const callbackResult = consumeGitHubAppCallbackParams();
+    if (!callbackResult) return;
+    if (callbackResult.error) {
+      toast.error(`GitHub App authorization failed: ${callbackResult.error}`);
+      return;
+    }
+    if (callbackResult.connected) {
+      void getGitHubAppStatus().then((status) => {
+        if (status.isConnected) {
+          toast.success(
+            `GitHub App connected${callbackResult.githubUser ? ` (@${callbackResult.githubUser})` : ''}.`,
+          );
+          setShowGitHubBrowser(true);
+        }
+      });
+    }
+  }, []);
 
   // Search, Filter, Sort & View preferences (persisted)
   const [searchQuery, setSearchQuery] = useState('');
@@ -1538,9 +1562,17 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           isOpen={showGitHubBrowser}
           onClose={() => setShowGitHubBrowser(false)}
           onSwitchToPublicUrlImport={onImportPublicGitHub}
-          onImportSuccess={(_newId) => {
+          onOpenExistingProject={(record) => {
+            setShowGitHubBrowser(false);
+            onOpen(record);
+          }}
+          onImportSuccess={(newId) => {
+            setShowGitHubBrowser(false);
             onProjectsChanged?.();
             void refreshCloudProjects();
+            void getProject(newId).then((rec) => {
+              if (rec) onOpen(rec);
+            });
           }}
         />
       )}

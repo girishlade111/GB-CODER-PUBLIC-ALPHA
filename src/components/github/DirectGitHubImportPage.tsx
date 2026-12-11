@@ -21,6 +21,7 @@ import {
 } from '../ui/vscPrimitives';
 import type { ParsedDirectGitHubRoute } from '../../utils/appRoutes';
 import {
+  getProject,
   listProjects,
   type EditorStyle,
   type ProjectRecord,
@@ -43,6 +44,7 @@ import {
 } from '../../services/import/directGitHubFlow';
 import { loadChunk } from '../../utils/loadChunk';
 import RepositoryTrustDialog from './RepositoryTrustDialog';
+import GitHubRepoBrowserModal from './GitHubRepoBrowserModal';
 
 export interface DirectGitHubImportPageProps {
   routeKind: 'github-import' | 'github-invalid';
@@ -130,6 +132,7 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
     target?.sourceUrl || (rawPath ? rawPath : 'https://github.com/'),
   );
   const [retryCounter, setRetryCounter] = useState(0);
+  const [showAuthBrowser, setShowAuthBrowser] = useState(false);
 
   const forceFreshCopyRef = useRef(false);
   const activeRunIdRef = useRef(0);
@@ -589,6 +592,16 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
                     >
                       Edit Repository URL
                     </VscButton>
+                    {(errorInfo.code === 'PRIVATE_REPO' || errorInfo.code === 'NOT_FOUND_OR_PRIVATE') && (
+                      <VscButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setShowAuthBrowser(true)}
+                        data-testid="direct-import-open-auth-browser"
+                      >
+                        Open Authenticated Browser
+                      </VscButton>
+                    )}
                     {errorInfo.retryable !== false && (
                       <VscButton
                         variant="primary"
@@ -630,6 +643,23 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
           isSubmitting={false}
           onImportOnly={() => void finalizeSelection('import_only')}
           onTrustAndRun={() => void finalizeSelection('trust_and_run')}
+        />
+      )}
+
+      {showAuthBrowser && (
+        <GitHubRepoBrowserModal
+          isOpen={showAuthBrowser}
+          onClose={() => setShowAuthBrowser(false)}
+          onOpenExistingProject={(record) => {
+            setShowAuthBrowser(false);
+            onOpenExistingProject(record);
+          }}
+          onImportSuccess={(newId, editorStyle) => {
+            setShowAuthBrowser(false);
+            void getProject(newId).then((rec) => {
+              if (rec) onImportComplete(rec, editorStyle);
+            });
+          }}
         />
       )}
     </div>

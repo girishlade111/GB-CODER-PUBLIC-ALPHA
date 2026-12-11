@@ -866,6 +866,12 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
         <GitHubRepoBrowserModal
           isOpen={showGitHubBrowser}
           onClose={() => setShowGitHubBrowser(false)}
+          onSwitchToPublicUrlImport={() => setShowGitHubBrowser(false)}
+          onOpenExistingProject={(record) => {
+            setShowGitHubBrowser(false);
+            onCancel();
+            onGitHubImportSuccess?.(record.id, record.editorStyle);
+          }}
           onImportSuccess={(newId, editorStyle) => {
             setShowGitHubBrowser(false);
             onCancel();

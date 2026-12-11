@@ -1,651 +1,1214 @@
 /**
- * GitHub Repository Browser & Importer Modal for GB Coder.
+ * Authenticated GitHub Repository Browser & Advanced Import Modal (Phase 11).
  *
  * Capabilities:
- * - Scoped GitHub authentication using personal access tokens (stored via AES-GCM in credentialStore).
- * - Live browsing and filtering of authorized public and private GitHub repositories.
- * - Dynamic branch inspection via the GitHub Git Data API.
- * - Selective import destination: Local IndexedDB Project or Private Supabase Cloud Project.
- * - Immediate workspace launch into the Advanced IDE (Monaco + WebContainer).
- *
- * Adheres strictly to the UX/UI design doctrine:
- * - Zero emoji anywhere.
- * - High-contrast Lucide icons.
- * - Intent-based token styling.
+ * - Restores active GitHub App OAuth sessions (with auto-refresh) or encrypted PATs.
+ * - Handles expired/revoked tokens, SAML SSO enforcement, org restrictions, and
+ *   expired GitHub App installations cleanly.
+ * - Browses authorized personal, public, private, and organization repositories with
+ *   pagination, search, visibility filters, organization filters, and sorting.
+ * - Supports branch, tag, commit SHA, and monorepo subdirectory selection.
+ * - Distinguishes source snapshot imports from Git clones with remote tracking.
+ * - Enforces Phase 09-10 untrusted-by-default execution trust boundary via RepositoryTrustDialog.
+ * - Keeps private imports local and private by default; prevents duplicate overwrites.
  */
-import React, { useState, useEffect, useMemo } from 'react';
-import { VscSelect } from '../ui/vscPrimitives';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  X,
-  Github,
-  Search,
-  Lock,
-  HardDrive,
-  Cloud,
-  Loader2,
-  Check,
   AlertCircle,
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Cloud,
   ExternalLink,
   Eye,
   EyeOff,
   FolderDown,
+  FolderGit2,
+  GitBranch,
+  GitCommit,
+  Github,
+  Globe,
+  HardDrive,
+  Loader2,
+  Lock,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Tag,
+  X,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import {
-  listRepos,
-  listBranches,
-  pullFiles,
-  fetchViewer,
-  parseRepoInput,
-  GitHubRepo,
-  GitHubUser,
-} from '../../services/githubSyncService';
+  VscBadge,
+  VscButton,
+  VscCard,
+  VscDialog,
+  VscEmptyState,
+  VscInput,
+  VscSelect,
+} from '../ui/vscPrimitives';
 import {
+  describeCredential,
+  forgetCredential,
+  isEncryptionAvailable,
   readCredential,
   saveCredential,
-  forgetCredential,
-  describeCredential,
-  isEncryptionAvailable,
 } from '../../services/credentialStore';
-import { createProject, EditorStyle } from '../../services/projects/projectDatabase';
-import { createCloudProject } from '../../services/projects/cloudProjectService';
-import { inferProjectType, inferEntry } from '../../services/projectImportService';
-import { languageForPath, ProjectFile } from '../../types/files';
+import {
+  listProjects,
+  type EditorStyle,
+  type ProjectRecord,
+} from '../../services/projects/projectDatabase';
+import { FRAMEWORK_LABELS } from '../../services/import/projectDetection';
+import { findMatchingImportedProject } from '../../services/import/directGitHubFlow';
 import { useAuth } from '../../features/auth/useAuth';
 import {
-  getGitHubAppStatus,
+  disconnectGitHubApp,
+  getGitHubAppConfig,
+  getGitHubAppInstallations,
+  reconnectGitHubApp,
+  refreshGitHubAppToken,
+  restoreGitHubAppSession,
   startGitHubAppAuth,
-  listAuthorizedRepositories,
+  type GitHubAppInstallation,
   type GitHubAppStatus,
+  type GitHubSsoInfo,
 } from '../../services/git/gitGitHubAppService';
-import toast from 'react-hot-toast';
+import {
+  buildAccountCacheKey,
+  clearAccountBrowserCache,
+  fetchAuthenticatedViewer,
+  GitHubBrowserError,
+  listBrowserOrganizations,
+  listBrowserRepositories,
+  listRepositoryRefs,
+  type GitHubBrowserAuth,
+  type GitHubBrowserOrg,
+  type GitHubBrowserRepoItem,
+  type GitHubBrowserViewer,
+  type GitHubRateLimitMeta,
+  type RepoSortField,
+  type RepoVisibilityFilter,
+} from '../../services/import/githubBrowserService';
+import {
+  finalizeAuthenticatedGitHubProject,
+  importAuthenticatedGitHubRepository,
+  type AuthenticatedGitHubImportResult,
+  type AuthenticatedImportMode,
+  type AuthenticatedRefKind,
+} from '../../services/import/authenticatedGitHubImport';
+import type { ImportProgressEvent } from '../../services/import/publicGitHubImport';
+import RepositoryTrustDialog from './RepositoryTrustDialog';
 
 const GITHUB_TOKEN_ID = 'github';
 const TOKEN_CREATION_URL =
   'https://github.com/settings/tokens/new?scopes=repo&description=GB%20Coder%20IDE';
+const PAGE_SIZE = 30;
 
 export interface GitHubRepoBrowserModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImportSuccess?: (projectId: string, editorStyle: EditorStyle) => void;
+  onOpenExistingProject?: (record: ProjectRecord) => void;
   onSwitchToPublicUrlImport?: () => void;
+}
+
+function formatUpdatedDate(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts) || ts <= 0) return 'Unknown';
+  const elapsed = Date.now() - ts;
+  const hour = 3_600_000;
+  const day = 24 * hour;
+  if (elapsed < hour) return `${Math.max(1, Math.floor(elapsed / 60_000))}m ago`;
+  if (elapsed < day) return `${Math.floor(elapsed / hour)}h ago`;
+  if (elapsed < 7 * day) return `${Math.floor(elapsed / day)}d ago`;
+  return new Date(ts).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
   isOpen,
   onClose,
   onImportSuccess,
+  onOpenExistingProject,
   onSwitchToPublicUrlImport,
 }) => {
-  const { user: authUser } = useAuth();
+  const { user: authUser, session: authSession } = useAuth();
+  const appConfig = useMemo(() => getGitHubAppConfig(), []);
 
-  // GitHub App Phase 5 state
+  // Auth & Connection state
   const [githubAppStatus, setGithubAppStatus] = useState<GitHubAppStatus | null>(null);
+  const [installations, setInstallations] = useState<GitHubAppInstallation[]>([]);
+  const [activeAuth, setActiveAuth] = useState<GitHubBrowserAuth | null>(null);
+  const [viewer, setViewer] = useState<GitHubBrowserViewer | null>(null);
 
-  // Token management state
-  const [token, setToken] = useState('');
+  // PAT entry form state
+  const [tokenInput, setTokenInput] = useState('');
   const [revealToken, setRevealToken] = useState(false);
   const [rememberToken, setRememberToken] = useState(false);
-  const [isVerifyingToken, setIsVerifyingToken] = useState(false);
-  const [viewer, setViewer] = useState<GitHubUser | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [isRefreshingSession, setIsRefreshingSession] = useState(false);
+  const [showAuthSwitch, setShowAuthSwitch] = useState(false);
 
-  // Repositories state
-  const [repos, setRepos] = useState<GitHubRepo[]>([]);
+  // Browser state
+  const [repos, setRepos] = useState<GitHubBrowserRepoItem[]>([]);
+  const [orgs, setOrgs] = useState<GitHubBrowserOrg[]>([]);
   const [isLoadingRepos, setIsLoadingRepos] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterType, setFilterType] = useState<'all' | 'public' | 'private'>('all');
+  const [visibilityFilter, setVisibilityFilter] = useState<RepoVisibilityFilter>('all');
+  const [orgFilter, setOrgFilter] = useState<string>('all');
+  const [sortField, setSortField] = useState<RepoSortField>('updated');
+  const [page, setPage] = useState(1);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [hasPrevPage, setHasPrevPage] = useState(false);
+  const [lastPage, setLastPage] = useState<number | undefined>(undefined);
+  const [ssoWarning, setSsoWarning] = useState<GitHubSsoInfo | null>(null);
+  const [rateLimit, setRateLimit] = useState<GitHubRateLimitMeta | undefined>(undefined);
 
-  // Selection & Import state
-  const [selectedRepo, setSelectedRepo] = useState<GitHubRepo | null>(null);
+  // Error / Notice state
+  const [browserError, setBrowserError] = useState<{
+    message: string;
+    code?: string;
+    ssoUrl?: string;
+    needsReconnect?: boolean;
+    retryAfterSeconds?: number;
+  } | null>(null);
+
+  // Selected repo & import options
+  const [selectedRepo, setSelectedRepo] = useState<GitHubBrowserRepoItem | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState<string>('');
-  const [isLoadingBranches, setIsLoadingBranches] = useState(false);
-  const [importDestination, setImportDestination] = useState<'local' | 'cloud'>(
-    authUser ? 'cloud' : 'local',
-  );
-  const selectedEditorStyle: EditorStyle = 'vscode';
-  const [isImporting, setIsImporting] = useState(false);
-  const [importStatusText, setImportStatusText] = useState('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
+  const [refKind, setRefKind] = useState<AuthenticatedRefKind>('branch');
+  const [selectedRef, setSelectedRef] = useState('');
+  const [commitShaInput, setCommitShaInput] = useState('');
+  const [subdirectory, setSubdirectory] = useState('');
+  const [importMode, setImportMode] = useState<AuthenticatedImportMode>('snapshot');
+  const [isLoadingRefs, setIsLoadingRefs] = useState(false);
+  // Private imports MUST remain local and private by default.
+  const [importDestination, setImportDestination] = useState<'local' | 'cloud'>('local');
 
-  // Load stored token on mount
+  // Existing project duplicate check
+  const [existingProjects, setExistingProjects] = useState<ProjectRecord[]>([]);
+  const [allowDuplicateCopy, setAllowDuplicateCopy] = useState(false);
+
+  // Import execution & trust state
+  const [isImporting, setIsImporting] = useState(false);
+  const [progress, setProgress] = useState<ImportProgressEvent | null>(null);
+  const [pendingImportResult, setPendingImportResult] =
+    useState<AuthenticatedGitHubImportResult | null>(null);
+  const [showTrustDialog, setShowTrustDialog] = useState(false);
+  const [isFinalizing, setIsFinalizing] = useState(false);
+
+  const importAbortRef = useRef<AbortController | null>(null);
+  const previousAccountKeyRef = useRef<string | null>(null);
+
+  const loadRepositoriesPage = useCallback(
+    async (
+      auth: GitHubBrowserAuth,
+      targetPage: number,
+      options: { bypassCache?: boolean } = {},
+    ) => {
+      setIsLoadingRepos(true);
+      setBrowserError(null);
+      try {
+        const res = await listBrowserRepositories(auth, {
+          page: targetPage,
+          perPage: PAGE_SIZE,
+          visibility: visibilityFilter,
+          organization: orgFilter,
+          sort: sortField,
+          direction: sortField === 'full_name' ? 'asc' : 'desc',
+          bypassCache: options.bypassCache,
+        });
+        setRepos(res.repos);
+        setPage(res.page);
+        setHasNextPage(res.hasNextPage);
+        setHasPrevPage(res.hasPrevPage);
+        setLastPage(res.lastPage);
+        setSsoWarning(res.ssoWarning ?? null);
+        setRateLimit(res.rateLimit);
+      } catch (err) {
+        if (err instanceof GitHubBrowserError) {
+          setBrowserError({
+            message: err.message,
+            code: err.code,
+            ssoUrl: err.ssoUrl,
+            needsReconnect: err.needsReconnect,
+            retryAfterSeconds: err.retryAfterSeconds,
+          });
+        } else {
+          setBrowserError({
+            message: err instanceof Error ? err.message : 'Failed to load repositories.',
+          });
+        }
+        setRepos([]);
+      } finally {
+        setIsLoadingRepos(false);
+      }
+    },
+    [visibilityFilter, orgFilter, sortField],
+  );
+
+  const hydrateSessionWithAuth = useCallback(
+    async (auth: GitHubBrowserAuth, knownViewer?: GitHubBrowserViewer) => {
+      const nextKey = buildAccountCacheKey(auth);
+      if (previousAccountKeyRef.current && previousAccountKeyRef.current !== nextKey) {
+        clearAccountBrowserCache(previousAccountKeyRef.current);
+      }
+      previousAccountKeyRef.current = nextKey;
+
+      const viewerRecord = knownViewer || (await fetchAuthenticatedViewer(auth));
+      const enrichedAuth: GitHubBrowserAuth = {
+        ...auth,
+        githubUsername: viewerRecord.login,
+      };
+      setActiveAuth(enrichedAuth);
+      setViewer(viewerRecord);
+      setShowAuthSwitch(false);
+      setSelectedRepo(null);
+      setPendingImportResult(null);
+
+      const [orgResult, instResult] = await Promise.all([
+        listBrowserOrganizations(enrichedAuth).catch(() => ({ orgs: [], ssoWarning: null })),
+        enrichedAuth.mode === 'github-app'
+          ? getGitHubAppInstallations().catch(() => [])
+          : Promise.resolve([] as GitHubAppInstallation[]),
+      ]);
+
+      setOrgs(orgResult.orgs);
+      if (orgResult.ssoWarning) {
+        setSsoWarning(orgResult.ssoWarning);
+      }
+      setInstallations(instResult);
+
+      if (
+        enrichedAuth.mode === 'github-app' &&
+        instResult.length > 0 &&
+        instResult.every((inst) => Boolean(inst.suspendedAt))
+      ) {
+        setBrowserError({
+          message:
+            'Your GitHub App installation is suspended. Reactivate or reinstall the app on GitHub to restore repository access.',
+          code: 'INSTALLATION_EXPIRED',
+          needsReconnect: true,
+        });
+      }
+
+      await loadRepositoriesPage(enrichedAuth, 1);
+    },
+    [loadRepositoriesPage],
+  );
+
+  // Restore session and load local projects when modal opens
   useEffect(() => {
     if (!isOpen) return;
+    let cancelled = false;
 
     const storedMeta = describeCredential(GITHUB_TOKEN_ID);
     setRememberToken(storedMeta?.sessionOnly === false);
+    setImportDestination('local');
+    setBrowserError(null);
 
-    let cancelled = false;
+    void listProjects()
+      .then((list) => {
+        if (!cancelled) setExistingProjects(list);
+      })
+      .catch(() => {});
 
-    const loadExistingToken = async () => {
-      // Check GitHub App connection status
+    const restore = async () => {
+      setIsConnecting(true);
       try {
-        const appStatus = await getGitHubAppStatus();
-        if (!cancelled) setGithubAppStatus(appStatus);
-      } catch {
-        // App status check optional
-      }
+        const appStatus = await restoreGitHubAppSession().catch(
+          (): GitHubAppStatus => ({ isConnected: false }),
+        );
+        if (cancelled) return;
+        setGithubAppStatus(appStatus);
 
-      const stored = await readCredential(GITHUB_TOKEN_ID);
-      if (stored && !cancelled) {
-        setToken(stored);
-        setIsVerifyingToken(true);
-        setIsLoadingRepos(true);
-        try {
-          const [userRecord, reposList] = await Promise.all([
-            fetchViewer(stored),
-            listRepos(stored),
-          ]);
-          if (!cancelled) {
-            setViewer(userRecord);
-            setRepos(reposList);
-          }
-        } catch (err) {
-          if (!cancelled) {
-            console.warn('[GitHubRepoBrowser] Token verification notice:', err);
-            setErrorMessage('Saved GitHub token could not be verified. Please re-enter.');
-          }
-        } finally {
-          if (!cancelled) {
-            setIsVerifyingToken(false);
-            setIsLoadingRepos(false);
+        if (appStatus.isConnected && !appStatus.isExpired && !appStatus.needsReconnect && authUser?.id) {
+          const appAuth: GitHubBrowserAuth = {
+            mode: 'github-app',
+            supabaseUserId: authUser.id,
+            supabaseAccessToken: authSession?.access_token,
+            githubUsername: appStatus.githubUsername,
+          };
+          await hydrateSessionWithAuth(appAuth);
+          return;
+        }
+
+        if (appStatus.isConnected && (appStatus.isExpired || appStatus.needsReconnect)) {
+          setBrowserError({
+            message:
+              'Your GitHub App session expired and needs reconnection. Reconnect below or use a Personal Access Token.',
+            code: 'REVOKED_OR_EXPIRED',
+            needsReconnect: true,
+          });
+        }
+
+        const storedPat = await readCredential(GITHUB_TOKEN_ID);
+        if (storedPat && !cancelled) {
+          setTokenInput(storedPat);
+          const patAuth: GitHubBrowserAuth = {
+            mode: 'pat',
+            token: storedPat,
+            supabaseUserId: authUser?.id,
+          };
+          await hydrateSessionWithAuth(patAuth);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          if (err instanceof GitHubBrowserError) {
+            setBrowserError({
+              message: err.message,
+              code: err.code,
+              ssoUrl: err.ssoUrl,
+              needsReconnect: err.needsReconnect,
+              retryAfterSeconds: err.retryAfterSeconds,
+            });
+          } else {
+            setBrowserError({
+              message:
+                err instanceof Error
+                  ? err.message
+                  : 'Saved GitHub credentials could not be verified.',
+            });
           }
         }
+      } finally {
+        if (!cancelled) setIsConnecting(false);
       }
     };
 
-    void loadExistingToken();
+    void restore();
 
     return () => {
       cancelled = true;
+      importAbortRef.current?.abort();
     };
-  }, [isOpen]);
+    // Run on modal open / Supabase user change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, authUser?.id]);
 
-  // Connect token manually
-  const handleConnectToken = async (e?: React.FormEvent) => {
+  // Reload repo list when filter/sort changes while connected
+  useEffect(() => {
+    if (!isOpen || !activeAuth || !viewer) return;
+    void loadRepositoriesPage(activeAuth, 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibilityFilter, orgFilter, sortField]);
+
+  const handleConnectPat = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const cleanToken = token.trim();
-    if (!cleanToken) {
-      setErrorMessage('Please enter a GitHub Personal Access Token.');
+    const clean = tokenInput.trim();
+    if (!clean) {
+      setBrowserError({ message: 'Enter a GitHub Personal Access Token.' });
       return;
     }
 
-    setErrorMessage(null);
-    setIsVerifyingToken(true);
-    setIsLoadingRepos(true);
+    setBrowserError(null);
+    setIsConnecting(true);
     try {
-      const [userRecord, reposList] = await Promise.all([
-        fetchViewer(cleanToken),
-        listRepos(cleanToken),
-      ]);
-      await saveCredential(GITHUB_TOKEN_ID, cleanToken, rememberToken);
-      setViewer(userRecord);
-      setRepos(reposList);
-      toast.success(`Connected as @${userRecord.login}`);
+      const patAuth: GitHubBrowserAuth = {
+        mode: 'pat',
+        token: clean,
+        supabaseUserId: authUser?.id,
+      };
+      const viewerRecord = await fetchAuthenticatedViewer(patAuth);
+      await saveCredential(GITHUB_TOKEN_ID, clean, rememberToken);
+      await hydrateSessionWithAuth({ ...patAuth, githubUsername: viewerRecord.login }, viewerRecord);
+      toast.success(`Connected as @${viewerRecord.login}`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Invalid or expired GitHub token.';
-      setErrorMessage(message);
-    } finally {
-      setIsVerifyingToken(false);
-      setIsLoadingRepos(false);
-    }
-  };
-
-  // Connect via GitHub App Phase 5
-  const handleConnectWithGitHubApp = async () => {
-    try {
-      if (githubAppStatus?.isConnected) {
-        setIsLoadingRepos(true);
-        const appRepos = await listAuthorizedRepositories();
-        setRepos(
-          appRepos.map((r) => ({
-            id: r.id,
-            name: r.name,
-            fullName: r.fullName,
-            private: r.private,
-            defaultBranch: r.defaultBranch,
-            description: r.description,
-            updatedAt: new Date().toISOString(),
-            canPush: r.permissions ? r.permissions.push : true,
-          })),
-        );
-        setViewer({
-          login: githubAppStatus.githubUsername || 'github-app-user',
-          name: githubAppStatus.githubUsername || 'GitHub App User',
-          avatarUrl: `https://github.com/${githubAppStatus.githubUsername || 'ghost'}.png`,
+      if (err instanceof GitHubBrowserError) {
+        setBrowserError({
+          message: err.message,
+          code: err.code,
+          ssoUrl: err.ssoUrl,
+          needsReconnect: err.needsReconnect,
         });
-        toast.success(`Loaded repositories via GitHub App (@${githubAppStatus.githubUsername})`);
       } else {
-        const authUrl = await startGitHubAppAuth(window.location.pathname);
-        window.location.href = authUrl;
+        setBrowserError({
+          message: err instanceof Error ? err.message : 'Invalid or expired GitHub token.',
+        });
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to connect via GitHub App.';
-      setErrorMessage(message);
     } finally {
-      setIsLoadingRepos(false);
+      setIsConnecting(false);
     }
   };
 
-  // Disconnect token
-  const handleDisconnect = () => {
-    forgetCredential(GITHUB_TOKEN_ID);
-    setToken('');
+  const handleConnectGitHubApp = async () => {
+    setBrowserError(null);
+    setIsConnecting(true);
+    try {
+      const status = await restoreGitHubAppSession();
+      setGithubAppStatus(status);
+      if (status.isConnected && !status.isExpired && !status.needsReconnect && authUser?.id) {
+        const appAuth: GitHubBrowserAuth = {
+          mode: 'github-app',
+          supabaseUserId: authUser.id,
+          supabaseAccessToken: authSession?.access_token,
+          githubUsername: status.githubUsername,
+        };
+        await hydrateSessionWithAuth(appAuth);
+        toast.success(`Connected via GitHub App (@${status.githubUsername})`);
+        return;
+      }
+      const authUrl = await startGitHubAppAuth(
+        typeof window !== 'undefined' ? window.location.pathname : '/app',
+      );
+      window.location.assign(authUrl);
+    } catch (err) {
+      setBrowserError({
+        message: err instanceof Error ? err.message : 'Failed to connect GitHub App.',
+      });
+    } finally {
+      setIsConnecting(false);
+    }
+  };
+
+  const handleReconnectGitHubApp = async () => {
+    setBrowserError(null);
+    try {
+      const authUrl = await reconnectGitHubApp(
+        typeof window !== 'undefined' ? window.location.pathname : '/app',
+      );
+      window.location.assign(authUrl);
+    } catch (err) {
+      setBrowserError({
+        message: err instanceof Error ? err.message : 'Failed to start reconnection flow.',
+      });
+    }
+  };
+
+  const handleRefreshSession = async () => {
+    if (!activeAuth) return;
+    setIsRefreshingSession(true);
+    setBrowserError(null);
+    try {
+      if (activeAuth.mode === 'github-app') {
+        await refreshGitHubAppToken();
+        const refreshedStatus = await restoreGitHubAppSession();
+        setGithubAppStatus(refreshedStatus);
+      }
+      clearAccountBrowserCache(buildAccountCacheKey(activeAuth));
+      await loadRepositoriesPage(activeAuth, page, { bypassCache: true });
+      toast.success('GitHub session and repository list refreshed.');
+    } catch (err) {
+      setBrowserError({
+        message: err instanceof Error ? err.message : 'Could not refresh GitHub session.',
+        code: 'REVOKED_OR_EXPIRED',
+        needsReconnect: true,
+      });
+    } finally {
+      setIsRefreshingSession(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    if (activeAuth) {
+      clearAccountBrowserCache(buildAccountCacheKey(activeAuth));
+    }
+    if (activeAuth?.mode === 'github-app') {
+      try {
+        await disconnectGitHubApp();
+        setGithubAppStatus({ isConnected: false });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not disconnect GitHub App.');
+        return;
+      }
+    } else {
+      forgetCredential(GITHUB_TOKEN_ID);
+      setTokenInput('');
+    }
+    setActiveAuth(null);
     setViewer(null);
     setRepos([]);
+    setOrgs([]);
     setSelectedRepo(null);
     setBranches([]);
-    setSelectedBranch('');
-    toast.success('GitHub token removed.');
+    setTags([]);
+    setSelectedRef('');
+    setBrowserError(null);
+    toast.success('GitHub repository access disconnected.');
   };
 
-  // When a repository is selected, fetch its branches
-  const handleSelectRepo = async (repo: GitHubRepo) => {
+  const handleSelectRepo = async (repo: GitHubBrowserRepoItem) => {
+    if (!activeAuth) return;
     setSelectedRepo(repo);
-    setSelectedBranch(repo.defaultBranch || 'main');
+    setRefKind('branch');
+    setSelectedRef(repo.defaultBranch || 'main');
     setBranches([repo.defaultBranch || 'main']);
-    setIsLoadingBranches(true);
+    setTags([]);
+    setCommitShaInput('');
+    setSubdirectory('');
+    setImportMode('snapshot');
+    setAllowDuplicateCopy(false);
+    setPendingImportResult(null);
+    setIsLoadingRefs(true);
 
     try {
-      const parsed = parseRepoInput(repo.fullName);
-      if (parsed) {
-        const branchList = await listBranches(token.trim(), parsed);
-        if (branchList.length > 0) {
-          setBranches(branchList);
-          if (!branchList.includes(repo.defaultBranch)) {
-            setSelectedBranch(branchList[0]);
-          }
-        }
-      }
+      const refs = await listRepositoryRefs(activeAuth, repo.owner, repo.name);
+      const nextBranches = refs.branches.includes(repo.defaultBranch)
+        ? refs.branches
+        : [repo.defaultBranch, ...refs.branches].filter(Boolean);
+      setBranches(nextBranches);
+      setTags(refs.tags);
+      setSelectedRef(repo.defaultBranch || nextBranches[0] || 'main');
     } catch (err) {
-      console.warn('[GitHubRepoBrowser] Branch fetch notice:', err);
+      if (err instanceof GitHubBrowserError) {
+        setBrowserError({
+          message: err.message,
+          code: err.code,
+          ssoUrl: err.ssoUrl,
+          needsReconnect: err.needsReconnect,
+        });
+      }
     } finally {
-      setIsLoadingBranches(false);
+      setIsLoadingRefs(false);
     }
   };
 
-  // Filter repositories
+  const organizationOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [
+      { value: 'all', label: 'All Accounts & Orgs' },
+      { value: 'personal', label: viewer ? `Personal (@${viewer.login})` : 'Personal Repositories' },
+    ];
+    const seen = new Set<string>();
+    for (const org of orgs) {
+      if (!seen.has(org.login.toLowerCase())) {
+        seen.add(org.login.toLowerCase());
+        opts.push({ value: org.login, label: `Org: ${org.login}` });
+      }
+    }
+    for (const r of repos) {
+      if (r.ownerType === 'Organization' && !seen.has(r.owner.toLowerCase())) {
+        seen.add(r.owner.toLowerCase());
+        opts.push({ value: r.owner, label: `Org: ${r.owner}` });
+      }
+    }
+    return opts;
+  }, [orgs, repos, viewer]);
+
   const filteredRepos = useMemo(() => {
-    let result = [...repos];
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (r) => r.fullName.toLowerCase().includes(q) || (r.description && r.description.toLowerCase().includes(q)),
+    const q = searchQuery.trim().toLowerCase();
+    return repos.filter((r) => {
+      if (visibilityFilter === 'public' && r.private) return false;
+      if (visibilityFilter === 'private' && !r.private) return false;
+      if (orgFilter === 'personal' && viewer && r.owner.toLowerCase() !== viewer.login.toLowerCase()) {
+        return false;
+      }
+      if (
+        orgFilter !== 'all' &&
+        orgFilter !== 'personal' &&
+        r.owner.toLowerCase() !== orgFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        r.fullName.toLowerCase().includes(q) ||
+        (r.description && r.description.toLowerCase().includes(q)) ||
+        (r.language && r.language.toLowerCase().includes(q))
       );
+    });
+  }, [repos, searchQuery, visibilityFilter, orgFilter, viewer]);
+
+  const effectiveRef = useMemo(() => {
+    if (refKind === 'commit') return commitShaInput.trim();
+    return selectedRef.trim() || selectedRepo?.defaultBranch || 'main';
+  }, [refKind, commitShaInput, selectedRef, selectedRepo]);
+
+  const canCloneMode = refKind === 'branch' && !subdirectory.trim();
+
+  useEffect(() => {
+    if (!canCloneMode && importMode === 'clone') {
+      setImportMode('snapshot');
     }
+  }, [canCloneMode, importMode]);
 
-    if (filterType === 'public') {
-      result = result.filter((r) => !r.private);
-    } else if (filterType === 'private') {
-      result = result.filter((r) => r.private);
-    }
+  const matchingExistingProject = useMemo(() => {
+    if (!selectedRepo || allowDuplicateCopy) return null;
+    return findMatchingImportedProject(existingProjects, {
+      repoFullName: selectedRepo.fullName,
+      ref: effectiveRef,
+      subdirectory: subdirectory.trim() || undefined,
+    });
+  }, [selectedRepo, existingProjects, effectiveRef, subdirectory, allowDuplicateCopy]);
 
-    return result;
-  }, [repos, searchQuery, filterType]);
+  const handleCancelImport = () => {
+    importAbortRef.current?.abort();
+    importAbortRef.current = null;
+    setIsImporting(false);
+    setProgress(null);
+  };
 
-  // Execute Import
-  const handleImport = async () => {
-    if (!selectedRepo) return;
-    const cleanToken = token.trim();
-    if (!cleanToken) {
-      setErrorMessage('GitHub token required.');
+  const handleStartImport = async () => {
+    if (!selectedRepo || !activeAuth) return;
+    if (refKind === 'commit' && !/^[0-9a-f]{7,40}$/i.test(commitShaInput.trim())) {
+      setBrowserError({ message: 'Enter a valid 7 to 40 character hexadecimal commit SHA.' });
       return;
     }
 
-    const parsed = parseRepoInput(selectedRepo.fullName);
-    if (!parsed) {
-      setErrorMessage('Invalid repository identifier.');
-      return;
-    }
+    importAbortRef.current?.abort();
+    const controller = new AbortController();
+    importAbortRef.current = controller;
 
+    setBrowserError(null);
     setIsImporting(true);
-    setErrorMessage(null);
-    setImportStatusText(`Fetching source tree from ${selectedRepo.fullName} (${selectedBranch})...`);
+    setProgress({
+      stage: 'resolving',
+      message: `Preparing ${selectedRepo.fullName} (${effectiveRef})...`,
+      percent: 8,
+    });
 
     try {
-      const pullResult = await pullFiles({
-        token: cleanToken,
-        ref: parsed,
-        branch: selectedBranch,
+      const result = await importAuthenticatedGitHubRepository({
+        auth: activeAuth,
+        repo: selectedRepo,
+        ref: effectiveRef,
+        refKind,
+        subdirectory: subdirectory.trim() || undefined,
+        importMode: canCloneMode ? importMode : 'snapshot',
+        signal: controller.signal,
+        onProgress: (ev) => {
+          if (!controller.signal.aborted) {
+            setProgress(ev);
+          }
+        },
       });
-
-      if (pullResult.files.length === 0) {
-        throw new Error('No compatible text files found in the specified branch.');
-      }
-
-      setImportStatusText(`Imported ${pullResult.files.length} files. Creating project workspace...`);
-
-      const paths = pullResult.files.map((f) => f.path);
-      const projectType = inferProjectType(paths);
-      const entry = inferEntry(paths, projectType) || 'index.html';
-
-      const projectFiles: ProjectFile[] = pullResult.files.map((f) => ({
-        path: f.path,
-        content: f.content,
-        language: languageForPath(f.path),
-      }));
-
-      // 1. Create local project record in IndexedDB
-      const localRecord = await createProject({
-        name: selectedRepo.name,
-        editorStyle: selectedEditorStyle,
-        projectType,
-        entry,
-        files: projectFiles,
-      });
-
-      if (!localRecord) {
-        throw new Error('Failed to initialize local IndexedDB workspace.');
-      }
-
-      // 2. Optionally create Supabase Cloud Project
-      if (importDestination === 'cloud' && authUser) {
-        setImportStatusText('Saving project to Supabase Cloud Projects...');
-        try {
-          await createCloudProject({
-            name: selectedRepo.name,
-            description: selectedRepo.description || `Imported from ${selectedRepo.fullName} (${selectedBranch})`,
-            project_type: projectType,
-            editor_style: selectedEditorStyle,
-            source_provider: 'github',
-            source_repo_full_name: selectedRepo.fullName,
-            source_repo_id: selectedRepo.id,
-            source_branch: selectedBranch,
-            entry,
-            files: projectFiles,
-          });
-          toast.success(`Imported and backed up to Supabase Cloud: ${selectedRepo.name}`);
-        } catch (cloudErr) {
-          console.warn('[GitHubRepoBrowser] Cloud backup notice:', cloudErr);
-          toast.error('Project created locally; cloud backup encountered an issue.');
-        }
+      if (controller.signal.aborted) return;
+      setPendingImportResult(result);
+      setShowTrustDialog(true);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (err instanceof GitHubBrowserError) {
+        setBrowserError({
+          message: err.message,
+          code: err.code,
+          ssoUrl: err.ssoUrl,
+          needsReconnect: err.needsReconnect,
+          retryAfterSeconds: err.retryAfterSeconds,
+        });
       } else {
-        toast.success(`Imported repository: ${selectedRepo.name}`);
+        const code = (err as { code?: string })?.code;
+        if (code !== 'CANCELLED') {
+          setBrowserError({
+            message: err instanceof Error ? err.message : 'Repository import failed.',
+            code,
+          });
+        }
+      }
+    } finally {
+      if (importAbortRef.current === controller) {
+        importAbortRef.current = null;
+      }
+      setIsImporting(false);
+    }
+  };
+
+  const handleFinalizeTrustChoice = async (trustChoice: 'import_only' | 'trust_and_run') => {
+    if (!pendingImportResult || isFinalizing) return;
+    setIsFinalizing(true);
+    setBrowserError(null);
+    try {
+      const { record, editorStyle, cloudSaved } = await finalizeAuthenticatedGitHubProject({
+        importResult: pendingImportResult,
+        existingProjects,
+        trustChoice,
+        destination: importDestination,
+        isUserAuthenticated: Boolean(authUser),
+      });
+
+      setShowTrustDialog(false);
+      setPendingImportResult(null);
+
+      if (cloudSaved) {
+        toast.success(`Imported "${record.name}" locally and backed up to Private Cloud.`);
+      } else if (trustChoice === 'trust_and_run') {
+        toast.success(`Imported "${record.name}" and enabled runtime execution.`);
+      } else {
+        toast.success(`Imported "${record.name}" in Import Only mode (execution paused).`);
       }
 
-      window.dispatchEvent(new CustomEvent('gb-coder:projects-updated'));
-      onImportSuccess?.(localRecord.id, selectedEditorStyle);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('gb-coder:projects-updated'));
+      }
+      onImportSuccess?.(record.id, editorStyle);
       onClose();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Repository import failed.';
-      setErrorMessage(message);
+      setBrowserError({
+        message: err instanceof Error ? err.message : 'Failed to save imported repository.',
+      });
     } finally {
-      setIsImporting(false);
-      setImportStatusText('');
+      setIsFinalizing(false);
     }
   };
 
-  if (!isOpen) return null;
+  const trustFrameworkLabel = pendingImportResult?.detection.framework
+    ? FRAMEWORK_LABELS[pendingImportResult.detection.framework.primaryFramework] ||
+      pendingImportResult.detection.framework.displayName
+    : selectedRepo?.language || 'Repository';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto animate-fade-in"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="repo-browser-title"
-      data-testid="github-repo-browser-modal"
-    >
-      <div
-        className="w-full max-w-2xl rounded-[6px] border border-stroke-subtle bg-surface-raised shadow-[var(--vscode-shadow-dialog)] overflow-hidden flex flex-col max-h-[90vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-stroke-subtle px-6 py-4 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <Github className="h-5 w-5 text-accent" />
-            <div>
-              <h2 id="repo-browser-title" className="text-sm font-semibold text-content-primary">
-                Import from GitHub
-              </h2>
-              <p className="text-[11px] text-content-secondary">
-                Select a repository and branch to import into the GB Coder workspace.
-              </p>
+    <>
+      <VscDialog
+        isOpen={isOpen}
+        onClose={() => {
+          if (!isImporting && !isFinalizing) onClose();
+        }}
+        title="Authenticated GitHub Repository Browser"
+        subtitle="Browse personal, private, and organization repositories with branch, tag, commit, and subdirectory import"
+        icon={<Github className="h-4 w-4" aria-hidden />}
+        maxWidthClass="max-w-3xl"
+        testId="github-repo-browser-modal"
+        footer={
+          viewer && !showAuthSwitch ? (
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[11px] text-content-muted">
+                <span>
+                  {selectedRepo
+                    ? `Selected: ${selectedRepo.fullName} (${effectiveRef})`
+                    : 'Select a repository to configure import'}
+                </span>
+                {rateLimit?.remaining !== undefined && (
+                  <VscBadge tone={rateLimit.remaining < 50 ? 'warning' : 'neutral'}>
+                    API: {rateLimit.remaining}/{rateLimit.limit ?? '?'}
+                  </VscBadge>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <VscButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={onClose}
+                  disabled={isImporting || isFinalizing}
+                >
+                  Cancel
+                </VscButton>
+                {isImporting ? (
+                  <VscButton
+                    variant="danger"
+                    size="sm"
+                    onClick={handleCancelImport}
+                    data-testid="github-import-cancel-btn"
+                  >
+                    Cancel Import
+                  </VscButton>
+                ) : (
+                  <VscButton
+                    variant="primary"
+                    size="sm"
+                    disabled={!selectedRepo || Boolean(matchingExistingProject)}
+                    onClick={() => void handleStartImport()}
+                    icon={<FolderDown className="h-3.5 w-3.5" aria-hidden />}
+                    data-testid="github-import-confirm-btn"
+                  >
+                    Review &amp; Import
+                  </VscButton>
+                )}
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isImporting}
-            aria-label="Close repository browser"
-            className="rounded-lg p-1.5 text-content-muted hover:bg-surface-hover hover:text-content-primary transition-colors disabled:opacity-50"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+          ) : (
+            <VscButton variant="secondary" size="sm" onClick={onClose}>
+              Close
+            </VscButton>
+          )
+        }
+      >
+        <div className="space-y-4">
+          {/* Actionable Error Banner */}
+          {browserError && (
+            <VscCard
+              className="border-danger/40 bg-danger-subtle p-3 text-xs text-danger space-y-2"
+              data-testid="github-browser-error"
+              role="alert"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="font-semibold">
+                    {browserError.code ? `GitHub Notice (${browserError.code})` : 'GitHub Error'}
+                  </div>
+                  <p className="text-content-primary leading-relaxed">{browserError.message}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pl-6">
+                {browserError.ssoUrl && (
+                  <a
+                    href={browserError.ssoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-[4px] border border-accent bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg hover:bg-accent-hover"
+                    data-testid="github-sso-authorize-link"
+                  >
+                    <span>Authorize SAML SSO on GitHub</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden />
+                  </a>
+                )}
+                {browserError.needsReconnect && authUser && (
+                  <VscButton
+                    variant="primary"
+                    size="xs"
+                    onClick={() => void handleReconnectGitHubApp()}
+                    data-testid="github-reconnect-btn"
+                  >
+                    Reconnect GitHub App
+                  </VscButton>
+                )}
+                {browserError.code === 'INSTALLATION_EXPIRED' && appConfig.installUrl && (
+                  <a
+                    href={appConfig.installUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-[4px] border border-stroke-strong bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-content-primary hover:bg-surface-hover"
+                  >
+                    <span>Manage App Installation</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden />
+                  </a>
+                )}
+                {activeAuth && (
+                  <VscButton
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => void loadRepositoriesPage(activeAuth, page, { bypassCache: true })}
+                    icon={<RefreshCw className="h-3 w-3" aria-hidden />}
+                    data-testid="github-retry-repos-btn"
+                  >
+                    Retry
+                  </VscButton>
+                )}
+              </div>
+            </VscCard>
+          )}
 
-        {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {/* Token Authentication Section */}
-          {!viewer ? (
-            <div className="space-y-4">
+          {/* SAML SSO Partial Results Warning */}
+          {ssoWarning?.partialResults && (
+            <VscCard
+              className="border-warning/40 bg-warning-subtle/40 p-2.5 text-[11px] text-content-primary flex flex-wrap items-center justify-between gap-2"
+              data-testid="github-sso-partial-warning"
+            >
+              <span className="flex items-center gap-2">
+                <ShieldAlert className="h-3.5 w-3.5 text-warning shrink-0" aria-hidden />
+                <span>
+                  Some organization repositories are hidden until you authorize SAML SSO for those
+                  organizations.
+                </span>
+              </span>
+              {ssoWarning.authorizationUrl && (
+                <a
+                  href={ssoWarning.authorizationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+                >
+                  <span>Authorize SSO</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden />
+                </a>
+              )}
+            </VscCard>
+          )}
+
+          {/* Authentication Panel (when disconnected or switching auth method) */}
+          {(!viewer || showAuthSwitch) && (
+            <div className="space-y-3" data-testid="github-auth-panel">
               {onSwitchToPublicUrlImport && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-subtle px-4 py-3 text-xs">
+                <VscCard className="p-3 bg-accent-subtle border-accent/30 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-content-primary">
                     Importing a public repository? No GitHub login or token is needed.
                   </span>
-                  <button
-                    type="button"
+                  <VscButton
+                    variant="primary"
+                    size="xs"
                     onClick={() => {
                       onClose();
                       onSwitchToPublicUrlImport();
                     }}
                     data-testid="github-browser-switch-public-url"
-                    className="rounded-lg bg-accent px-3 py-1 text-[11px] font-medium text-accent-fg hover:bg-accent-hover transition-colors"
                   >
                     Import Public URL Instead
-                  </button>
-                </div>
+                  </VscButton>
+                </VscCard>
               )}
-              <div className="rounded-xl border border-stroke-subtle bg-surface-canvas p-4 text-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-semibold text-content-primary">
-                    <Github className="h-4 w-4 text-accent" />
-                    <span>PAT-less Access: GitHub App</span>
+
+              {/* GitHub App Connection Card */}
+              <VscCard className="p-4 bg-surface-base space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold text-xs text-content-primary">
+                    <Github className="h-4 w-4 text-accent" aria-hidden />
+                    <span>GitHub App Authorization (Recommended)</span>
                   </div>
                   {githubAppStatus?.isConnected && (
-                    <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400 border border-emerald-500/20">
-                      Connected (@{githubAppStatus.githubUsername})
-                    </span>
+                    <VscBadge tone={githubAppStatus.isExpired ? 'warning' : 'success'}>
+                      {githubAppStatus.isExpired
+                        ? `Expired (@${githubAppStatus.githubUsername || 'user'})`
+                        : `Connected (@${githubAppStatus.githubUsername || 'user'})`}
+                    </VscBadge>
                   )}
                 </div>
-                <p className="text-content-secondary leading-relaxed text-[11.5px]">
-                  {githubAppStatus?.isConnected
-                    ? 'Your GitHub App authorization is active. You can browse and clone repositories without entering a PAT.'
-                    : 'Connect GB Coder GitHub App to access repositories without entering a personal access token.'}
+                <p className="text-[11px] leading-relaxed text-content-secondary">
+                  {authUser
+                    ? 'Connect GB Coder GitHub App with PKCE OAuth and server-encrypted token rotation. Access tokens never reach the browser.'
+                    : 'Sign in with GitHub in the header to enable PAT-less GitHub App authorization, or enter a scoped Personal Access Token below.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => void handleConnectWithGitHubApp()}
-                  disabled={isLoadingRepos}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-contrast hover:opacity-90 transition-opacity disabled:opacity-50"
-                >
-                  <Github className="h-3.5 w-3.5" />
-                  {githubAppStatus?.isConnected ? 'Use GitHub App Repositories' : 'Connect with GitHub App'}
-                </button>
-              </div>
-
-              <div className="rounded-xl border border-stroke-subtle bg-surface-canvas p-4 text-xs space-y-2">
-                <div className="flex items-center gap-2 font-semibold text-content-primary">
-                  <Github className="h-4 w-4 text-accent" />
-                  <span>GitHub Repository Authorization</span>
-                </div>
-                <p className="text-content-secondary leading-relaxed text-[11.5px]">
-                  Sign-in gives basic identity. To browse repositories, read source trees, or import
-                  private code, supply a GitHub Personal Access Token (classic with{' '}
-                  <code className="font-mono text-accent">repo</code> scope, or fine-grained with Contents
-                  read access).
-                </p>
-                <a
-                  href={TOKEN_CREATION_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline pt-1"
-                >
-                  Generate a Personal Access Token on GitHub
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-
-              <form onSubmit={handleConnectToken} className="space-y-3">
-                <div>
-                  <label
-                    htmlFor="github-browser-token-input"
-                    className="block text-xs font-semibold text-content-secondary mb-1.5"
+                <div className="flex flex-wrap items-center gap-2">
+                  <VscButton
+                    variant="primary"
+                    size="sm"
+                    loading={isConnecting}
+                    disabled={!authUser}
+                    onClick={() => void handleConnectGitHubApp()}
+                    icon={<Github className="h-3.5 w-3.5" aria-hidden />}
+                    data-testid="github-app-connect-btn"
                   >
-                    Personal Access Token
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="github-browser-token-input"
-                      type={revealToken ? 'text' : 'password'}
-                      value={token}
-                      onChange={(e) => setToken(e.target.value)}
-                      placeholder="ghp_... or github_pat_..."
-                      data-testid="github-token-input"
-                      className="w-full rounded-xl border border-stroke-subtle bg-surface-canvas pl-3.5 pr-10 py-2 text-xs text-content-primary outline-none focus:border-accent font-mono transition-colors"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setRevealToken(!revealToken)}
-                      aria-label={revealToken ? 'Hide token' : 'Show token'}
-                      className="absolute right-3 top-2.5 text-content-muted hover:text-content-primary"
+                    {githubAppStatus?.isConnected && !githubAppStatus.isExpired
+                      ? 'Use GitHub App Session'
+                      : githubAppStatus?.isConnected
+                        ? 'Reconnect GitHub App'
+                        : 'Connect GitHub App'}
+                  </VscButton>
+                  {appConfig.installUrl && (
+                    <a
+                      href={appConfig.installUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
                     >
-                      {revealToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <label className="flex items-center gap-2 text-xs text-content-secondary cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={rememberToken}
-                    onChange={(e) => setRememberToken(e.target.checked)}
-                    className="rounded border-stroke-subtle accent-accent"
-                  />
-                  <span>
-                    Remember securely on this device (
-                    {isEncryptionAvailable() ? 'AES-GCM encrypted' : 'Local storage'})
-                  </span>
-                </label>
-
-                {errorMessage && (
-                  <div
-                    className="flex items-center gap-2 rounded-xl bg-danger-subtle border border-danger/20 p-3 text-xs text-danger"
-                    data-testid="github-token-error"
-                  >
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    <span>{errorMessage}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isVerifyingToken || !token.trim()}
-                  data-testid="github-connect-btn"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-50"
-                >
-                  {isVerifyingToken ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Verifying Token...</span>
-                    </>
-                  ) : (
-                    <span>Connect GitHub Account</span>
+                      <span>Configure Repository Access</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden />
+                    </a>
                   )}
-                </button>
-              </form>
+                  {viewer && showAuthSwitch && (
+                    <VscButton variant="ghost" size="sm" onClick={() => setShowAuthSwitch(false)}>
+                      Back to Repositories
+                    </VscButton>
+                  )}
+                </div>
+              </VscCard>
+
+              {/* PAT Connection Form */}
+              <VscCard className="p-4 bg-surface-base space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-content-primary">
+                    Personal Access Token (Direct Browser Mode)
+                  </span>
+                  <a
+                    href={TOKEN_CREATION_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                  >
+                    <span>Generate Scoped Token</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden />
+                  </a>
+                </div>
+                <p className="text-[11px] text-content-secondary leading-relaxed">
+                  Use a fine-grained token with Contents (Read) and Metadata (Read), or a classic
+                  token with <code className="font-mono text-accent">repo</code> scope. Stored in
+                  session memory by default, or AES-GCM encrypted locally if remembered.
+                </p>
+
+                <form onSubmit={handleConnectPat} className="space-y-3">
+                  <VscInput
+                    id="github-browser-token-input"
+                    label="Personal Access Token"
+                    type={revealToken ? 'text' : 'password'}
+                    value={tokenInput}
+                    onChange={(e) => setTokenInput(e.target.value)}
+                    placeholder="ghp_... or github_pat_..."
+                    data-testid="github-token-input"
+                    className="font-mono"
+                    trailingElement={
+                      <button
+                        type="button"
+                        onClick={() => setRevealToken((v) => !v)}
+                        aria-label={revealToken ? 'Hide token' : 'Show token'}
+                        className="text-content-muted hover:text-content-primary"
+                      >
+                        {revealToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    }
+                  />
+
+                  <label className="flex items-center gap-2 text-[11px] text-content-secondary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={rememberToken}
+                      onChange={(e) => setRememberToken(e.target.checked)}
+                      className="rounded border-stroke-subtle accent-accent"
+                    />
+                    <span>
+                      Remember on this device (
+                      {isEncryptionAvailable() ? 'AES-GCM encrypted' : 'Local storage'})
+                    </span>
+                  </label>
+
+                  <VscButton
+                    type="submit"
+                    variant="secondary"
+                    size="sm"
+                    loading={isConnecting}
+                    disabled={!tokenInput.trim()}
+                    data-testid="github-connect-btn"
+                  >
+                    Connect with Token
+                  </VscButton>
+                </form>
+              </VscCard>
             </div>
-          ) : (
-            <div className="space-y-4">
+          )}
+
+          {/* Connected Browser View */}
+          {viewer && activeAuth && !showAuthSwitch && (
+            <div className="space-y-3.5">
               {/* Account Ribbon */}
-              <div className="flex items-center justify-between rounded-xl border border-stroke-subtle bg-surface-canvas p-3">
-                <div className="flex items-center gap-3">
+              <VscCard className="p-3 bg-surface-base flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <img
                     src={viewer.avatarUrl}
                     alt={viewer.login}
-                    className="h-8 w-8 rounded-full border border-stroke"
+                    className="h-8 w-8 rounded-full border border-stroke-strong shrink-0"
                   />
-                  <div>
-                    <div className="text-xs font-semibold text-content-primary">
-                      {viewer.name || viewer.login}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-content-primary truncate">
+                        {viewer.name || viewer.login}
+                      </span>
+                      <span className="text-[11px] font-mono text-content-muted">
+                        @{viewer.login}
+                      </span>
+                      <VscBadge tone="accent">
+                        {activeAuth.mode === 'github-app' ? 'GitHub App' : 'Access Token'}
+                      </VscBadge>
+                      {installations.length > 0 && (
+                        <VscBadge tone="neutral">
+                          {installations.length} install{installations.length === 1 ? '' : 's'}
+                        </VscBadge>
+                      )}
                     </div>
-                    <div className="text-[11px] font-mono text-content-muted">@{viewer.login}</div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleDisconnect}
-                  className="rounded-lg border border-stroke-subtle px-2.5 py-1 text-[11px] font-medium text-content-muted hover:text-danger hover:border-danger/30 transition-colors"
-                >
-                  Disconnect
-                </button>
-              </div>
 
-              {/* Search & Filters */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[180px]">
-                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-content-muted" />
-                  <input
-                    type="text"
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <VscButton
+                    variant="ghost"
+                    size="xs"
+                    loading={isRefreshingSession}
+                    onClick={() => void handleRefreshSession()}
+                    icon={<RefreshCw className="h-3 w-3" aria-hidden />}
+                    data-testid="github-refresh-session-btn"
+                  >
+                    Refresh
+                  </VscButton>
+                  <VscButton
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setShowAuthSwitch(true)}
+                    data-testid="github-switch-auth-btn"
+                  >
+                    Switch Auth
+                  </VscButton>
+                  <VscButton
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => void handleDisconnect()}
+                    data-testid="github-disconnect-btn"
+                  >
+                    Disconnect
+                  </VscButton>
+                </div>
+              </VscCard>
+
+              {/* Search, Visibility, Organization & Sort Controls */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end">
+                <div className="sm:col-span-5">
+                  <VscInput
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search repositories..."
+                    placeholder="Filter by name, owner, language..."
                     aria-label="Search repositories"
-                    className="w-full rounded-xl border border-stroke-subtle bg-surface-canvas pl-8 pr-3 py-1.5 text-xs text-content-primary outline-none focus:border-accent"
+                    leadingIcon={<Search className="h-3.5 w-3.5" />}
+                    data-testid="github-repo-search-input"
                   />
                 </div>
-
-                <div className="flex items-center rounded-xl border border-stroke-subtle bg-surface-canvas p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setFilterType('all')}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      filterType === 'all'
-                        ? 'bg-surface-raised text-content-primary shadow-sm'
-                        : 'text-content-muted hover:text-content-primary'
-                    }`}
-                  >
-                    All ({repos.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFilterType('public')}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      filterType === 'public'
-                        ? 'bg-surface-raised text-content-primary shadow-sm'
-                        : 'text-content-muted hover:text-content-primary'
-                    }`}
-                  >
-                    Public
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFilterType('private')}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      filterType === 'private'
-                        ? 'bg-surface-raised text-content-primary shadow-sm'
-                        : 'text-content-muted hover:text-content-primary'
-                    }`}
-                  >
-                    Private
-                  </button>
+                <div className="sm:col-span-2">
+                  <VscSelect
+                    ariaLabel="Visibility filter"
+                    testId="github-visibility-filter"
+                    value={visibilityFilter}
+                    onChange={(val) => setVisibilityFilter(val as RepoVisibilityFilter)}
+                    options={[
+                      { value: 'all', label: 'All Visibility' },
+                      { value: 'public', label: 'Public Only' },
+                      { value: 'private', label: 'Private Only' },
+                    ]}
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <VscSelect
+                    ariaLabel="Organization filter"
+                    testId="github-org-filter"
+                    value={orgFilter}
+                    onChange={(val) => setOrgFilter(val)}
+                    options={organizationOptions}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <VscSelect
+                    ariaLabel="Sort repositories"
+                    testId="github-sort-select"
+                    value={sortField}
+                    onChange={(val) => setSortField(val as RepoSortField)}
+                    options={[
+                      { value: 'updated', label: 'Updated' },
+                      { value: 'pushed', label: 'Pushed' },
+                      { value: 'full_name', label: 'Name (A-Z)' },
+                      { value: 'created', label: 'Created' },
+                    ]}
+                  />
                 </div>
               </div>
 
-              {/* Repositories List */}
+              {/* Repository List */}
               <div
-                className="rounded-xl border border-stroke-subtle bg-surface-canvas overflow-hidden max-h-52 overflow-y-auto divide-y divide-stroke-subtle"
+                className="rounded-[6px] border border-stroke-subtle bg-surface-base overflow-hidden max-h-60 overflow-y-auto divide-y divide-stroke-subtle"
                 data-testid="github-repo-list"
               >
                 {isLoadingRepos ? (
-                  <div className="flex items-center justify-center gap-2 py-8 text-xs text-content-muted">
-                    <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                    <span>Loading repositories...</span>
+                  <div
+                    className="flex items-center justify-center gap-2 py-10 text-xs text-content-muted"
+                    data-testid="github-repo-loading"
+                  >
+                    <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
+                    <span>Loading authorized repositories...</span>
                   </div>
                 ) : filteredRepos.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-content-muted">
-                    No repositories match current search criteria.
-                  </div>
+                  <VscEmptyState
+                    icon={<FolderGit2 className="h-5 w-5" />}
+                    title="No repositories found"
+                    description={
+                      searchQuery || visibilityFilter !== 'all' || orgFilter !== 'all'
+                        ? 'Try clearing your search or filter selections.'
+                        : 'No repositories are accessible with the current authorization.'
+                    }
+                    action={
+                      searchQuery || visibilityFilter !== 'all' || orgFilter !== 'all' ? (
+                        <VscButton
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setVisibilityFilter('all');
+                            setOrgFilter('all');
+                          }}
+                        >
+                          Reset Filters
+                        </VscButton>
+                      ) : undefined
+                    }
+                    className="border-0 py-8"
+                  />
                 ) : (
                   filteredRepos.map((r) => {
                     const isSelected = selectedRepo?.id === r.id;
@@ -655,78 +1218,319 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
                         type="button"
                         onClick={() => void handleSelectRepo(r)}
                         data-testid={`github-repo-item-${r.name}`}
-                        className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors ${
+                        className={`w-full flex items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
                           isSelected
-                            ? 'bg-accent-subtle/40 border-l-2 border-accent'
+                            ? 'bg-accent-subtle ring-1 ring-inset ring-accent'
                             : 'hover:bg-surface-hover'
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold text-xs text-content-primary truncate">
                               {r.fullName}
                             </span>
-                            {r.private ? (
-                              <span className="inline-flex items-center gap-1 rounded bg-surface-raised px-1.5 py-0.2 text-[10px] text-content-muted border border-stroke-subtle">
-                                <Lock className="h-2.5 w-2.5" />
-                                Private
-                              </span>
-                            ) : (
-                              <span className="rounded bg-surface-raised px-1.5 py-0.2 text-[10px] text-content-muted border border-stroke-subtle">
-                                Public
-                              </span>
-                            )}
+                            <VscBadge tone={r.private ? 'warning' : 'neutral'}>
+                              {r.private ? (
+                                <>
+                                  <Lock className="h-2.5 w-2.5" aria-hidden />
+                                  <span>Private</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Globe className="h-2.5 w-2.5" aria-hidden />
+                                  <span>Public</span>
+                                </>
+                              )}
+                            </VscBadge>
+                            {r.language && <VscBadge tone="neutral">{r.language}</VscBadge>}
+                            {!r.canPush && <VscBadge tone="neutral">Read-only</VscBadge>}
                           </div>
+
                           {r.description && (
-                            <p className="text-[11px] text-content-muted truncate mt-0.5">
+                            <p className="text-[11px] text-content-secondary truncate">
                               {r.description}
                             </p>
                           )}
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] text-content-muted">
+                            <span>Owner: {r.owner}</span>
+                            <span className="inline-flex items-center gap-1 font-mono">
+                              <GitBranch className="h-3 w-3" aria-hidden />
+                              {r.defaultBranch}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3" aria-hidden />
+                              Updated {formatUpdatedDate(r.updatedAt)}
+                            </span>
+                          </div>
                         </div>
-                        {isSelected && <Check className="h-4 w-4 text-accent shrink-0" />}
+                        {isSelected && <Check className="h-4 w-4 text-accent shrink-0 mt-1" />}
                       </button>
                     );
                   })
                 )}
               </div>
 
-              {/* Selected Repo Configuration */}
+              {/* Pagination Controls */}
+              <div className="flex items-center justify-between gap-2 text-[11px] text-content-muted">
+                <span>
+                  Showing {filteredRepos.length} of {repos.length} repositories on page {page}
+                  {lastPage ? ` of ${lastPage}` : ''}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <VscButton
+                    variant="secondary"
+                    size="xs"
+                    disabled={!hasPrevPage || isLoadingRepos}
+                    onClick={() => activeAuth && void loadRepositoriesPage(activeAuth, page - 1)}
+                    icon={<ChevronLeft className="h-3 w-3" aria-hidden />}
+                    data-testid="github-page-prev"
+                  >
+                    Prev
+                  </VscButton>
+                  <VscButton
+                    variant="secondary"
+                    size="xs"
+                    disabled={!hasNextPage || isLoadingRepos}
+                    onClick={() => activeAuth && void loadRepositoriesPage(activeAuth, page + 1)}
+                    data-testid="github-page-next"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="h-3 w-3" aria-hidden />
+                  </VscButton>
+                </div>
+              </div>
+
+              {/* Selected Repository Import Configuration */}
               {selectedRepo && (
-                <div className="rounded-xl border border-stroke-subtle bg-surface-canvas p-4 space-y-3 animate-fade-in">
-                  <div className="text-xs font-semibold text-content-primary">
-                    Import Options for {selectedRepo.name}
+                <VscCard className="p-4 bg-surface-base space-y-3" data-testid="github-import-config">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-content-primary">
+                      Import Settings: {selectedRepo.fullName}
+                    </span>
+                    {isLoadingRefs && (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-content-muted">
+                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                        Loading refs...
+                      </span>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    {/* Branch Selection */}
-                    <div>
+                  {/* Ref Kind Tabs: Branch / Tag / Commit SHA */}
+                  <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Reference type">
+                    {(
+                      [
+                        { id: 'branch', label: 'Branch', icon: GitBranch },
+                        { id: 'tag', label: 'Tag', icon: Tag },
+                        { id: 'commit', label: 'Commit SHA', icon: GitCommit },
+                      ] as const
+                    ).map(({ id, label, icon: Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={refKind === id}
+                        onClick={() => {
+                          setRefKind(id);
+                          if (id === 'branch') {
+                            setSelectedRef(branches[0] || selectedRepo.defaultBranch || 'main');
+                          } else if (id === 'tag') {
+                            setSelectedRef(tags[0] || '');
+                          }
+                        }}
+                        data-testid={`github-ref-tab-${id}`}
+                        className={`inline-flex items-center gap-1 rounded-[4px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          refKind === id
+                            ? 'border-accent bg-accent-subtle text-accent'
+                            : 'border-stroke-subtle bg-surface-canvas text-content-secondary hover:bg-surface-hover'
+                        }`}
+                      >
+                        <Icon className="h-3 w-3" aria-hidden />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {refKind === 'branch' && (
                       <VscSelect
                         id="github-branch-select"
                         label="Branch"
                         ariaLabel="Branch"
                         testId="github-branch-select"
-                        value={selectedBranch}
-                        disabled={isLoadingBranches || isImporting}
-                        onChange={(val) => setSelectedBranch(val)}
-                        options={branches.map((b) => ({
-                          value: b,
-                          label: b === selectedRepo.defaultBranch ? `${b} (default)` : b,
-                        }))}
+                        value={selectedRef}
+                        disabled={isLoadingRefs || isImporting}
+                        onChange={(val) => setSelectedRef(val)}
+                        options={(branches.length > 0 ? branches : [selectedRepo.defaultBranch]).map(
+                          (b) => ({
+                            value: b,
+                            label: b === selectedRepo.defaultBranch ? `${b} (default)` : b,
+                          }),
+                        )}
                       />
+                    )}
+
+                    {refKind === 'tag' &&
+                      (tags.length > 0 ? (
+                        <VscSelect
+                          id="github-tag-select"
+                          label="Tag"
+                          ariaLabel="Tag"
+                          testId="github-tag-select"
+                          value={selectedRef}
+                          disabled={isLoadingRefs || isImporting}
+                          onChange={(val) => setSelectedRef(val)}
+                          options={tags.map((t) => ({ value: t, label: t }))}
+                        />
+                      ) : (
+                        <VscInput
+                          id="github-tag-input"
+                          label="Tag name"
+                          value={selectedRef}
+                          disabled={isImporting}
+                          onChange={(e) => setSelectedRef(e.target.value)}
+                          placeholder="e.g. v1.0.0"
+                          data-testid="github-tag-input"
+                        />
+                      ))}
+
+                    {refKind === 'commit' && (
+                      <VscInput
+                        id="github-commit-input"
+                        label="Commit SHA"
+                        value={commitShaInput}
+                        disabled={isImporting}
+                        onChange={(e) => setCommitShaInput(e.target.value)}
+                        placeholder="7 to 40 hex characters"
+                        className="font-mono"
+                        data-testid="github-commit-input"
+                      />
+                    )}
+
+                    <VscInput
+                      id="github-subdir-input"
+                      label="Subdirectory (optional, for monorepos)"
+                      value={subdirectory}
+                      disabled={isImporting}
+                      onChange={(e) => setSubdirectory(e.target.value)}
+                      placeholder="e.g. apps/web"
+                      data-testid="github-subdir-input"
+                    />
+                  </div>
+
+                  {/* Import Mode: Source Snapshot vs Git Clone */}
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-medium text-content-secondary">
+                      Import Mode
+                    </span>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => setImportMode('snapshot')}
+                        data-testid="github-mode-snapshot"
+                        className={`flex items-start gap-2 rounded-[4px] border p-2.5 text-left transition-colors ${
+                          importMode === 'snapshot'
+                            ? 'border-accent bg-accent-subtle text-content-primary'
+                            : 'border-stroke-subtle bg-surface-canvas text-content-secondary hover:bg-surface-hover'
+                        }`}
+                      >
+                        <FolderDown className="mt-0.5 h-3.5 w-3.5 text-accent shrink-0" aria-hidden />
+                        <div>
+                          <div className="text-[11.5px] font-semibold text-content-primary">
+                            Source Snapshot
+                          </div>
+                          <div className="text-[10.5px] text-content-muted">
+                            Fast snapshot at branch, tag, commit, or subdirectory.
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!canCloneMode}
+                        onClick={() => canCloneMode && setImportMode('clone')}
+                        data-testid="github-mode-clone"
+                        className={`flex items-start gap-2 rounded-[4px] border p-2.5 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                          importMode === 'clone'
+                            ? 'border-accent bg-accent-subtle text-content-primary'
+                            : 'border-stroke-subtle bg-surface-canvas text-content-secondary hover:bg-surface-hover'
+                        }`}
+                      >
+                        <GitBranch className="mt-0.5 h-3.5 w-3.5 text-accent shrink-0" aria-hidden />
+                        <div>
+                          <div className="text-[11.5px] font-semibold text-content-primary">
+                            Git Clone (Remote Tracking)
+                          </div>
+                          <div className="text-[10.5px] text-content-muted">
+                            {canCloneMode
+                              ? 'Initializes commit history and origin remote for push/pull.'
+                              : 'Requires root branch import (no tag, commit, or subdirectory).'}
+                          </div>
+                        </div>
+                      </button>
                     </div>
                   </div>
 
-                  {/* Destination Selection */}
-                  <div>
-                    <label className="block text-[11px] font-semibold text-content-secondary mb-1.5">
-                      Storage Destination
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {/* Duplicate Local Project Guard */}
+                  {matchingExistingProject && (
+                    <VscCard
+                      className="p-3 border-warning/40 bg-warning-subtle/30 space-y-2"
+                      data-testid="github-duplicate-project-notice"
+                    >
+                      <div className="flex items-start gap-2 text-xs">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 text-warning shrink-0" aria-hidden />
+                        <div className="space-y-0.5">
+                          <div className="font-semibold text-content-primary">
+                            Matching local project exists: {matchingExistingProject.name}
+                          </div>
+                          <p className="text-[11px] text-content-secondary">
+                            Open your existing workspace to preserve local edits, or create a
+                            separate fresh copy.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <VscButton
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => setAllowDuplicateCopy(true)}
+                          data-testid="github-allow-fresh-copy-btn"
+                        >
+                          Import Fresh Copy
+                        </VscButton>
+                        <VscButton
+                          variant="primary"
+                          size="xs"
+                          onClick={() => {
+                            if (onOpenExistingProject) {
+                              onOpenExistingProject(matchingExistingProject);
+                            } else {
+                              onImportSuccess?.(
+                                matchingExistingProject.id,
+                                matchingExistingProject.editorStyle,
+                              );
+                            }
+                            onClose();
+                          }}
+                          data-testid="github-open-existing-btn"
+                        >
+                          Open Existing Project
+                        </VscButton>
+                      </div>
+                    </VscCard>
+                  )}
+
+                  {/* Storage Destination (Local Private by Default) */}
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-medium text-content-secondary">
+                      Storage Destination (Private by default)
+                    </span>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <label
-                        className={`flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer transition-colors ${
+                        className={`flex items-start gap-2 rounded-[4px] border p-2.5 cursor-pointer transition-colors ${
                           importDestination === 'local'
-                            ? 'border-accent bg-accent-subtle/20'
-                            : 'border-stroke-subtle bg-surface-base hover:bg-surface-hover'
+                            ? 'border-accent bg-accent-subtle'
+                            : 'border-stroke-subtle bg-surface-canvas hover:bg-surface-hover'
                         }`}
                       >
                         <input
@@ -739,22 +1543,22 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
                         />
                         <div>
                           <div className="flex items-center gap-1.5 font-semibold text-content-primary text-[11.5px]">
-                            <HardDrive className="h-3.5 w-3.5 text-accent" />
+                            <HardDrive className="h-3.5 w-3.5 text-accent" aria-hidden />
                             <span>Local Project Only</span>
                           </div>
                           <div className="text-[10.5px] text-content-muted mt-0.5">
-                            Stores files exclusively in this browser&apos;s IndexedDB profile.
+                            Stored exclusively in this browser&apos;s IndexedDB. Never uploaded.
                           </div>
                         </div>
                       </label>
 
                       <label
-                        className={`flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer transition-colors ${
+                        className={`flex items-start gap-2 rounded-[4px] border p-2.5 cursor-pointer transition-colors ${
                           !authUser
-                            ? 'opacity-50 cursor-not-allowed border-stroke-subtle bg-surface-base'
+                            ? 'opacity-50 cursor-not-allowed border-stroke-subtle bg-surface-canvas'
                             : importDestination === 'cloud'
-                              ? 'border-accent bg-accent-subtle/20'
-                              : 'border-stroke-subtle bg-surface-base hover:bg-surface-hover'
+                              ? 'border-accent bg-accent-subtle'
+                              : 'border-stroke-subtle bg-surface-canvas hover:bg-surface-hover'
                         }`}
                       >
                         <input
@@ -768,73 +1572,78 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
                         />
                         <div>
                           <div className="flex items-center gap-1.5 font-semibold text-content-primary text-[11.5px]">
-                            <Cloud className="h-3.5 w-3.5 text-accent" />
-                            <span>Private Cloud Project</span>
+                            <Cloud className="h-3.5 w-3.5 text-accent" aria-hidden />
+                            <span>Private Cloud Backup (Opt-In)</span>
                           </div>
                           <div className="text-[10.5px] text-content-muted mt-0.5">
                             {authUser
-                              ? 'Backs up to private Supabase storage under your account.'
-                              : 'Requires GitHub sign-in to enable cloud storage.'}
+                              ? 'Optional private Supabase backup under your account RLS.'
+                              : 'Sign in with GitHub to enable optional private cloud backup.'}
                           </div>
                         </div>
                       </label>
                     </div>
                   </div>
-                </div>
+                </VscCard>
               )}
 
-              {errorMessage && (
-                <div className="flex items-center gap-2 rounded-xl bg-danger-subtle border border-danger/20 p-3 text-xs text-danger">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              {isImporting && (
-                <div className="flex items-center gap-2.5 rounded-xl border border-accent/20 bg-accent-subtle/20 p-3 text-xs text-content-primary">
-                  <Loader2 className="h-4 w-4 animate-spin text-accent shrink-0" />
-                  <span>{importStatusText}</span>
-                </div>
+              {/* Import Progress */}
+              {isImporting && progress && (
+                <VscCard className="p-3 bg-surface-base space-y-2" data-testid="github-import-progress">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-2 text-content-primary font-medium">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-accent shrink-0" aria-hidden />
+                      <span>{progress.message}</span>
+                    </span>
+                    {typeof progress.percent === 'number' && (
+                      <span className="font-mono text-[11px] text-content-muted">
+                        {progress.percent}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-overlay">
+                    <div
+                      className="h-full bg-accent transition-all duration-150"
+                      style={{ width: `${Math.max(8, progress.percent ?? 20)}%` }}
+                    />
+                  </div>
+                </VscCard>
               )}
             </div>
           )}
         </div>
+      </VscDialog>
 
-        {/* Footer */}
-        {viewer && (
-          <div className="flex items-center justify-between border-t border-stroke-subtle px-6 py-4 shrink-0 bg-surface-canvas">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isImporting}
-              className="rounded-xl border border-stroke-subtle px-4 py-2 text-xs font-medium text-content-secondary hover:bg-surface-hover hover:text-content-primary transition-colors disabled:opacity-50"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="button"
-              onClick={handleImport}
-              disabled={isImporting || !selectedRepo}
-              data-testid="github-import-confirm-btn"
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-50 shadow-md"
-            >
-              {isImporting ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Importing...</span>
-                </>
-              ) : (
-                <>
-                  <FolderDown className="h-3.5 w-3.5" />
-                  <span>Import Repository</span>
-                </>
-              )}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+      {pendingImportResult && (
+        <RepositoryTrustDialog
+          isOpen={showTrustDialog}
+          onClose={() => {
+            if (!isFinalizing) {
+              setShowTrustDialog(false);
+              setPendingImportResult(null);
+            }
+          }}
+          repository={{
+            fullName: pendingImportResult.repoInfo.fullName,
+            url: pendingImportResult.repoInfo.canonicalRepoUrl,
+            ref: pendingImportResult.repoInfo.selectedRef,
+            commitSha: pendingImportResult.repoInfo.commitSha,
+            subdirectory: pendingImportResult.repoInfo.subdirectory || undefined,
+            isPrivate: pendingImportResult.repoInfo.isPrivate,
+            importKind: pendingImportResult.importKind,
+          }}
+          frameworkLabel={trustFrameworkLabel}
+          runtimeSupport={pendingImportResult.detection.framework?.runtimeSupport}
+          commandInfo={pendingImportResult.commandInfo}
+          lifecycleHooks={pendingImportResult.lifecycleHooks}
+          warnings={pendingImportResult.warnings}
+          mode="import"
+          isSubmitting={isFinalizing}
+          onImportOnly={() => void handleFinalizeTrustChoice('import_only')}
+          onTrustAndRun={() => void handleFinalizeTrustChoice('trust_and_run')}
+        />
+      )}
+    </>
   );
 };
 
