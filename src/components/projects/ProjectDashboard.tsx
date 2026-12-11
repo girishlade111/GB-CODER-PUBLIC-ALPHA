@@ -44,9 +44,16 @@ import { createZipBlob, downloadBlob, zipFilename } from '../../services/project
 import { MultiFileProject } from '../../types/files';
 import toast from 'react-hot-toast';
 import { VscBadge, VscButton, VscCard, VscEmptyState, VscSelect } from '../ui/vscPrimitives';
+import { lazyWithRecovery } from '../../utils/loadChunk';
 import { useAuth } from '../../features/auth/useAuth';
-import GitHubRepoBrowserModal from '../github/GitHubRepoBrowserModal';
-import GitHubCreateRepoModal from '../github/GitHubCreateRepoModal';
+const GitHubRepoBrowserModal = lazyWithRecovery(
+  () => import('../github/GitHubRepoBrowserModal'),
+  'GitHub repository browser',
+);
+const GitHubCreateRepoModal = lazyWithRecovery(
+  () => import('../github/GitHubCreateRepoModal'),
+  'Create GitHub repository',
+);
 import {
   consumeGitHubAppCallbackParams,
   getGitHubAppStatus,
@@ -1558,35 +1565,39 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
 
       {/* GitHub Repo Browser Modal */}
       {showGitHubBrowser && (
-        <GitHubRepoBrowserModal
-          isOpen={showGitHubBrowser}
-          onClose={() => setShowGitHubBrowser(false)}
-          onSwitchToPublicUrlImport={onImportPublicGitHub}
-          onOpenExistingProject={(record) => {
-            setShowGitHubBrowser(false);
-            onOpen(record);
-          }}
-          onImportSuccess={(newId) => {
-            setShowGitHubBrowser(false);
-            onProjectsChanged?.();
-            void refreshCloudProjects();
-            void getProject(newId).then((rec) => {
-              if (rec) onOpen(rec);
-            });
-          }}
-        />
+        <Suspense fallback={null}>
+          <GitHubRepoBrowserModal
+            isOpen={showGitHubBrowser}
+            onClose={() => setShowGitHubBrowser(false)}
+            onSwitchToPublicUrlImport={onImportPublicGitHub}
+            onOpenExistingProject={(record) => {
+              setShowGitHubBrowser(false);
+              onOpen(record);
+            }}
+            onImportSuccess={(newId) => {
+              setShowGitHubBrowser(false);
+              onProjectsChanged?.();
+              void refreshCloudProjects();
+              void getProject(newId).then((rec) => {
+                if (rec) onOpen(rec);
+              });
+            }}
+          />
+        </Suspense>
       )}
 
       {/* GitHub Create Repo Modal */}
       {showGitHubCreate && (
-        <GitHubCreateRepoModal
-          isOpen={showGitHubCreate}
-          onClose={() => setShowGitHubCreate(false)}
-          onSuccess={() => {
-            onProjectsChanged?.();
-            void refreshCloudProjects();
-          }}
-        />
+        <Suspense fallback={null}>
+          <GitHubCreateRepoModal
+            isOpen={showGitHubCreate}
+            onClose={() => setShowGitHubCreate(false)}
+            onSuccess={() => {
+              onProjectsChanged?.();
+              void refreshCloudProjects();
+            }}
+          />
+        </Suspense>
       )}
     </DashboardShell>
   );

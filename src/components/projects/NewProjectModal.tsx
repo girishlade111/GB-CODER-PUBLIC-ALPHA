@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyWithRecovery } from '../../utils/loadChunk';
 import {
   AlertCircle,
   AlertTriangle,
@@ -37,7 +38,10 @@ import {
   type FrameworkStarterSpec,
   type StarterCategory,
 } from './dashboardTemplatesCatalog';
-import GitHubRepoBrowserModal from '../github/GitHubRepoBrowserModal';
+const GitHubRepoBrowserModal = lazyWithRecovery(
+  () => import('../github/GitHubRepoBrowserModal'),
+  'GitHub repository browser',
+);
 import PublicGitHubImportSection from '../github/PublicGitHubImportSection';
 
 export type NewProjectTemplate =
@@ -863,21 +867,23 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
       </VscDialog>
 
       {showGitHubBrowser && (
-        <GitHubRepoBrowserModal
-          isOpen={showGitHubBrowser}
-          onClose={() => setShowGitHubBrowser(false)}
-          onSwitchToPublicUrlImport={() => setShowGitHubBrowser(false)}
-          onOpenExistingProject={(record) => {
-            setShowGitHubBrowser(false);
-            onCancel();
-            onGitHubImportSuccess?.(record.id, record.editorStyle);
-          }}
-          onImportSuccess={(newId, editorStyle) => {
-            setShowGitHubBrowser(false);
-            onCancel();
-            onGitHubImportSuccess?.(newId, editorStyle);
-          }}
-        />
+        <Suspense fallback={null}>
+          <GitHubRepoBrowserModal
+            isOpen={showGitHubBrowser}
+            onClose={() => setShowGitHubBrowser(false)}
+            onSwitchToPublicUrlImport={() => setShowGitHubBrowser(false)}
+            onOpenExistingProject={(record) => {
+              setShowGitHubBrowser(false);
+              onCancel();
+              onGitHubImportSuccess?.(record.id, record.editorStyle);
+            }}
+            onImportSuccess={(newId, editorStyle) => {
+              setShowGitHubBrowser(false);
+              onCancel();
+              onGitHubImportSuccess?.(newId, editorStyle);
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

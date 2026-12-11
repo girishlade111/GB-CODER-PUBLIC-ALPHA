@@ -60,7 +60,7 @@ import {
   type EditorStyle,
   type ProjectRecord,
 } from '../../services/projects/projectDatabase';
-import { FRAMEWORK_LABELS } from '../../services/import/projectDetection';
+import { loadChunk } from '../../utils/loadChunk';
 import { findMatchingImportedProject } from '../../services/import/directGitHubFlow';
 import { useAuth } from '../../features/auth/useAuth';
 import {
@@ -91,12 +91,10 @@ import {
   type RepoSortField,
   type RepoVisibilityFilter,
 } from '../../services/import/githubBrowserService';
-import {
-  finalizeAuthenticatedGitHubProject,
-  importAuthenticatedGitHubRepository,
-  type AuthenticatedGitHubImportResult,
-  type AuthenticatedImportMode,
-  type AuthenticatedRefKind,
+import type {
+  AuthenticatedGitHubImportResult,
+  AuthenticatedImportMode,
+  AuthenticatedRefKind,
 } from '../../services/import/authenticatedGitHubImport';
 import type { ImportProgressEvent } from '../../services/import/publicGitHubImport';
 import RepositoryTrustDialog from './RepositoryTrustDialog';
@@ -663,7 +661,11 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
     });
 
     try {
-      const result = await importAuthenticatedGitHubRepository({
+      const mod = await loadChunk(
+        () => import('../../services/import/authenticatedGitHubImport'),
+        'Authenticated GitHub import engine',
+      );
+      const result = await mod.importAuthenticatedGitHubRepository({
         auth: activeAuth,
         repo: selectedRepo,
         ref: effectiveRef,
@@ -712,7 +714,11 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
     setIsFinalizing(true);
     setBrowserError(null);
     try {
-      const { record, editorStyle, cloudSaved } = await finalizeAuthenticatedGitHubProject({
+      const mod = await loadChunk(
+        () => import('../../services/import/authenticatedGitHubImport'),
+        'Authenticated GitHub import engine',
+      );
+      const { record, editorStyle, cloudSaved } = await mod.finalizeAuthenticatedGitHubProject({
         importResult: pendingImportResult,
         existingProjects,
         trustChoice,
@@ -746,8 +752,7 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
   };
 
   const trustFrameworkLabel = pendingImportResult?.detection.framework
-    ? FRAMEWORK_LABELS[pendingImportResult.detection.framework.primaryFramework] ||
-      pendingImportResult.detection.framework.displayName
+    ? pendingImportResult.detection.framework.displayName
     : selectedRepo?.language || 'Repository';
 
   return (
