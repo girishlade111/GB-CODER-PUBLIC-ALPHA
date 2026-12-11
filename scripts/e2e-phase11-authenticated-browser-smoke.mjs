@@ -81,10 +81,15 @@ function httpGet(url) {
 }
 
 async function startViteServer() {
+  const existing = await httpGet(`${BASE}/app/`).catch(() => null);
+  if (existing && existing.statusCode && existing.statusCode < 500) {
+    return null;
+  }
   const isWin = process.platform === 'win32';
+  const viteBin = join(process.cwd(), 'node_modules', '.bin', isWin ? 'vite.cmd' : 'vite');
   const child = spawn(
-    isWin ? 'cmd.exe' : 'npx',
-    isWin ? ['/c', 'npx', 'vite', '--port', String(PORT), '--strictPort'] : ['vite', '--port', String(PORT), '--strictPort'],
+    isWin ? 'cmd.exe' : viteBin,
+    isWin ? ['/c', viteBin, '--port', String(PORT), '--strictPort'] : ['--port', String(PORT), '--strictPort'],
     {
       cwd: process.cwd(),
       stdio: 'ignore',
