@@ -156,6 +156,10 @@ async function run() {
     // Reload page and confirm project persists & trust boundary cannot be bypassed
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 25000 });
+    const restoreBtn = page.locator('button:has-text("Restore Session")');
+    if ((await restoreBtn.count()) > 0 && (await restoreBtn.first().isVisible())) {
+      await restoreBtn.first().click();
+    }
     await page.waitForSelector('[data-testid="trust-required-banner"]', { timeout: 15000 });
     assert.equal(
       await page.locator('[data-testid="preview-iframe"]').count(),
