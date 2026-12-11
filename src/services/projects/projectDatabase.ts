@@ -34,6 +34,7 @@
  */
 import type { ProjectFile, ProjectType } from '../../types/files';
 import { languageForPath } from '../../types/files';
+import { removeProjectFromAllCollections } from '../collections/collectionDatabase';
 
 export const STORAGE_WARNING_EVENT = 'gb-coder:storage-warning';
 
@@ -560,11 +561,12 @@ export const deleteProject = (id: string): Promise<boolean> =>
       for (const key of keys) files.delete(key);
       return true;
     }),
-  ).then((res) => {
+  ).then(async (res) => {
     // withTransaction resolves its work value (true) on commit and null
     // on any failure — never treat failure as a successful deletion.
     if (res !== null) {
       if (readActiveProjectId() === id) writeActiveProjectId(null);
+      await removeProjectFromAllCollections(id).catch(() => 0);
       notifyProjectsUpdated();
       return true;
     }
