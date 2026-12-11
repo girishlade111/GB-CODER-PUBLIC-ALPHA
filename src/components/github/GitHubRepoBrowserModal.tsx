@@ -37,7 +37,6 @@ import {
   Search,
   ShieldAlert,
   Tag,
-  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -1184,31 +1183,32 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
                     <span>Loading authorized repositories...</span>
                   </div>
                 ) : filteredRepos.length === 0 ? (
-                  <VscEmptyState
-                    icon={<FolderGit2 className="h-5 w-5" />}
-                    title="No repositories found"
-                    description={
-                      searchQuery || visibilityFilter !== 'all' || orgFilter !== 'all'
-                        ? 'Try clearing your search or filter selections.'
-                        : 'No repositories are accessible with the current authorization.'
-                    }
-                    action={
-                      searchQuery || visibilityFilter !== 'all' || orgFilter !== 'all' ? (
-                        <VscButton
-                          variant="secondary"
-                          size="xs"
-                          onClick={() => {
-                            setSearchQuery('');
-                            setVisibilityFilter('all');
-                            setOrgFilter('all');
-                          }}
-                        >
-                          Reset Filters
-                        </VscButton>
-                      ) : undefined
-                    }
-                    className="border-0 py-8"
-                  />
+                  <div className="py-2">
+                    <VscEmptyState
+                      icon={<FolderGit2 className="h-5 w-5" />}
+                      title="No repositories found"
+                      description={
+                        searchQuery || visibilityFilter !== 'all' || orgFilter !== 'all'
+                          ? 'Try clearing your search or filter selections.'
+                          : 'No repositories are accessible with the current authorization.'
+                      }
+                      action={
+                        searchQuery || visibilityFilter !== 'all' || orgFilter !== 'all' ? (
+                          <VscButton
+                            variant="secondary"
+                            size="xs"
+                            onClick={() => {
+                              setSearchQuery('');
+                              setVisibilityFilter('all');
+                              setOrgFilter('all');
+                            }}
+                          >
+                            Reset Filters
+                          </VscButton>
+                        ) : undefined
+                      }
+                    />
+                  </div>
                 ) : (
                   filteredRepos.map((r) => {
                     const isSelected = selectedRepo?.id === r.id;

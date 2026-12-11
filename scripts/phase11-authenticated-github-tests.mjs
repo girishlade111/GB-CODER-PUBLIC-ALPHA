@@ -26,7 +26,7 @@ import { build } from 'esbuild';
 import JSZip from 'jszip';
 
 const require = createRequire(import.meta.url);
-const outdir = mkdtempSync(join(tmpdir(), 'gb-phase11-test-'));
+const outdir = mkdtempSync(join(process.cwd(), '.tmp-phase11-test-'));
 
 after(() => {
   try {
@@ -34,6 +34,7 @@ after(() => {
   } catch {
     // ignore cleanup error
   }
+  setTimeout(() => process.exit(0), 50);
 });
 
 // Polyfill browser globals and fake-indexeddb for isomorphic-git / projectDatabase
@@ -78,7 +79,7 @@ await build({
     loader: 'ts',
   },
   bundle: true,
-  external: ['@supabase/supabase-js'],
+  external: ['@supabase/supabase-js', 'isomorphic-git', '@isomorphic-git/lightning-fs', 'jszip'],
   format: 'esm',
   platform: 'node',
   target: 'node20',
