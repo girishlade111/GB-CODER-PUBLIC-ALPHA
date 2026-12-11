@@ -127,6 +127,12 @@ async function run() {
 
     const errors = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      const t = msg.text();
+      if (t.includes('[WebContainer]') || t.includes('[DevServerManager]') || t.includes('[VSCodeMode]') || msg.type() === 'error') {
+        console.log(`[BROWSER ${msg.type()}] ${t}`);
+      }
+    });
 
     // 0. Initialize IndexedDB via /app/
     await page.goto(`${BASE}/app/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
@@ -321,6 +327,26 @@ export default function App() {
     assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join('; ')}`);
 
     console.log('[SMOKE 3 PASS] Restart and project switching verified cleanly with zero stale preview or duplicate terminals');
+  } catch (err) {
+    if (typeof browser !== 'undefined' && browser) {
+      try {
+        const pages = browser.contexts().flatMap((c) => c.pages());
+        if (pages[0]) {
+          const diag = await pages[0].evaluate(() => {
+            const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+            return {
+              url: window.location.href,
+              hasSvc: Boolean(svc),
+              state: svc?.getState?.() ?? null,
+              iframeCount: document.querySelectorAll('iframe').length,
+              testIds: Array.from(document.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid')),
+            };
+          });
+          console.error('[SMOKE DIAGNOSTIC]', JSON.stringify(diag, null, 2));
+        }
+      } catch {}
+    }
+    throw err;
   } finally {
     if (browser) {
       await browser.close().catch(() => {});
