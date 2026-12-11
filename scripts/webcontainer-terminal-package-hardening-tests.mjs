@@ -322,7 +322,7 @@ describe('GB Coder Phase 1C — Terminal & Package Manager Hardening (T01-T20)',
     const info = detectProjectCommands(files);
     assert.equal(info.packageManager, 'npm');
     assert.equal(info.packageManagerSource, 'lockfile');
-    assert.equal(info.installCommand, 'npm install --prefer-offline');
+    assert.equal(info.installCommand, 'npm install --prefer-offline --no-audit --cache /tmp/.npm-cache');
     assert.equal(info.devCommand, 'npm run dev');
     assert.equal(info.buildCommand, 'npm run build');
     assert.equal(info.scriptCommand('test'), 'npm test');
@@ -341,7 +341,7 @@ describe('GB Coder Phase 1C — Terminal & Package Manager Hardening (T01-T20)',
     ];
     const classicInfo = detectProjectCommands(classicFiles);
     assert.equal(classicInfo.packageManager, 'yarn');
-    assert.equal(classicInfo.installCommand, 'yarn install');
+    assert.equal(classicInfo.installCommand, 'yarn install --prefer-offline --cache-folder /tmp/.yarn-cache');
     assert.equal(classicInfo.devCommand, 'yarn dev');
     assert.equal(classicInfo.runtimeAvailability, 'native');
     assert.equal(classicInfo.compatibilityStatus, 'fully_supported');
@@ -380,7 +380,7 @@ describe('GB Coder Phase 1C — Terminal & Package Manager Hardening (T01-T20)',
 
     const info = detectProjectCommands(pnpmFiles);
     assert.equal(info.packageManager, 'pnpm');
-    assert.equal(info.installCommand, 'pnpm install');
+    assert.equal(info.installCommand, 'pnpm install --prefer-offline');
     assert.equal(info.runtimeAvailability, 'experimental');
     assert.equal(info.compatibilityStatus, 'partially_supported');
     assert.ok(info.runtimeWarning?.includes('@pnpm/wasm'));
@@ -435,7 +435,9 @@ describe('GB Coder Phase 1C — Terminal & Package Manager Hardening (T01-T20)',
     assert.equal(info.packageManagerSource, 'default');
     assert.equal(info.hasManifest, true);
     assert.equal(info.packageJson, null);
-    assert.equal(info.installCommand, 'npm install --prefer-offline');
+    assert.equal(info.hasValidManifest, false);
+    assert.ok(info.manifestParseError);
+    assert.equal(info.installCommand, 'npm install --prefer-offline --no-audit --cache /tmp/.npm-cache');
   });
 
   // T16 — Dependency installation failure diagnosis

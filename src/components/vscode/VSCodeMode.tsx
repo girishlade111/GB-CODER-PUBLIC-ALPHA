@@ -2131,17 +2131,21 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return;
     }
     void webcontainerService
-      .mountProject(project.files, project.dependencies, project.projectType)
+      .mountProject(project.files, project.dependencies, project.projectType, effectiveProjectId)
       .then((mounted) => {
         if (!mounted || fileOperationProjectRef.current !== activeProjectId) return;
-        if (webcontainerService.hasNpmManifest(project.files)) {
+        mountedProjectIdRef.current = effectiveProjectId;
+        if (
+          webcontainerService.hasNpmManifest(project.files) ||
+          isStaticPreviewable(project.files, project.projectType)
+        ) {
           webcontainerService.requestRestart('Container reset');
           toast.success('WebContainer virtual filesystem remounted');
         } else {
-          toast('Filesystem remounted — no package.json, staying idle.');
+          toast('Filesystem remounted — no package.json or static HTML, staying idle.');
         }
       });
-  }, [hasFiles, project.files, project.dependencies, project.projectType, activeProjectId]);
+  }, [hasFiles, project.files, project.dependencies, project.projectType, activeProjectId, effectiveProjectId]);
 
   const handleCloudSync = useCallback(async () => {
     if (!authUser) {
