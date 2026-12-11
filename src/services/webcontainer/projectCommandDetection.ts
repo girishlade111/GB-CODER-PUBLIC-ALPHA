@@ -13,6 +13,12 @@ export type CompatibilityStatus =
   | 'partially_supported'
   | 'conflict_detected'
   | 'unsupported_version';
+export type ProjectExecutionKind =
+  | 'dev-server'
+  | 'static-preview'
+  | 'cli-only'
+  | 'missing-script'
+  | 'unsupported';
 
 export interface ProjectCommandInfo {
   packageManager: PackageManagerType;
@@ -22,6 +28,9 @@ export interface ProjectCommandInfo {
   compatibilityStatus: CompatibilityStatus;
   runtimeWarning?: string | null;
   hasManifest: boolean;
+  hasValidManifest: boolean;
+  manifestParseError?: string | null;
+  executionKind: ProjectExecutionKind;
   packageJson: Record<string, unknown> | null;
   scripts: Record<string, string>;
   devCommand: string | null;
@@ -116,6 +125,7 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
   // 2. Parse package.json
   const manifestFile = files.find((f) => (f.path || '').replace(/^\/+/, '').toLowerCase() === 'package.json');
   let packageJson: Record<string, unknown> | null = null;
+  let manifestParseError: string | null = null;
   const scripts: Record<string, string> = {};
 
   if (manifestFile?.content) {
@@ -153,15 +163,21 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
             } else if (packageManager === 'npm' && lockfiles.includes('yarn.lock')) {
               conflicts.push('packageManager field specifies npm, but project contains yarn.lock');
             }
+          } else if (packageJson.packageManager.trim().length > 0) {
+            const declaredPm = packageJson.packageManager.trim().split('@')[0];
+            conflicts.push(`Unsupported packageManager "${declaredPm}" declared in package.json`);
           }
         }
       }
-    } catch {
-      // Invalid JSON — safe fallback
+    } catch (err) {
+      // Invalid JSON — safe fallback with explicit parse diagnostic
+      manifestParseError = err instanceof Error ? err.message : 'Invalid JSON in package.json';
+      runtimeWarning = `Invalid package.json syntax: ${manifestParseError}`;
     }
   }
 
   const hasManifest = manifestFile !== undefined;
+  const hasValidManifest = Boolean(hasManifest && packageJson !== null && manifestParseError === null);
   const isStaticProject = !hasManifest && files.some((f) => /\.(html|css|js)$/i.test(f.path));
 
   // Determine runtime availability and compatibility
@@ -291,11 +307,29 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
     return `${packageManager} ${scriptName}`;
   };
 
-  // 8. Supported actions
+  // 8. Supported actions and execution classification
   const supportedActions: Array<'install' | 'dev' | 'build' | 'test'> = ['install'];
   if (devCommand) supportedActions.push('dev');
   if (buildCommand) supportedActions.push('build');
   if (scripts['test']) supportedActions.push('test');
+
+  let executionKind: ProjectExecutionKind;
+  if (compatibilityStatus === 'unsupported_version' || frameworkInfo.runtimeSupport === 'not_implemented') {
+    executionKind = 'unsupported';
+  } else if (isStaticProject) {
+    executionKind = 'static-preview';
+  } else if (devCommand) {
+    executionKind = 'dev-server';
+  } else if (
+    hasValidManifest &&
+    (frameworkInfo.primaryFramework === 'node-cli' ||
+      Boolean(packageJson && ('bin' in packageJson || 'main' in packageJson || 'module' in packageJson)) ||
+      files.some((f) => /^(?:src\/)?index\.(js|mjs|cjs|ts)$/i.test((f.path || '').replace(/^\/+/, ''))))
+  ) {
+    executionKind = 'cli-only';
+  } else {
+    executionKind = 'missing-script';
+  }
 
   return {
     packageManager,
@@ -305,6 +339,9 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
     compatibilityStatus,
     runtimeWarning,
     hasManifest,
+    hasValidManifest,
+    manifestParseError,
+    executionKind,
     packageJson,
     scripts,
     devCommand,

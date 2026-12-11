@@ -42,6 +42,7 @@ export class TerminalSessionManager {
   private listeners = new Set<() => void>();
   private nextSessionNumber = 1;
   private cachedSummaries: TerminalSessionSummary[] = [];
+  private pendingDefaultSessions = new Map<string, Promise<TerminalSession>>();
 
   public getActiveSessionId(): string | null {
     return this.activeSessionId;
@@ -94,6 +95,7 @@ export class TerminalSessionManager {
       epoch?: number;
     },
   ): Promise<TerminalSession> {
+    const projectKey = options?.projectId ?? '__default__';
     if (this.activeSessionId) {
       const active = this.sessions.get(this.activeSessionId);
       if (
@@ -111,9 +113,46 @@ export class TerminalSessionManager {
     );
     if (matching) {
       this.activeSessionId = matching.id;
+      this.notify();
       return matching;
     }
-    return this.createSession(container, options);
+
+    const inFlight = this.pendingDefaultSessions.get(projectKey);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const createPromise = this.createSession(container, options).then((session) => {
+      if (this.sessions.has(session.id) && !session.isDisposed) {
+        this.activeSessionId = session.id;
+        this.notify();
+      }
+      return session;
+    });
+    this.pendingDefaultSessions.set(projectKey, createPromise);
+    try {
+      return await createPromise;
+    } finally {
+      if (this.pendingDefaultSessions.get(projectKey) === createPromise) {
+        this.pendingDefaultSessions.delete(projectKey);
+      }
+    }
+  }
+
+  public pushSystemOutput(sessionId: string, chunk: string): void {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.isDisposed) return;
+    session.outputBuffer.push(chunk);
+    if (session.outputBuffer.length > MAX_OUTPUT_BUFFER_CHUNKS) {
+      session.outputBuffer.splice(0, session.outputBuffer.length - MAX_OUTPUT_BUFFER_CHUNKS);
+    }
+    session.dataListeners.forEach((l) => {
+      try {
+        l(chunk);
+      } catch {
+        // Ignore subscriber error
+      }
+    });
   }
 
   public async createSession(
@@ -387,6 +426,7 @@ export class TerminalSessionManager {
   }
 
   public teardownForProject(projectId: string): void {
+    this.pendingDefaultSessions.delete(projectId);
     for (const [id, session] of Array.from(this.sessions.entries())) {
       if (session.projectId === projectId) {
         session.status = 'terminated';
@@ -411,6 +451,7 @@ export class TerminalSessionManager {
   }
 
   public teardownAll(): void {
+    this.pendingDefaultSessions.clear();
     for (const session of this.sessions.values()) {
       session.status = 'terminated';
       session.isDisposed = true;

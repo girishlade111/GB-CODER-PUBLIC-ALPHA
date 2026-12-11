@@ -108,19 +108,27 @@ export class DevServerManager {
     targetProjectId?: string | null,
     targetEpoch?: number,
   ): Promise<boolean> {
+    const requestedProject =
+      targetProjectId !== undefined
+        ? targetProjectId
+        : webcontainerService.getActiveProjectId();
+
     if (this.state.status === 'running') {
-      console.warn('[DevServerManager] Dev server is already active. Ignoring duplicate start.');
-      return false;
+      if (this.state.projectId && requestedProject && this.state.projectId !== requestedProject) {
+        await this.stop();
+      } else {
+        console.warn('[DevServerManager] Dev server is already active. Ignoring duplicate start.');
+        return false;
+      }
     }
 
     if (this.state.status === 'starting') {
-      const elapsed = Date.now() - (this.state.startedAt || 0);
-      if (elapsed > 8000) {
-        console.warn(`[DevServerManager] Dev server was starting for ${elapsed}ms; force restarting.`);
-        return this.restart(command);
+      if (this.state.projectId && requestedProject && this.state.projectId !== requestedProject) {
+        await this.stop();
+      } else {
+        console.warn('[DevServerManager] Dev server is already starting for active project. Ignoring duplicate start.');
+        return false;
       }
-      console.warn('[DevServerManager] Dev server is currently starting. Ignoring duplicate start.');
-      return false;
     }
 
     if (this.startupTimeoutTimer) {
@@ -174,7 +182,7 @@ export class DevServerManager {
         }
       }
       if (!session) {
-        session = await terminalSessionManager.createSession(container, {
+        session = await terminalSessionManager.getOrCreateSession(container, {
           title: 'Terminal 1',
           projectId: boundProject,
           epoch: boundEpoch,
@@ -316,13 +324,24 @@ export class DevServerManager {
   /**
    * Restarts the development server safely by awaiting confirmed stop first.
    */
-  public async restart(command?: string): Promise<boolean> {
+  public async restart(command?: string, targetProjectId?: string | null): Promise<boolean> {
+    const projectId =
+      targetProjectId !== undefined
+        ? targetProjectId
+        : (webcontainerService.getActiveProjectId() ?? this.state.projectId);
+    const prevCommand = this.state.command;
     const stopped = await this.stop();
     if (!stopped) {
       console.warn('[DevServerManager] Server did not stop cleanly before restart; attempting fresh launch.');
     }
     await new Promise((r) => setTimeout(r, 200));
-    return this.start(command || this.state.command || 'npm run dev');
+    const nextCommand = command || prevCommand || 'npm run dev';
+    return this.start(
+      nextCommand,
+      undefined,
+      projectId,
+      webcontainerService.getSessionEpoch(),
+    );
   }
 
   /**
