@@ -74,25 +74,28 @@ function formatRepoSizeKB(kb: number): string {
 function buildDirectRoutePathFromUrlInput(rawInput: string): string | null {
   const trimmed = rawInput.trim();
   if (!trimmed) return null;
-  // Support direct /github/... paths, owner/repo shorthand, or full https://github.com/... URLs
   if (trimmed.startsWith('/github/')) {
     return trimmed;
   }
-  const cleaned = trimmed.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/^\/+/, '');
+  const [withoutQuery, queryPart] = trimmed.split('?');
+  const cleaned = withoutQuery
+    .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+    .replace(/^\/+/, '');
   const parts = cleaned.split('/').filter(Boolean);
   if (parts.length < 2) return null;
   const owner = parts[0];
   const repo = parts[1].replace(/\.git$/i, '');
+  const suffix = queryPart ? `?${queryPart}` : '';
   if (parts.length === 2) {
-    return `/github/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    return `/github/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}${suffix}`;
   }
   if (parts[2] === 'tree' && parts.length >= 4) {
     return `/github/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${parts
       .slice(3)
       .map((s) => encodeURIComponent(s))
-      .join('/')}`;
+      .join('/')}${suffix}`;
   }
-  return `/github/${cleaned}`;
+  return `/github/${cleaned}${suffix}`;
 }
 
 export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
@@ -246,7 +249,7 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
       releaseInspect?.();
       releaseImport?.();
     };
-  }, [routeKind, target, requestKey, retryCounter]);
+  }, [routeKind, target, rawPath, requestKey, retryCounter]);
 
   const handleStartFreshCopy = useCallback(() => {
     if (!target) return;
@@ -309,12 +312,11 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
 
   const detectedLabel = useMemo(() => {
     if (!importResult) return 'Analyzing framework';
-    return (
-      FRAMEWORK_LABELS[importResult.detection.framework] ||
-      importResult.detection.framework ||
-      'Generic Project'
-    );
-  }, [importResult]);
+    const fw = importResult.detection.framework;
+    return fw
+      ? FRAMEWORK_LABELS[fw.primaryFramework] || fw.displayName || 'Generic Project'
+      : repoInfo?.language || 'Generic Project';
+  }, [importResult, repoInfo]);
 
   return (
     <div
@@ -620,7 +622,7 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
             importKind: 'public-snapshot',
           }}
           frameworkLabel={detectedLabel}
-          runtimeSupport={importResult.detection.runtimeSupport}
+          runtimeSupport={importResult.detection.framework?.runtimeSupport}
           commandInfo={importResult.commandInfo}
           lifecycleHooks={importResult.lifecycleHooks}
           warnings={importResult.warnings}

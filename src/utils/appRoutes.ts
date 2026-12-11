@@ -126,10 +126,18 @@ export type ParsedAppRoute =
   | { kind: 'invalid'; rawId: string }
   | { kind: 'unknown-app' };
 
+const hasControlChars = (value: string): boolean => {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+};
+
 const sanitizeDirectSubdirectory = (raw: string): string | null => {
   const normalized = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim();
   if (!normalized) return '';
-  if (normalized.length > 300 || /[\x00-\x1f\x7f]/.test(normalized)) return null;
+  if (normalized.length > 300 || hasControlChars(normalized)) return null;
   const parts = normalized.split('/').filter(Boolean);
   if (parts.some((p) => p === '.' || p === '..')) return null;
   return parts.join('/');
@@ -137,7 +145,7 @@ const sanitizeDirectSubdirectory = (raw: string): string | null => {
 
 const sanitizeDirectRef = (raw: string): string | null => {
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 256 || /[\x00-\x1f\x7f\\]/.test(trimmed)) return null;
+  if (!trimmed || trimmed.length > 256 || hasControlChars(trimmed) || trimmed.includes('\\')) return null;
   if (trimmed.startsWith('/') || trimmed.endsWith('/') || trimmed.includes('..') || /\s/.test(trimmed)) {
     return null;
   }
@@ -255,7 +263,12 @@ export const parseDirectGitHubRoute = (
 
     if (
       rawTreeSegmentsDecoded.some(
-        (seg) => seg === '.' || seg === '..' || /[\x00-\x1f\x7f\\]/.test(seg) || seg.trim() === '',
+        (seg) =>
+          seg === '.' ||
+          seg === '..' ||
+          hasControlChars(seg) ||
+          seg.includes('\\') ||
+          seg.trim() === '',
       )
     ) {
       return {

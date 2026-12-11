@@ -13,6 +13,7 @@ const DocumentationPage: React.FC = () => {
         { id: 'ai', title: 'AI Features', icon: <Brain className="w-5 h-5" /> },
         { id: 'preview', title: 'Preview & Console', icon: <Eye className="w-5 h-5" /> },
         { id: 'projects', title: 'Project Management', icon: <FileText className="w-5 h-5" /> },
+        { id: 'direct-github', title: 'Open in GB Coder Badges', icon: <Star className="w-5 h-5" /> },
         { id: 'files', title: 'File Management', icon: <Upload className="w-5 h-5" /> },
         { id: 'settings', title: 'Settings', icon: <Settings className="w-5 h-5" /> },
         { id: 'snippets', title: 'Snippets', icon: <Package className="w-5 h-5" /> },
@@ -451,6 +452,51 @@ const DocumentationPage: React.FC = () => {
                                             <ChevronRight className="w-4 h-4 text-gray-500" />Ready for deployment
                                         </li>
                                     </ul>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Direct GitHub URLs & README Badges */}
+                        <section id="direct-github" className={`${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border rounded-lg p-8`}>
+                            <h2 className={`font-display text-3xl font-medium mb-6 flex items-center gap-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                                <Star className="w-8 h-8 text-gray-400" />
+                                Direct GitHub URLs &amp; README Badges
+                            </h2>
+                            <div className="space-y-6">
+                                <div>
+                                    <h3 className={`text-xl font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>Supported URL Patterns</h3>
+                                    <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-3`}>
+                                        Open any public GitHub repository directly in GB Coder without logging in. Visitors always review repository identity and choose Import Only or Trust &amp; Run before scripts execute:
+                                    </p>
+                                    <ul className="space-y-2 text-sm font-mono">
+                                        <li className={isDark ? 'text-gray-300' : 'text-gray-700'}>/github/owner/repo</li>
+                                        <li className={isDark ? 'text-gray-300' : 'text-gray-700'}>/github/owner/repo/tree/branch</li>
+                                        <li className={isDark ? 'text-gray-300' : 'text-gray-700'}>/github/owner/repo?ref=branch</li>
+                                        <li className={isDark ? 'text-gray-300' : 'text-gray-700'}>/github/owner/repo?ref=v1.0.0</li>
+                                        <li className={isDark ? 'text-gray-300' : 'text-gray-700'}>/github/owner/repo?ref=&lt;commitSHA&gt;</li>
+                                        <li className={isDark ? 'text-gray-300' : 'text-gray-700'}>/github/owner/repo?ref=main&amp;path=examples/demo</li>
+                                    </ul>
+                                </div>
+
+                                <div>
+                                    <h3 className={`text-xl font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>README Badge Examples</h3>
+                                    <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-3`}>
+                                        Use a floating branch link for latest examples, or pin <code className="font-mono">ref=&lt;commitSHA&gt;</code> for reproducible snapshots. Links default to <code className="font-mono">https://code.ladestack.in</code> as the intended production origin once deployed.
+                                    </p>
+                                    <div className="space-y-3">
+                                        <div>
+                                            <p className={`text-sm font-semibold mb-1 ${isDark ? 'text-gray-200' : 'text-gray-800'}`}>Markdown</p>
+                                            <pre className={`overflow-x-auto rounded-md p-3 text-xs font-mono ${isDark ? 'bg-gray-900 text-gray-200' : 'bg-gray-100 text-gray-800'}`}>
+{`[![Open in GB Coder](https://code.ladestack.in/badges/open-in-gbcoder.svg)](https://code.ladestack.in/github/owner/repo?ref=main)`}
+                                            </pre>
+                                        </div>
+                                        <div>
+                                            <p className={`text-sm font-semibold mb-1 ${isDark ? 'text-gray-200' : 'text-gray-800'}`}>HTML (Pinned Commit)</p>
+                                            <pre className={`overflow-x-auto rounded-md p-3 text-xs font-mono ${isDark ? 'bg-gray-900 text-gray-200' : 'bg-gray-100 text-gray-800'}`}>
+{`<a href="https://code.ladestack.in/github/owner/repo?ref=abc1234&amp;path=examples/demo" target="_blank" rel="noopener noreferrer"><img src="https://code.ladestack.in/badges/open-in-gbcoder.svg" alt="Open in GB Coder" /></a>`}
+                                            </pre>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </section>

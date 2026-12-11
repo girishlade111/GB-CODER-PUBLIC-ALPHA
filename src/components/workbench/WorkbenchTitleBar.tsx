@@ -32,6 +32,7 @@ interface WorkbenchTitleBarProps {
   onCloudSync?: () => void;
   isCloudSyncing?: boolean;
   cloudRevision?: number | null;
+  onOpenShareBadge?: () => void;
 }
 
 type MenuKey = 'File' | 'Edit' | 'Selection' | 'View' | 'Go' | 'Run' | 'Terminal' | 'Help';
@@ -53,6 +54,7 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
   onCloudSync,
   isCloudSyncing,
   cloudRevision,
+  onOpenShareBadge,
 }) => {
   const [activeMenu, setActiveMenu] = useState<MenuKey | null>(null);
   const menuBarRef = useRef<HTMLDivElement>(null);
@@ -525,6 +527,22 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
               ) : (
                 <Cloud className="h-3.5 w-3.5" />
               )}
+            </button>
+          </Tooltip>
+        )}
+
+        {/* Open in GB Coder Share & README Badge Action (imported GitHub projects) */}
+        {onOpenShareBadge && (
+          <Tooltip label="Open in GB Coder Link & README Badge" side="bottom">
+            <button
+              type="button"
+              onClick={onOpenShareBadge}
+              aria-label="Open in GB Coder Badge & Link"
+              data-testid="workbench-open-in-gbcoder-btn"
+              className="flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[var(--vscode-commandCenter-border,rgba(255,255,255,0.12))] bg-white/[0.04] text-[11px] text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:bg-white/10 hover:text-white transition-colors shrink-0"
+            >
+              <Codicon name="github" className="text-[12px]" />
+              <span className="hidden lg:inline">Badge</span>
             </button>
           </Tooltip>
         )}

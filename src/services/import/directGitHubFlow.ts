@@ -80,7 +80,7 @@ export function findMatchingImportedProject(
   });
 
   if (candidates.length === 0) return null;
-  candidates.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+  candidates.sort((a, b) => (b.lastOpenedAt || b.createdAt) - (a.lastOpenedAt || a.createdAt));
   return candidates[0];
 }
 

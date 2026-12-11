@@ -40,6 +40,7 @@ import {
   projectIdeUrl,
   publicCollectionUrl,
   routeForDashboardSection,
+  type ParsedDirectGitHubRoute,
 } from './utils/appRoutes';
 import {
   clearWorkspace,
@@ -101,6 +102,10 @@ const AiDiffModal = lazyWithRecovery(() => import('./components/AiDiffModal'));
 const VoiceCommandPanel = lazyWithRecovery(() => import('./components/VoiceCommandPanel'));
 const TemplateSelectorModal = lazyWithRecovery(() => import('./components/TemplateSelectorModal'));
 const AuthCallback = lazyWithRecovery(() => import('./components/auth/AuthCallback'));
+const DirectGitHubImportPage = lazyWithRecovery(
+  () => import('./components/github/DirectGitHubImportPage'),
+  'GitHub repository import',
+);
 
 const ImportModal = lazyWithRecovery(() => import('./components/ImportModal'));
 const PreviewSharePage = lazyWithRecovery(() => import('./components/PreviewSharePage'));
@@ -707,6 +712,17 @@ function App() {
   const [invalidCollectionRawId, setInvalidCollectionRawId] = useState<string | null>(() => {
     const route = parseAppRoute();
     return route.kind === 'collection-invalid' ? route.rawId : null;
+  });
+  const [directGitHubRoute, setDirectGitHubRoute] = useState<
+    | { kind: 'github-import'; target: ParsedDirectGitHubRoute }
+    | { kind: 'github-invalid'; rawPath: string; reason: string }
+    | null
+  >(() => {
+    const route = parseAppRoute();
+    if (route.kind === 'github-import' || route.kind === 'github-invalid') {
+      return route;
+    }
+    return null;
   });
   const [pendingStarter, setPendingStarter] = useState<FrameworkStarterSpec | null>(null);
   const [newProjectInitialTab, setNewProjectInitialTab] =
@@ -1883,6 +1899,18 @@ function App() {
 
     const handlePopState = () => {
       const route = parseAppRoute();
+
+      if (route.kind === 'github-import' || route.kind === 'github-invalid') {
+        setShowNewProject(false);
+        setUnavailableProjectId(null);
+        setDirectGitHubRoute(route);
+        if (isVSCodeRoute || fullStackProject || activeProjectId) {
+          void leaveToNonProject(null);
+        }
+        return;
+      }
+
+      setDirectGitHubRoute(null);
 
       // Canonical project screens (explicit id in the URL) — always route into VS Code IDE.
       if (route.kind === 'editor' || route.kind === 'ide' || route.kind === 'project') {
@@ -3615,6 +3643,45 @@ function App() {
         <AuthCallback />
         <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </Suspense>
+    );
+  }
+
+  /*
+   * Direct GitHub repository import route (/github/owner/repo, /tree/branch, ?ref=...&path=...).
+   */
+  if (directGitHubRoute) {
+    return (
+      <>
+        <Suspense fallback={<LazyFallback label="GitHub repository import" variant="panel" />}>
+          <DirectGitHubImportPage
+            routeKind={directGitHubRoute.kind}
+            target={directGitHubRoute.kind === 'github-import' ? directGitHubRoute.target : undefined}
+            invalidReason={directGitHubRoute.kind === 'github-invalid' ? directGitHubRoute.reason : undefined}
+            rawPath={directGitHubRoute.kind === 'github-invalid' ? directGitHubRoute.rawPath : undefined}
+            onOpenExistingProject={(record) => {
+              setDirectGitHubRoute(null);
+              void handleOpenProject(record);
+            }}
+            onImportComplete={(record) => {
+              setDirectGitHubRoute(null);
+              setProjects((current) => [record, ...current.filter((item) => item.id !== record.id)]);
+              void handleOpenProject(record);
+            }}
+            onEditRepositoryUrl={(newDirectPath) => {
+              navigateTo(newDirectPath);
+              const parsed = parseAppRoute();
+              if (parsed.kind === 'github-import' || parsed.kind === 'github-invalid') {
+                setDirectGitHubRoute(parsed);
+              }
+            }}
+            onReturnToDashboard={() => {
+              setDirectGitHubRoute(null);
+              navigateTo(PROJECTS_ROUTE);
+            }}
+          />
+        </Suspense>
+        <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
+      </>
     );
   }
 

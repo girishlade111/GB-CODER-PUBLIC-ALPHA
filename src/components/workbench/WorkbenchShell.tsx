@@ -50,6 +50,7 @@ interface WorkbenchShellProps {
   onCloudSync?: () => void;
   isCloudSyncing?: boolean;
   cloudRevision?: number | null;
+  onOpenShareBadge?: () => void;
 }
 
 export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
@@ -78,6 +79,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   onCloudSync,
   isCloudSyncing,
   cloudRevision,
+  onOpenShareBadge,
 }) => {
   // Viewport width tracking for responsive behavior
   const [viewportWidth, setViewportWidth] = useState<number>(() => {
@@ -247,6 +249,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
           onCloudSync={onCloudSync}
           isCloudSyncing={isCloudSyncing}
           cloudRevision={cloudRevision}
+          onOpenShareBadge={onOpenShareBadge}
         />
       ) : (
         <div
@@ -281,6 +284,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               onCloudSync={onCloudSync}
               isCloudSyncing={isCloudSyncing}
               cloudRevision={cloudRevision}
+              onOpenShareBadge={onOpenShareBadge}
             />
           </div>
         </div>

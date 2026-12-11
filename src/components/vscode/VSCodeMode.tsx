@@ -60,6 +60,7 @@ import type {
   ProjectTrustLevel,
 } from '../../services/projects/projectDatabase';
 import RepositoryTrustDialog from '../github/RepositoryTrustDialog';
+import OpenInGbCoderModal from '../github/OpenInGbCoderModal';
 import { FRAMEWORK_LABELS } from '../../services/import/projectDetection';
 import { livePreviewChannel } from '../../services/preview/livePreviewChannel';
 import { previewReloadService } from '../../services/preview/previewReloadService';
@@ -256,6 +257,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
   const [trustRevision, setTrustRevision] = useState(0);
   const [isTrustDialogOpen, setIsTrustDialogOpen] = useState(false);
+  const [isShareBadgeModalOpen, setIsShareBadgeModalOpen] = useState(false);
   const trustLevelRef = useRef<ProjectTrustLevel | undefined>(trustLevel);
   trustLevelRef.current = trustLevel;
   const importSourceRef = useRef<ProjectImportSource | undefined>(importSource);
@@ -2840,6 +2842,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onCloudSync={handleCloudSync}
         isCloudSyncing={isCloudSyncing}
         cloudRevision={cloudRevision}
+        onOpenShareBadge={
+          importSource?.repoFullName ? () => setIsShareBadgeModalOpen(true) : undefined
+        }
         onOpenQuickOpen={openQuickOpen}
         onOpenCommandPalette={openCommandPalette}
         renderViewContent={renderViewContent}
@@ -3096,6 +3101,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         );
       })()}
 
+      {isShareBadgeModalOpen && importSource && (
+        <OpenInGbCoderModal
+          isOpen={isShareBadgeModalOpen}
+          onClose={() => setIsShareBadgeModalOpen(false)}
+          importSource={importSource}
+          projectName={projectName}
+        />
+      )}
+
       {/* Command Palette */}
       <CommandPalette
         isOpen={isCommandPaletteOpen}
@@ -3105,6 +3119,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setTimeout(() => editorRef.current?.focus(), 20);
         }}
         actions={[
+          ...(importSource?.repoFullName
+            ? [
+                {
+                  id: 'workbench.action.openInGbCoderBadge',
+                  title: 'Open in GB Coder: Share Link & README Badge...',
+                  section: 'Share',
+                  icon: <Sliders className="w-4 h-4 text-sky-400" />,
+                  perform: () => {
+                    setIsShareBadgeModalOpen(true);
+                  },
+                },
+              ]
+            : []),
           {
             id: 'workbench.action.customizeLayout',
             title: 'View: Customize Layout...',
