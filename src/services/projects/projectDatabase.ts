@@ -106,6 +106,19 @@ const PROJECT_ID_INDEX = 'projectId';
  */
 export type EditorStyle = 'plain' | 'vscode';
 
+export type ProjectTrustLevel = 'trusted' | 'untrusted';
+
+export interface ProjectImportSource {
+  provider: 'github-public' | 'github' | 'archive' | 'local';
+  importKind: 'public-snapshot' | 'authenticated-pull' | 'archive' | 'local';
+  repoUrl?: string;
+  repoFullName?: string;
+  ref?: string;
+  commitSha?: string;
+  subdirectory?: string;
+  importedAt: number;
+}
+
 export interface ProjectRecord {
   id: string;
   name: string;
@@ -118,6 +131,10 @@ export interface ProjectRecord {
   entry?: string;
   /** Denormalised so the dashboard can list projects without reading files. */
   fileCount: number;
+  /** Provenance metadata for externally imported repositories. */
+  importSource?: ProjectImportSource;
+  /** Explicit execution trust level persisted across reloads. */
+  trustLevel?: ProjectTrustLevel;
 }
 
 export interface NewProjectInput {
@@ -126,6 +143,8 @@ export interface NewProjectInput {
   projectType: ProjectType;
   entry?: string;
   files: ProjectFile[];
+  importSource?: ProjectImportSource;
+  trustLevel?: ProjectTrustLevel;
 }
 
 /** A file record. The compound key is `[projectId, path]`. */
@@ -348,6 +367,8 @@ export const createProject = (input: NewProjectInput): Promise<ProjectRecord | n
       input.projectType === 'react' || input.projectType === 'vue' ? input.projectType : 'plain',
     entry: input.entry,
     fileCount: input.files.length,
+    ...(input.importSource ? { importSource: input.importSource } : {}),
+    ...(input.trustLevel ? { trustLevel: input.trustLevel } : {}),
   };
 
   return enqueue(() =>
