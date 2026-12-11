@@ -801,7 +801,7 @@ function App() {
   useAutoSave({
     projectState: snapshotProjectState,
     intervalMs: 2000,
-    enabled: autoSaveEnabled,
+    enabled: autoSaveEnabled && Boolean(activeProjectId || isVSCodeRoute),
   });
 
   useEffect(() => {

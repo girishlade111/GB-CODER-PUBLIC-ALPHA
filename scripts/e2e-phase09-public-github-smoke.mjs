@@ -252,6 +252,9 @@ export default function App() {
       try {
         const diag = await page.evaluate(() => ({
           url: window.location.href,
+          wcState: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.() ?? null,
+          trustStorage: window.localStorage.getItem('gb-coder-runtime-trust-v1'),
+          autosaveKey: (window.localStorage.getItem('gbcoder_autosave_current') || '').slice(0, 200),
           testIds: Array.from(document.querySelectorAll('[data-testid]')).map((el) =>
             el.getAttribute('data-testid'),
           ),

@@ -878,6 +878,25 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           },
           onFileCreate: (filePath, content) => {
             if (isCancelled) return;
+            const cleanCreatedPath = filePath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+            if (
+              cleanCreatedPath === 'package.json' &&
+              !projectFilesMirrorRef.current.some(
+                (f) => f.path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json',
+              )
+            ) {
+              try {
+                const parsed = JSON.parse(content) as {
+                  name?: string;
+                  scripts?: Record<string, string>;
+                };
+                if (parsed?.name === 'gb-coder-app' && parsed?.scripts?.help === 'node .help.js') {
+                  return;
+                }
+              } catch {
+                // Not the synthetic fallback manifest
+              }
+            }
             const existing = projectFilesMirrorRef.current.find((f) => f.path === filePath);
             if (!existing) {
               projectFilesMirrorRef.current = [
