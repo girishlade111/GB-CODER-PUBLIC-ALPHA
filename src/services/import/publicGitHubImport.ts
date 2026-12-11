@@ -50,7 +50,7 @@ export const PUBLIC_GITHUB_WARN_REPO_KB = 50 * 1024;
 const GITHUB_API_BASE = 'https://api.github.com';
 const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com';
 const ARCHIVE_RELAY_BASE = '/api/preview';
-const SUBDIR_TREE_PREFERENCE_KB = 2048; // > 2 MB repo with subdirectory prefers targeted tree+raw
+export const SUBDIR_TREE_PREFERENCE_KB = 2048; // > 2 MB repo with subdirectory prefers targeted tree+raw
 const MAX_PATH_LENGTH = 300;
 const RAW_FETCH_CONCURRENCY = 6;
 
@@ -435,7 +435,7 @@ export function parsePublicGitHubUrl(rawInput: string): ParsedPublicGitHubUrl {
   );
 }
 
-function parseRateLimitSeconds(response: Response): number | undefined {
+export function parseRateLimitSeconds(response: Response): number | undefined {
   const retryAfter = response.headers?.get?.('retry-after');
   if (retryAfter) {
     const secs = Number(retryAfter);
@@ -514,7 +514,7 @@ async function readGitHubJson<T>(
   return (await response.json()) as T;
 }
 
-function encodeRefSegments(ref: string): string {
+export function encodeRefSegments(ref: string): string {
   return ref
     .split('/')
     .map((s) => encodeURIComponent(s))
@@ -837,12 +837,12 @@ export function shouldSkipRepoPath(path: string): { skip: boolean; reason?: stri
   return { skip: false };
 }
 
-function isGitLfsPointer(text: string): boolean {
+export function isGitLfsPointer(text: string): boolean {
   if (!text.startsWith('version https://git-lfs.github.com/spec/v1')) return false;
   return /\boid sha256:[0-9a-f]{64}\b/i.test(text);
 }
 
-function parseGitmodulesPaths(content: string): string[] {
+export function parseGitmodulesPaths(content: string): string[] {
   const paths: string[] = [];
   const lines = content.split(/\r?\n/);
   for (const line of lines) {
@@ -870,7 +870,7 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function decodeArchiveBytesToProjectFile(
+export function decodeArchiveBytesToProjectFile(
   path: string,
   bytes: Uint8Array,
 ): { file: ProjectFile; isLfs: boolean } {
@@ -955,7 +955,7 @@ function stripSingleTopLevelArchiveDir(paths: string[]): string[] {
   return split.map((parts) => parts.slice(1).join('/'));
 }
 
-function hasZipMagicHeader(bytes: Uint8Array): boolean {
+export function hasZipMagicHeader(bytes: Uint8Array): boolean {
   if (bytes.byteLength < 4) return false;
   return (
     bytes[0] === 0x50 &&

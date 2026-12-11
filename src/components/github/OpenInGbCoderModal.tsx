@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, ExternalLink, GitBranch, GitCommit, Link2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, GitBranch, GitCommit, Link2, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { VscBadge, VscButton, VscCard, VscDialog } from '../ui/vscPrimitives';
 import type { ProjectImportSource } from '../../services/projects/projectDatabase';
@@ -28,16 +28,19 @@ export const OpenInGbCoderModal: React.FC<OpenInGbCoderModalProps> = ({
   );
   const [copiedField, setCopiedField] = useState<'url' | 'markdown' | 'html' | null>(null);
 
+  const isPrivateRepo = Boolean(importSource.isPrivate);
   const snippets = useMemo(() => {
+    if (isPrivateRepo) return null;
     return buildOpenInGbCoderSnippets({
       repoFullName: importSource.repoFullName,
       repoUrl: importSource.repoUrl,
       ref: importSource.ref,
       commitSha: importSource.commitSha,
       subdirectory: importSource.subdirectory,
+      isPrivate: importSource.isPrivate,
       mode: linkMode,
     });
-  }, [importSource, linkMode]);
+  }, [importSource, linkMode, isPrivateRepo]);
 
   const copyValue = async (
     field: 'url' | 'markdown' | 'html',
@@ -67,7 +70,13 @@ export const OpenInGbCoderModal: React.FC<OpenInGbCoderModalProps> = ({
       footer={
         <div className="flex w-full items-center justify-between gap-2">
           <span className="text-[11px] text-content-muted">
-            Public origin: <code className="font-mono">{snippets.badgeUrl.replace('/badges/open-in-gbcoder.svg', '')}</code>
+            {snippets ? (
+              <>
+                Public origin: <code className="font-mono">{snippets.badgeUrl.replace('/badges/open-in-gbcoder.svg', '')}</code>
+              </>
+            ) : (
+              'Private repository workspace (public badges disabled)'
+            )}
           </span>
           <VscButton variant="primary" size="sm" onClick={onClose}>
             Done
@@ -75,6 +84,19 @@ export const OpenInGbCoderModal: React.FC<OpenInGbCoderModalProps> = ({
         </div>
       }
     >
+      {isPrivateRepo || !snippets ? (
+        <VscCard className="p-4 bg-surface-base space-y-2" data-testid="open-in-gbcoder-private-blocked">
+          <div className="flex items-center gap-2 text-xs font-semibold text-content-primary">
+            <Lock className="h-4 w-4 text-warning shrink-0" aria-hidden />
+            <span>Public Badges Disabled for Private Repositories</span>
+          </div>
+          <p className="text-xs leading-relaxed text-content-secondary">
+            This project was imported from a private GitHub repository. Public Open in GB Coder
+            links and README badges only work for accessible public repositories and are disabled
+            here to avoid exposing inaccessible links.
+          </p>
+        </VscCard>
+      ) : (
       <div className="space-y-4">
         {/* Badge Visual Preview */}
         <VscCard className="p-3 bg-surface-base space-y-2.5">
@@ -244,6 +266,7 @@ export const OpenInGbCoderModal: React.FC<OpenInGbCoderModalProps> = ({
           Default origin is <span className="font-mono">{DEFAULT_PUBLIC_ORIGIN}</span> (configurable via <span className="font-mono">VITE_PUBLIC_ORIGIN</span>). Badge links always prompt visitors for explicit execution consent before running scripts.
         </p>
       </div>
+      )}
     </VscDialog>
   );
 };

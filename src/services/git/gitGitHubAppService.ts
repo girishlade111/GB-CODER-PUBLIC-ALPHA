@@ -31,10 +31,35 @@ export interface GitHubAppStatus {
   githubUserId?: number;
   githubUsername?: string;
   tokenExpiresAt?: string;
+  refreshTokenExpiresAt?: string | null;
   isExpired?: boolean;
+  hasRefreshToken?: boolean;
+  isRefreshExpired?: boolean;
+  needsReconnect?: boolean;
   scope?: string;
   installationId?: number;
   reason?: string;
+}
+
+export interface GitHubAppInstallation {
+  id: number;
+  accountLogin: string;
+  accountType: string;
+  repositorySelection: 'all' | 'selected';
+  suspendedAt: string | null;
+}
+
+export interface GitHubSsoInfo {
+  required: boolean;
+  partialResults: boolean;
+  authorizationUrl?: string;
+  organizationIds: string[];
+}
+
+export interface GitHubAppCallbackResult {
+  connected: boolean;
+  githubUser?: string;
+  error?: string;
 }
 
 export interface RepositoryPermissions {
@@ -205,7 +230,170 @@ export const refreshGitHubAppToken = async (): Promise<{ success: boolean; token
     throw new Error(errData.error || `Failed to refresh GitHub App token (${res.status})`);
   }
 
-  return (await res.json()) as { success: boolean; tokenExpiresAt?: string };
+  const body = (await res.json()) as {
+    success: boolean;
+    tokenExpiresAt?: string;
+    code?: string;
+    needsReconnect?: boolean;
+    error?: string;
+  };
+  return body;
+};
+
+/**
+ * Restores an existing GitHub App session, refreshing expired access tokens
+ * automatically when a valid refresh token is available.
+ */
+export const restoreGitHubAppSession = async (): Promise<GitHubAppStatus> => {
+  const status = await getGitHubAppStatus();
+  if (!status.isConnected) {
+    return status;
+  }
+
+  if (status.isExpired && status.hasRefreshToken && !status.isRefreshExpired) {
+    try {
+      const refreshed = await refreshGitHubAppToken();
+      if (refreshed.success) {
+        return await getGitHubAppStatus();
+      }
+    } catch {
+      return {
+        ...status,
+        needsReconnect: true,
+        reason: 'refresh_failed',
+      };
+    }
+  }
+
+  return status;
+};
+
+/**
+ * Initiates a fresh OAuth authorization flow to reconnect a revoked or expired GitHub App link.
+ */
+export const reconnectGitHubApp = async (returnPath = '/app'): Promise<string> => {
+  return startGitHubAppAuth(returnPath);
+};
+
+/**
+ * Consumes and strips GitHub App callback query parameters (`github_connected`, `github_user`,
+ * `github_error`) from the browser address bar so they never linger in history or logs.
+ */
+export const consumeGitHubAppCallbackParams = (): GitHubAppCallbackResult | null => {
+  if (typeof window === 'undefined' || !window.location) return null;
+  try {
+    const url = new URL(window.location.href);
+    const connectedParam = url.searchParams.get('github_connected');
+    const githubUser = url.searchParams.get('github_user') || undefined;
+    const errorParam = url.searchParams.get('github_error') || undefined;
+
+    if (!connectedParam && !githubUser && !errorParam) {
+      return null;
+    }
+
+    url.searchParams.delete('github_connected');
+    url.searchParams.delete('github_user');
+    url.searchParams.delete('github_error');
+
+    if (window.history?.replaceState) {
+      const nextUrl = url.pathname + (url.search ? url.search : '') + (url.hash ? url.hash : '');
+      window.history.replaceState(null, '', nextUrl);
+    }
+
+    return {
+      connected: connectedParam === '1' && !errorParam,
+      githubUser,
+      error: errorParam,
+    };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Safely parses GitHub's `X-GitHub-SSO` response header without accepting non-GitHub redirect hosts.
+ */
+export const parseGitHubSsoHeader = (headerValue: string | null | undefined): GitHubSsoInfo | null => {
+  if (!headerValue || typeof headerValue !== 'string') return null;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return null;
+
+  const required = /^required\b/i.test(trimmed);
+  const partialResults = /^partial-results\b/i.test(trimmed);
+
+  let authorizationUrl: string | undefined;
+  const urlMatch = /(?:^|;\s*)url=([^\s;]+)/i.exec(trimmed);
+  if (urlMatch?.[1]) {
+    try {
+      const parsed = new URL(urlMatch[1]);
+      if (parsed.protocol === 'https:' && parsed.hostname.toLowerCase() === 'github.com') {
+        authorizationUrl = parsed.toString();
+      }
+    } catch {
+      // Reject malformed SSO URLs
+    }
+  }
+
+  const orgIds: string[] = [];
+  const orgMatch = /(?:^|;\s*)organizations=([0-9,\s]+)/i.exec(trimmed);
+  if (orgMatch?.[1]) {
+    for (const part of orgMatch[1].split(',')) {
+      const clean = part.trim();
+      if (/^\d+$/.test(clean)) orgIds.push(clean);
+    }
+  }
+
+  if (!required && !partialResults && !authorizationUrl && orgIds.length === 0) {
+    return null;
+  }
+
+  return {
+    required,
+    partialResults,
+    authorizationUrl,
+    organizationIds: orgIds,
+  };
+};
+
+/**
+ * Lists GitHub App installations accessible to the connected user account.
+ */
+export const getGitHubAppInstallations = async (): Promise<GitHubAppInstallation[]> => {
+  const client = getSupabaseClient();
+  if (!client) return [];
+
+  const { data: { session } } = await client.auth.getSession();
+  if (!session?.access_token) return [];
+
+  const proxyUrl = new URL(getGitProxyUrl());
+  proxyUrl.searchParams.set('path', '/user/installations?per_page=100');
+
+  const res = await fetch(proxyUrl.toString(), {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+      Accept: 'application/vnd.github+json',
+    },
+  });
+
+  if (!res.ok) return [];
+
+  const body = (await res.json()) as {
+    installations?: Array<{
+      id: number;
+      account?: { login?: string; type?: string };
+      repository_selection?: 'all' | 'selected';
+      suspended_at?: string | null;
+    }>;
+  };
+
+  return (body.installations || []).map((inst) => ({
+    id: inst.id,
+    accountLogin: inst.account?.login || 'unknown',
+    accountType: inst.account?.type || 'User',
+    repositorySelection: inst.repository_selection === 'selected' ? 'selected' : 'all',
+    suspendedAt: inst.suspended_at ?? null,
+  }));
 };
 
 /**

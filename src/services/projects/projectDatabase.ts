@@ -110,12 +110,21 @@ export type ProjectTrustLevel = 'trusted' | 'untrusted';
 
 export interface ProjectImportSource {
   provider: 'github-public' | 'github' | 'archive' | 'local';
-  importKind: 'public-snapshot' | 'authenticated-pull' | 'archive' | 'local';
+  importKind:
+    | 'public-snapshot'
+    | 'authenticated-snapshot'
+    | 'authenticated-clone'
+    | 'authenticated-pull'
+    | 'archive'
+    | 'local';
   repoUrl?: string;
   repoFullName?: string;
+  repoOwner?: string;
+  defaultBranch?: string;
   ref?: string;
   commitSha?: string;
   subdirectory?: string;
+  isPrivate?: boolean;
   importedAt: number;
 }
 

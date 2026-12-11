@@ -492,6 +492,11 @@ export const publishCollection = async (
       let entry: string | null = 'index.html';
 
       if (localProj) {
+        if (localProj.importSource?.isPrivate) {
+          throw new Error(
+            `Project "${localProj.name}" was imported from a private GitHub repository and cannot be published to a public collection.`,
+          );
+        }
         files = await readProjectFiles(localProj.id);
         projectName = localProj.name;
         projectType = localProj.projectType;

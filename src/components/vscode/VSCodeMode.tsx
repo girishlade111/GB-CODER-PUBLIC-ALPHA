@@ -2843,7 +2843,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         isCloudSyncing={isCloudSyncing}
         cloudRevision={cloudRevision}
         onOpenShareBadge={
-          importSource?.repoFullName ? () => setIsShareBadgeModalOpen(true) : undefined
+          importSource?.repoFullName && !importSource?.isPrivate
+            ? () => setIsShareBadgeModalOpen(true)
+            : undefined
         }
         onOpenQuickOpen={openQuickOpen}
         onOpenCommandPalette={openCommandPalette}
@@ -3101,7 +3103,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         );
       })()}
 
-      {isShareBadgeModalOpen && importSource && (
+      {isShareBadgeModalOpen && importSource && !importSource.isPrivate && (
         <OpenInGbCoderModal
           isOpen={isShareBadgeModalOpen}
           onClose={() => setIsShareBadgeModalOpen(false)}
@@ -3119,7 +3121,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setTimeout(() => editorRef.current?.focus(), 20);
         }}
         actions={[
-          ...(importSource?.repoFullName
+          ...(importSource?.repoFullName && !importSource?.isPrivate
             ? [
                 {
                   id: 'workbench.action.openInGbCoderBadge',

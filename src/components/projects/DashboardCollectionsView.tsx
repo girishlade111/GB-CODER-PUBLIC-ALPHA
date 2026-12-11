@@ -1223,8 +1223,12 @@ export const DashboardCollectionsView: React.FC<DashboardCollectionsViewProps> =
                 onSaveToCloud={(proj, e) => void handleSaveProjectToCloud(proj, e)}
                 onManageCollections={(proj) => onManageProjectCollections(proj)}
                 collectionCount={(collectionsByProject.get(project.id) ?? []).length}
-                isPublishableInCollection={membership.publishable}
+                isPublishableInCollection={membership.publishable && !project.importSource?.isPrivate}
                 onTogglePublishable={(proj) => {
+                  if (proj.importSource?.isPrivate) {
+                    toast.error('Projects imported from private GitHub repositories must stay private.');
+                    return;
+                  }
                   void setCollectionProjectPublishable(
                     activeCollection.id,
                     proj.id,
@@ -1933,6 +1937,11 @@ export const DashboardCollectionsView: React.FC<DashboardCollectionsViewProps> =
         onSignIn={onSignIn}
         onTogglePublishable={async (projectId, nextVal) => {
           if (!shareTargetCollection) return;
+          const targetProject = projects.find((p) => p.id === projectId);
+          if (targetProject?.importSource?.isPrivate) {
+            toast.error('Projects imported from private GitHub repositories must stay private.');
+            return;
+          }
           await setCollectionProjectPublishable(shareTargetCollection.id, projectId, nextVal);
           await onRefreshCollections();
         }}

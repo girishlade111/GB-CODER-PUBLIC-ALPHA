@@ -17,6 +17,7 @@ export interface OpenInGbCoderLinkOptions {
   ref?: string;
   commitSha?: string;
   subdirectory?: string;
+  isPrivate?: boolean;
   mode?: OpenInGbCoderLinkMode;
   origin?: string;
   badgeLabel?: string;
@@ -104,6 +105,11 @@ function escapeMarkdownText(value: string): string {
  * Builds the direct `/github/owner/repo` link for a repository, preserving ref/commit and subdirectory.
  */
 export function buildOpenInGbCoderUrl(options: OpenInGbCoderLinkOptions): string {
+  if (options.isPrivate) {
+    throw new Error(
+      'Open in GB Coder public links and README badges are not available for private repositories.',
+    );
+  }
   const origin = resolvePublicOrigin(options.origin);
   const { owner, repo } = normalizeOwnerRepo(options.repoFullName, options.repoUrl);
   const mode: OpenInGbCoderLinkMode =

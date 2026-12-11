@@ -647,6 +647,7 @@ export const ShareCollectionDialog: React.FC<ShareCollectionDialogProps> = ({
             name: local?.name || cloud?.name || 'Untitled Project',
             projectType: local?.projectType || cloud?.project_type || 'plain',
             fileCount: local?.fileCount ?? cloud?.file_count ?? 0,
+            isPrivateRepo: Boolean(local?.importSource?.isPrivate),
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null),
@@ -654,7 +655,7 @@ export const ShareCollectionDialog: React.FC<ShareCollectionDialogProps> = ({
   );
 
   const selectedPublishableIds = resolvedMembers
-    .filter((m) => m.membership.publishable)
+    .filter((m) => m.membership.publishable && !m.isPrivateRepo)
     .map((m) => m.membership.projectId);
 
   const sharePath =
@@ -858,18 +859,18 @@ export const ShareCollectionDialog: React.FC<ShareCollectionDialogProps> = ({
               </div>
             ) : (
               <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-1" data-testid="share-publishable-list">
-                {resolvedMembers.map(({ membership, name, projectType, fileCount }) => {
-                  const checked = membership.publishable;
+                {resolvedMembers.map(({ membership, name, projectType, fileCount, isPrivateRepo }) => {
+                  const checked = membership.publishable && !isPrivateRepo;
                   return (
                     <li key={membership.projectId} className="list-none">
                       <button
                         type="button"
                         role="checkbox"
                         aria-checked={checked}
-                        disabled={isWorking}
-                        onClick={() => void onTogglePublishable(membership.projectId, !checked)}
+                        disabled={isWorking || isPrivateRepo}
+                        onClick={() => !isPrivateRepo && void onTogglePublishable(membership.projectId, !checked)}
                         data-testid={`share-publishable-toggle-${membership.projectId}`}
-                        className={`flex w-full items-center justify-between gap-2 rounded-[4px] border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
+                        className={`flex w-full items-center justify-between gap-2 rounded-[4px] border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-60 disabled:cursor-not-allowed ${
                           checked
                             ? 'border-accent bg-accent-subtle'
                             : 'border-stroke-subtle bg-surface-base hover:bg-surface-hover'
@@ -897,7 +898,7 @@ export const ShareCollectionDialog: React.FC<ShareCollectionDialogProps> = ({
                           </div>
                         </div>
                         <VscBadge tone={checked ? 'success' : 'neutral'}>
-                          {checked ? 'Publishable' : 'Private'}
+                          {isPrivateRepo ? 'Private Repo (Locked)' : checked ? 'Publishable' : 'Private'}
                         </VscBadge>
                       </button>
                     </li>
