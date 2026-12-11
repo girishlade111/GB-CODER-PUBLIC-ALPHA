@@ -15,6 +15,9 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import http from 'node:http';
 
 const PORT = 4197;
@@ -93,37 +96,51 @@ async function seedProject(page, proj) {
 }
 
 async function waitForIframeText(page, expectedText, timeoutMs = 45000) {
-  const frame = page.frameLocator('[data-testid="preview-iframe"]');
-  await frame.locator('body').waitFor({ state: 'visible', timeout: timeoutMs });
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try {
-      const txt = await frame.locator('body').innerText({ timeout: 2000 });
-      if (txt && txt.includes(expectedText)) {
-        return txt;
+    for (const f of page.frames()) {
+      try {
+        const txt = await f.evaluate(() => document.body?.innerText || '');
+        if (txt && txt.includes(expectedText)) {
+          return txt;
+        }
+      } catch {
+        // Cross-origin/detached/loading frame
       }
-    } catch {
-      // Iframe still loading or navigating
     }
     await new Promise((r) => setTimeout(r, 500));
   }
+  const dump = await Promise.all(
+    page.frames().map(async (f) => {
+      try {
+        return { url: f.url(), text: (await f.evaluate(() => document.body?.innerText || '')).slice(0, 400) };
+      } catch (e) {
+        return { url: f.url(), err: String(e) };
+      }
+    }),
+  );
+  console.error('[FRAME DUMP]', JSON.stringify(dump, null, 2));
   throw new Error(`Timed out waiting for preview iframe text "${expectedText}"`);
 }
 
 async function run() {
   let server = null;
-  let browser = null;
+  let context = null;
+  let page = null;
+  const userDataDir = mkdtempSync(join(tmpdir(), 'gb-smoke-wc-'));
 
   try {
     server = await startServer();
     console.log(`[SMOKE] Preview server active at ${BASE}`);
 
-    browser = await chromium.launch({
+    context = await chromium.launchPersistentContext(userDataDir, {
       headless: true,
-      args: ['--enable-features=SharedArrayBuffer', '--no-sandbox'],
+      args: [
+        '--enable-features=SharedArrayBuffer,ThirdPartyStoragePartitioning',
+        '--no-sandbox',
+      ],
     });
-    const context = await browser.newContext();
-    const page = await context.newPage();
+    page = context.pages()[0] || (await context.newPage());
 
     const errors = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
@@ -340,33 +357,33 @@ export default function App() {
 
     console.log('[SMOKE 3 PASS] Restart and project switching verified cleanly with zero stale preview or duplicate terminals');
   } catch (err) {
-    if (typeof browser !== 'undefined' && browser) {
+    if (page) {
       try {
-        const pages = browser.contexts().flatMap((c) => c.pages());
-        if (pages[0]) {
-          const diag = await pages[0].evaluate(() => {
-            const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
-            return {
-              url: window.location.href,
-              hasSvc: Boolean(svc),
-              state: svc?.getState?.() ?? null,
-              iframeCount: document.querySelectorAll('iframe').length,
-              iframeSrcs: Array.from(document.querySelectorAll('iframe')).map((f) => ({
-                src: f.getAttribute('src'),
-                testid: f.getAttribute('data-testid'),
-              })),
-              testIds: Array.from(document.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid')),
-            };
-          });
-          console.error('[SMOKE DIAGNOSTIC]', JSON.stringify(diag, null, 2));
-        }
+        const diag = await page.evaluate(() => {
+          const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+          return {
+            url: window.location.href,
+            hasSvc: Boolean(svc),
+            state: svc?.getState?.() ?? null,
+            iframeCount: document.querySelectorAll('iframe').length,
+            iframeSrcs: Array.from(document.querySelectorAll('iframe')).map((f) => ({
+              src: f.getAttribute('src'),
+              testid: f.getAttribute('data-testid'),
+            })),
+            testIds: Array.from(document.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid')),
+          };
+        });
+        console.error('[SMOKE DIAGNOSTIC]', JSON.stringify(diag, null, 2));
       } catch {}
     }
     throw err;
   } finally {
-    if (browser) {
-      await browser.close().catch(() => {});
+    if (context) {
+      await context.close().catch(() => {});
     }
+    try {
+      rmSync(userDataDir, { recursive: true, force: true });
+    } catch {}
     if (server) {
       try {
         server.kill();
