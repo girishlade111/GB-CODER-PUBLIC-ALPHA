@@ -172,6 +172,14 @@ async function run() {
     await page.click('[data-testid="review-trust-btn"]');
     await page.waitForSelector('[data-testid="repository-trust-dialog"]', { timeout: 10000 });
     await page.click('[data-testid="trust-dialog-trust-and-run"]');
+    await new Promise((r) => setTimeout(r, 1500));
+    const afterClickState = await page.evaluate(() => ({
+      dialogOpen: Boolean(document.querySelector('[data-testid="repository-trust-dialog"]')),
+      trustBanner: Boolean(document.querySelector('[data-testid="trust-required-banner"]')),
+      trustStorage: window.localStorage.getItem('gb-coder-runtime-trust-v1'),
+      wcState: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.() ?? null,
+    }));
+    console.log('[AFTER TRUST CLICK]', JSON.stringify(afterClickState));
 
     const staticPreviewText = await waitForIframeText(page, 'Mozilla is cool', 90000);
     assert.ok(staticPreviewText.includes('Mozilla is cool'));
