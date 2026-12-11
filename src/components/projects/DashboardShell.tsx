@@ -37,6 +37,7 @@ export interface DashboardShellProps {
   projectSearch: string;
   onProjectSearchChange: (query: string) => void;
   localProjectCount: number;
+  collectionCount?: number;
   children: React.ReactNode;
 }
 
@@ -47,6 +48,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   projectSearch,
   onProjectSearchChange,
   localProjectCount,
+  collectionCount = 0,
   children,
 }) => {
   const { user: authUser } = useAuth();
@@ -96,7 +98,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       id: 'collections',
       label: 'Collections',
       icon: <Folders className="h-4 w-4 shrink-0" aria-hidden />,
-      badge: 'P7',
+      badge: collectionCount > 0 ? String(collectionCount) : undefined,
     },
     {
       id: 'templates',
