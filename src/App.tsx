@@ -27,15 +27,18 @@ import { useImportDrop } from './hooks/useImportDrop';
  * payload — `npm run verify:bundle` enforces that.
  */
 import {
+  COLLECTIONS_ROUTE,
   DashboardSection,
   PROJECTS_ROUTE,
   VSCODE_ROUTE,
+  collectionDetailUrl,
   getDashboardSection,
   isVSCodeModePath,
   navigateReplace,
   navigateTo,
   parseAppRoute,
   projectIdeUrl,
+  publicCollectionUrl,
   routeForDashboardSection,
 } from './utils/appRoutes';
 import {
@@ -690,6 +693,18 @@ function App() {
   const [dashboardSection, setDashboardSection] = useState<DashboardSection>(() =>
     getDashboardSection(),
   );
+  const [activeCollectionId, setActiveCollectionId] = useState<string | null>(() => {
+    const route = parseAppRoute();
+    return route.kind === 'collection-detail' ? route.collectionId : null;
+  });
+  const [publicCollectionSlug, setPublicCollectionSlug] = useState<string | null>(() => {
+    const route = parseAppRoute();
+    return route.kind === 'public-collection' ? route.slug : null;
+  });
+  const [invalidCollectionRawId, setInvalidCollectionRawId] = useState<string | null>(() => {
+    const route = parseAppRoute();
+    return route.kind === 'collection-invalid' ? route.rawId : null;
+  });
   const [pendingStarter, setPendingStarter] = useState<FrameworkStarterSpec | null>(null);
   const [pendingWebsiteTemplate, setPendingWebsiteTemplate] = useState<{
     meta: CodeTemplate;
@@ -1904,12 +1919,18 @@ function App() {
       if (
         route.kind === 'dashboard' ||
         route.kind === 'collections' ||
+        route.kind === 'collection-detail' ||
+        route.kind === 'public-collection' ||
+        route.kind === 'collection-invalid' ||
         route.kind === 'templates' ||
         route.kind === 'settings' ||
         route.kind === 'docs'
       ) {
         setShowNewProject(false);
         setDashboardSection(getDashboardSection());
+        setActiveCollectionId(route.kind === 'collection-detail' ? route.collectionId : null);
+        setPublicCollectionSlug(route.kind === 'public-collection' ? route.slug : null);
+        setInvalidCollectionRawId(route.kind === 'collection-invalid' ? route.rawId : null);
         if (isVSCodeRoute || fullStackProject || activeProjectId || unavailableProjectId) {
           void leaveToNonProject(null);
         }
@@ -3633,9 +3654,36 @@ function App() {
           projects={projects}
           isLoading={isProjectListLoading}
           activeSection={dashboardSection}
+          activeCollectionId={activeCollectionId}
+          publicCollectionSlug={publicCollectionSlug}
+          invalidCollectionRawId={invalidCollectionRawId}
           onNavigateSection={(section) => {
             setDashboardSection(section);
+            setActiveCollectionId(null);
+            setPublicCollectionSlug(null);
+            setInvalidCollectionRawId(null);
             navigateTo(routeForDashboardSection(section));
+          }}
+          onSelectCollection={(collectionId) => {
+            setDashboardSection('collections');
+            setActiveCollectionId(collectionId);
+            setPublicCollectionSlug(null);
+            setInvalidCollectionRawId(null);
+            navigateTo(collectionDetailUrl(collectionId));
+          }}
+          onBackToCollections={() => {
+            setDashboardSection('collections');
+            setActiveCollectionId(null);
+            setPublicCollectionSlug(null);
+            setInvalidCollectionRawId(null);
+            navigateTo(COLLECTIONS_ROUTE);
+          }}
+          onOpenPublicCollection={(slug) => {
+            setDashboardSection('collections');
+            setActiveCollectionId(null);
+            setPublicCollectionSlug(slug);
+            setInvalidCollectionRawId(null);
+            navigateTo(publicCollectionUrl(slug));
           }}
           onCreate={(starter) => {
             setPendingStarter(starter ?? null);
