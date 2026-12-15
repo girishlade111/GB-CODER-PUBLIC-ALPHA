@@ -203,15 +203,15 @@ const {
 setTemplateCdnBaseUrlOverride(baseUrl);
 
 describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frameworks', () => {
-  test('01: registers all 34 remote starters alongside 74 existing templates without duplicates or invalid metadata', () => {
+  test('01: registers all 44 remote starters alongside 72 existing templates without duplicates or invalid metadata', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 10);
-    assert.equal(stats.remoteStarters, 34);
-    assert.equal(stats.starters, 44);
+    assert.equal(stats.bundledStarters, 8);
+    assert.equal(stats.remoteStarters, 44);
+    assert.equal(stats.starters, 52);
     assert.equal(stats.websites, 64);
-    assert.equal(stats.totalActive, 108);
-    assert.equal(stats.planned, 1);
-    assert.equal(stats.totalAll, 109);
+    assert.equal(stats.totalActive, 116);
+    assert.equal(stats.planned, 0);
+    assert.equal(stats.totalAll, 116);
 
     const all = listUnifiedTemplates({ includePlanned: true, includeLegacy: true });
     const validation = validateTemplateRegistry(all);
@@ -278,14 +278,28 @@ describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frame
     const verifiedRemoteIds = PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'verified')
       .map((t) => t.id)
       .sort();
-    assert.deepEqual(verifiedRemoteIds, ['express-starter', 'h3-ts', 'nestjs-ts', 'preact-ts', 'svelte-js', 'vanilla-ts']);
+    assert.deepEqual(verifiedRemoteIds, [
+      'astro-starter',
+      'express-starter',
+      'h3-ts',
+      'nestjs-ts',
+      'nextjs-genuine-starter',
+      'preact-ts',
+      'svelte-js',
+      'sveltekit-starter',
+      'vanilla-ts',
+    ]);
     const cliRemoteIds = PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'cli-only')
       .map((t) => t.id)
       .sort();
     assert.deepEqual(cliRemoteIds, ['node-blank', 'vitest-starter']);
+    const unsupportedRemoteIds = PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'unsupported')
+      .map((t) => t.id)
+      .sort();
+    assert.deepEqual(unsupportedRemoteIds, ['nuxt-2']);
     assert.equal(
       PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'experimental').length,
-      26,
+      32,
     );
   });
 
@@ -312,6 +326,8 @@ describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frame
       } else if (descriptor.startupConfig.executionKind === 'cli-only') {
         assert.equal(cmdInfo.executionKind, 'cli-only');
         assert.equal(cmdInfo.devCommand, null);
+      } else if (descriptor.startupConfig.executionKind === 'unsupported') {
+        assert.equal(cmdInfo.executionKind, 'unsupported');
       } else {
         assert.equal(cmdInfo.executionKind, 'dev-server');
         assert.ok(cmdInfo.devCommand, `${descriptor.id} should resolve devCommand`);
@@ -319,7 +335,7 @@ describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frame
     }
 
     const cacheStats = await getRemoteCacheStats();
-    assert.equal(cacheStats.entryCount, 34);
+    assert.equal(cacheStats.entryCount, 40);
     assert.ok(cacheStats.totalBytes > 10000);
   });
 

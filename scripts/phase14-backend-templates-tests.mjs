@@ -105,15 +105,15 @@ const BACKEND_IDS = [
 ];
 
 describe('Phase 14 — Backend Framework Templates & Runtime Integration', () => {
-  test('01: replaces planned express-starter, preserves 97 baseline active templates, and exposes 108 active + 1 planned', () => {
+  test('01: replaces planned express-starter, preserves 97 baseline active templates, and exposes 116 active + 0 planned', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 10);
-    assert.equal(stats.remoteStarters, 34);
-    assert.equal(stats.starters, 44);
+    assert.equal(stats.bundledStarters, 8);
+    assert.equal(stats.remoteStarters, 44);
+    assert.equal(stats.starters, 52);
     assert.equal(stats.websites, 64);
-    assert.equal(stats.totalActive, 108);
-    assert.equal(stats.planned, 1);
-    assert.equal(stats.totalAll, 109);
+    assert.equal(stats.totalActive, 116);
+    assert.equal(stats.planned, 0);
+    assert.equal(stats.totalAll, 116);
 
     const validation = validateTemplateRegistry(listUnifiedTemplates({ includePlanned: true, includeLegacy: true }));
     assert.equal(validation.valid, true, JSON.stringify(validation.issues));

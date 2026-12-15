@@ -259,10 +259,20 @@ try {
     const bodyText = await previewFrame.locator('body').innerText();
     assert.ok(bodyText.includes('serverTime'), 'Expected +page.server.ts serverTime in SSR output');
 
-    // Verify Svelte 5 client interactivity
+    // Verify Svelte 5 client interactivity (wait for SvelteKit client hydration)
     const counterBtn = previewFrame.getByRole('button', { name: /Clicks:/ });
-    await counterBtn.click();
-    assert.ok((await counterBtn.innerText()).includes('1'), 'Expected Svelte 5 counter Clicks: 1');
+    let svelteCounterText = '';
+    const svelteHydrateDeadline = Date.now() + 20000;
+    while (Date.now() < svelteHydrateDeadline) {
+      await counterBtn.click();
+      svelteCounterText = await counterBtn.innerText();
+      if (svelteCounterText.includes('1')) break;
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    assert.ok(
+      svelteCounterText.includes('1') || Number(svelteCounterText.replace(/\D+/g, '')) >= 1,
+      `Expected Svelte 5 counter >= 1, got ${svelteCounterText}`,
+    );
 
     // Verify +server.ts API route /api/health
     await previewFrame.getByRole('button', { name: 'Test /api/health' }).click();

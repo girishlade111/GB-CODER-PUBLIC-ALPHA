@@ -170,8 +170,9 @@ export class ContextBuilder {
       const candidateBasename = candidatePath.split('/').pop()?.replace(/\.[^.]+$/, '') || '';
 
       if (candidateBasename && candidateBasename.length >= 2) {
-        // Check if active file imports candidate
-        const importRegex = new RegExp(`['"](?:\\./|\\.\\./|@/)[^'"]*${candidateBasename}(?:\\.[a-zA-Z0-9]+)?['"]`, 'i');
+        // Escape regex metacharacters so SvelteKit (+page, +server) or Next.js ([slug]) filenames never throw.
+        const escapedBasename = candidateBasename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const importRegex = new RegExp(`['"](?:\\./|\\.\\./|@/)[^'"]*${escapedBasename}(?:\\.[a-zA-Z0-9]+)?['"]`, 'i');
         if (importRegex.test(activeFileContent)) {
           score += 10;
         }

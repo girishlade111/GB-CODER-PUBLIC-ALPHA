@@ -93,16 +93,16 @@ const {
 } = mod;
 
 describe('Phase 12 — Unified Template Registry & Framework Catalog', () => {
-  test('01: reconciles template counts and preserves 54 core + 10 legacy + 10 bundled starters', () => {
+  test('01: reconciles template counts and preserves 54 core + 10 legacy + 8 bundled + 44 remote starters', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 10);
-    assert.ok(stats.remoteStarters >= 34);
+    assert.equal(stats.bundledStarters, 8);
+    assert.ok(stats.remoteStarters >= 44);
     assert.equal(stats.starters, stats.bundledStarters + stats.remoteStarters);
     assert.equal(stats.coreWebsites, 54);
     assert.equal(stats.legacyWebsites, 10);
     assert.equal(stats.websites, 64);
     assert.equal(stats.totalActive, stats.starters + stats.websites);
-    assert.equal(stats.planned, 1);
+    assert.equal(stats.planned, 0);
     assert.equal(stats.totalAll, stats.totalActive + stats.planned);
 
     // enhancedTemplateService compatibility count preserved (54 = 43 plain + 8 react + 3 vue)
@@ -292,11 +292,11 @@ describe('Phase 12 — Unified Template Registry & Framework Catalog', () => {
     assert.equal(simCompat.verificationStatus, 'simulated');
     assert.equal(simCompat.requiresSandbox, true);
 
-    // Planned slots are never claimed compatible and refuse generation
-    const plannedCompat = unifiedTemplateRegistry.getCompatibility('sveltekit-starter');
-    assert.equal(plannedCompat.compatible, false);
-    assert.equal(plannedCompat.verificationStatus, 'planned');
-    await assert.rejects(() => generateTemplateFiles('sveltekit-starter'), /scheduled for Phase 1F/);
+    // Unsupported legacy templates are never claimed compatible and refuse payload simulation
+    const unsupportedCompat = unifiedTemplateRegistry.getCompatibility('nuxt-2');
+    assert.equal(unsupportedCompat.compatible, false);
+    assert.equal(unsupportedCompat.verificationStatus, 'unsupported');
+    await assert.rejects(() => unifiedTemplateRegistry.loadPayload('nuxt-2'), /unsupported runtime/);
   });
 
   test('06: supports reusable Phase 13-19 registration API, custom templates, and path safety', async () => {
