@@ -1,67 +1,49 @@
 /**
- * Unified Project Template Registry
+ * Unified Project Template Registry (Phase 12)
  *
- * Phase 1D: Framework Detection Engine & Unified Template Infrastructure.
- * Centralizes template discovery, metadata, validation, and safe file generation.
+ * Authoritative centralized registry for all framework starters, ready-made
+ * website templates, preserved legacy static templates, and custom user templates.
  *
- * Safety Invariants:
- * - Preserves existing ProjectType ('plain' | 'react' | 'vue') for database compatibility.
- * - Preserves existing editorStyle ('plain' | 'vscode').
- * - Validates all file paths against directory traversal and unsafe characters.
- * - Re-classifies existing Next.js templates honestly as 'client_simulated'.
- * - Declares planned starter slots for genuine Next.js (Phase 1E) and Astro/Angular (Phase 1F).
+ * Design Guarantees:
+ * - Zero eager template payload imports: every generator/payload loads lazily on demand.
+ * - Preserves existing ProjectType ('plain' | 'react' | 'vue') and editorStyle ('plain' | 'vscode').
+ * - Enforces metadata validation, duplicate-ID detection, alias collision checks,
+ *   and path traversal safety on all generated files.
+ * - Truthfully classifies runtime verification statuses:
+ *   verified | experimental | cli-only | simulated | unsupported | planned.
  */
 
-import type { ProjectType } from '../../types/files';
-import { enhancedTemplateService } from '../enhancedTemplateService';
+import {
+  ALL_UNIFIED_CATEGORIES,
+  type CodeTemplate,
+  type TemplateCategory,
+  type TemplateCategoryInfo,
+  type TemplateCompatibilityInfo,
+  type TemplateFramework,
+  type TemplateKind,
+  type TemplateLoader,
+  type TemplatePayload,
+  type TemplateRegistryEntry,
+  type TemplateRegistryValidationIssue,
+  type TemplateRegistryValidationResult,
+  type TemplateSupportStatus,
+  type TemplateVerificationStatus,
+  type UnifiedTemplateCategory,
+  type UnifiedTemplateDescriptor,
+} from './templateTypes';
+import {
+  BUILTIN_REGISTRY_ENTRIES,
+  CORE_WEBSITE_CATEGORIES,
+} from './templateCatalogData';
 
-export type TemplateFramework =
-  | 'vanilla'
-  | 'typescript'
-  | 'react'
-  | 'react-vite'
-  | 'vue'
-  | 'vue-vite'
-  | 'nextjs'
-  | 'astro'
-  | 'angular'
-  | 'svelte'
-  | 'sveltekit'
-  | 'express'
-  | 'node-cli';
+export * from './templateTypes';
+export { CORE_WEBSITE_CATEGORIES };
 
-export type TemplateSupportStatus =
-  | 'ready'
-  | 'experimental'
-  | 'client_simulated'
-  | 'planned_phase_1e'
-  | 'planned_phase_1f'
-  | 'deprecated';
+const CUSTOM_TEMPLATES_STORAGE_KEY = 'gbcoder_custom_templates';
+const FAVORITE_TEMPLATES_STORAGE_KEY = 'gb-coder:favorite-templates';
+const RECENT_TEMPLATES_STORAGE_KEY = 'gb-coder:recent-templates';
 
-export type TemplateRuntimeType =
-  | 'webcontainer'
-  | 'client-simulated'
-  | 'planned';
-
-export interface UnifiedTemplateDescriptor {
-  id: string;
-  title: string;
-  description: string;
-  framework: TemplateFramework;
-  category: string;
-  supportStatus: TemplateSupportStatus;
-  runtimeType: TemplateRuntimeType;
-  projectType: ProjectType; // Strictly 'plain' | 'react' | 'vue'
-  recommendedEditor: 'plain' | 'vscode';
-  packageManager: 'npm' | 'pnpm' | 'yarn';
-  targetMilestone?: string;
-  icon?: string;
-  badge?: string;
-  tags: string[];
-  isOfficial: boolean;
-  requiresBuildStep: boolean;
-  runtimeNotes?: string;
-}
+const VALID_UNIFIED_CATEGORY_SET = new Set<string>(ALL_UNIFIED_CATEGORIES);
 
 /**
  * Validates a template relative file path.
@@ -96,1378 +78,842 @@ export function validateTemplatePath(path: string): { valid: boolean; reason?: s
 }
 
 /**
- * Static files for built-in minimal templates.
+ * Validates metadata completeness for a single template descriptor.
  */
-const BUILTIN_STATIC_TEMPLATES: Record<string, Record<string, string>> = {
-  blank: {
-    'index.html': `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>New Project</title>
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <h1>Blank Project</h1>
-  <p>Start editing to build something great.</p>
-  <script src="script.js"></script>
-</body>
-</html>`,
-    'style.css': `* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+export function validateRegistryEntry(
+  descriptor: UnifiedTemplateDescriptor,
+): TemplateRegistryValidationIssue[] {
+  const issues: TemplateRegistryValidationIssue[] = [];
+  const id = descriptor?.id || '<missing-id>';
+
+  if (!descriptor.id || !/^[a-z0-9][a-z0-9._-]*$/i.test(descriptor.id)) {
+    issues.push({
+      templateId: id,
+      field: 'id',
+      message: 'Template ID must be a non-empty slug (alphanumeric, dot, underscore, hyphen).',
+    });
+  }
+  if (!descriptor.name?.trim() || !descriptor.title?.trim()) {
+    issues.push({
+      templateId: id,
+      field: 'name',
+      message: 'Template must define non-empty name and title.',
+    });
+  }
+  if (!descriptor.description?.trim()) {
+    issues.push({
+      templateId: id,
+      field: 'description',
+      message: 'Template must define a non-empty description.',
+    });
+  }
+  if (descriptor.kind !== 'starter' && descriptor.kind !== 'website') {
+    issues.push({
+      templateId: id,
+      field: 'kind',
+      message: `Invalid template kind "${String(descriptor.kind)}". Expected "starter" or "website".`,
+    });
+  }
+  if (!Array.isArray(descriptor.categories) || descriptor.categories.length === 0) {
+    issues.push({
+      templateId: id,
+      field: 'categories',
+      message: 'Template must belong to at least one unified category.',
+    });
+  } else {
+    for (const cat of descriptor.categories) {
+      if (!VALID_UNIFIED_CATEGORY_SET.has(cat)) {
+        issues.push({
+          templateId: id,
+          field: 'categories',
+          message: `Unknown unified category "${String(cat)}".`,
+        });
+      }
+    }
+  }
+  if (!['plain', 'react', 'vue'].includes(descriptor.projectType)) {
+    issues.push({
+      templateId: id,
+      field: 'projectType',
+      message: `Invalid projectType "${String(descriptor.projectType)}".`,
+    });
+  }
+  if (!['plain', 'vscode'].includes(descriptor.recommendedEditor)) {
+    issues.push({
+      templateId: id,
+      field: 'recommendedEditor',
+      message: `Invalid recommendedEditor "${String(descriptor.recommendedEditor)}".`,
+    });
+  }
+  if (!['npm', 'pnpm', 'yarn'].includes(descriptor.packageManager)) {
+    issues.push({
+      templateId: id,
+      field: 'packageManager',
+      message: `Invalid packageManager "${String(descriptor.packageManager)}".`,
+    });
+  }
+  if (
+    descriptor.verificationStatus === 'verified' &&
+    (descriptor.supportStatus === 'planned_phase_1e' || descriptor.supportStatus === 'planned_phase_1f')
+  ) {
+    issues.push({
+      templateId: id,
+      field: 'verificationStatus',
+      message: 'Planned templates cannot claim verified compatibility.',
+    });
+  }
+  return issues;
 }
 
-body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.6;
-  padding: 2rem;
-  background-color: #f8fafc;
-  color: #0f172a;
-}`,
-    'script.js': `console.log("Blank project loaded");`,
-  },
-  'hello-world': {
-    'index.html': `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hello World</title>
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <div class="card">
-    <h1>Hello World</h1>
-    <p>Welcome to GB Coder IDE.</p>
-  </div>
-  <script src="script.js"></script>
-</body>
-</html>`,
-    'style.css': `body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  display: grid;
-  place-content: center;
-  min-height: 100vh;
-  margin: 0;
-  background: #0f172a;
-  color: #f8fafc;
+/**
+ * Validates an entire list of template descriptors for metadata completeness,
+ * duplicate IDs, and alias collisions.
+ */
+export function validateTemplateRegistry(
+  descriptors: UnifiedTemplateDescriptor[],
+): TemplateRegistryValidationResult {
+  const issues: TemplateRegistryValidationIssue[] = [];
+  const seenIds = new Map<string, string>();
+  const seenAliases = new Map<string, string>();
+
+  for (const d of descriptors) {
+    issues.push(...validateRegistryEntry(d));
+    const normId = (d.id || '').toLowerCase();
+    if (normId) {
+      if (seenIds.has(normId)) {
+        issues.push({
+          templateId: d.id,
+          field: 'id',
+          message: `Duplicate template ID "${d.id}".`,
+        });
+      } else {
+        seenIds.set(normId, d.id);
+      }
+    }
+
+    for (const alias of d.aliases || []) {
+      const normAlias = alias.trim().toLowerCase();
+      if (!normAlias) continue;
+      if (seenIds.has(normAlias)) {
+        issues.push({
+          templateId: d.id,
+          field: 'aliases',
+          message: `Alias "${alias}" collides with existing template ID "${seenIds.get(normAlias)}".`,
+        });
+      } else if (seenAliases.has(normAlias)) {
+        issues.push({
+          templateId: d.id,
+          field: 'aliases',
+          message: `Alias "${alias}" collides with template "${seenAliases.get(normAlias)}".`,
+        });
+      } else {
+        seenAliases.set(normAlias, d.id);
+      }
+    }
+  }
+
+  return {
+    valid: issues.length === 0,
+    issues,
+  };
 }
 
-.card {
-  padding: 2rem;
-  border-radius: 12px;
-  background: #1e293b;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
-  text-align: center;
-}`,
-    'script.js': `console.log("Hello World initialized");`,
-  },
-  'node-cli-starter': {
-    'package.json': JSON.stringify(
-      {
-        name: 'node-cli-starter',
-        version: '1.0.0',
-        description: 'Interactive Node.js CLI tool in WebContainer',
-        main: 'bin/cli.js',
-        bin: {
-          'my-cli': './bin/cli.js',
-        },
-        scripts: {
-          start: 'node bin/cli.js',
-          test: 'node bin/cli.js --help',
-        },
-        keywords: ['cli', 'node', 'webcontainer'],
-        author: 'GB Coder',
-        license: 'MIT',
-      },
-      null,
-      2
-    ),
-    'bin/cli.js': `#!/usr/bin/env node
-console.log("=========================================");
-console.log("  GB Coder Node CLI Starter");
-console.log("=========================================");
+class UnifiedTemplateRegistry {
+  private entries = new Map<string, TemplateRegistryEntry>();
+  private aliasIndex = new Map<string, string>();
+  private customLoaded = false;
 
-const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h")) {
-  console.log("\\nUsage: my-cli [options]");
-  console.log("Options:");
-  console.log("  --help, -h     Show help");
-  console.log("  --version, -v  Show version");
-  process.exit(0);
-}
+  constructor(initialEntries: TemplateRegistryEntry[]) {
+    for (const entry of initialEntries) {
+      this.registerInternal(entry.descriptor, entry.loader, { overwrite: false });
+    }
+    const validation = validateTemplateRegistry(this.listAllRawDescriptors());
+    if (!validation.valid) {
+      const first = validation.issues[0];
+      throw new Error(
+        `Unified template registry validation failed (${validation.issues.length} issue(s)): [${first.templateId}] ${first.message}`,
+      );
+    }
+  }
 
-if (args.includes("--version") || args.includes("-v")) {
-  console.log("v1.0.0");
-  process.exit(0);
-}
+  private ensureCustomTemplatesLoaded(): void {
+    if (this.customLoaded) return;
+    this.customLoaded = true;
+    try {
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+      const raw = localStorage.getItem(CUSTOM_TEMPLATES_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Array<CodeTemplate & { payload?: TemplatePayload }>;
+      if (!Array.isArray(parsed)) return;
+      for (const item of parsed) {
+        if (!item?.id || !item?.name || !item?.payload) continue;
+        const { payload, ...meta } = item;
+        const descriptor = this.descriptorFromCodeTemplate(meta, { custom: true });
+        this.registerInternal(descriptor, () => payload, { overwrite: true });
+      }
+    } catch {
+      // Ignore malformed custom template storage
+    }
+  }
 
-console.log("Node runtime:", process.version);
-console.log("Platform:", process.platform);
-console.log("Command line args:", args);
-`,
-    'README.md': `# Node CLI Starter
+  private listAllRawDescriptors(): UnifiedTemplateDescriptor[] {
+    return Array.from(this.entries.values(), (entry) => entry.descriptor);
+  }
 
-Run via interactive terminal:
-\`\`\`bash
-node bin/cli.js
-\`\`\`
-`,
-  },
-  'nextjs-genuine-starter': {
-    'package.json': JSON.stringify(
-      {
-        name: 'nextjs-app',
-        version: '0.1.0',
-        private: true,
-        scripts: {
-          dev: 'next dev --webpack',
-          build: 'next build',
-          start: 'next start',
-          lint: 'next lint',
-        },
-        dependencies: {
-          next: '16.4.4',
-          react: '^19.0.0',
-          'react-dom': '^19.0.0',
-          '@next/swc-wasm-nodejs': '16.4.4',
-        },
-        devDependencies: {
-          '@types/node': '^22.0.0',
-          '@types/react': '^19.0.0',
-          '@types/react-dom': '^19.0.0',
-          typescript: '^5.7.0',
-        },
-      },
-      null,
-      2
-    ),
-    'next.config.mjs': `/** @type {import('next').NextConfig} */
-const nextConfig = {
-  reactStrictMode: true,
-  swcMinify: true,
-  webpack: (config) => {
-    config.resolve.fallback = {
-      ...config.resolve.fallback,
-      fs: false,
-      net: false,
-      tls: false,
+  private registerInternal(
+    descriptor: UnifiedTemplateDescriptor,
+    loader: TemplateLoader,
+    options: { overwrite?: boolean } = {},
+  ): void {
+    const id = descriptor.id.trim();
+    const existing = this.entries.get(id);
+    if (existing && !options.overwrite) {
+      throw new Error(`Duplicate template ID cannot be registered: "${id}"`);
+    }
+
+    if (existing) {
+      for (const oldAlias of existing.descriptor.aliases || []) {
+        this.aliasIndex.delete(oldAlias.trim().toLowerCase());
+      }
+    }
+
+    const normalized: UnifiedTemplateDescriptor = {
+      ...descriptor,
+      id,
+      categories: Array.from(new Set(descriptor.categories)),
+      tags: Array.from(new Set(descriptor.tags || [])),
     };
-    return config;
-  },
-};
 
-export default nextConfig;
-`,
-    'tsconfig.json': JSON.stringify(
-      {
-        compilerOptions: {
-          lib: ['dom', 'dom.iterable', 'esnext'],
-          allowJs: true,
-          skipLibCheck: true,
-          strict: true,
-          noEmit: true,
-          esModuleInterop: true,
-          module: 'esnext',
-          moduleResolution: 'bundler',
-          resolveJsonModule: true,
-          isolatedModules: true,
-          jsx: 'preserve',
-          incremental: true,
-          plugins: [
-            {
-              name: 'next',
+    const issues = validateRegistryEntry(normalized);
+    if (issues.length > 0) {
+      throw new Error(`Invalid template descriptor "${id}": ${issues[0].message}`);
+    }
+
+    for (const alias of normalized.aliases || []) {
+      const key = alias.trim().toLowerCase();
+      if (!key) continue;
+      if (this.entries.has(key) && key !== id.toLowerCase()) {
+        throw new Error(`Alias "${alias}" on "${id}" collides with an existing template ID.`);
+      }
+      const owner = this.aliasIndex.get(key);
+      if (owner && owner !== id && !options.overwrite) {
+        throw new Error(`Alias "${alias}" on "${id}" is already claimed by "${owner}".`);
+      }
+    }
+
+    this.entries.set(id, { descriptor: normalized, loader });
+    for (const alias of normalized.aliases || []) {
+      const key = alias.trim().toLowerCase();
+      if (key) {
+        this.aliasIndex.set(key, id);
+      }
+    }
+  }
+
+  /**
+   * Reusable registration API for Phase 13-19 frameworks and plugins.
+   */
+  public registerTemplate(
+    descriptor: UnifiedTemplateDescriptor,
+    loader: TemplateLoader,
+    options: { overwrite?: boolean } = {},
+  ): UnifiedTemplateDescriptor {
+    this.ensureCustomTemplatesLoaded();
+    this.registerInternal(descriptor, loader, options);
+    return this.entries.get(descriptor.id.trim())!.descriptor;
+  }
+
+  public unregisterTemplate(id: string): boolean {
+    this.ensureCustomTemplatesLoaded();
+    const existing = this.entries.get(id);
+    if (!existing) return false;
+    for (const alias of existing.descriptor.aliases || []) {
+      this.aliasIndex.delete(alias.trim().toLowerCase());
+    }
+    this.entries.delete(id);
+    return true;
+  }
+
+  public resolveId(idOrAlias: string): string | undefined {
+    this.ensureCustomTemplatesLoaded();
+    const clean = (idOrAlias || '').trim();
+    if (!clean) return undefined;
+    if (this.entries.has(clean)) return clean;
+    const byAlias = this.aliasIndex.get(clean.toLowerCase());
+    if (byAlias && this.entries.has(byAlias)) return byAlias;
+    return undefined;
+  }
+
+  public getTemplate(idOrAlias: string): UnifiedTemplateDescriptor | undefined {
+    const resolved = this.resolveId(idOrAlias);
+    return resolved ? this.entries.get(resolved)?.descriptor : undefined;
+  }
+
+  public listTemplates(filter?: {
+    kind?: TemplateKind;
+    category?: UnifiedTemplateCategory;
+    websiteCategory?: string;
+    framework?: TemplateFramework;
+    supportStatus?: TemplateSupportStatus;
+    verificationStatus?: TemplateVerificationStatus;
+    search?: string;
+    includePlanned?: boolean;
+    includeLegacy?: boolean;
+    includeCustom?: boolean;
+  }): UnifiedTemplateDescriptor[] {
+    this.ensureCustomTemplatesLoaded();
+    let list = Array.from(this.entries.values(), (e) => e.descriptor);
+
+    if (filter?.includePlanned === false) {
+      list = list.filter(
+        (t) =>
+          t.verificationStatus !== 'planned' &&
+          t.supportStatus !== 'planned_phase_1e' &&
+          t.supportStatus !== 'planned_phase_1f',
+      );
+    }
+    if (filter?.includeLegacy === false) {
+      list = list.filter((t) => !t.legacy);
+    }
+    if (filter?.includeCustom === false) {
+      list = list.filter((t) => !t.custom);
+    }
+    if (filter?.kind) {
+      list = list.filter((t) => t.kind === filter.kind);
+    }
+    if (filter?.category) {
+      list = list.filter((t) => t.categories.includes(filter.category!));
+    }
+    if (filter?.websiteCategory) {
+      list = list.filter(
+        (t) =>
+          t.websiteCategory === filter.websiteCategory ||
+          t.category === filter.websiteCategory ||
+          t.projectType === filter.websiteCategory ||
+          t.legacyProjectType === filter.websiteCategory,
+      );
+    }
+    if (filter?.framework) {
+      list = list.filter((t) => t.framework === filter.framework);
+    }
+    if (filter?.supportStatus) {
+      list = list.filter((t) => t.supportStatus === filter.supportStatus);
+    }
+    if (filter?.verificationStatus) {
+      list = list.filter((t) => t.verificationStatus === filter.verificationStatus);
+    }
+    if (filter?.search?.trim()) {
+      const q = filter.search.trim().toLowerCase();
+      list = list.filter(
+        (t) =>
+          t.name.toLowerCase().includes(q) ||
+          t.title.toLowerCase().includes(q) ||
+          t.description.toLowerCase().includes(q) ||
+          t.framework.toLowerCase().includes(q) ||
+          t.languageVariant.toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q) ||
+          t.tags.some((tag) => tag.toLowerCase().includes(q)),
+      );
+    }
+
+    // Deduplicate by stable ID even when entries belong to multiple categories
+    const seen = new Set<string>();
+    return list.filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }
+
+  /**
+   * Returns only categories that currently contain at least one matching template.
+   * Empty categories remain hidden until runtimes are registered.
+   */
+  public getUnifiedCategoriesWithCounts(filter?: {
+    kind?: TemplateKind;
+    includePlanned?: boolean;
+    includeLegacy?: boolean;
+  }): Array<{ category: UnifiedTemplateCategory; count: number }> {
+    const active = this.listTemplates({
+      kind: filter?.kind,
+      includePlanned: filter?.includePlanned ?? false,
+      includeLegacy: filter?.includeLegacy ?? true,
+    });
+    return ALL_UNIFIED_CATEGORIES.map((category) => ({
+      category,
+      count: active.filter((item) => item.categories.includes(category)).length,
+    })).filter((item) => item.count > 0);
+  }
+
+  public getWebsiteCategoryCounts(options: { includeLegacy?: boolean } = {}): Array<
+    TemplateCategoryInfo & { count: number }
+  > {
+    const websites = this.listTemplates({
+      kind: 'website',
+      includePlanned: false,
+      includeLegacy: options.includeLegacy ?? true,
+    });
+    return CORE_WEBSITE_CATEGORIES.map((cat) => ({
+      ...cat,
+      count: websites.filter((t) => t.category === cat.id || t.websiteCategory === cat.id).length,
+    })).filter((cat) => cat.count > 0);
+  }
+
+  public async loadPayload(idOrAlias: string): Promise<TemplatePayload | null> {
+    const resolved = this.resolveId(idOrAlias);
+    if (!resolved) {
+      return null;
+    }
+    const entry = this.entries.get(resolved);
+    if (!entry) return null;
+    const { descriptor, loader } = entry;
+    if (
+      descriptor.verificationStatus === 'planned' ||
+      descriptor.supportStatus === 'planned_phase_1e' ||
+      descriptor.supportStatus === 'planned_phase_1f'
+    ) {
+      throw new Error(
+        `Template "${descriptor.id}" is scheduled for ${descriptor.targetMilestone || 'a future milestone'} and cannot be generated yet.`,
+      );
+    }
+    if (descriptor.verificationStatus === 'unsupported') {
+      throw new Error(
+        `Template "${descriptor.id}" requires an unsupported runtime and cannot run in browser preview.`,
+      );
+    }
+    return await loader();
+  }
+
+  public async generateFiles(idOrAlias: string): Promise<Record<string, string>> {
+    const resolved = this.resolveId(idOrAlias);
+    if (!resolved) {
+      throw new Error(`Template not found in registry: "${idOrAlias}"`);
+    }
+    const entry = this.entries.get(resolved)!;
+    const payload = await this.loadPayload(resolved);
+    if (!payload) {
+      throw new Error(`Failed to load template payload for: "${resolved}"`);
+    }
+
+    const result: Record<string, string> = {};
+    if ('files' in payload && Array.isArray(payload.files)) {
+      for (const f of payload.files) {
+        const cleanPath = (f.path || '').replace(/^\/+/, '');
+        const check = validateTemplatePath(cleanPath);
+        if (!check.valid) {
+          throw new Error(
+            `Unsafe template path in template "${entry.descriptor.id}": "${cleanPath}" (${check.reason})`,
+          );
+        }
+        result[cleanPath] = f.content || '';
+      }
+      return result;
+    }
+
+    if ('html' in payload) {
+      result['index.html'] = payload.html || '';
+      result['style.css'] = payload.css || '';
+      result['script.js'] = payload.javascript || '';
+      return result;
+    }
+
+    return result;
+  }
+
+  public getCompatibility(idOrMeta: string | CodeTemplate | UnifiedTemplateDescriptor): TemplateCompatibilityInfo {
+    const descriptor =
+      typeof idOrMeta === 'string'
+        ? this.getTemplate(idOrMeta)
+        : 'startupConfig' in idOrMeta
+          ? idOrMeta
+          : this.getTemplate(idOrMeta.id);
+
+    if (descriptor) {
+      if (
+        descriptor.verificationStatus === 'planned' ||
+        descriptor.verificationStatus === 'unsupported'
+      ) {
+        return {
+          compatible: false,
+          verificationStatus: descriptor.verificationStatus,
+          reason: descriptor.runtimeNotes,
+          recommendedEditor: 'vscode',
+          requiresSandbox: true,
+          requiresInstall: false,
+          autoInstall: false,
+          autoStart: false,
+          runtimeNote: descriptor.runtimeNotes,
+        };
+      }
+      if (descriptor.verificationStatus === 'simulated') {
+        return {
+          compatible: true,
+          verificationStatus: 'simulated',
+          recommendedEditor: 'vscode',
+          requiresSandbox: true,
+          requiresInstall: descriptor.startupConfig.requiresInstall,
+          autoInstall: descriptor.startupConfig.autoInstall,
+          autoStart: descriptor.startupConfig.autoStart,
+          runtimeNote:
+            'Client components execute in browser preview. Full-stack server endpoints require server sandbox.',
+        };
+      }
+      if (descriptor.verificationStatus === 'cli-only') {
+        return {
+          compatible: true,
+          verificationStatus: 'cli-only',
+          recommendedEditor: 'vscode',
+          requiresInstall: descriptor.startupConfig.requiresInstall,
+          autoInstall: descriptor.startupConfig.autoInstall,
+          autoStart: false,
+          runtimeNote: descriptor.runtimeNotes,
+        };
+      }
+      if (descriptor.verificationStatus === 'experimental') {
+        return {
+          compatible: true,
+          verificationStatus: 'experimental',
+          recommendedEditor: 'vscode',
+          requiresInstall: descriptor.startupConfig.requiresInstall,
+          autoInstall: descriptor.startupConfig.autoInstall,
+          autoStart: descriptor.startupConfig.autoStart,
+          runtimeNote: descriptor.runtimeNotes,
+        };
+      }
+      if (descriptor.projectType === 'plain' && !descriptor.startupConfig.requiresInstall) {
+        return {
+          compatible: true,
+          verificationStatus: 'verified',
+          recommendedEditor: 'plain',
+          requiresInstall: false,
+          autoInstall: false,
+          autoStart: descriptor.startupConfig.autoStart,
+          runtimeNote: 'Runs directly in browser live preview without bundler or install overhead.',
+        };
+      }
+      return {
+        compatible: true,
+        verificationStatus: descriptor.verificationStatus,
+        recommendedEditor: 'vscode',
+        requiresInstall: descriptor.startupConfig.requiresInstall,
+        autoInstall: descriptor.startupConfig.autoInstall,
+        autoStart: descriptor.startupConfig.autoStart,
+        runtimeNote: descriptor.runtimeNotes,
+      };
+    }
+
+    // Fallback for ad-hoc CodeTemplate objects not yet registered
+    const meta = idOrMeta as CodeTemplate;
+    if (meta.projectType === 'plain') {
+      return {
+        compatible: true,
+        verificationStatus: 'verified',
+        recommendedEditor: 'plain',
+        requiresInstall: false,
+        autoInstall: false,
+        autoStart: true,
+        runtimeNote: 'Runs directly in browser live preview without bundler overhead.',
+      };
+    }
+    if (
+      meta.category === 'nextjs' ||
+      meta.projectType === 'nextjs' ||
+      meta.tags?.includes('nextjs')
+    ) {
+      return {
+        compatible: true,
+        verificationStatus: 'simulated',
+        recommendedEditor: 'vscode',
+        requiresSandbox: true,
+        requiresInstall: true,
+        autoInstall: true,
+        autoStart: true,
+        runtimeNote:
+          'Client components execute in browser preview. Full-stack server endpoints require server sandbox.',
+      };
+    }
+    return {
+      compatible: true,
+      verificationStatus: 'verified',
+      recommendedEditor: 'vscode',
+      requiresInstall: true,
+      autoInstall: true,
+      autoStart: true,
+      runtimeNote: 'Vite-ready component tree. Runs in browser bundler and Advanced IDE.',
+    };
+  }
+
+  public toCodeTemplate(d: UnifiedTemplateDescriptor): CodeTemplate {
+    return {
+      id: d.id,
+      name: d.name,
+      description: d.description,
+      category: (d.websiteCategory || d.category) as TemplateCategory,
+      subcategory: d.subcategory,
+      tags: d.tags,
+      difficulty: d.difficulty,
+      features: d.features,
+      projectType: d.legacyProjectType || d.projectType,
+      author: d.author,
+    };
+  }
+
+  public descriptorFromCodeTemplate(
+    meta: CodeTemplate,
+    opts: { custom?: boolean } = {},
+  ): UnifiedTemplateDescriptor {
+    const isNext = meta.projectType === 'nextjs' || meta.category === 'nextjs';
+    const isReact = meta.projectType === 'react' && !isNext;
+    const isVue = meta.projectType === 'vue';
+    const framework: TemplateFramework = isNext
+      ? 'nextjs'
+      : isReact
+        ? 'react-vite'
+        : isVue
+          ? 'vue-vite'
+          : 'vanilla';
+
+    const cats: UnifiedTemplateCategory[] = ['Ready-Made Websites'];
+    if (isReact || isVue || isNext) cats.push('Frontend');
+    else cats.push('Vanilla');
+
+    return {
+      id: meta.id,
+      name: meta.name,
+      title: meta.name,
+      description: meta.description || 'Custom project template',
+      kind: 'website',
+      framework,
+      language: isReact || isVue || isNext ? 'JavaScript' : 'HTML/CSS/JS',
+      languageVariant: isReact
+        ? 'JavaScript + JSX'
+        : isVue
+          ? 'JavaScript + SFC'
+          : isNext
+            ? 'React (App Router Simulated)'
+            : 'HTML5, CSS3, ES2022',
+      category: meta.category || 'plain',
+      categories: cats,
+      websiteCategory: (meta.category || 'plain') as TemplateCategory,
+      subcategory: meta.subcategory,
+      difficulty: meta.difficulty || 'beginner',
+      features: meta.features,
+      author: meta.author || 'Custom',
+      supportStatus: isNext ? 'client_simulated' : 'ready',
+      verificationStatus: isNext ? 'simulated' : 'verified',
+      runtimeType: isNext ? 'client-simulated' : 'webcontainer',
+      projectType: isNext ? 'react' : (meta.projectType as 'plain' | 'react' | 'vue') || 'plain',
+      ...(isNext ? { legacyProjectType: 'nextjs' as const } : {}),
+      recommendedEditor: isReact || isVue || isNext ? 'vscode' : 'plain',
+      packageManager: 'npm',
+      entry: isVue ? 'main.js' : isReact || isNext ? 'main.jsx' : 'index.html',
+      startupConfig:
+        isReact || isVue || isNext
+          ? {
+              requiresInstall: true,
+              requiresBuildStep: true,
+              devCommand: 'npm run dev',
+              buildCommand: 'npm run build',
+              defaultPort: 5173,
+              executionKind: 'dev-server',
+              autoInstall: true,
+              autoStart: true,
+            }
+          : {
+              requiresInstall: false,
+              requiresBuildStep: false,
+              devCommand: null,
+              buildCommand: null,
+              defaultPort: 4173,
+              executionKind: 'static-preview',
+              autoInstall: false,
+              autoStart: true,
             },
-          ],
-          paths: {
-            '@/*': ['./*'],
-          },
-        },
-        include: ['next-env.d.ts', '**/*.ts', '**/*.tsx', '.next/types/**/*.ts'],
-        exclude: ['node_modules'],
-      },
-      null,
-      2
-    ),
-    'next-env.d.ts': `/// <reference types="next" />
-/// <reference types="next/image-types/global" />
-
-// NOTE: This file should not be edited
-// see https://nextjs.org/docs/basic-features/typescript for more information.
-`,
-    'app/layout.tsx': `import type { Metadata } from 'next';
-import './globals.css';
-
-export const metadata: Metadata = {
-  title: 'Next.js App — GB Coder',
-  description: 'Genuine Next.js SSR running inside WebContainer',
-};
-
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="en">
-      <body>{children}</body>
-    </html>
-  );
-}
-`,
-    'app/globals.css': `:root {
-  --bg: #0f172a;
-  --card: #1e293b;
-  --border: #334155;
-  --text: #f8fafc;
-  --muted: #94a3b8;
-  --accent: #38bdf8;
-  --accent-hover: #0ea5e9;
-  --success: #22c55e;
-}
-
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-body {
-  background-color: var(--bg);
-  color: var(--text);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.5;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-main {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 2.5rem 1.5rem;
-  width: 100%;
-}
-
-.header {
-  margin-bottom: 2rem;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 1.5rem;
-}
-
-.badge {
-  display: inline-block;
-  background: rgba(56, 189, 248, 0.15);
-  color: var(--accent);
-  padding: 0.25rem 0.75rem;
-  border-radius: 9999px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  margin-bottom: 0.75rem;
-  border: 1px solid rgba(56, 189, 248, 0.3);
-}
-
-.title {
-  font-size: 2.25rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  margin-bottom: 0.5rem;
-}
-
-.description {
-  color: var(--muted);
-  font-size: 1.125rem;
-}
-
-.card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 1.5rem;
-  margin-bottom: 1.5rem;
-}
-
-.card-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  margin-bottom: 0.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.server-tag {
-  font-size: 0.75rem;
-  background: #4338ca;
-  color: #e0e7ff;
-  padding: 0.15rem 0.5rem;
-  border-radius: 4px;
-}
-
-.client-tag {
-  font-size: 0.75rem;
-  background: #047857;
-  color: #d1fae5;
-  padding: 0.15rem 0.5rem;
-  border-radius: 4px;
-}
-
-.code-box {
-  background: #0b1120;
-  border: 1px solid #1e293b;
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
-  font-family: monospace;
-  font-size: 0.875rem;
-  overflow-x: auto;
-  color: #38bdf8;
-}
-
-.counter-btn {
-  background: var(--accent);
-  color: #0f172a;
-  border: none;
-  border-radius: 6px;
-  padding: 0.5rem 1.25rem;
-  font-weight: 600;
-  cursor: pointer;
-  font-size: 0.95rem;
-  transition: background 0.15s ease;
-}
-
-.counter-btn:hover {
-  background: var(--accent-hover);
-}
-`,
-    'app/components/Counter.tsx': `'use client';
-
-import { useState } from 'react';
-
-export default function Counter() {
-  const [count, setCount] = useState(0);
-
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '0.75rem' }}>
-      <button className="counter-btn" onClick={() => setCount((c) => c + 1)}>
-        Clicks: {count}
-      </button>
-      <span style={{ color: 'var(--muted)', fontSize: '0.875rem' }}>
-        Interactive React Client Component hydrated in browser
-      </span>
-    </div>
-  );
-}
-`,
-    'app/page.tsx': `import Counter from './components/Counter';
-
-export default function HomePage() {
-  const serverTime = new Date().toISOString();
-
-  return (
-    <main>
-      <header className="header">
-        <span className="badge">WebContainer Node.js SSR</span>
-        <h1 className="title">Next.js App Router</h1>
-        <p className="description">
-          Genuine Next.js development server running inside GB Coder WebContainer runtime.
-        </p>
-      </header>
-
-      <section className="card">
-        <h2 className="card-title">
-          <span>Server-Side Rendered (RSC)</span>
-          <span className="server-tag">RSC</span>
-        </h2>
-        <p style={{ color: 'var(--muted)', marginBottom: '0.5rem' }}>
-          This component rendered on the Next.js server instance:
-        </p>
-        <div className="code-box">Server Rendered at: {serverTime}</div>
-      </section>
-
-      <section className="card">
-        <h2 className="card-title">
-          <span>Client Component Hydration</span>
-          <span className="client-tag">use client</span>
-        </h2>
-        <p style={{ color: 'var(--muted)', marginBottom: '0.5rem' }}>
-          Fast Refresh and state hydration work seamlessly:
-        </p>
-        <Counter />
-      </section>
-
-      <section className="card">
-        <h2 className="card-title">
-          <span>API Route Handler</span>
-          <span className="server-tag">Route Handler</span>
-        </h2>
-        <p style={{ color: 'var(--muted)', marginBottom: '0.5rem' }}>
-          Test the WebContainer server endpoint at <code>/api/health</code>:
-        </p>
-        <div className="code-box">GET /api/health → 200 OK &#123; status: &quot;ok&quot; &#125;</div>
-      </section>
-    </main>
-  );
-}
-`,
-    'app/api/health/route.ts': `export async function GET() {
-  return Response.json({
-    status: 'ok',
-    framework: 'Next.js',
-    router: 'app-router',
-    runtime: 'WebContainer Node.js',
-    timestamp: new Date().toISOString(),
-  });
-}
-`,
-    'README.md': `# Next.js App Router Starter
-
-Runs with genuine Next.js in WebContainers using Webpack and WASM SWC compiler bindings.
-
-## Development
-\`\`\`bash
-npm run dev
-\`\`\`
-
-## Features
-- Next.js 14 App Router
-- React Server Components (RSC) & Client Hydration
-- Route Handlers (\`app/api/health/route.ts\`)
-- TypeScript & WebContainer Fast Refresh
-`,
-  },
-  'astro-starter': {
-    'package.json': JSON.stringify(
-      {
-        name: 'astro-starter',
-        type: 'module',
-        version: '0.0.1',
-        scripts: {
-          dev: 'astro dev',
-          start: 'astro dev',
-          build: 'astro build',
-          preview: 'astro preview',
-        },
-        dependencies: {
-          astro: '^5.4.2',
-        },
-      },
-      null,
-      2
-    ),
-    'astro.config.mjs': `import { defineConfig } from 'astro/config';
-
-// https://astro.build/config
-export default defineConfig({
-  server: {
-    port: 4321,
-    host: true,
-  },
-  image: {
-    service: {
-      entrypoint: 'astro/assets/services/noop',
-    },
-  },
-});
-`,
-    'tsconfig.json': JSON.stringify(
-      {
-        extends: 'astro/tsconfigs/strict',
-        compilerOptions: {
-          jsx: 'preserve',
-        },
-      },
-      null,
-      2
-    ),
-    'src/pages/index.astro': `---
-import Layout from '../layouts/Layout.astro';
-import Welcome from '../components/Welcome.astro';
-const serverTime = new Date().toISOString();
----
-
-<Layout title="Welcome to Astro on GB Coder">
-  <main>
-    <Welcome serverTime={serverTime} />
-  </main>
-</Layout>
-
-<style>
-  main {
-    margin: auto;
-    padding: 2rem;
-    width: 800px;
-    max-width: calc(100% - 2rem);
-    color: #f8fafc;
-    font-size: 18px;
-    line-height: 1.6;
+      icon: isReact ? 'react' : isVue ? 'vue' : isNext ? 'nextjs' : 'globe',
+      iconKey: isReact ? 'react' : isVue ? 'vue' : isNext ? 'nextjs' : 'globe',
+      tags: meta.tags || [],
+      isOfficial: !opts.custom,
+      requiresBuildStep: Boolean(isReact || isVue || isNext),
+      runtimeNotes: opts.custom
+        ? 'Custom template registered locally.'
+        : 'Ready-made website template.',
+      custom: opts.custom,
+    };
   }
-</style>
-`,
-    'src/layouts/Layout.astro': `---
-interface Props {
-  title: string;
-}
 
-const { title } = Astro.props;
----
-
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="description" content="Astro starter running inside GB Coder WebContainer" />
-    <meta name="viewport" content="width=device-width" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="generator" content={Astro.generator} />
-    <title>{title}</title>
-  </head>
-  <body>
-    <slot />
-  </body>
-</html>
-
-<style is:global>
-  :root {
-    --accent: 136, 58, 234;
-    --accent-light: 224, 204, 250;
-    --accent-dark: 49, 10, 101;
-    --bg-gradient: linear-gradient(45deg, rgb(var(--accent)), rgb(var(--accent-light)) 30%, #0f172a 60%);
+  public saveCustomTemplate(template: CodeTemplate, payload: TemplatePayload): void {
+    this.ensureCustomTemplatesLoaded();
+    const descriptor = this.descriptorFromCodeTemplate(template, { custom: true });
+    this.registerInternal(descriptor, () => payload, { overwrite: true });
+    try {
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+      const stored = localStorage.getItem(CUSTOM_TEMPLATES_STORAGE_KEY) || '[]';
+      const customTemplates = JSON.parse(stored) as Array<CodeTemplate & { payload: TemplatePayload }>;
+      const existingIdx = customTemplates.findIndex((t) => t.id === template.id);
+      const dataToStore = { ...template, payload };
+      if (existingIdx >= 0) {
+        customTemplates[existingIdx] = dataToStore;
+      } else {
+        customTemplates.push(dataToStore);
+      }
+      localStorage.setItem(CUSTOM_TEMPLATES_STORAGE_KEY, JSON.stringify(customTemplates));
+    } catch (err) {
+      console.error('Failed to save custom template', err);
+    }
   }
-  html {
-    font-family: system-ui, sans-serif;
-    background: #0f172a;
-    background-size: 224px;
+
+  public getCustomTemplates(): CodeTemplate[] {
+    this.ensureCustomTemplatesLoaded();
+    return this.listTemplates({ includePlanned: false })
+      .filter((t) => t.custom)
+      .map((t) => this.toCodeTemplate(t));
   }
-  body {
-    margin: 0;
-    min-height: 100vh;
+
+  public deleteCustomTemplate(id: string): void {
+    this.unregisterTemplate(id);
+    try {
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+      const stored = localStorage.getItem(CUSTOM_TEMPLATES_STORAGE_KEY);
+      if (stored) {
+        const customTemplates = JSON.parse(stored) as Array<CodeTemplate & { payload: TemplatePayload }>;
+        const filtered = customTemplates.filter((t) => t.id !== id);
+        localStorage.setItem(CUSTOM_TEMPLATES_STORAGE_KEY, JSON.stringify(filtered));
+      }
+    } catch (err) {
+      console.error('Failed to delete custom template', err);
+    }
   }
-</style>
-`,
-    'src/components/Welcome.astro': `---
-interface Props {
-  serverTime: string;
-}
-const { serverTime } = Astro.props;
----
 
-<div class="welcome-card">
-  <h1>Welcome to <span class="text-gradient">Astro</span></h1>
-  <p class="subtitle">
-    Genuine Astro content-focused architecture running inside WebContainer.
-  </p>
-  <div class="meta-box">
-    <p><strong>Server Render Time:</strong> {serverTime}</p>
-    <p><strong>Default Port:</strong> 4321</p>
-    <p><strong>Island Architecture:</strong> Zero JS by default</p>
-  </div>
-</div>
-
-<style>
-  .welcome-card {
-    background: #1e293b;
-    border: 1px solid #334155;
-    border-radius: 12px;
-    padding: 2.5rem;
-    text-align: center;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  public getFavorites(): string[] {
+    try {
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') return [];
+      const stored = localStorage.getItem(FAVORITE_TEMPLATES_STORAGE_KEY);
+      return stored ? (JSON.parse(stored) as string[]) : [];
+    } catch {
+      return [];
+    }
   }
-  h1 {
-    font-size: 2.5rem;
-    font-weight: 700;
-    line-height: 1.2;
-    margin-bottom: 0.5rem;
+
+  public isFavorite(id: string): boolean {
+    return this.getFavorites().includes(id);
   }
-  .text-gradient {
-    background-image: var(--bg-gradient);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-size: 400%;
-    background-position: 0%;
+
+  public toggleFavorite(id: string): boolean {
+    try {
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
+      const favs = this.getFavorites();
+      const idx = favs.indexOf(id);
+      let next: string[];
+      let isNowFav = false;
+      if (idx >= 0) {
+        next = favs.filter((item) => item !== id);
+      } else {
+        next = [id, ...favs];
+        isNowFav = true;
+      }
+      localStorage.setItem(FAVORITE_TEMPLATES_STORAGE_KEY, JSON.stringify(next));
+      return isNowFav;
+    } catch {
+      return false;
+    }
   }
-  .subtitle {
-    color: #94a3b8;
-    font-size: 1.15rem;
-    margin-bottom: 2rem;
+
+  public getRecentTemplateIds(): string[] {
+    try {
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') return [];
+      const stored = localStorage.getItem(RECENT_TEMPLATES_STORAGE_KEY);
+      return stored ? (JSON.parse(stored) as string[]) : [];
+    } catch {
+      return [];
+    }
   }
-  .meta-box {
-    background: #0b1120;
-    border: 1px solid #1e293b;
-    border-radius: 8px;
-    padding: 1.25rem;
-    text-align: left;
-    font-family: monospace;
-    font-size: 0.9rem;
-    color: #38bdf8;
+
+  public recordRecentTemplate(id: string): void {
+    try {
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+      const recents = this.getRecentTemplateIds().filter((item) => item !== id);
+      const next = [id, ...recents].slice(0, 10);
+      localStorage.setItem(RECENT_TEMPLATES_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignored
+    }
   }
-  .meta-box p {
-    margin: 0.4rem 0;
-  }
-</style>
-`,
-    'src/styles/global.css': `* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-body {
-  font-family: system-ui, -apple-system, sans-serif;
-  background-color: #0f172a;
-  color: #f8fafc;
-}
-`,
-    'public/favicon.svg': `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>`,
-    'README.md': `# Astro Starter
 
-Genuine Astro project with islands architecture running inside GB Coder WebContainer runtime.
-
-## Development
-\`\`\`bash
-npm run dev
-\`\`\`
-Server listens on \`http://localhost:4321\`.
-`,
-  },
-  'angular-starter': {
-    'package.json': JSON.stringify(
-      {
-        name: 'angular-starter',
-        version: '0.0.0',
-        private: true,
-        scripts: {
-          ng: 'ng',
-          start: 'ng serve',
-          build: 'ng build',
-          watch: 'ng build --watch --configuration development',
-        },
-        dependencies: {
-          '@angular/animations': '^22.2.4',
-          '@angular/common': '^22.2.4',
-          '@angular/compiler': '^22.2.4',
-          '@angular/core': '^22.2.4',
-          '@angular/forms': '^22.2.4',
-          '@angular/platform-browser': '^22.2.4',
-          '@angular/platform-browser-dynamic': '^22.2.4',
-          '@angular/router': '^22.2.4',
-          rxjs: '~7.8.0',
-          tslib: '^2.3.0',
-          'zone.js': '~0.15.0',
-        },
-        devDependencies: {
-          '@angular-devkit/build-angular': '^22.2.4',
-          '@angular/cli': '^22.2.4',
-          '@angular/compiler-cli': '^22.2.4',
-          typescript: '~6.0.0',
-        },
-      },
-      null,
-      2
-    ),
-    'angular.json': JSON.stringify(
-      {
-        $schema: './node_modules/@angular/cli/lib/config/schema.json',
-        version: 1,
-        newProjectRoot: 'projects',
-        projects: {
-          'angular-starter': {
-            projectType: 'application',
-            schematics: {},
-            root: '',
-            sourceRoot: 'src',
-            prefix: 'app',
-            architect: {
-              build: {
-                builder: '@angular-devkit/build-angular:browser',
-                options: {
-                  outputPath: 'dist/angular-starter',
-                  index: 'src/index.html',
-                  main: 'src/main.ts',
-                  polyfills: ['zone.js'],
-                  tsConfig: 'tsconfig.app.json',
-                  assets: ['src/favicon.ico', 'src/assets'],
-                  styles: ['src/styles.css'],
-                  scripts: [],
-                },
-                configurations: {
-                  production: {
-                    budgets: [
-                      {
-                        type: 'initial',
-                        maximumWarning: '500kb',
-                        maximumError: '1mb',
-                      },
-                    ],
-                    outputHashing: 'all',
-                  },
-                  development: {
-                    optimization: false,
-                    extractLicenses: false,
-                    sourceMap: true,
-                  },
-                },
-                defaultConfiguration: 'production',
-              },
-              serve: {
-                builder: '@angular-devkit/build-angular:dev-server',
-                configurations: {
-                  production: {
-                    buildTarget: 'angular-starter:build:production',
-                  },
-                  development: {
-                    buildTarget: 'angular-starter:build:development',
-                  },
-                },
-                defaultConfiguration: 'development',
-                options: {
-                  port: 4200,
-                  host: '0.0.0.0',
-                },
-              },
-            },
-          },
-        },
-      },
-      null,
-      2
-    ),
-    'tsconfig.json': JSON.stringify(
-      {
-        compileOnSave: false,
-        compilerOptions: {
-          outDir: './dist/out-tsc',
-          strict: true,
-          noImplicitOverride: true,
-          noPropertyAccessFromIndexSignature: true,
-          noImplicitReturns: true,
-          noFallthroughCasesInSwitch: true,
-          skipLibCheck: true,
-          isolatedModules: true,
-          esModuleInterop: true,
-          experimentalDecorators: true,
-          moduleResolution: 'bundler',
-          importHelpers: true,
-          target: 'ES2022',
-          module: 'ES2022',
-        },
-        angularCompilerOptions: {
-          enableI18nLegacyMessageIdFormat: false,
-          strictInjectionParameters: true,
-          strictInputAccessModifiers: true,
-          strictTemplates: true,
-        },
-      },
-      null,
-      2
-    ),
-    'tsconfig.app.json': JSON.stringify(
-      {
-        extends: './tsconfig.json',
-        compilerOptions: {
-          outDir: './out-tsc/app',
-          types: [],
-        },
-        files: ['src/main.ts'],
-        include: ['src/**/*.d.ts'],
-      },
-      null,
-      2
-    ),
-    'src/index.html': `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Angular Standalone App — GB Coder</title>
-  <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" type="image/x-icon" href="favicon.ico">
-</head>
-<body>
-  <app-root></app-root>
-</body>
-</html>
-`,
-    'src/main.ts': `import { bootstrapApplication } from '@angular/platform-browser';
-import { appConfig } from './app/app.config';
-import { AppComponent } from './app/app.component';
-
-bootstrapApplication(AppComponent, appConfig)
-  .catch((err) => console.error(err));
-`,
-    'src/app/app.config.ts': `import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
-import { provideRouter } from '@angular/router';
-import { routes } from './app.routes';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideZoneChangeDetection({ eventCoalescing: true }),
-    provideRouter(routes),
-  ],
-};
-`,
-    'src/app/app.routes.ts': `import { Routes } from '@angular/router';
-
-export const routes: Routes = [];
-`,
-    'src/app/app.component.ts': `import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-
-@Component({
-  selector: 'app-root',
-  standalone: true,
-  imports: [RouterOutlet],
-  templateUrl: './app.component.html',
-  styleUrls: ['./app.component.css']
-})
-export class AppComponent {
-  title = signal('Angular Standalone on GB Coder');
-  count = signal(0);
-
-  increment() {
-    this.count.update(c => c + 1);
+  public getStats() {
+    const all = this.listTemplates({ includePlanned: true, includeLegacy: true });
+    const active = all.filter((t) => t.verificationStatus !== 'planned');
+    const starters = active.filter((t) => t.kind === 'starter');
+    const websites = active.filter((t) => t.kind === 'website');
+    const coreWebsites = websites.filter((t) => !t.legacy && !t.custom);
+    const legacyWebsites = websites.filter((t) => t.legacy);
+    const planned = all.filter((t) => t.verificationStatus === 'planned');
+    return {
+      totalAll: all.length,
+      totalActive: active.length,
+      starters: starters.length,
+      websites: websites.length,
+      coreWebsites: coreWebsites.length,
+      legacyWebsites: legacyWebsites.length,
+      planned: planned.length,
+      categoriesVisible: this.getUnifiedCategoriesWithCounts().length,
+    };
   }
 }
-`,
-    'src/app/app.component.html': `<main class="container">
-  <header class="header">
-    <span class="badge">Angular 22 Standalone</span>
-    <h1 class="title">{{ title() }}</h1>
-    <p class="subtitle">
-      Genuine Angular standalone components with reactive signals running inside WebContainer.
-    </p>
-  </header>
 
-  <div class="card">
-    <h2>Reactive Signals Counter</h2>
-    <p>Click count: <strong>{{ count() }}</strong></p>
-    <button class="btn" (click)="increment()">Increment Counter</button>
-  </div>
+export const unifiedTemplateRegistry = new UnifiedTemplateRegistry(BUILTIN_REGISTRY_ENTRIES);
 
-  <div class="info-card">
-    <p><strong>Dev Server Port:</strong> 4200</p>
-    <p><strong>Architecture:</strong> Standalone Component (Zoneless/Zone.js compatible)</p>
-    <p><strong>Workspace:</strong> angular.json configured for browser builder</p>
-  </div>
+// ─── Backward-Compatible Module-Level Exports ───────────────────────────────
 
-  <router-outlet></router-outlet>
-</main>
-`,
-    'src/app/app.component.css': `.container {
-  max-width: 800px;
-  margin: 2rem auto;
-  padding: 1.5rem;
-  font-family: system-ui, -apple-system, sans-serif;
-  color: #f8fafc;
-}
-.header {
-  text-align: center;
-  margin-bottom: 2rem;
-}
-.badge {
-  background: rgba(221, 0, 49, 0.15);
-  color: #dd0031;
-  border: 1px solid rgba(221, 0, 49, 0.3);
-  padding: 0.25rem 0.75rem;
-  border-radius: 9999px;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.title {
-  font-size: 2.25rem;
-  margin: 0.75rem 0 0.5rem;
-}
-.subtitle {
-  color: #94a3b8;
-}
-.card, .info-card {
-  background: #1e293b;
-  border: 1px solid #334155;
-  border-radius: 12px;
-  padding: 1.5rem;
-  margin-bottom: 1.5rem;
-}
-.btn {
-  background: #dd0031;
-  color: white;
-  border: none;
-  padding: 0.6rem 1.25rem;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
-  margin-top: 1rem;
-}
-.btn:hover {
-  background: #b50028;
-}
-.info-card {
-  font-family: monospace;
-  color: #38bdf8;
-  font-size: 0.9rem;
-}
-`,
-    'src/styles.css': `body {
-  margin: 0;
-  background-color: #0f172a;
-  font-family: system-ui, -apple-system, sans-serif;
-}
-`,
-    'src/favicon.ico': '',
-    'README.md': `# Angular Standalone Starter
-
-Genuine Angular standalone application running inside GB Coder WebContainer runtime.
-
-## Development
-\`\`\`bash
-npm start
-\`\`\`
-Server listens on \`http://localhost:4200\`.
-`,
-  },
-};
-
-/**
- * Registry of unified template descriptors.
- */
-const UNIFIED_TEMPLATES: Record<string, UnifiedTemplateDescriptor> = {
-  // --- Vanilla Starters ---
-  blank: {
-    id: 'blank',
-    title: 'Blank Project',
-    description: 'Empty HTML/CSS/JavaScript template to start from scratch',
-    framework: 'vanilla',
-    category: 'basic',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'plain',
-    recommendedEditor: 'plain',
-    packageManager: 'npm',
-    icon: '📄',
-    tags: ['vanilla', 'starter', 'blank'],
-    isOfficial: true,
-    requiresBuildStep: false,
-    runtimeNotes: 'Runs directly in browser live preview without bundler overhead.',
-  },
-  'hello-world': {
-    id: 'hello-world',
-    title: 'Hello World',
-    description: 'Simple hello world starter template',
-    framework: 'vanilla',
-    category: 'basic',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'plain',
-    recommendedEditor: 'plain',
-    packageManager: 'npm',
-    icon: '👋',
-    tags: ['vanilla', 'starter', 'hello-world'],
-    isOfficial: true,
-    requiresBuildStep: false,
-    runtimeNotes: 'Runs directly in browser live preview without bundler overhead.',
-  },
-  'plain-blog': {
-    id: 'plain-blog',
-    title: 'Editorial Blog',
-    description: 'Clean typography blog with articles and reading mode',
-    framework: 'vanilla',
-    category: 'plain',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'plain',
-    recommendedEditor: 'plain',
-    packageManager: 'npm',
-    icon: '📰',
-    tags: ['plain', 'blog', 'editorial', 'vanilla'],
-    isOfficial: true,
-    requiresBuildStep: false,
-    runtimeNotes: 'Pure HTML5 and CSS3 with responsive typography.',
-  },
-
-  // --- React + Vite Starters ---
-  'react-todo': {
-    id: 'react-todo',
-    title: 'React Task Manager',
-    description: 'Interactive React todo application with filtering and localStorage persistence',
-    framework: 'react-vite',
-    category: 'react',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'react',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    icon: '⚛️',
-    tags: ['react', 'vite', 'tasks', 'todo'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Vite-ready component tree. Runs in WebContainer bundler.',
-  },
-  'react-weather': {
-    id: 'react-weather',
-    title: 'React Weather App',
-    description: 'Live weather forecast dashboard with location search and animated weather icons',
-    framework: 'react-vite',
-    category: 'react',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'react',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    icon: '🌤️',
-    tags: ['react', 'vite', 'weather', 'api'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'React client component structure with fast refresh.',
-  },
-  'react-dashboard': {
-    id: 'react-dashboard',
-    title: 'React Analytics Dashboard',
-    description: 'Comprehensive admin dashboard with stats, charts, and activity feeds',
-    framework: 'react-vite',
-    category: 'react',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'react',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    icon: '📊',
-    tags: ['react', 'vite', 'dashboard', 'charts'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Modern React dashboard with modular component architecture.',
-  },
-  'react-saas-platform': {
-    id: 'react-saas-platform',
-    title: 'React SaaS Platform',
-    description: 'Full-featured SaaS platform UI with billing, user seats, and settings',
-    framework: 'react-vite',
-    category: 'react',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'react',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    icon: '🚀',
-    tags: ['react', 'vite', 'saas', 'enterprise'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Enterprise-grade React application with component state isolation.',
-  },
-
-  // --- Vue + Vite Starters ---
-  'vue-tasks': {
-    id: 'vue-tasks',
-    title: 'Vue Task Tracker',
-    description: 'Reactive task tracking application built with Vue 3 Composition API',
-    framework: 'vue-vite',
-    category: 'vue',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'vue',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    icon: '💚',
-    tags: ['vue', 'vite', 'tasks'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Vue 3 Single File Component setup with Vite.',
-  },
-  'vue-cloud-dashboard': {
-    id: 'vue-cloud-dashboard',
-    title: 'Vue Cloud Operations',
-    description: 'Cloud infrastructure dashboard with real-time resource meters and alerts',
-    framework: 'vue-vite',
-    category: 'vue',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'vue',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    icon: '☁️',
-    tags: ['vue', 'vite', 'cloud', 'dashboard'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Reactive Vue 3 Composition API state with Vite HMR.',
-  },
-  'vue-agency-portfolio': {
-    id: 'vue-agency-portfolio',
-    title: 'Vue Creative Agency',
-    description: 'High-polish creative studio portfolio with smooth transitions and case studies',
-    framework: 'vue-vite',
-    category: 'vue',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'vue',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    icon: '🎨',
-    tags: ['vue', 'vite', 'portfolio', 'agency'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Smooth-scrolling Vue components with animated transitions.',
-  },
-
-  // --- Node CLI Starter ---
-  'node-cli-starter': {
-    id: 'node-cli-starter',
-    title: 'Node.js CLI Tool',
-    description: 'Command line executable utility running directly in WebContainer terminal',
-    framework: 'node-cli',
-    category: 'utility',
-    supportStatus: 'ready',
-    runtimeType: 'webcontainer',
-    projectType: 'plain',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    icon: '💻',
-    tags: ['node', 'cli', 'utility'],
-    isOfficial: true,
-    requiresBuildStep: false,
-    runtimeNotes: 'Interactive Node CLI script executable in WebContainer terminal.',
-  },
-
-  // --- Next.js Client-Simulated Starters (Re-classified honestly) ---
-  'nextjs-blog': {
-    id: 'nextjs-blog',
-    title: 'Next.js Modern Blog (Simulated)',
-    description: 'Editorial blog simulating Next.js App Router patterns in the client',
-    framework: 'nextjs',
-    category: 'nextjs',
-    supportStatus: 'client_simulated',
-    runtimeType: 'client-simulated',
-    projectType: 'react',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    targetMilestone: 'Phase 1D',
-    icon: '▲',
-    badge: 'Simulated Router',
-    tags: ['nextjs', 'react', 'blog', 'simulated'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Client-side React App Router emulation. Real WebContainer Next.js SSR planned for Phase 1E.',
-  },
-  'nextjs-ai-startup': {
-    id: 'nextjs-ai-startup',
-    title: 'Next.js AI Startup (Simulated)',
-    description: 'AI product landing and demo interface simulating Next.js architecture',
-    framework: 'nextjs',
-    category: 'nextjs',
-    supportStatus: 'client_simulated',
-    runtimeType: 'client-simulated',
-    projectType: 'react',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    targetMilestone: 'Phase 1D',
-    icon: '▲',
-    badge: 'Simulated Router',
-    tags: ['nextjs', 'react', 'ai', 'startup', 'simulated'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Client-side React App Router emulation. Real WebContainer Next.js SSR planned for Phase 1E.',
-  },
-  'nextjs-crm-platform': {
-    id: 'nextjs-crm-platform',
-    title: 'Next.js CRM Platform (Simulated)',
-    description: 'Enterprise CRM dashboard simulating Next.js App Router data flows',
-    framework: 'nextjs',
-    category: 'nextjs',
-    supportStatus: 'client_simulated',
-    runtimeType: 'client-simulated',
-    projectType: 'react',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    targetMilestone: 'Phase 1D',
-    icon: '▲',
-    badge: 'Simulated Router',
-    tags: ['nextjs', 'react', 'crm', 'simulated'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Client-side React App Router emulation. Real WebContainer Next.js SSR planned for Phase 1E.',
-  },
-
-  // --- Genuine Next.js App Router Starter (Phase 1E.1 Security Remediated) ---
-  'nextjs-genuine-starter': {
-    id: 'nextjs-genuine-starter',
-    title: 'Next.js 16 App Router (Node SSR)',
-    description: 'Experimental Next.js 16 App Router (Active LTS) in WebContainer using Webpack and WASM SWC. Subject to browser sandbox resource limits.',
-    framework: 'nextjs',
-    category: 'nextjs',
-    supportStatus: 'experimental',
-    runtimeType: 'webcontainer',
-    projectType: 'react',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    targetMilestone: 'Phase 1E.1',
-    icon: '▲',
-    badge: 'Experimental SSR',
-    tags: ['nextjs', 'ssr', 'app-router', 'webcontainer', 'phase-1e1'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Experimental Next.js 16.4.4 runtime. Security-patched against CVEs. In-browser WebContainer npm install and compilation require significant browser resources and Webpack mode.',
-  },
-
-  // --- Genuine Starters (Phase 1F) ---
-  'astro-starter': {
-    id: 'astro-starter',
-    title: 'Astro Content & Island Starter',
-    description: 'Astro islands architecture with multi-framework components and zero-JS defaults.',
-    framework: 'astro',
-    category: 'framework',
-    supportStatus: 'experimental',
-    runtimeType: 'webcontainer',
-    projectType: 'plain',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    targetMilestone: 'Phase 1F',
-    icon: '🚀',
-    badge: 'Experimental Astro',
-    tags: ['astro', 'islands', 'ssr', 'phase-1f'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Genuine Astro 5.x islands architecture running in WebContainer (port 4321). In-browser package installation requires --prefer-offline or pre-warmed cache.',
-  },
-  'angular-starter': {
-    id: 'angular-starter',
-    title: 'Angular Standalone Starter',
-    description: 'Angular 22 standalone components with reactive signals and zoneless compatibility.',
-    framework: 'angular',
-    category: 'framework',
-    supportStatus: 'experimental',
-    runtimeType: 'webcontainer',
-    projectType: 'plain',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    targetMilestone: 'Phase 1F',
-    icon: '🅰️',
-    badge: 'Experimental Angular',
-    tags: ['angular', 'signals', 'typescript', 'phase-1f'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Genuine Angular 22 standalone architecture running in WebContainer (port 4200). In-browser package installation requires --prefer-offline or pre-warmed cache.',
-  },
-  'sveltekit-starter': {
-    id: 'sveltekit-starter',
-    title: 'SvelteKit Full-Stack Starter',
-    description: 'SvelteKit web application with file-based routing. Planned for Phase 1F.',
-    framework: 'sveltekit',
-    category: 'framework',
-    supportStatus: 'planned_phase_1f',
-    runtimeType: 'planned',
-    projectType: 'plain',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    targetMilestone: 'Phase 1F',
-    icon: '🔥',
-    badge: 'Planned Phase 1F',
-    tags: ['svelte', 'sveltekit', 'fullstack', 'phase-1f'],
-    isOfficial: true,
-    requiresBuildStep: true,
-    runtimeNotes: 'Genuine SvelteKit full-stack runtime planned for Phase 1F.',
-  },
-  'express-starter': {
-    id: 'express-starter',
-    title: 'Express REST API',
-    description: 'Modular Node.js REST API with routing and JSON serialization. Planned for Phase 1F.',
-    framework: 'express',
-    category: 'fullstack',
-    supportStatus: 'planned_phase_1f',
-    runtimeType: 'planned',
-    projectType: 'plain',
-    recommendedEditor: 'vscode',
-    packageManager: 'npm',
-    targetMilestone: 'Phase 1F',
-    icon: '🚂',
-    badge: 'Planned Phase 1F',
-    tags: ['express', 'node', 'api', 'phase-1f'],
-    isOfficial: true,
-    requiresBuildStep: false,
-    runtimeNotes: 'Express server runtime planned for Phase 1F.',
-  },
-};
-
-/**
- * Retrieves a unified template descriptor by ID.
- */
 export function getUnifiedTemplate(id: string): UnifiedTemplateDescriptor | undefined {
-  return UNIFIED_TEMPLATES[id];
+  return unifiedTemplateRegistry.getTemplate(id);
 }
 
-/**
- * Lists unified templates, optionally filtered by framework and support status.
- */
+export function resolveTemplateId(idOrAlias: string): string | undefined {
+  return unifiedTemplateRegistry.resolveId(idOrAlias);
+}
+
 export function listUnifiedTemplates(filter?: {
+  kind?: TemplateKind;
+  category?: UnifiedTemplateCategory;
+  websiteCategory?: string;
   framework?: TemplateFramework;
   supportStatus?: TemplateSupportStatus;
+  verificationStatus?: TemplateVerificationStatus;
+  search?: string;
+  includePlanned?: boolean;
+  includeLegacy?: boolean;
 }): UnifiedTemplateDescriptor[] {
-  let list = Object.values(UNIFIED_TEMPLATES);
-  if (filter?.framework) {
-    list = list.filter((t) => t.framework === filter.framework);
-  }
-  if (filter?.supportStatus) {
-    list = list.filter((t) => t.supportStatus === filter.supportStatus);
-  }
-  return list;
+  return unifiedTemplateRegistry.listTemplates(filter);
 }
 
-/**
- * Lists templates matching a specific framework.
- */
 export function getTemplatesByFramework(framework: TemplateFramework): UnifiedTemplateDescriptor[] {
-  return listUnifiedTemplates({ framework });
+  return unifiedTemplateRegistry.listTemplates({ framework });
 }
 
-/**
- * Generates file dictionary for a template.
- * Validates each file path against path traversal and dangerous characters.
- * Rejects generation for planned/unimplemented milestone templates.
- */
+export function getUnifiedCategoriesWithCounts(filter?: {
+  kind?: TemplateKind;
+  includePlanned?: boolean;
+  includeLegacy?: boolean;
+}): Array<{ category: UnifiedTemplateCategory; count: number }> {
+  return unifiedTemplateRegistry.getUnifiedCategoriesWithCounts(filter);
+}
+
+export function registerUnifiedTemplate(
+  descriptor: UnifiedTemplateDescriptor,
+  loader: TemplateLoader,
+  options?: { overwrite?: boolean },
+): UnifiedTemplateDescriptor {
+  return unifiedTemplateRegistry.registerTemplate(descriptor, loader, options);
+}
+
+export function unregisterUnifiedTemplate(id: string): boolean {
+  return unifiedTemplateRegistry.unregisterTemplate(id);
+}
+
+export async function loadUnifiedTemplatePayload(idOrAlias: string): Promise<TemplatePayload | null> {
+  return unifiedTemplateRegistry.loadPayload(idOrAlias);
+}
+
 export async function generateTemplateFiles(templateId: string): Promise<Record<string, string>> {
-  const tpl = getUnifiedTemplate(templateId);
-  if (!tpl) {
-    throw new Error(`Template not found in registry: "${templateId}"`);
-  }
-
-  if (tpl.supportStatus === 'planned_phase_1e' || tpl.supportStatus === 'planned_phase_1f') {
-    throw new Error(
-      `Template "${templateId}" is scheduled for ${tpl.targetMilestone || 'a future milestone'} and cannot be generated yet.`
-    );
-  }
-
-  // 1. Check built-in static templates
-  if (BUILTIN_STATIC_TEMPLATES[templateId]) {
-    const files = BUILTIN_STATIC_TEMPLATES[templateId];
-    for (const filePath of Object.keys(files)) {
-      const check = validateTemplatePath(filePath);
-      if (!check.valid) {
-        throw new Error(`Unsafe template path in template "${templateId}": "${filePath}" (${check.reason})`);
-      }
-    }
-    return { ...files };
-  }
-
-  // 2. Load from enhancedTemplateService
-  const payload = await enhancedTemplateService.getTemplateById(templateId);
-  if (!payload) {
-    throw new Error(`Failed to load template payload for: "${templateId}"`);
-  }
-
-  const result: Record<string, string> = {};
-
-  if ('files' in payload && Array.isArray(payload.files)) {
-    for (const f of payload.files) {
-      const cleanPath = (f.path || '').replace(/^\/+/, '');
-      const check = validateTemplatePath(cleanPath);
-      if (!check.valid) {
-        throw new Error(`Unsafe template path in template "${templateId}": "${cleanPath}" (${check.reason})`);
-      }
-      result[cleanPath] = f.content || '';
-    }
-  } else if ('html' in payload) {
-    const p = payload as { html: string; css: string; javascript: string };
-    result['index.html'] = p.html || '';
-    result['style.css'] = p.css || '';
-    result['script.js'] = p.javascript || '';
-  }
-
-  return result;
+  return unifiedTemplateRegistry.generateFiles(templateId);
 }
