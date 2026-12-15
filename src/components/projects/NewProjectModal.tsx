@@ -20,7 +20,11 @@ import {
   ProjectRecord,
   validateProjectName,
 } from '../../services/projects/projectDatabase';
-import type { CodeTemplate, TemplatePayload } from '../../services/templates/unifiedTemplateRegistry';
+import type {
+  CodeTemplate,
+  RemoteLoadProgress,
+  TemplatePayload,
+} from '../../services/templates/unifiedTemplateRegistry';
 import {
   VscBadge,
   VscButton,
@@ -31,10 +35,9 @@ import {
 } from '../ui/vscPrimitives';
 import {
   FEATURED_WEBSITE_TEMPLATES,
-  FRAMEWORK_STARTERS,
-  getAvailableStarterCategories,
   renderProjectTypeIcon,
   renderStarterIcon,
+  useStarterCatalog,
   type FrameworkStarterSpec,
   type StarterCategory,
 } from './dashboardTemplatesCatalog';
@@ -74,7 +77,10 @@ interface NewProjectModalProps {
   /** Optional starting tab (e.g. `'github'` from Dashboard quick action). */
   initialTab?: CreationTab;
   onCancel: () => void;
-  onCreate: (input: NewProjectSubmitPayload) => Promise<boolean | void> | boolean | void;
+  onCreate: (
+    input: NewProjectSubmitPayload,
+    options?: { signal?: AbortSignal; onProgress?: (progress: RemoteLoadProgress) => void },
+  ) => Promise<boolean | void> | boolean | void;
   /** Opens the full Template Gallery modal */
   onOpenTemplates?: () => void;
   /** Optional pre-selected template from the gallery */
@@ -132,7 +138,8 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
   // Search & category filter for framework starters
   const [starterSearch, setStarterSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'All' | StarterCategory>('All');
-  const availableCategories = useMemo(() => getAvailableStarterCategories(), []);
+  const [selectedLanguage, setSelectedLanguage] = useState<'All' | 'JavaScript' | 'TypeScript'>('All');
+  const { starters: frameworkStarters, categories: availableCategories } = useStarterCatalog();
 
   // Import & GitHub workflow states
   const [showGitHubBrowser, setShowGitHubBrowser] = useState(false);
@@ -143,6 +150,8 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [loadProgress, setLoadProgress] = useState<RemoteLoadProgress | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const nameValidation = useMemo(
@@ -184,8 +193,11 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
   const filteredStarters = useMemo(() => {
     const q = starterSearch.trim().toLowerCase();
-    return FRAMEWORK_STARTERS.filter((item) => {
+    return frameworkStarters.filter((item) => {
       if (selectedCategory !== 'All' && !item.categories.includes(selectedCategory)) {
+        return false;
+      }
+      if (selectedLanguage !== 'All' && !item.language.toLowerCase().includes(selectedLanguage.toLowerCase())) {
         return false;
       }
       if (!q) return true;
@@ -196,7 +208,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [starterSearch, selectedCategory]);
+  }, [frameworkStarters, starterSearch, selectedCategory, selectedLanguage]);
 
   const handleSelectStarter = (starter: FrameworkStarterSpec) => {
     setSelectedGalleryTemplate(null);
@@ -246,26 +258,41 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
     setIsSubmitting(true);
     setSubmitError(null);
+    setLoadProgress(null);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
-      const result = await onCreate({
-        name: finalName,
-        editorStyle: 'vscode',
-        template,
-        unifiedTemplateId: template === 'unified' ? selectedUnifiedId : undefined,
-        selectedTemplate:
-          template === 'template' && selectedGalleryTemplate ? selectedGalleryTemplate : undefined,
-      });
+      const result = await onCreate(
+        {
+          name: finalName,
+          editorStyle: 'vscode',
+          template,
+          unifiedTemplateId: template === 'unified' ? selectedUnifiedId : undefined,
+          selectedTemplate:
+            template === 'template' && selectedGalleryTemplate ? selectedGalleryTemplate : undefined,
+        },
+        {
+          signal: controller.signal,
+          onProgress: (progress) => setLoadProgress(progress),
+        },
+      );
 
       if (result === false) {
         setSubmitError(
-          'Could not save project to local storage. Your browser may be blocking IndexedDB.',
+          'Could not create project from template. Please verify network connection or try again.',
         );
         setIsSubmitting(false);
+        setLoadProgress(null);
       }
     } catch (err) {
-      setSubmitError((err as Error).message || 'Failed to create project in local storage.');
+      const msg = (err as Error).message || 'Failed to create project in local storage.';
+      setSubmitError(msg);
       setIsSubmitting(false);
+      setLoadProgress(null);
+    } finally {
+      abortControllerRef.current = null;
     }
   };
 
@@ -318,11 +345,16 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 <VscButton
                   variant="secondary"
                   size="sm"
-                  onClick={onCancel}
-                  disabled={isSubmitting}
+                  onClick={() => {
+                    if (isSubmitting) {
+                      abortControllerRef.current?.abort();
+                      return;
+                    }
+                    onCancel();
+                  }}
                   data-testid="new-project-cancel"
                 >
-                  Cancel
+                  {isSubmitting ? 'Cancel Download' : 'Cancel'}
                 </VscButton>
                 <VscButton
                   variant="primary"
@@ -332,7 +364,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   onClick={() => void handleSubmit()}
                   data-testid="new-project-create"
                 >
-                  {isSubmitting ? 'Creating...' : 'Create Project'}
+                  {isSubmitting ? loadProgress?.message || 'Preparing...' : 'Create Project'}
                 </VscButton>
               </div>
             </div>
@@ -559,6 +591,22 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                           {category}
                         </button>
                       ))}
+                      <span className="mx-0.5 h-3.5 w-px bg-stroke-subtle" aria-hidden />
+                      {(['All', 'JavaScript', 'TypeScript'] as const).map((lang) => (
+                        <button
+                          key={lang}
+                          type="button"
+                          onClick={() => setSelectedLanguage(lang)}
+                          data-testid={`starter-language-${lang}`}
+                          className={`rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors ${
+                            selectedLanguage === lang
+                              ? 'border-accent bg-accent-subtle text-accent'
+                              : 'border-stroke-subtle bg-surface-base text-content-secondary hover:bg-surface-hover'
+                          }`}
+                        >
+                          {lang === 'All' ? 'JS & TS' : lang}
+                        </button>
+                      ))}
                     </div>
 
                     {/* Starter Cards Grid */}
@@ -618,9 +666,13 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                                       }
                                     >
                                       {starter.verificationStatus === 'verified'
-                                        ? 'Verified'
+                                        ? starter.executionKind === 'web-server'
+                                          ? 'Web Server'
+                                          : 'Verified'
                                         : starter.verificationStatus === 'cli-only'
-                                          ? 'CLI Only'
+                                          ? starter.executionKind === 'test-runner'
+                                            ? 'Test Runner'
+                                            : 'CLI Only'
                                           : 'Experimental'}
                                     </VscBadge>
                                   </div>
