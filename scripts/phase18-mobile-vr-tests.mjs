@@ -89,7 +89,7 @@ const {
   clearRemoteTemplateCache,
   detectProjectCommands,
   detectFramework,
-  filesToWebContainerTree,
+  filesToFileSystemTree,
   validateFilePath,
 } = mod;
 
@@ -227,7 +227,7 @@ describe('Phase 18 — Mobile & VR (NativeScript + visionOS) Framework Templates
       assert.equal(fw.runtimeSupport, 'unsupported');
 
       // Ensure mounting into WebContainer never injects synthetic index.html/main.jsx/vite.config.js
-      const wcTree = filesToWebContainerTree(result.files, undefined, desc.projectType);
+      const wcTree = filesToFileSystemTree(result.files, undefined, desc.projectType);
       assert.equal(wcTree['index.html'], undefined, `${id} must not inject synthetic index.html`);
       assert.equal(wcTree['vite.config.js'], undefined, `${id} must not inject synthetic vite.config.js`);
       assert.equal(wcTree['main.jsx'], undefined, `${id} must not inject synthetic main.jsx`);

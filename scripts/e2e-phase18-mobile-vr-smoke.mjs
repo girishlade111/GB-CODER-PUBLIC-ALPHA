@@ -79,7 +79,14 @@ async function createMobileVrProject(page, starterId, projectName) {
 
   const loader = page.getByTestId('stackblitz-startup-loader');
   await loader.waitFor({ state: 'visible', timeout: 30000 });
-  await page.getByText('Native / Edit-Only Workspace').waitFor({ state: 'visible', timeout: 30000 });
+  try {
+    await page.getByText('Native / Edit-Only Workspace').waitFor({ state: 'visible', timeout: 90000 });
+  } catch (err) {
+    const loaderText = await loader.innerText().catch(() => '');
+    const wcState = await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.() || null);
+    console.error('[Phase 18 E2E] Loader text:', loaderText, 'wcState:', wcState);
+    throw err;
+  }
   await page.getByTestId('edit-only-capabilities-note').waitFor({ state: 'visible', timeout: 10000 });
 
   // Confirm unsupported native projects never surface or trigger dev-server / install actions

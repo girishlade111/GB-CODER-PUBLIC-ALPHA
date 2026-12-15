@@ -180,7 +180,7 @@ describe('Phase 12 — Unified Template Registry & Framework Catalog', () => {
     assert.ok(starterCats.includes('Backend'));
     assert.ok(starterCats.includes('Fullstack'));
     assert.ok(starterCats.includes('Vanilla'));
-    assert.ok(!starterCats.includes('Mobile/VR'), 'Empty Mobile/VR category must stay hidden');
+    assert.ok(starterCats.includes('Mobile/VR'), 'Populated Mobile/VR category must be visible');
     assert.ok(!starterCats.includes('Native Languages'), 'Empty Native Languages category must stay hidden');
     assert.ok(!starterCats.includes('Ready-Made Websites'));
 

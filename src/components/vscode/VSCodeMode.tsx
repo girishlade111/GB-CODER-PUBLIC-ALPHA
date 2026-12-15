@@ -1904,6 +1904,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const staticFallbackDoc = useMemo(() => {
     if (currentTrustPolicy.requiresConsent || !currentTrustPolicy.canAutoStart) return null;
     if (activePreview?.url) return null;
+    if (webcontainer.runtimeError?.recoverable === false) return null;
+    if (webcontainerService.hasNpmManifest(project.files, project.dependencies, project.projectType)) {
+      return null;
+    }
     if (!isStaticPreviewable(project.files, project.projectType)) return null;
     if (webcontainerService.isSupported() && webcontainer.startupStage !== 'error') {
       return null;
@@ -1914,8 +1918,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     currentTrustPolicy.canAutoStart,
     activePreview?.url,
     project.files,
+    project.dependencies,
     project.projectType,
     webcontainer.startupStage,
+    webcontainer.runtimeError?.recoverable,
   ]);
 
   useEffect(() => {

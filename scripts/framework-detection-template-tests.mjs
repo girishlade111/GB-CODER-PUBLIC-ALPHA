@@ -421,8 +421,8 @@ describe('GB Coder Phase 1D — Framework Detection Engine & Unified Template In
       assert.ok(['plain', 'react', 'vue'].includes(tpl.projectType));
       assert.ok(['plain', 'vscode'].includes(tpl.recommendedEditor));
       assert.ok(['npm', 'pnpm', 'yarn'].includes(tpl.packageManager));
-      assert.ok(['ready', 'experimental', 'client_simulated', 'planned_phase_1e', 'planned_phase_1f', 'deprecated'].includes(tpl.supportStatus));
-      assert.ok(['webcontainer', 'client-simulated', 'planned'].includes(tpl.runtimeType));
+      assert.ok(['ready', 'experimental', 'client_simulated', 'native_only', 'planned_phase_1e', 'planned_phase_1f', 'deprecated'].includes(tpl.supportStatus));
+      assert.ok(['webcontainer', 'client-simulated', 'native-toolchain', 'planned'].includes(tpl.runtimeType));
     }
   });
 
