@@ -1,18 +1,18 @@
 /**
  * Phase 13 — Real Browser + WebContainer Smoke Test
  *
- * Exercises built `dist/` via Vite preview server (`vite preview`) with real
- * COOP/COEP headers (`Cross-Origin-Embedder-Policy: require-corp`), fulfilling
- * requests to `https://raw.githubusercontent.com/girishlade111/GB-CODER-TEMPLATES/**`
- * directly from `../GB-CODER-TEMPLATES/dist/` with genuine CORS + CORP headers.
+ * Exercises built `dist/` via scripts/preview-combined.mjs with real COOP/COEP
+ * headers (`Cross-Origin-Embedder-Policy: require-corp`), fulfilling requests to
+ * `https://raw.githubusercontent.com/girishlade111/GB-CODER-TEMPLATES/**` directly
+ * from `../GB-CODER-TEMPLATES/dist/` with genuine CORS + CORP headers.
  *
  * Tests:
- * 1. Dashboard & NewProjectModal display new Frontend (e.g. Svelte 5, Preact) and Vanilla (Vanilla TS) starters.
- * 2. Selecting remote starters fetches, verifies SHA-256, extracts, caches in IndexedDB, and opens IDE.
- * 3. Actual WebContainer execution for representative new starters (`svelte-js`, `preact-ts`, `vanilla-ts`):
- *    - Boots WebContainer, mounts files, runs `npm install`, starts dev server, reaches running/preview stage!
- * 4. Static starter (`starter`) skips `npm install` and opens ready.
- * 5. Unpinned remote catalog template triggers untrusted execution consent boundary (never auto-executes).
+ * 1. NewProjectModal filters & loads external starters from remote archive over HTTPS.
+ * 2. Actual WebContainer boot + `npm install` + Vite dev server + live iframe render
+ *    for representative new frameworks (`svelte-js`, `preact-ts`) and Vanilla (`vanilla-ts`).
+ * 3. Static starter (`starter`) opens cleanly without npm install.
+ * 4. Unpinned remote catalog template with forged `verificationStatus: "verified"`
+ *    is blocked from automatic execution until explicit Trust & Run consent.
  *
  * Run with: node scripts/e2e-phase13-webcontainer-smoke.mjs
  */
@@ -29,11 +29,10 @@ const PREVIEW_PORT = 4199;
 const BASE_URL = `http://localhost:${PREVIEW_PORT}`;
 
 function startPreviewServer() {
-  const proc = spawn('node', ['scripts/preview-combined.mjs', `--port=${PREVIEW_PORT}`], {
+  return spawn('node', ['scripts/preview-combined.mjs', `--port=${PREVIEW_PORT}`], {
     cwd: process.cwd(),
     stdio: 'ignore',
   });
-  return proc;
 }
 
 async function waitForServer(url, timeoutMs = 25000) {
@@ -76,9 +75,9 @@ function attachTemplateDistInterceptor(page) {
   });
 }
 
-async function createFromStarterAndWaitForPreview(page, starterId, projectName, timeoutMs = 150000) {
+async function createStarterAndVerifyWebContainer(page, starterId, projectName, expectedHeading, timeoutMs = 300000) {
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 15000 });
+  await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 20000 });
   await page.getByTestId('dashboard-new-project').click();
 
   await page.getByTestId('new-project-name').fill(projectName);
@@ -90,27 +89,41 @@ async function createFromStarterAndWaitForPreview(page, starterId, projectName, 
   await card.click();
 
   await page.getByTestId('new-project-create').click();
-  await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 25000 });
+  await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 30000 });
+  await page.locator('[data-testid="vscode-mode"]').waitFor({ state: 'visible', timeout: 30000 });
 
-  // Wait for WebContainer dev server preview URL / live server state (iframe src or dev server status)
-  const previewResult = await page.waitForFunction(
-    () => {
-      const iframe = document.querySelector('iframe[title*="Preview"], iframe[data-testid*="preview"]');
-      const src = iframe?.getAttribute('src') || '';
-      const bodyText = document.body.innerText || '';
-      if (src.startsWith('http') || src.includes('webcontainer') || src.includes('local-corp')) {
-        return { ready: true, via: 'iframe-src', src };
-      }
-      if (/Server ready|Local:\s*http:\/\/localhost|VITE v/i.test(bodyText)) {
-        return { ready: true, via: 'terminal-banner', src };
-      }
-      return false;
-    },
-    null,
-    { timeout: timeoutMs },
+  const start = Date.now();
+  await page.waitForFunction(
+    () =>
+      Boolean(
+        document.querySelector('iframe[src*="webcontainer"], iframe[src*="local-corp"]')?.getAttribute('src'),
+      ),
+    undefined,
+    { timeout: timeoutMs, polling: 1000 },
+  );
+  const elapsedSec = ((Date.now() - start) / 1000).toFixed(1);
+  const iframeSrc = await page.evaluate(
+    () =>
+      document.querySelector('iframe[src*="webcontainer"], iframe[src*="local-corp"]')?.getAttribute('src') || '',
+  );
+  console.log(`[Phase 13 E2E] ${starterId} iframe URL after ${elapsedSec}s:`, iframeSrc);
+
+  const previewFrame = page.frameLocator('iframe[src*="webcontainer"], iframe[src*="local-corp"]').first();
+  const h1 = previewFrame.locator('h1');
+  try {
+    await h1.waitFor({ state: 'visible', timeout: 60000 });
+  } catch (err) {
+    const xtermText = await page.evaluate(() => document.querySelector('.xterm-rows')?.innerText || '');
+    console.error(`[Phase 13 E2E] Terminal output for ${starterId}:\n${xtermText}`);
+    throw err;
+  }
+  const headingText = await h1.innerText();
+  assert.ok(
+    headingText.includes(expectedHeading),
+    `Expected preview <h1> to contain "${expectedHeading}", got "${headingText}"`,
   );
 
-  return previewResult.jsonValue();
+  return { iframeSrc, headingText, elapsedSec };
 }
 
 const previewProc = startPreviewServer();
@@ -135,19 +148,42 @@ try {
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
+  await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
+  const coi = await page.evaluate(() => ({
+    crossOriginIsolated: window.crossOriginIsolated,
+    sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
+  }));
+  assert.ok(coi.crossOriginIsolated, 'crossOriginIsolated must be true for WebContainer');
+  assert.ok(coi.sharedArrayBuffer, 'SharedArrayBuffer must be available');
+
   await attachTemplateDistInterceptor(page);
 
   // 1. Representative Frontend Framework #1: Svelte 5 (JavaScript)
-  const svelteResult = await createFromStarterAndWaitForPreview(page, 'svelte-js', 'Smoke Svelte 5');
-  console.log('[Phase 13 E2E] svelte-js live in WebContainer:', svelteResult);
+  const svelteResult = await createStarterAndVerifyWebContainer(
+    page,
+    'svelte-js',
+    'Smoke Svelte 5',
+    'Compiled Reactivity',
+  );
+  console.log('[Phase 13 E2E] svelte-js verified in WebContainer:', svelteResult);
 
   // 2. Representative Frontend Framework #2: Preact (TypeScript)
-  const preactResult = await createFromStarterAndWaitForPreview(page, 'preact-ts', 'Smoke Preact TS');
-  console.log('[Phase 13 E2E] preact-ts live in WebContainer:', preactResult);
+  const preactResult = await createStarterAndVerifyWebContainer(
+    page,
+    'preact-ts',
+    'Smoke Preact TS',
+    'Typed Lightweight Components',
+  );
+  console.log('[Phase 13 E2E] preact-ts verified in WebContainer:', preactResult);
 
   // 3. Representative Vanilla Starter: Vanilla TypeScript (Vite)
-  const vanillaTsResult = await createFromStarterAndWaitForPreview(page, 'vanilla-ts', 'Smoke Vanilla TS');
-  console.log('[Phase 13 E2E] vanilla-ts live in WebContainer:', vanillaTsResult);
+  const vanillaTsResult = await createStarterAndVerifyWebContainer(
+    page,
+    'vanilla-ts',
+    'Smoke Vanilla TS',
+    'Strict DOM Tooling',
+  );
+  console.log('[Phase 13 E2E] vanilla-ts verified in WebContainer:', vanillaTsResult);
 
   // 4. Static starter skips install and opens cleanly
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
