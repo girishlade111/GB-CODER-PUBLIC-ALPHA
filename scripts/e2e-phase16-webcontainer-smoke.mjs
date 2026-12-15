@@ -223,8 +223,8 @@ try {
     const slide2Text = await previewFrame.locator('body').innerText();
     assert.ok(slide2Text.includes('Slide counter: 3'), `Expected Slidev Vue counter=3, got: ${slide2Text}`);
 
-    // Send ArrowRight inside the Slidev iframe to advance Slide 2 -> Slide 3
-    await previewFrame.locator('body').press('ArrowRight');
+    // Advance Slide 2 -> Slide 3 via Slidev's accessible "Go to next slide" control
+    await previewFrame.getByRole('button', { name: 'Go to next slide' }).click({ force: true });
     await previewFrame.getByRole('heading', { name: /Code Examples/ }).waitFor({ state: 'visible', timeout: 25000 });
 
     console.log('[Phase 16 E2E] slidev-starter verified:', { elapsedSec, iframeSrc });
