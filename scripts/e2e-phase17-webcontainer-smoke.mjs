@@ -81,6 +81,15 @@ function attachTemplateDistInterceptor(page) {
 async function dumpTerminalOnFailure(page, starterId, err) {
   const xtermText = await page.evaluate(() => document.querySelector('.xterm-rows')?.innerText || '');
   console.error(`[Phase 17 E2E] Terminal output for ${starterId}:\n${xtermText}`);
+  try {
+    const frames = page.frames();
+    for (const f of frames) {
+      if (f.url().includes('webcontainer') || f.url().includes('local-corp')) {
+        const bodyHtml = await f.evaluate(() => document.body?.innerHTML?.slice(0, 1200) || '');
+        console.error(`[Phase 17 E2E] Frame ${f.url()} body:\n${bodyHtml}`);
+      }
+    }
+  } catch {}
   throw err;
 }
 
@@ -159,7 +168,15 @@ try {
   const page = context.pages()[0] || (await context.newPage());
 
   const pageErrors = [];
-  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('pageerror', (err) => {
+    console.error('[Phase 17 E2E] pageerror:', err.message);
+    pageErrors.push(err.message);
+  });
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      console.error('[Phase 17 E2E] console.error:', msg.text());
+    }
+  });
 
   const remoteZipRequests = [];
   page.on('response', (res) => {
