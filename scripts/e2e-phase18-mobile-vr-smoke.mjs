@@ -137,22 +137,39 @@ try {
   const xtermText = await page.evaluate(() => document.querySelector('.xterm-rows')?.innerText || '');
   assert.ok(!xtermText.includes('added ') && !xtermText.includes('VITE '), `Unexpected auto-exec: ${xtermText}`);
 
-  // Edit active file via WebContainer/IDE sync and verify persistence across reload
-  const projectUrl = page.url();
-  const projectId = projectUrl.match(/\/app\/projects\/([^/]+)\/ide/)?.[1];
-  assert.ok(projectId, 'Missing projectId in URL');
-
-  // Edit file in Monaco editor (or sync via active IDE state) and persist
-  await page.evaluate(async () => {
-    const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
-    if (wc) {
-      const container = await wc.boot();
-      const files = await container.fs.readdir('App_Resources');
-      if (!files.includes('Android')) throw new Error('Missing App_Resources/Android');
-    }
+  // Edit nativescript.config.ts in Monaco editor, save, and verify persistence across page reload
+  const persistMarker = '// PHASE18_SMOKE_PERSIST_MARKER';
+  const configNode = page.locator('[data-testid="tree-file"][data-path="nativescript.config.ts"]');
+  await configNode.waitFor({ state: 'visible', timeout: 15000 });
+  await configNode.click();
+  await page.locator('.monaco-editor').first().waitFor({ state: 'visible', timeout: 15000 });
+  await page.evaluate(() => {
+    const ta = document.querySelector('.monaco-editor textarea');
+    if (ta) ta.focus();
   });
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(persistMarker, { delay: 5 });
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.waitForTimeout(2500);
 
-  // Return to dashboard and verify ZIP export contains native files
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.locator('[data-testid="vscode-mode"]').waitFor({ state: 'visible', timeout: 60000 });
+  await page.getByText('Native / Edit-Only Workspace').waitFor({ state: 'visible', timeout: 60000 });
+
+  await page.evaluate(async (marker) => {
+    const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+    if (!wc) throw new Error('Missing WebContainer service');
+    const container = await wc.boot();
+    const files = await container.fs.readdir('App_Resources');
+    if (!files.includes('Android')) throw new Error('Missing App_Resources/Android');
+    const cfg = await container.fs.readFile('nativescript.config.ts', 'utf8');
+    if (!cfg.includes(marker)) {
+      throw new Error(`Expected edit marker to persist after reload in nativescript.config.ts; got: ${cfg}`);
+    }
+  }, persistMarker);
+
+  // Return to dashboard and verify ZIP export contains native files and persisted edit
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
   const exportBtn = page.getByRole('button', { name: 'Export Smoke NativeScript TS as ZIP' });
   await exportBtn.waitFor({ state: 'visible', timeout: 20000 });
@@ -164,9 +181,12 @@ try {
   assert.ok(zipPath, 'ZIP download path missing');
   const zip = await JSZip.loadAsync(readFileSync(zipPath));
   const zipFiles = Object.keys(zip.files);
-  assert.ok(zipFiles.some((f) => f.endsWith('nativescript.config.ts')), 'Exported ZIP missing nativescript.config.ts');
+  const exportedConfigPath = zipFiles.find((f) => f.endsWith('nativescript.config.ts'));
+  assert.ok(exportedConfigPath, 'Exported ZIP missing nativescript.config.ts');
+  const exportedConfigText = await zip.files[exportedConfigPath].async('string');
+  assert.ok(exportedConfigText.includes(persistMarker), 'Exported ZIP missing persisted edit marker');
   assert.ok(zipFiles.some((f) => f.endsWith('App_Resources/Android/app.gradle')), 'Exported ZIP missing Android config');
-  console.log('[Phase 18 E2E] nativescript-ts edit-only IDE + ZIP export verified:', {
+  console.log('[Phase 18 E2E] nativescript-ts edit + reload persistence + ZIP export verified:', {
     fileCount: zipFiles.length,
   });
 
