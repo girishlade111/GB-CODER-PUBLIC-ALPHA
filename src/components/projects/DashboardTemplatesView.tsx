@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Layers, Plus, RotateCcw, Search, Star, X } from 'lucide-react';
 import { VscBadge, VscButton, VscCard, VscEmptyState, VscSelect } from '../ui/vscPrimitives';
-import type { CodeTemplate, TemplateCategoryInfo } from '../../services/enhancedTemplateService';
+import type { CodeTemplate, TemplateCategoryInfo } from '../../services/templates/unifiedTemplateRegistry';
 import {
   FRAMEWORK_STARTERS,
   getAvailableStarterCategories,
@@ -34,15 +34,19 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    void import('../../services/enhancedTemplateService')
-      .then(({ enhancedTemplateService }) => {
+    void import('../../services/templates/unifiedTemplateRegistry')
+      .then(({ unifiedTemplateRegistry }) => {
         if (cancelled) return;
-        setWebsiteTemplates([
-          ...enhancedTemplateService.getAllTemplatesMetadata(),
-          ...enhancedTemplateService.getCustomTemplates(),
-        ]);
-        setWebsiteCategories(enhancedTemplateService.getCategoriesWithCounts());
-        setFavorites(enhancedTemplateService.getFavorites());
+        const websites = unifiedTemplateRegistry
+          .listTemplates({
+            kind: 'website',
+            includePlanned: false,
+            includeLegacy: true,
+          })
+          .map((d) => unifiedTemplateRegistry.toCodeTemplate(d));
+        setWebsiteTemplates(websites);
+        setWebsiteCategories(unifiedTemplateRegistry.getWebsiteCategoryCounts({ includeLegacy: true }));
+        setFavorites(unifiedTemplateRegistry.getFavorites());
       })
       .finally(() => {
         if (!cancelled) setIsLoadingTemplates(false);
@@ -231,8 +235,20 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
                         </p>
                       </div>
                     </div>
-                    <VscBadge tone={starter.compatibility === 'ready' ? 'success' : 'warning'}>
-                      {starter.compatibility === 'ready' ? 'Ready' : 'Experimental'}
+                    <VscBadge
+                      tone={
+                        starter.verificationStatus === 'verified'
+                          ? 'success'
+                          : starter.verificationStatus === 'cli-only'
+                            ? 'accent'
+                            : 'warning'
+                      }
+                    >
+                      {starter.verificationStatus === 'verified'
+                        ? 'Verified'
+                        : starter.verificationStatus === 'cli-only'
+                          ? 'CLI Only'
+                          : 'Experimental'}
                     </VscBadge>
                   </div>
                   <p className="mt-2.5 text-xs leading-relaxed text-content-secondary">

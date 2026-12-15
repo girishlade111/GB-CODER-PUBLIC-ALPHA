@@ -76,7 +76,7 @@ import {
   type FrameworkStarterSpec,
 } from './dashboardTemplatesCatalog';
 import type { DashboardSection } from '../../utils/appRoutes';
-import type { CodeTemplate } from '../../services/enhancedTemplateService';
+import type { CodeTemplate } from '../../services/templates/unifiedTemplateRegistry';
 
 const BackupRestoreModal = React.lazy(() => import('./BackupRestoreModal'));
 const DashboardTemplatesView = React.lazy(() => import('./DashboardTemplatesView'));

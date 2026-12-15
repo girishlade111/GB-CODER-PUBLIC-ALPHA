@@ -17,11 +17,13 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import {
-  enhancedTemplateService,
-  CodeTemplate,
-  TemplatePayload,
-  TemplateCategoryInfo,
-} from '../services/enhancedTemplateService';
+  unifiedTemplateRegistry,
+  type CodeTemplate,
+  type TemplatePayload,
+  type TemplateCategoryInfo,
+} from '../services/templates/unifiedTemplateRegistry';
+import { VscSelect } from './ui/vscPrimitives';
+import { renderProjectTypeIcon, renderStarterIcon } from './projects/dashboardTemplatesCatalog';
 import { buildProject } from '../services/bundlerService';
 import { languageForPath, ProjectType, MultiFileProject } from '../types/files';
 import toast from 'react-hot-toast';
@@ -96,13 +98,18 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadData = useCallback(() => {
-    const meta = enhancedTemplateService.getAllTemplatesMetadata();
-    const custom = enhancedTemplateService.getCustomTemplates();
-    setTemplateMetadata([...meta, ...custom]);
-    setCategories(enhancedTemplateService.getCategoriesWithCounts());
+    const allWebsiteDescriptors = unifiedTemplateRegistry.listTemplates({
+      kind: 'website',
+      includePlanned: false,
+      includeLegacy: true,
+    });
+    const meta = allWebsiteDescriptors.map((d) => unifiedTemplateRegistry.toCodeTemplate(d));
+    const custom = unifiedTemplateRegistry.getCustomTemplates();
+    setTemplateMetadata(meta);
+    setCategories(unifiedTemplateRegistry.getWebsiteCategoryCounts({ includeLegacy: true }));
     setCustomTemplates(custom);
-    setFavorites(enhancedTemplateService.getFavorites());
-    setRecentIds(enhancedTemplateService.getRecentTemplateIds());
+    setFavorites(unifiedTemplateRegistry.getFavorites());
+    setRecentIds(unifiedTemplateRegistry.getRecentTemplateIds());
   }, []);
 
   useEffect(() => {
@@ -216,8 +223,8 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
 
   const toggleFavorite = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    enhancedTemplateService.toggleFavorite(id);
-    setFavorites(enhancedTemplateService.getFavorites());
+    unifiedTemplateRegistry.toggleFavorite(id);
+    setFavorites(unifiedTemplateRegistry.getFavorites());
   };
 
   const hasActiveFilters =
@@ -300,12 +307,12 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
 
   const handlePreview = async (template: CodeTemplate) => {
     setPreviewTemplate(template);
-    enhancedTemplateService.recordRecentTemplate(template.id);
-    setRecentIds(enhancedTemplateService.getRecentTemplateIds());
+    unifiedTemplateRegistry.recordRecentTemplate(template.id);
+    setRecentIds(unifiedTemplateRegistry.getRecentTemplateIds());
     if (previewPayload && previewTemplate?.id === template.id) return;
     setPreviewPayload(null);
     try {
-      const payload = await enhancedTemplateService.getTemplateById(template.id);
+      const payload = await unifiedTemplateRegistry.loadPayload(template.id);
       setPreviewPayload(payload);
     } catch (e) {
       console.error(e);
@@ -318,7 +325,7 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
     if (!payload || previewTemplate?.id !== template.id) {
       const toastId = toast.loading('Loading template data...');
       try {
-        payload = await enhancedTemplateService.getTemplateById(template.id);
+        payload = await unifiedTemplateRegistry.loadPayload(template.id);
         setPreviewPayload(payload);
         toast.dismiss(toastId);
       } catch {
@@ -331,8 +338,8 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
     if (!payload) return;
 
     // Record in recents
-    enhancedTemplateService.recordRecentTemplate(template.id);
-    setRecentIds(enhancedTemplateService.getRecentTemplateIds());
+    unifiedTemplateRegistry.recordRecentTemplate(template.id);
+    setRecentIds(unifiedTemplateRegistry.getRecentTemplateIds());
 
     if (mode === 'create' || onCreateProject) {
       setCreateProjectName(template.name);
@@ -369,7 +376,7 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
         const json = JSON.parse(event.target?.result as string);
         if (json.id && json.name && json.payload) {
           const { payload, ...meta } = json;
-          enhancedTemplateService.saveCustomTemplate(meta, payload);
+          unifiedTemplateRegistry.saveCustomTemplate(meta, payload);
           toast.success('Template imported!');
           loadData();
         } else {
@@ -384,7 +391,7 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
   };
 
   const exportTemplate = async (template: CodeTemplate) => {
-    const payload = await enhancedTemplateService.getTemplateById(template.id);
+    const payload = await unifiedTemplateRegistry.loadPayload(template.id);
     const data = { ...template, payload };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -397,7 +404,7 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
 
   const compatibility = useMemo(() => {
     if (!previewTemplate) return null;
-    return enhancedTemplateService.validateTemplateCompatibility(previewTemplate);
+    return unifiedTemplateRegistry.getCompatibility(previewTemplate);
   }, [previewTemplate]);
 
   if (!isOpen) return null;
@@ -486,38 +493,36 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
                 </div>
 
                 {/* Difficulty Selector */}
-                <select
-                  value={difficultyFilter}
-                  onChange={(e) =>
-                    setDifficultyFilter(e.target.value as 'all' | 'beginner' | 'intermediate' | 'advanced')
-                  }
-                  data-testid="template-difficulty-filter"
-                  className={`px-3 py-2 rounded-lg text-xs outline-none border transition-colors ${
-                    isDark
-                      ? 'bg-surface-base border-stroke-subtle text-content-primary'
-                      : 'bg-white border-gray-300 text-gray-800'
-                  }`}
-                >
-                  <option value="all">All Difficulties</option>
-                  <option value="beginner">Beginner</option>
-                  <option value="intermediate">Intermediate</option>
-                  <option value="advanced">Advanced</option>
-                </select>
+                <div className="w-40">
+                  <VscSelect
+                    value={difficultyFilter}
+                    onChange={(val) =>
+                      setDifficultyFilter(val as 'all' | 'beginner' | 'intermediate' | 'advanced')
+                    }
+                    ariaLabel="Filter templates by difficulty"
+                    testId="template-difficulty-filter"
+                    options={[
+                      { value: 'all', label: 'All Difficulties' },
+                      { value: 'beginner', label: 'Beginner' },
+                      { value: 'intermediate', label: 'Intermediate' },
+                      { value: 'advanced', label: 'Advanced' },
+                    ]}
+                  />
+                </div>
 
                 {/* Sort Option */}
-                <select
-                  value={sortOption}
-                  onChange={(e) => setSortOption(e.target.value as 'name' | 'difficulty')}
-                  data-testid="template-sort-select"
-                  className={`px-3 py-2 rounded-lg text-xs outline-none border transition-colors ${
-                    isDark
-                      ? 'bg-surface-base border-stroke-subtle text-content-primary'
-                      : 'bg-white border-gray-300 text-gray-800'
-                  }`}
-                >
-                  <option value="name">Sort: Name (A–Z)</option>
-                  <option value="difficulty">Sort: Difficulty</option>
-                </select>
+                <div className="w-44">
+                  <VscSelect
+                    value={sortOption}
+                    onChange={(val) => setSortOption(val as 'name' | 'difficulty')}
+                    ariaLabel="Sort templates"
+                    testId="template-sort-select"
+                    options={[
+                      { value: 'name', label: 'Sort: Name (A to Z)' },
+                      { value: 'difficulty', label: 'Sort: Difficulty' },
+                    ]}
+                  />
+                </div>
 
                 {hasActiveFilters && (
                   <button
@@ -617,7 +622,7 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
                         : 'bg-surface-hover text-content-secondary hover:text-content-primary'
                     }`}
                   >
-                    <span>{c.icon}</span> {c.name} ({c.count})
+                    <span>{renderStarterIcon(c.icon, 'w-3 h-3')}</span> {c.name} ({c.count})
                   </button>
                 ))}
               </div>
@@ -661,14 +666,8 @@ const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
                         }`}
                       >
                         <div className="flex items-start gap-3">
-                          <div className="w-11 h-11 shrink-0 rounded-lg bg-surface-hover grid place-items-center text-xl">
-                            {template.projectType === 'react'
-                              ? '⚛️'
-                              : template.projectType === 'vue'
-                                ? '💚'
-                                : template.projectType === 'nextjs'
-                                  ? '▲'
-                                  : '🌐'}
+                          <div className="w-11 h-11 shrink-0 rounded-lg bg-surface-hover grid place-items-center text-accent">
+                            {renderProjectTypeIcon(template.projectType, 'w-5 h-5')}
                           </div>
                           <div className="flex-1 min-w-0 pr-6">
                             <div className="flex items-center gap-2">

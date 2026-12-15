@@ -1,40 +1,40 @@
 import React from 'react';
 import {
   Atom,
+  BarChart3,
   Blocks,
   BookOpen,
+  Bot,
+  Briefcase,
   FileCode2,
   FilePlus2,
   Globe,
   Layers,
+  LayoutTemplate,
+  Palette,
+  Rocket,
   Shapes,
+  ShoppingBag,
   Terminal,
   Triangle,
+  Wrench,
 } from 'lucide-react';
 import type { ProjectType } from '../../types/files';
+import {
+  ALL_UNIFIED_CATEGORIES,
+  getUnifiedCategoriesWithCounts,
+  listUnifiedTemplates,
+  type TemplateIconKey,
+  type TemplateVerificationStatus,
+  type UnifiedTemplateCategory,
+  type UnifiedTemplateDescriptor,
+} from '../../services/templates/unifiedTemplateRegistry';
 
-export type StarterCategory =
-  | 'Popular'
-  | 'Frontend'
-  | 'Backend'
-  | 'Fullstack'
-  | 'Docs/Blogs/Slides'
-  | 'Creative'
-  | 'Mobile/VR'
-  | 'Vanilla'
-  | 'Native Languages';
+export type StarterCategory = Exclude<UnifiedTemplateCategory, 'Ready-Made Websites'>;
 
-export const ALL_STARTER_CATEGORIES: readonly StarterCategory[] = [
-  'Popular',
-  'Frontend',
-  'Backend',
-  'Fullstack',
-  'Docs/Blogs/Slides',
-  'Creative',
-  'Mobile/VR',
-  'Vanilla',
-  'Native Languages',
-];
+export const ALL_STARTER_CATEGORIES: readonly StarterCategory[] = ALL_UNIFIED_CATEGORIES.filter(
+  (c): c is StarterCategory => c !== 'Ready-Made Websites',
+);
 
 export type StarterCompatibility = 'ready' | 'experimental';
 
@@ -46,176 +46,58 @@ export interface FrameworkStarterSpec {
   description: string;
   categories: StarterCategory[];
   compatibility: StarterCompatibility;
+  verificationStatus: TemplateVerificationStatus;
   compatibilityLabel: string;
   runtimeNotes: string;
   projectType: ProjectType;
-  /** Built-in scaffold key used by App.handleCreateProject */
+  /** Legacy scaffold key preserved for test IDs and backwards compatibility */
   builtinTemplate?: 'starter' | 'blank' | 'empty' | 'react' | 'vue';
-  /** Registry key resolved via unifiedTemplateRegistry.generateTemplateFiles */
-  unifiedTemplateId?: string;
-  iconKey:
-    | 'react'
-    | 'vue'
-    | 'html'
-    | 'blank'
-    | 'empty'
-    | 'nextjs'
-    | 'astro'
-    | 'angular'
-    | 'node';
+  /** Authoritative registry key resolved via unifiedTemplateRegistry */
+  unifiedTemplateId: string;
+  iconKey: TemplateIconKey;
 }
 
-export const FRAMEWORK_STARTERS: FrameworkStarterSpec[] = [
-  {
-    id: 'react',
-    name: 'React (Vite)',
-    framework: 'React 18',
-    languageVariant: 'JavaScript + JSX',
-    description: 'Vite-ready React workspace with instant component preview.',
-    categories: ['Popular', 'Frontend'],
-    compatibility: 'ready',
-    compatibilityLabel: 'Ready · WebContainer & Preview',
-    runtimeNotes: 'Runs immediately in VS Code IDE with live bundler preview.',
-    projectType: 'react',
-    builtinTemplate: 'react',
-    iconKey: 'react',
-  },
-  {
-    id: 'vue',
-    name: 'Vue (Vite)',
-    framework: 'Vue 3',
-    languageVariant: 'JavaScript + SFC',
-    description: 'Vue 3 Single File Component starter with reactive state.',
-    categories: ['Popular', 'Frontend'],
-    compatibility: 'ready',
-    compatibilityLabel: 'Ready · WebContainer & Preview',
-    runtimeNotes: 'Compiles .vue single-file components directly in the IDE.',
-    projectType: 'vue',
-    builtinTemplate: 'vue',
-    iconKey: 'vue',
-  },
-  {
-    id: 'starter',
-    name: 'HTML / CSS / JS',
-    framework: 'Vanilla Web',
-    languageVariant: 'HTML5 · CSS3 · ES2022',
-    description: 'Responsive static starter with live browser preview and console.',
-    categories: ['Popular', 'Vanilla'],
-    compatibility: 'ready',
-    compatibilityLabel: 'Ready · Instant Preview',
-    runtimeNotes: 'Zero install overhead; opens directly in VS Code IDE.',
-    projectType: 'plain',
-    builtinTemplate: 'starter',
-    iconKey: 'html',
-  },
-  {
-    id: 'nextjs-genuine-starter',
-    name: 'Next.js 16 App Router',
-    framework: 'Next.js',
-    languageVariant: 'TypeScript',
-    description: 'App Router starter running Node SSR inside WebContainer.',
-    categories: ['Popular', 'Fullstack'],
-    compatibility: 'experimental',
-    compatibilityLabel: 'Experimental · Node SSR',
-    runtimeNotes: 'Uses Webpack and WASM SWC in WebContainer; requires npm install.',
-    projectType: 'react',
-    unifiedTemplateId: 'nextjs-genuine-starter',
-    iconKey: 'nextjs',
-  },
-  {
-    id: 'astro-starter',
-    name: 'Astro Islands',
-    framework: 'Astro 5',
-    languageVariant: 'Astro + TypeScript',
-    description: 'Content-first islands architecture with zero-JS defaults.',
-    categories: ['Popular', 'Frontend', 'Docs/Blogs/Slides'],
-    compatibility: 'experimental',
-    compatibilityLabel: 'Experimental · WebContainer',
-    runtimeNotes: 'Runs Astro dev server inside WebContainer on port 4321.',
-    projectType: 'plain',
-    unifiedTemplateId: 'astro-starter',
-    iconKey: 'astro',
-  },
-  {
-    id: 'angular-starter',
-    name: 'Angular Standalone',
-    framework: 'Angular 22',
-    languageVariant: 'TypeScript',
-    description: 'Standalone components with reactive signals and zoneless support.',
-    categories: ['Frontend'],
-    compatibility: 'experimental',
-    compatibilityLabel: 'Experimental · WebContainer',
-    runtimeNotes: 'Runs Angular CLI inside WebContainer on port 4200.',
-    projectType: 'plain',
-    unifiedTemplateId: 'angular-starter',
-    iconKey: 'angular',
-  },
-  {
-    id: 'node-cli-starter',
-    name: 'Node.js CLI Tool',
-    framework: 'Node.js',
-    languageVariant: 'JavaScript',
-    description: 'Executable Node.js CLI script for WebContainer terminal.',
-    categories: ['Backend'],
-    compatibility: 'ready',
-    compatibilityLabel: 'Ready · Terminal Runtime',
-    runtimeNotes: 'Execute with `node bin/cli.js` in the IDE terminal.',
-    projectType: 'plain',
-    unifiedTemplateId: 'node-cli-starter',
-    iconKey: 'node',
-  },
-  {
-    id: 'hello-world',
-    name: 'Hello World',
-    framework: 'Vanilla Web',
-    languageVariant: 'HTML · CSS · JS',
-    description: 'Minimal three-file static web page with centered layout.',
-    categories: ['Vanilla'],
-    compatibility: 'ready',
-    compatibilityLabel: 'Ready · Instant Preview',
-    runtimeNotes: 'Zero install overhead; runs directly in live preview.',
-    projectType: 'plain',
-    unifiedTemplateId: 'hello-world',
-    iconKey: 'html',
-  },
-  {
-    id: 'blank',
-    name: 'Blank Canvas',
-    framework: 'Vanilla Web',
-    languageVariant: 'HTML · CSS · JS',
-    description: 'Empty HTML, CSS, and JavaScript buffers ready to write.',
-    categories: ['Vanilla'],
-    compatibility: 'ready',
-    compatibilityLabel: 'Ready · Instant Preview',
-    runtimeNotes: 'Minimal starter scaffold with clean files.',
-    projectType: 'plain',
-    builtinTemplate: 'blank',
-    iconKey: 'blank',
-  },
-  {
-    id: 'empty',
-    name: 'Empty Workspace',
-    framework: 'Multi-file',
-    languageVariant: 'Custom',
-    description: 'Zero files. Create, import, or scaffold only what you need.',
-    categories: ['Vanilla'],
-    compatibility: 'ready',
-    compatibilityLabel: 'Ready · VS Code IDE',
-    runtimeNotes: 'Starts an empty project workspace in the IDE.',
-    projectType: 'plain',
-    builtinTemplate: 'empty',
-    iconKey: 'empty',
-  },
-];
+const BUILTIN_STARTER_KEYS = new Set(['starter', 'blank', 'empty', 'react', 'vue']);
+
+function toStarterSpec(d: UnifiedTemplateDescriptor): FrameworkStarterSpec {
+  const compatibility: StarterCompatibility =
+    d.verificationStatus === 'experimental' ? 'experimental' : 'ready';
+  const starterCategories = d.categories.filter(
+    (c): c is StarterCategory => c !== 'Ready-Made Websites',
+  );
+  return {
+    id: d.id,
+    name: d.name,
+    framework: d.framework,
+    languageVariant: d.languageVariant,
+    description: d.description,
+    categories: starterCategories.length > 0 ? starterCategories : ['Vanilla'],
+    compatibility,
+    verificationStatus: d.verificationStatus,
+    compatibilityLabel: d.badge || (compatibility === 'ready' ? 'Ready' : 'Experimental'),
+    runtimeNotes: d.runtimeNotes,
+    projectType: d.projectType,
+    ...(BUILTIN_STARTER_KEYS.has(d.id)
+      ? { builtinTemplate: d.id as FrameworkStarterSpec['builtinTemplate'] }
+      : {}),
+    unifiedTemplateId: d.id,
+    iconKey: d.iconKey,
+  };
+}
+
+export const FRAMEWORK_STARTERS: FrameworkStarterSpec[] = listUnifiedTemplates({
+  kind: 'starter',
+  includePlanned: false,
+}).map(toStarterSpec);
 
 /**
  * Returns only categories that currently contain at least one genuinely available starter.
  * Empty categories remain hidden until their runtimes are implemented.
  */
 export const getAvailableStarterCategories = (): StarterCategory[] =>
-  ALL_STARTER_CATEGORIES.filter((cat) =>
-    FRAMEWORK_STARTERS.some((starter) => starter.categories.includes(cat)),
-  );
+  getUnifiedCategoriesWithCounts({ kind: 'starter', includePlanned: false })
+    .map((item) => item.category)
+    .filter((c): c is StarterCategory => c !== 'Ready-Made Websites');
 
 export interface WebsiteTemplateShortcut {
   id: string;
@@ -225,53 +107,31 @@ export interface WebsiteTemplateShortcut {
   description: string;
 }
 
-export const FEATURED_WEBSITE_TEMPLATES: WebsiteTemplateShortcut[] = [
-  {
-    id: 'saas-dashboard',
-    name: 'SaaS Operations Dashboard',
-    categoryLabel: 'SaaS',
-    projectType: 'plain',
-    description: 'Responsive analytics layout with KPI cards and workspace tables.',
-  },
-  {
-    id: 'ai-chatbot',
-    name: 'AI Assistant Interface',
-    categoryLabel: 'AI Agents',
-    projectType: 'plain',
-    description: 'Conversational prompt UI with message history and quick actions.',
-  },
-  {
-    id: 'react-saas-platform',
-    name: 'React SaaS Platform',
-    categoryLabel: 'React',
-    projectType: 'react',
-    description: 'Multi-file React workspace with billing views and team controls.',
-  },
-  {
-    id: 'vue-cloud-dashboard',
-    name: 'Vue Cloud Operations',
-    categoryLabel: 'Vue',
-    projectType: 'vue',
-    description: 'Vue 3 Composition API console with resource status panels.',
-  },
-  {
-    id: 'startup-landing',
-    name: 'Startup Product Launch',
-    categoryLabel: 'Startup',
-    projectType: 'plain',
-    description: 'Conversion-focused product landing page with feature sections.',
-  },
-  {
-    id: 'portfolio-developer',
-    name: 'Developer Portfolio',
-    categoryLabel: 'Portfolio',
-    projectType: 'plain',
-    description: 'Clean engineering portfolio with project showcase and bio.',
-  },
-];
+const SHORTCUT_CATEGORY_LABEL: Record<string, string> = {
+  saas: 'SaaS',
+  'ai-agents': 'AI Agents',
+  react: 'React',
+  vue: 'Vue',
+  startup: 'Startup',
+  portfolio: 'Portfolio',
+};
+
+export const FEATURED_WEBSITE_TEMPLATES: WebsiteTemplateShortcut[] = listUnifiedTemplates({
+  kind: 'website',
+  includePlanned: false,
+  includeLegacy: false,
+})
+  .filter((t) => t.featured)
+  .map((t) => ({
+    id: t.id,
+    name: t.name,
+    categoryLabel: SHORTCUT_CATEGORY_LABEL[t.category] || t.subcategory || t.category,
+    projectType: t.legacyProjectType || t.projectType,
+    description: t.description,
+  }));
 
 export const renderStarterIcon = (
-  iconKey: FrameworkStarterSpec['iconKey'],
+  iconKey: TemplateIconKey | string,
   className = 'h-4 w-4',
 ): React.ReactNode => {
   switch (iconKey) {
@@ -291,6 +151,24 @@ export const renderStarterIcon = (
       return <FileCode2 className={className} aria-hidden />;
     case 'empty':
       return <FilePlus2 className={className} aria-hidden />;
+    case 'bot':
+      return <Bot className={className} aria-hidden />;
+    case 'rocket':
+      return <Rocket className={className} aria-hidden />;
+    case 'briefcase':
+      return <Briefcase className={className} aria-hidden />;
+    case 'shopping-bag':
+      return <ShoppingBag className={className} aria-hidden />;
+    case 'bar-chart':
+      return <BarChart3 className={className} aria-hidden />;
+    case 'wrench':
+      return <Wrench className={className} aria-hidden />;
+    case 'palette':
+      return <Palette className={className} aria-hidden />;
+    case 'layout':
+      return <LayoutTemplate className={className} aria-hidden />;
+    case 'globe':
+      return <Globe className={className} aria-hidden />;
     case 'html':
     default:
       return <Shapes className={className} aria-hidden />;

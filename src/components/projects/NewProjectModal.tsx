@@ -20,7 +20,7 @@ import {
   ProjectRecord,
   validateProjectName,
 } from '../../services/projects/projectDatabase';
-import type { CodeTemplate, TemplatePayload } from '../../services/enhancedTemplateService';
+import type { CodeTemplate, TemplatePayload } from '../../services/templates/unifiedTemplateRegistry';
 import {
   VscBadge,
   VscButton,
@@ -155,14 +155,15 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
     if (!initialWebsiteTemplateId) return;
     let cancelled = false;
     setIsLoadingShortcut(true);
-    void import('../../services/enhancedTemplateService')
-      .then(async ({ enhancedTemplateService }) => {
-        const meta = enhancedTemplateService
-          .getAllTemplatesMetadata()
-          .find((t) => t.id === initialWebsiteTemplateId);
-        const payload = await enhancedTemplateService.getTemplateById(initialWebsiteTemplateId);
-        if (!cancelled && meta && payload) {
-          setSelectedGalleryTemplate({ meta, payload });
+    void import('../../services/templates/unifiedTemplateRegistry')
+      .then(async ({ unifiedTemplateRegistry }) => {
+        const descriptor = unifiedTemplateRegistry.getTemplate(initialWebsiteTemplateId);
+        const payload = await unifiedTemplateRegistry.loadPayload(initialWebsiteTemplateId);
+        if (!cancelled && descriptor && payload) {
+          setSelectedGalleryTemplate({
+            meta: unifiedTemplateRegistry.toCodeTemplate(descriptor),
+            payload,
+          });
           setTemplate('template');
           setSelectedUnifiedId(undefined);
         }
@@ -213,13 +214,14 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
     setIsLoadingShortcut(true);
     setSubmitError(null);
     try {
-      const { enhancedTemplateService } = await import('../../services/enhancedTemplateService');
-      const meta = enhancedTemplateService
-        .getAllTemplatesMetadata()
-        .find((t) => t.id === templateId);
-      const payload = await enhancedTemplateService.getTemplateById(templateId);
-      if (meta && payload) {
-        setSelectedGalleryTemplate({ meta, payload });
+      const { unifiedTemplateRegistry } = await import('../../services/templates/unifiedTemplateRegistry');
+      const descriptor = unifiedTemplateRegistry.getTemplate(templateId);
+      const payload = await unifiedTemplateRegistry.loadPayload(templateId);
+      if (descriptor && payload) {
+        setSelectedGalleryTemplate({
+          meta: unifiedTemplateRegistry.toCodeTemplate(descriptor),
+          payload,
+        });
         setTemplate('template');
         setSelectedUnifiedId(undefined);
       } else {
@@ -288,10 +290,10 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
   const isStarterSelected = (starter: FrameworkStarterSpec): boolean => {
     if (template === 'template') return false;
-    if (starter.unifiedTemplateId) {
-      return template === 'unified' && selectedUnifiedId === starter.unifiedTemplateId;
+    if (template === 'unified') {
+      return selectedUnifiedId === starter.unifiedTemplateId;
     }
-    return template === starter.builtinTemplate;
+    return Boolean(starter.builtinTemplate && template === starter.builtinTemplate);
   };
 
   return (
@@ -608,10 +610,18 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                                     </span>
                                     <VscBadge
                                       tone={
-                                        starter.compatibility === 'ready' ? 'success' : 'warning'
+                                        starter.verificationStatus === 'verified'
+                                          ? 'success'
+                                          : starter.verificationStatus === 'cli-only'
+                                            ? 'accent'
+                                            : 'warning'
                                       }
                                     >
-                                      {starter.compatibility === 'ready' ? 'Ready' : 'Experimental'}
+                                      {starter.verificationStatus === 'verified'
+                                        ? 'Verified'
+                                        : starter.verificationStatus === 'cli-only'
+                                          ? 'CLI Only'
+                                          : 'Experimental'}
                                     </VscBadge>
                                   </div>
                                   <p className="mt-0.5 text-[10.5px] font-medium text-content-muted">
