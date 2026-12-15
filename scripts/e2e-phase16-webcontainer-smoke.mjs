@@ -237,7 +237,7 @@ try {
       'astro-starlight',
       'Smoke Astro Starlight',
     );
-    const h1 = previewFrame.locator('h1');
+    const h1 = previewFrame.locator('h1#_top');
     try {
       await h1.waitFor({ state: 'visible', timeout: 120000 });
     } catch (err) {
