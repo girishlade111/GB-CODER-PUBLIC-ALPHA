@@ -202,6 +202,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
       }
       if (!q) return true;
       return (
+        item.id.toLowerCase().includes(q) ||
         item.name.toLowerCase().includes(q) ||
         item.framework.toLowerCase().includes(q) ||
         item.languageVariant.toLowerCase().includes(q) ||

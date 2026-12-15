@@ -17,8 +17,8 @@
  * Run with: node scripts/e2e-phase13-webcontainer-smoke.mjs
  */
 
-import http from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -29,23 +29,18 @@ const PREVIEW_PORT = 4199;
 const BASE_URL = `http://localhost:${PREVIEW_PORT}`;
 
 function startPreviewServer() {
-  const proc = spawn(
-    process.platform === 'win32' ? 'npx.cmd' : 'npx',
-    ['vite', 'preview', '--port', String(PREVIEW_PORT), '--strictPort'],
-    {
-      cwd: process.cwd(),
-      shell: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
+  const proc = spawn('node', ['scripts/preview-combined.mjs', `--port=${PREVIEW_PORT}`], {
+    cwd: process.cwd(),
+    stdio: 'ignore',
+  });
   return proc;
 }
 
-async function waitForServer(url, timeoutMs = 20000) {
+async function waitForServer(url, timeoutMs = 25000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     try {
-      const res = await fetch(`${url}/app/`);
+      const res = await fetch(`${url}/api/health`);
       if (res.ok) return;
     } catch {
       // keep polling

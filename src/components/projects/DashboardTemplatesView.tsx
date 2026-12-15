@@ -69,6 +69,7 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
       }
       if (!q) return true;
       return (
+        starter.id.toLowerCase().includes(q) ||
         starter.name.toLowerCase().includes(q) ||
         starter.framework.toLowerCase().includes(q) ||
         starter.languageVariant.toLowerCase().includes(q) ||
