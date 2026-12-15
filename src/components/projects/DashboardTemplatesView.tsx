@@ -3,10 +3,9 @@ import { Eye, Layers, Plus, RotateCcw, Search, Star, X } from 'lucide-react';
 import { VscBadge, VscButton, VscCard, VscEmptyState, VscSelect } from '../ui/vscPrimitives';
 import type { CodeTemplate, TemplateCategoryInfo } from '../../services/templates/unifiedTemplateRegistry';
 import {
-  FRAMEWORK_STARTERS,
-  getAvailableStarterCategories,
   renderProjectTypeIcon,
   renderStarterIcon,
+  useStarterCatalog,
   type FrameworkStarterSpec,
   type StarterCategory,
 } from './dashboardTemplatesCatalog';
@@ -23,6 +22,7 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
   onOpenTemplateGallery,
 }) => {
   const [starterCategory, setStarterCategory] = useState<'All' | StarterCategory>('All');
+  const [starterLanguage, setStarterLanguage] = useState<'All' | 'JavaScript' | 'TypeScript'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [websiteCategory, setWebsiteCategory] = useState<string>('all');
   const [websiteTemplates, setWebsiteTemplates] = useState<CodeTemplate[]>([]);
@@ -56,12 +56,15 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
     };
   }, []);
 
-  const availableCategories = useMemo(() => getAvailableStarterCategories(), []);
+  const { starters: frameworkStarters, categories: availableCategories } = useStarterCatalog();
 
   const filteredStarters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return FRAMEWORK_STARTERS.filter((starter) => {
+    return frameworkStarters.filter((starter) => {
       if (starterCategory !== 'All' && !starter.categories.includes(starterCategory)) {
+        return false;
+      }
+      if (starterLanguage !== 'All' && !starter.language.toLowerCase().includes(starterLanguage.toLowerCase())) {
         return false;
       }
       if (!q) return true;
@@ -72,7 +75,7 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
         starter.description.toLowerCase().includes(q)
       );
     });
-  }, [starterCategory, searchQuery]);
+  }, [frameworkStarters, starterCategory, starterLanguage, searchQuery]);
 
   const filteredWebsiteTemplates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -97,7 +100,9 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
     });
   }, [websiteTemplates, websiteCategory, favorites, searchQuery]);
 
-  const hasFilters = Boolean(searchQuery.trim() || starterCategory !== 'All' || websiteCategory !== 'all');
+  const hasFilters = Boolean(
+    searchQuery.trim() || starterCategory !== 'All' || starterLanguage !== 'All' || websiteCategory !== 'all',
+  );
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 space-y-6" data-testid="templates-view">
@@ -151,6 +156,7 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
             onClick={() => {
               setSearchQuery('');
               setStarterCategory('All');
+              setStarterLanguage('All');
               setWebsiteCategory('all');
             }}
             icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
@@ -183,7 +189,7 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
                   : 'border-stroke-subtle bg-surface-base text-content-secondary hover:bg-surface-hover'
               }`}
             >
-              All ({FRAMEWORK_STARTERS.length})
+              All ({frameworkStarters.length})
             </button>
             {availableCategories.map((cat) => (
               <button
@@ -199,6 +205,21 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
                 }`}
               >
                 {cat}
+              </button>
+            ))}
+            <span className="mx-1 h-4 w-px bg-stroke-subtle" aria-hidden />
+            {(['All', 'JavaScript', 'TypeScript'] as const).map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => setStarterLanguage(lang)}
+                className={`rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors ${
+                  starterLanguage === lang
+                    ? 'border-accent bg-accent-subtle text-accent'
+                    : 'border-stroke-subtle bg-surface-base text-content-secondary hover:bg-surface-hover'
+                }`}
+              >
+                {lang === 'All' ? 'All Languages' : lang}
               </button>
             ))}
           </div>
@@ -245,9 +266,13 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
                       }
                     >
                       {starter.verificationStatus === 'verified'
-                        ? 'Verified'
+                        ? starter.executionKind === 'web-server'
+                          ? 'Web Server'
+                          : 'Verified'
                         : starter.verificationStatus === 'cli-only'
-                          ? 'CLI Only'
+                          ? starter.executionKind === 'test-runner'
+                            ? 'Test Runner'
+                            : 'CLI Only'
                           : 'Experimental'}
                     </VscBadge>
                   </div>

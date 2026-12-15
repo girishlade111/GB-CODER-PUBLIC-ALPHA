@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import {
   Atom,
   BarChart3,
@@ -23,8 +23,13 @@ import type { ProjectType } from '../../types/files';
 import {
   ALL_UNIFIED_CATEGORIES,
   getUnifiedCategoriesWithCounts,
+  isRemoteTemplatePinnedTrusted,
   listUnifiedTemplates,
+  subscribeUnifiedRegistry,
+  unifiedTemplateRegistry,
   type TemplateIconKey,
+  type TemplateSourceKind,
+  type TemplateStartupConfig,
   type TemplateVerificationStatus,
   type UnifiedTemplateCategory,
   type UnifiedTemplateDescriptor,
@@ -42,7 +47,10 @@ export interface FrameworkStarterSpec {
   id: string;
   name: string;
   framework: string;
+  language: string;
   languageVariant: string;
+  variants?: string[];
+  variantGroup?: string;
   description: string;
   categories: StarterCategory[];
   compatibility: StarterCompatibility;
@@ -50,6 +58,9 @@ export interface FrameworkStarterSpec {
   compatibilityLabel: string;
   runtimeNotes: string;
   projectType: ProjectType;
+  source: TemplateSourceKind;
+  executionKind: TemplateStartupConfig['executionKind'];
+  trustVerifiedByPinnedManifest: boolean;
   /** Legacy scaffold key preserved for test IDs and backwards compatibility */
   builtinTemplate?: 'starter' | 'blank' | 'empty' | 'react' | 'vue';
   /** Authoritative registry key resolved via unifiedTemplateRegistry */
@@ -69,7 +80,10 @@ function toStarterSpec(d: UnifiedTemplateDescriptor): FrameworkStarterSpec {
     id: d.id,
     name: d.name,
     framework: d.framework,
+    language: d.language,
     languageVariant: d.languageVariant,
+    variants: d.variants,
+    variantGroup: d.variantGroup,
     description: d.description,
     categories: starterCategories.length > 0 ? starterCategories : ['Vanilla'],
     compatibility,
@@ -77,6 +91,9 @@ function toStarterSpec(d: UnifiedTemplateDescriptor): FrameworkStarterSpec {
     compatibilityLabel: d.badge || (compatibility === 'ready' ? 'Ready' : 'Experimental'),
     runtimeNotes: d.runtimeNotes,
     projectType: d.projectType,
+    source: d.source || 'bundled',
+    executionKind: d.startupConfig.executionKind,
+    trustVerifiedByPinnedManifest: isRemoteTemplatePinnedTrusted(d),
     ...(BUILTIN_STARTER_KEYS.has(d.id)
       ? { builtinTemplate: d.id as FrameworkStarterSpec['builtinTemplate'] }
       : {}),
@@ -85,10 +102,32 @@ function toStarterSpec(d: UnifiedTemplateDescriptor): FrameworkStarterSpec {
   };
 }
 
-export const FRAMEWORK_STARTERS: FrameworkStarterSpec[] = listUnifiedTemplates({
-  kind: 'starter',
-  includePlanned: false,
-}).map(toStarterSpec);
+export function getFrameworkStarters(): FrameworkStarterSpec[] {
+  return listUnifiedTemplates({
+    kind: 'starter',
+    includePlanned: false,
+  }).map(toStarterSpec);
+}
+
+export const FRAMEWORK_STARTERS: FrameworkStarterSpec[] = getFrameworkStarters();
+
+export function useStarterCatalog(): {
+  starters: FrameworkStarterSpec[];
+  categories: StarterCategory[];
+} {
+  const revision = useSyncExternalStore(
+    subscribeUnifiedRegistry,
+    () => unifiedTemplateRegistry.getSnapshot(),
+    () => unifiedTemplateRegistry.getSnapshot(),
+  );
+  return React.useMemo(() => {
+    void revision;
+    return {
+      starters: getFrameworkStarters(),
+      categories: getAvailableStarterCategories(),
+    };
+  }, [revision]);
+}
 
 /**
  * Returns only categories that currently contain at least one genuinely available starter.
@@ -136,18 +175,23 @@ export const renderStarterIcon = (
 ): React.ReactNode => {
   switch (iconKey) {
     case 'react':
+    case 'atom':
       return <Atom className={className} aria-hidden />;
     case 'vue':
+    case 'layers':
       return <Layers className={className} aria-hidden />;
     case 'nextjs':
       return <Triangle className={className} aria-hidden />;
     case 'astro':
       return <BookOpen className={className} aria-hidden />;
     case 'angular':
+    case 'blocks':
       return <Blocks className={className} aria-hidden />;
     case 'node':
+    case 'terminal':
       return <Terminal className={className} aria-hidden />;
     case 'blank':
+    case 'file-code':
       return <FileCode2 className={className} aria-hidden />;
     case 'empty':
       return <FilePlus2 className={className} aria-hidden />;

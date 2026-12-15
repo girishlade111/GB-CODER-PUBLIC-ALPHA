@@ -33,7 +33,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
   {
     descriptor: {
       id: 'react',
-      aliases: ['react-vite', 'react-starter'],
+      aliases: ['react-vite', 'react-starter', 'react-js'],
       name: 'React (Vite)',
       title: 'React (Vite)',
       description: 'Vite-ready React workspace with instant component preview.',
@@ -41,7 +41,8 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
       framework: 'react-vite',
       language: 'JavaScript',
       languageVariant: 'JavaScript + JSX',
-      variants: ['JavaScript'],
+      variants: ['JavaScript', 'TypeScript'],
+      variantGroup: 'react',
       category: 'react',
       categories: ['Popular', 'Frontend'],
       difficulty: 'beginner',
@@ -78,7 +79,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
   {
     descriptor: {
       id: 'vue',
-      aliases: ['vue-vite', 'vue-starter'],
+      aliases: ['vue-vite', 'vue-starter', 'vue-js'],
       name: 'Vue (Vite)',
       title: 'Vue (Vite)',
       description: 'Vue 3 Single File Component starter with reactive state.',
@@ -86,7 +87,8 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
       framework: 'vue-vite',
       language: 'JavaScript',
       languageVariant: 'JavaScript + SFC',
-      variants: ['JavaScript'],
+      variants: ['JavaScript', 'TypeScript'],
+      variantGroup: 'vue',
       category: 'vue',
       categories: ['Popular', 'Frontend'],
       difficulty: 'beginner',
@@ -123,7 +125,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
   {
     descriptor: {
       id: 'starter',
-      aliases: ['html-css-js', 'web-starter'],
+      aliases: ['html-css-js', 'web-starter', 'static-html', 'static-html-css-js'],
       name: 'HTML / CSS / JS',
       title: 'HTML / CSS / JS',
       description: 'Responsive static starter with live browser preview and console.',
@@ -265,7 +267,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
   {
     descriptor: {
       id: 'angular-starter',
-      aliases: ['angular'],
+      aliases: ['angular', 'angular-ts', 'angular-typescript'],
       name: 'Angular Standalone',
       title: 'Angular Standalone Starter',
       description: 'Standalone components with reactive signals and zoneless support.',
@@ -273,6 +275,8 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
       framework: 'angular',
       language: 'TypeScript',
       languageVariant: 'TypeScript',
+      variants: ['TypeScript'],
+      variantGroup: 'angular',
       category: 'framework',
       categories: ['Frontend'],
       difficulty: 'intermediate',

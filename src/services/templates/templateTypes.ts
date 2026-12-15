@@ -58,10 +58,21 @@ export type TemplateFramework =
   | 'nextjs'
   | 'astro'
   | 'angular'
+  | 'preact'
+  | 'lit'
   | 'svelte'
   | 'sveltekit'
+  | 'qwik'
+  | 'solid'
+  | 'ember'
+  | 'effector'
+  | 'bootstrap'
   | 'express'
-  | 'node-cli';
+  | 'node-cli'
+  | 'node-server'
+  | 'vitest'
+  | 'webpack'
+  | 'rxjs';
 
 export type TemplateSupportStatus =
   | 'ready'
@@ -105,17 +116,58 @@ export type TemplateIconKey =
   | 'bar-chart'
   | 'wrench'
   | 'palette'
-  | 'book';
+  | 'book'
+  | 'atom'
+  | 'layers'
+  | 'blocks'
+  | 'terminal'
+  | 'file-code';
 
 export interface TemplateStartupConfig {
   requiresInstall: boolean;
   requiresBuildStep: boolean;
   devCommand: string | null;
   buildCommand: string | null;
+  testCommand?: string | null;
   defaultPort: number | null;
-  executionKind: 'dev-server' | 'static-preview' | 'cli-only' | 'empty' | 'planned';
+  executionKind:
+    | 'dev-server'
+    | 'web-server'
+    | 'static-preview'
+    | 'test-runner'
+    | 'cli-only'
+    | 'empty'
+    | 'planned';
   autoInstall: boolean;
   autoStart: boolean;
+}
+
+export type TemplateSourceKind = 'bundled' | 'remote' | 'custom';
+
+export interface RemoteTemplateArtifactMetadata {
+  version: string;
+  commitSha?: string;
+  archivePath: string;
+  manifestPath?: string;
+  sha256: string;
+  archiveSize: number;
+  uncompressedSize?: number;
+  fileCount?: number;
+  catalogUrl?: string;
+  cdnBaseUrl?: string;
+  /**
+   * True ONLY when (id, version, sha256, archiveSize) matches the app-controlled
+   * pinnedRemoteManifest. Remote catalog self-declarations cannot set this true.
+   */
+  trustVerifiedByPinnedManifest: boolean;
+}
+
+export interface RemoteLoadProgress {
+  templateId: string;
+  stage: 'checking-cache' | 'downloading' | 'verifying' | 'extracting' | 'cached' | 'ready';
+  message: string;
+  loadedBytes?: number;
+  totalBytes?: number;
 }
 
 export type TemplatePayload =
@@ -147,6 +199,9 @@ export interface UnifiedTemplateDescriptor {
   language: string;
   languageVariant: string;
   variants?: string[];
+  variantGroup?: string;
+  source?: TemplateSourceKind;
+  remoteMetadata?: RemoteTemplateArtifactMetadata;
   /** Legacy domain category key (used by TemplateSelectorModal & enhancedTemplateService) */
   category: string;
   /** Multi-category membership in the Phase 12 taxonomy */
@@ -182,7 +237,15 @@ export interface UnifiedTemplateDescriptor {
   custom?: boolean;
 }
 
-export type TemplateLoader = () => Promise<TemplatePayload> | TemplatePayload;
+export interface TemplateLoaderOptions {
+  signal?: AbortSignal;
+  onProgress?: (event: RemoteLoadProgress) => void;
+  bypassCache?: boolean;
+}
+
+export type TemplateLoader = (
+  options?: TemplateLoaderOptions,
+) => Promise<TemplatePayload> | TemplatePayload;
 
 export interface TemplateRegistryEntry {
   descriptor: UnifiedTemplateDescriptor;

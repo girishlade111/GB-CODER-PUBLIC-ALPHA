@@ -22,6 +22,7 @@ import {
   type TemplateFramework,
   type TemplateKind,
   type TemplateLoader,
+  type TemplateLoaderOptions,
   type TemplatePayload,
   type TemplateRegistryEntry,
   type TemplateRegistryValidationIssue,
@@ -31,10 +32,15 @@ import {
   type UnifiedTemplateCategory,
   type UnifiedTemplateDescriptor,
 } from './templateTypes';
+import { languageForPath, type ProjectFile } from '../../types/files';
 import {
   BUILTIN_REGISTRY_ENTRIES,
   CORE_WEBSITE_CATEGORIES,
 } from './templateCatalogData';
+import {
+  PINNED_REMOTE_TEMPLATES,
+  isPinnedOfficialArtifact,
+} from './pinnedRemoteManifest';
 
 export * from './templateTypes';
 export { CORE_WEBSITE_CATEGORIES };
@@ -218,14 +224,49 @@ export function validateTemplateRegistry(
   };
 }
 
+export function isRemoteTemplatePinnedTrusted(descriptor: UnifiedTemplateDescriptor): boolean {
+  if (descriptor.source !== 'remote') return !descriptor.custom;
+  if (!descriptor.remoteMetadata?.trustVerifiedByPinnedManifest) return false;
+  return isPinnedOfficialArtifact({
+    id: descriptor.id,
+    version: descriptor.remoteMetadata.version,
+    sha256: descriptor.remoteMetadata.sha256,
+    archiveSize: descriptor.remoteMetadata.archiveSize,
+  });
+}
+
+function createRemoteTemplateLoader(descriptor: UnifiedTemplateDescriptor): TemplateLoader {
+  return async (options?: TemplateLoaderOptions): Promise<TemplatePayload> => {
+    const { loadRemoteTemplatePayload } = await import('./remoteTemplateLoader');
+    const result = await loadRemoteTemplatePayload(descriptor, options);
+    return result.payload;
+  };
+}
+
 class UnifiedTemplateRegistry {
   private entries = new Map<string, TemplateRegistryEntry>();
   private aliasIndex = new Map<string, string>();
   private customLoaded = false;
+  private listeners = new Set<() => void>();
+  private revision = 0;
 
   constructor(initialEntries: TemplateRegistryEntry[]) {
     for (const entry of initialEntries) {
-      this.registerInternal(entry.descriptor, entry.loader, { overwrite: false });
+      this.registerInternal(
+        {
+          ...entry.descriptor,
+          source: entry.descriptor.source || 'bundled',
+        },
+        entry.loader,
+        { overwrite: false },
+      );
+    }
+    for (const remoteDescriptor of PINNED_REMOTE_TEMPLATES) {
+      this.registerInternal(
+        remoteDescriptor,
+        createRemoteTemplateLoader(remoteDescriptor),
+        { overwrite: false },
+      );
     }
     const validation = validateTemplateRegistry(this.listAllRawDescriptors());
     if (!validation.valid) {
@@ -233,6 +274,28 @@ class UnifiedTemplateRegistry {
       throw new Error(
         `Unified template registry validation failed (${validation.issues.length} issue(s)): [${first.templateId}] ${first.message}`,
       );
+    }
+  }
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  public getSnapshot(): number {
+    return this.revision;
+  }
+
+  private notifyListeners(): void {
+    this.revision += 1;
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch {
+        // Ignore subscriber errors
+      }
     }
   }
 
@@ -320,6 +383,7 @@ class UnifiedTemplateRegistry {
   ): UnifiedTemplateDescriptor {
     this.ensureCustomTemplatesLoaded();
     this.registerInternal(descriptor, loader, options);
+    this.notifyListeners();
     return this.entries.get(descriptor.id.trim())!.descriptor;
   }
 
@@ -331,6 +395,7 @@ class UnifiedTemplateRegistry {
       this.aliasIndex.delete(alias.trim().toLowerCase());
     }
     this.entries.delete(id);
+    this.notifyListeners();
     return true;
   }
 
@@ -459,7 +524,10 @@ class UnifiedTemplateRegistry {
     })).filter((cat) => cat.count > 0);
   }
 
-  public async loadPayload(idOrAlias: string): Promise<TemplatePayload | null> {
+  public async loadPayload(
+    idOrAlias: string,
+    options?: TemplateLoaderOptions,
+  ): Promise<TemplatePayload | null> {
     const resolved = this.resolveId(idOrAlias);
     if (!resolved) {
       return null;
@@ -481,16 +549,69 @@ class UnifiedTemplateRegistry {
         `Template "${descriptor.id}" requires an unsupported runtime and cannot run in browser preview.`,
       );
     }
-    return await loader();
+    return await loader(options);
   }
 
-  public async generateFiles(idOrAlias: string): Promise<Record<string, string>> {
+  public async generateProjectFiles(
+    idOrAlias: string,
+    options?: TemplateLoaderOptions,
+  ): Promise<{
+    files: ProjectFile[];
+    descriptor: UnifiedTemplateDescriptor;
+    trustVerified: boolean;
+    fromCache?: boolean;
+    verifiedSha256?: string;
+  }> {
     const resolved = this.resolveId(idOrAlias);
     if (!resolved) {
       throw new Error(`Template not found in registry: "${idOrAlias}"`);
     }
     const entry = this.entries.get(resolved)!;
-    const payload = await this.loadPayload(resolved);
+    const { descriptor } = entry;
+
+    if (descriptor.source === 'remote' && descriptor.remoteMetadata) {
+      const { loadRemoteTemplatePayload } = await import('./remoteTemplateLoader');
+      const remoteResult = await loadRemoteTemplatePayload(descriptor, options);
+      for (const file of remoteResult.files) {
+        const check = validateTemplatePath(file.path);
+        if (!check.valid) {
+          throw new Error(
+            `Unsafe template path in remote template "${descriptor.id}": "${file.path}" (${check.reason})`,
+          );
+        }
+      }
+      return {
+        files: remoteResult.files,
+        descriptor,
+        trustVerified: isRemoteTemplatePinnedTrusted(descriptor),
+        fromCache: remoteResult.fromCache,
+        verifiedSha256: remoteResult.verifiedSha256,
+      };
+    }
+
+    const generated = await this.generateFiles(resolved, options);
+    const files: ProjectFile[] = Object.entries(generated).map(([path, content]) => ({
+      path,
+      content,
+      language: languageForPath(path),
+    }));
+    return {
+      files,
+      descriptor,
+      trustVerified: isRemoteTemplatePinnedTrusted(descriptor),
+    };
+  }
+
+  public async generateFiles(
+    idOrAlias: string,
+    options?: TemplateLoaderOptions,
+  ): Promise<Record<string, string>> {
+    const resolved = this.resolveId(idOrAlias);
+    if (!resolved) {
+      throw new Error(`Template not found in registry: "${idOrAlias}"`);
+    }
+    const entry = this.entries.get(resolved)!;
+    const payload = await this.loadPayload(resolved, options);
     if (!payload) {
       throw new Error(`Failed to load template payload for: "${resolved}"`);
     }
@@ -558,6 +679,7 @@ class UnifiedTemplateRegistry {
           : this.getTemplate(idOrMeta.id);
 
     if (descriptor) {
+      const isTrustedArtifact = isRemoteTemplatePinnedTrusted(descriptor);
       if (
         descriptor.verificationStatus === 'planned' ||
         descriptor.verificationStatus === 'unsupported'
@@ -572,6 +694,19 @@ class UnifiedTemplateRegistry {
           autoInstall: false,
           autoStart: false,
           runtimeNote: descriptor.runtimeNotes,
+        };
+      }
+      if (descriptor.source === 'remote' && !isTrustedArtifact) {
+        return {
+          compatible: true,
+          verificationStatus:
+            descriptor.verificationStatus === 'cli-only' ? 'cli-only' : 'experimental',
+          recommendedEditor: 'vscode',
+          requiresInstall: descriptor.startupConfig.requiresInstall,
+          autoInstall: false,
+          autoStart: false,
+          runtimeNote:
+            'Unpinned external catalog template: requires explicit execution consent before install or run.',
         };
       }
       if (descriptor.verificationStatus === 'simulated') {
@@ -868,10 +1003,56 @@ class UnifiedTemplateRegistry {
     }
   }
 
+  public async syncRemoteCatalog(options?: {
+    baseUrl?: string;
+    catalogData?: unknown;
+    signal?: AbortSignal;
+    fetchFn?: typeof fetch;
+  }): Promise<{ added: number; updated: number; skipped: number }> {
+    const loaderMod = await import('./remoteTemplateLoader');
+    const descriptors = options?.catalogData
+      ? loaderMod.validateAndNormalizeRemoteCatalog(options.catalogData, {
+          cdnBaseUrl: options.baseUrl,
+        })
+      : await loaderMod.fetchRemoteCatalog({
+          baseUrl: options?.baseUrl,
+          signal: options?.signal,
+          fetchFn: options?.fetchFn,
+        });
+
+    let added = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    for (const remoteDesc of descriptors) {
+      const existing = this.entries.get(remoteDesc.id);
+      if (existing && existing.descriptor.source !== 'remote') {
+        skipped += 1;
+        continue;
+      }
+      try {
+        this.registerInternal(remoteDesc, createRemoteTemplateLoader(remoteDesc), {
+          overwrite: Boolean(existing),
+        });
+        if (existing) updated += 1;
+        else added += 1;
+      } catch {
+        skipped += 1;
+      }
+    }
+
+    if (added > 0 || updated > 0) {
+      this.notifyListeners();
+    }
+    return { added, updated, skipped };
+  }
+
   public getStats() {
     const all = this.listTemplates({ includePlanned: true, includeLegacy: true });
     const active = all.filter((t) => t.verificationStatus !== 'planned');
     const starters = active.filter((t) => t.kind === 'starter');
+    const bundledStarters = starters.filter((t) => t.source !== 'remote');
+    const remoteStarters = starters.filter((t) => t.source === 'remote');
     const websites = active.filter((t) => t.kind === 'website');
     const coreWebsites = websites.filter((t) => !t.legacy && !t.custom);
     const legacyWebsites = websites.filter((t) => t.legacy);
@@ -880,6 +1061,8 @@ class UnifiedTemplateRegistry {
       totalAll: all.length,
       totalActive: active.length,
       starters: starters.length,
+      bundledStarters: bundledStarters.length,
+      remoteStarters: remoteStarters.length,
       websites: websites.length,
       coreWebsites: coreWebsites.length,
       legacyWebsites: legacyWebsites.length,
@@ -939,10 +1122,42 @@ export function unregisterUnifiedTemplate(id: string): boolean {
   return unifiedTemplateRegistry.unregisterTemplate(id);
 }
 
-export async function loadUnifiedTemplatePayload(idOrAlias: string): Promise<TemplatePayload | null> {
-  return unifiedTemplateRegistry.loadPayload(idOrAlias);
+export async function loadUnifiedTemplatePayload(
+  idOrAlias: string,
+  options?: TemplateLoaderOptions,
+): Promise<TemplatePayload | null> {
+  return unifiedTemplateRegistry.loadPayload(idOrAlias, options);
 }
 
-export async function generateTemplateFiles(templateId: string): Promise<Record<string, string>> {
-  return unifiedTemplateRegistry.generateFiles(templateId);
+export async function generateTemplateFiles(
+  templateId: string,
+  options?: TemplateLoaderOptions,
+): Promise<Record<string, string>> {
+  return unifiedTemplateRegistry.generateFiles(templateId, options);
+}
+
+export async function generateTemplateProjectFiles(
+  templateId: string,
+  options?: TemplateLoaderOptions,
+): Promise<{
+  files: ProjectFile[];
+  descriptor: UnifiedTemplateDescriptor;
+  trustVerified: boolean;
+  fromCache?: boolean;
+  verifiedSha256?: string;
+}> {
+  return unifiedTemplateRegistry.generateProjectFiles(templateId, options);
+}
+
+export function subscribeUnifiedRegistry(listener: () => void): () => void {
+  return unifiedTemplateRegistry.subscribe(listener);
+}
+
+export async function syncRemoteTemplateCatalog(options?: {
+  baseUrl?: string;
+  catalogData?: unknown;
+  signal?: AbortSignal;
+  fetchFn?: typeof fetch;
+}): Promise<{ added: number; updated: number; skipped: number }> {
+  return unifiedTemplateRegistry.syncRemoteCatalog(options);
 }

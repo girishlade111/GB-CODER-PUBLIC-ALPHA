@@ -16,6 +16,7 @@ export type CompatibilityStatus =
 export type ProjectExecutionKind =
   | 'dev-server'
   | 'static-preview'
+  | 'test-runner'
   | 'cli-only'
   | 'missing-script'
   | 'unsupported';
@@ -313,6 +314,17 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
   if (buildCommand) supportedActions.push('build');
   if (scripts['test']) supportedActions.push('test');
 
+  const allDeps = {
+    ...((packageJson?.dependencies as Record<string, string> | undefined) ?? {}),
+    ...((packageJson?.devDependencies as Record<string, string> | undefined) ?? {}),
+  };
+  const isTestRunner = Boolean(
+    hasValidManifest &&
+      scripts['test'] &&
+      !devCommand &&
+      ('vitest' in allDeps || 'jest' in allDeps || 'mocha' in allDeps || /\b(vitest|jest|mocha)\b/i.test(scripts['test'])),
+  );
+
   let executionKind: ProjectExecutionKind;
   if (compatibilityStatus === 'unsupported_version' || frameworkInfo.runtimeSupport === 'not_implemented') {
     executionKind = 'unsupported';
@@ -320,6 +332,8 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
     executionKind = 'static-preview';
   } else if (devCommand) {
     executionKind = 'dev-server';
+  } else if (isTestRunner) {
+    executionKind = 'test-runner';
   } else if (
     hasValidManifest &&
     (frameworkInfo.primaryFramework === 'node-cli' ||

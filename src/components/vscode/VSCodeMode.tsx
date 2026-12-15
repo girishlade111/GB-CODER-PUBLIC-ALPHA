@@ -661,10 +661,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         webcontainerService.recordInstallComplete(depCheck.fingerprint);
       }
 
-      if (cmdInfo.executionKind === 'cli-only') {
+      if (cmdInfo.executionKind === 'cli-only' || cmdInfo.executionKind === 'test-runner') {
         webcontainerService.setStartupStage('runtime_ready');
         if (mode !== 'auto') {
-          toast('CLI/library project detected (no HTTP dev server). Run scripts directly in Terminal.');
+          toast(
+            cmdInfo.executionKind === 'test-runner'
+              ? 'Test runner project ready (Vitest). Run npm test in Terminal.'
+              : 'CLI/library project detected (no HTTP dev server). Run scripts directly in Terminal.',
+          );
         }
         return;
       }
