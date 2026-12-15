@@ -267,7 +267,14 @@ try {
     console.log('[Phase 16 E2E] astro-starlight + HMR verified:', { elapsedSec, iframeSrc, heroHeading });
   }
 
-  assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
+  // Slidev requests screen WakeLock inside preview iframe; sandbox Permissions-Policy intentionally blocks WakeLock without breaking deck navigation.
+  const unexpectedErrors = pageErrors.filter(
+    (msg) => !msg.includes("Failed to execute 'request' on 'WakeLock'"),
+  );
+  assert.equal(unexpectedErrors.length, 0, `Unexpected page errors: ${unexpectedErrors.join(' | ')}`);
+  if (pageErrors.length > unexpectedErrors.length) {
+    console.log('[Phase 16 E2E] Ignored expected iframe sandbox WakeLock policy block.');
+  }
   console.log('[Phase 16 E2E] Docs/Blogs/Slides WebContainer smoke PASSED.');
 } finally {
   if (context) {
