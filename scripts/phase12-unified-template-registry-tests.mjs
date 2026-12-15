@@ -93,15 +93,17 @@ const {
 } = mod;
 
 describe('Phase 12 — Unified Template Registry & Framework Catalog', () => {
-  test('01: reconciles template counts (74 active + 2 planned) and preserves 54 core + 10 legacy templates', () => {
+  test('01: reconciles template counts and preserves 54 core + 10 legacy + 10 bundled starters', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.starters, 10);
+    assert.equal(stats.bundledStarters, 10);
+    assert.ok(stats.remoteStarters >= 23);
+    assert.equal(stats.starters, stats.bundledStarters + stats.remoteStarters);
     assert.equal(stats.coreWebsites, 54);
     assert.equal(stats.legacyWebsites, 10);
     assert.equal(stats.websites, 64);
-    assert.equal(stats.totalActive, 74);
+    assert.equal(stats.totalActive, stats.starters + stats.websites);
     assert.equal(stats.planned, 2);
-    assert.equal(stats.totalAll, 76);
+    assert.equal(stats.totalAll, stats.totalActive + stats.planned);
 
     // enhancedTemplateService compatibility count preserved (54 = 43 plain + 8 react + 3 vue)
     const etsAll = enhancedTemplateService.getAllTemplatesMetadata();

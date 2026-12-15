@@ -70,9 +70,9 @@ import {
 } from '../../services/collections/collectionDatabase';
 import {
   FEATURED_WEBSITE_TEMPLATES,
-  FRAMEWORK_STARTERS,
   renderProjectTypeIcon,
   renderStarterIcon,
+  useStarterCatalog,
   type FrameworkStarterSpec,
 } from './dashboardTemplatesCatalog';
 import type { DashboardSection } from '../../utils/appRoutes';
@@ -801,8 +801,9 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     </ul>
   );
 
+  const { starters: catalogStarters } = useStarterCatalog();
   const renderDashboardHome = () => {
-    const popularStarters = FRAMEWORK_STARTERS.slice(0, 6);
+    const popularStarters = catalogStarters.filter((s) => s.categories.includes('Popular')).slice(0, 6);
 
     return (
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 space-y-6" data-testid="dashboard-home">

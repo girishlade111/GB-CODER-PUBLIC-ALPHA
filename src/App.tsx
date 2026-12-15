@@ -121,7 +121,7 @@ import type {
   NewProjectSubmitPayload,
 } from './components/projects/NewProjectModal';
 import type { FrameworkStarterSpec } from './components/projects/dashboardTemplatesCatalog';
-import type { CodeTemplate, TemplatePayload } from './services/templates/unifiedTemplateRegistry';
+import type { CodeTemplate, RemoteLoadProgress, TemplatePayload } from './services/templates/unifiedTemplateRegistry';
 import {
   DEFAULT_STARTER_CSS,
   DEFAULT_STARTER_HTML,
@@ -1888,12 +1888,15 @@ function App() {
 
   /** Creates a project from the New Project modal and opens it. */
   const handleCreateProject = useCallback(
-    async ({
-      name,
-      template,
-      unifiedTemplateId,
-      selectedTemplate,
-    }: NewProjectSubmitPayload): Promise<boolean | void> => {
+    async (
+      {
+        name,
+        template,
+        unifiedTemplateId,
+        selectedTemplate,
+      }: NewProjectSubmitPayload,
+      options?: { signal?: AbortSignal; onProgress?: (progress: RemoteLoadProgress) => void },
+    ): Promise<boolean | void> => {
       const transition = beginTransition();
       setIsOpeningProject(true);
 
@@ -1911,32 +1914,47 @@ function App() {
       let projectType: ProjectType = 'plain';
       let entry: string | undefined;
       let files: ProjectFile[];
+      let trustLevel: 'trusted' | 'untrusted' = 'trusted';
+      let createdTemplateId: string | undefined;
+      let remoteSourceRevision: string | undefined;
 
       if (template === 'unified' && unifiedTemplateId) {
-        const { getUnifiedTemplate, generateTemplateFiles } = await import(
-          './services/templates/unifiedTemplateRegistry'
-        );
-        const descriptor = getUnifiedTemplate(unifiedTemplateId);
-        const generated = await generateTemplateFiles(unifiedTemplateId);
-        projectType = descriptor?.projectType ?? 'plain';
-        files = Object.entries(generated).map(([path, content]) => ({
-          path,
-          content,
-          language: languageForPath(path),
-        }));
-        entry =
-          (descriptor?.entry && files.some((f) => f.path === descriptor.entry)
-            ? descriptor.entry
-            : undefined) ??
-          files.find(
-            (f) =>
-              f.path === 'main.jsx' ||
-              f.path === 'main.js' ||
-              f.path === 'src/main.ts' ||
-              f.path === 'bin/cli.js' ||
-              f.path === 'index.html',
-          )?.path ??
-          files[0]?.path;
+        try {
+          const {
+            generateTemplateProjectFiles,
+            unifiedTemplateRegistry,
+          } = await import('./services/templates/unifiedTemplateRegistry');
+          const result = await generateTemplateProjectFiles(unifiedTemplateId, {
+            signal: options?.signal,
+            onProgress: options?.onProgress,
+          });
+          const descriptor = result.descriptor;
+          projectType = descriptor.projectType ?? 'plain';
+          files = result.files;
+          createdTemplateId = descriptor.id;
+          trustLevel = result.trustVerified ? 'trusted' : 'untrusted';
+          remoteSourceRevision = result.verifiedSha256 || descriptor.remoteMetadata?.sha256;
+          entry =
+            (descriptor.entry && files.some((f) => f.path === descriptor.entry)
+              ? descriptor.entry
+              : undefined) ??
+            files.find(
+              (f) =>
+                f.path === 'main.jsx' ||
+                f.path === 'main.js' ||
+                f.path === 'src/main.tsx' ||
+                f.path === 'src/main.ts' ||
+                f.path === 'bin/cli.js' ||
+                f.path === 'index.html',
+            )?.path ??
+            files[0]?.path;
+          unifiedTemplateRegistry.recordRecentTemplate(descriptor.id);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Failed to load template workspace.';
+          toast.error(msg);
+          setIsOpeningProject(false);
+          throw err;
+        }
       } else if (template === 'template' && selectedTemplate) {
         const rawType = selectedTemplate.meta.projectType || 'plain';
         projectType = rawType === 'nextjs' ? 'react' : rawType;
@@ -2010,7 +2028,20 @@ function App() {
         projectType,
         entry,
         files,
+        trustLevel,
       });
+
+      if (record && trustLevel === 'untrusted') {
+        const { computeExecutionConfigHash, runtimeTrustRegistry } = await import(
+          './services/webcontainer/runtimeTrust'
+        );
+        runtimeTrustRegistry.setTrust(record.id, 'untrusted', {
+          source: createdTemplateId ? `remote-template:${createdTemplateId}` : 'remote-template',
+          sourceRevision: remoteSourceRevision,
+          executionConfigHash: computeExecutionConfigHash(files),
+          userConsented: false,
+        });
+      }
 
       if (!record) {
         toast.error('Could not create the project. This browser may be blocking local storage.');
@@ -3287,7 +3318,7 @@ function App() {
                 setPendingWebsiteTemplateId(null);
                 if (parseAppRoute().kind === 'new') navigateReplace(PROJECTS_ROUTE);
               }}
-              onCreate={(input) => handleCreateProject(input)}
+              onCreate={handleCreateProject}
               onOpenTemplates={() => {
                 setShowNewProject(false);
                 setShowTemplates(true);
@@ -3631,7 +3662,7 @@ function App() {
                 // address rather than stranding /new in history.
                 if (parseAppRoute().kind === 'new') navigateReplace(PROJECTS_ROUTE);
               }}
-              onCreate={(input) => handleCreateProject(input)}
+              onCreate={handleCreateProject}
               onOpenTemplates={() => {
                 setShowNewProject(false);
                 setShowTemplates(true);
