@@ -12,7 +12,7 @@ import type { UnifiedTemplateDescriptor } from './templateTypes';
  */
 
 export const PINNED_TEMPLATE_REPO = 'girishlade111/GB-CODER-TEMPLATES';
-export const PINNED_TEMPLATE_COMMIT_SHA = '1f34e7c1852e4098896aa3eaaf71cee6aa5f0756';
+export const PINNED_TEMPLATE_COMMIT_SHA = '6280e456a48f99ce2ffe166831375bd36ee52737';
 
 let runtimeCdnBaseUrlOverride: string | null = null;
 
@@ -114,7 +114,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/egg-js/1.0.0/egg-js.zip",
       "manifestPath": "templates/egg-js/1.0.0/manifest.json",
       "sha256": "491a6ab16560e8934d4897d85febf2423ffc49992a43d592b915696839c88578",
@@ -191,7 +191,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/express-starter/1.0.0/express-starter.zip",
       "manifestPath": "templates/express-starter/1.0.0/manifest.json",
       "sha256": "07c8788a16ce2b00a1d40dec0617477462668fec32c5852a606488e4baad2342",
@@ -271,7 +271,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/express-ts/1.0.0/express-ts.zip",
       "manifestPath": "templates/express-ts/1.0.0/manifest.json",
       "sha256": "98b0472c0b45204f12c7166869ccef0d32bd8ccce154596282c7801667c3448a",
@@ -352,7 +352,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/feathers-ts/1.0.0/feathers-ts.zip",
       "manifestPath": "templates/feathers-ts/1.0.0/manifest.json",
       "sha256": "711e545256cce6ea260396657405b067f8bfb65c9f00fd22ce56fe402cdc35ec",
@@ -430,7 +430,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/graphql-ts/1.0.0/graphql-ts.zip",
       "manifestPath": "templates/graphql-ts/1.0.0/manifest.json",
       "sha256": "5f12653e19f086ff66d1eec2db27ee63349d1db519f597093f42bca21ab39fb1",
@@ -507,7 +507,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/h3-ts/1.0.0/h3-ts.zip",
       "manifestPath": "templates/h3-ts/1.0.0/manifest.json",
       "sha256": "fe1cc68e1205ad3a5b5f313b0011f57465fa1688bcdaf63873b2a7214e371781",
@@ -581,7 +581,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/json-graphql-server/1.0.0/json-graphql-server.zip",
       "manifestPath": "templates/json-graphql-server/1.0.0/manifest.json",
       "sha256": "4fa14c41d97c7130c77a39eaba50a2b736f8b009d2bde4aeaac2c7eca2886f33",
@@ -653,7 +653,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/json-server/1.0.0/json-server.zip",
       "manifestPath": "templates/json-server/1.0.0/manifest.json",
       "sha256": "83b460f3c723c53fda52eb193ecb046e04886d2a6a01cb41c4c8192e16b486dd",
@@ -729,7 +729,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/koa-js/1.0.0/koa-js.zip",
       "manifestPath": "templates/koa-js/1.0.0/manifest.json",
       "sha256": "bbe9b54f202d864e2ef3eba9876d91e0166756392f160839c59fe5b71d592428",
@@ -812,7 +812,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/nestjs-ts/1.0.0/nestjs-ts.zip",
       "manifestPath": "templates/nestjs-ts/1.0.0/manifest.json",
       "sha256": "238189b634bfc427d1ab60144f68c37dd41a6d256c3e8dd91be8e39ef0311a1f",
@@ -888,7 +888,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/nitro-ts/1.0.0/nitro-ts.zip",
       "manifestPath": "templates/nitro-ts/1.0.0/manifest.json",
       "sha256": "7fa21a2d45e96091e49598c281293fcb282be3bc12288a59b0d83706cb8981c3",
@@ -978,7 +978,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/gsap-nextjs/1.0.0/gsap-nextjs.zip",
       "manifestPath": "templates/gsap-nextjs/1.0.0/manifest.json",
       "sha256": "b17890f08812c7237237a57290ddc1d68f835fe3fe946af7db41736498379ff8",
@@ -1061,7 +1061,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/gsap-nuxt/1.0.0/gsap-nuxt.zip",
       "manifestPath": "templates/gsap-nuxt/1.0.0/manifest.json",
       "sha256": "e4cd17284b99eecb1106d10993250b2f60eeea7fc40d77b5d7d3f1715eb21c6b",
@@ -1150,7 +1150,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/gsap-react/1.0.0/gsap-react.zip",
       "manifestPath": "templates/gsap-react/1.0.0/manifest.json",
       "sha256": "80545b3952831a46090e4d9ee9b64fc368e9c1f17f7eb1a6d323114f3da48ed0",
@@ -1234,7 +1234,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/gsap-svelte/1.0.0/gsap-svelte.zip",
       "manifestPath": "templates/gsap-svelte/1.0.0/manifest.json",
       "sha256": "06fdb55657f35c0e175125432d10e9442a950ecd9d908a832a88e0edeb4b8660",
@@ -1321,7 +1321,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/gsap-sveltekit/1.0.0/gsap-sveltekit.zip",
       "manifestPath": "templates/gsap-sveltekit/1.0.0/manifest.json",
       "sha256": "24b73ba40c22c11362f9218a3212592d5cc2215efb75da083596f44519fe1710",
@@ -1405,7 +1405,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/gsap-vue/1.0.0/gsap-vue.zip",
       "manifestPath": "templates/gsap-vue/1.0.0/manifest.json",
       "sha256": "d50ea2eca854cc9376e22869f3e14a61c97cbb65bf91922638402ad24d82babf",
@@ -1490,7 +1490,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/remotion-react-ts/1.0.0/remotion-react-ts.zip",
       "manifestPath": "templates/remotion-react-ts/1.0.0/manifest.json",
       "sha256": "90ad9377b2036483ea9a75f06a3137c76949967c29a22a4e65ae0c69f6f7119e",
@@ -1575,7 +1575,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/tresjs-vue/1.0.0/tresjs-vue.zip",
       "manifestPath": "templates/tresjs-vue/1.0.0/manifest.json",
       "sha256": "d0a1519b6d289f2c08457c76ad55e147894f31ba832c5e6b5d1e967a276f0a46",
@@ -1653,7 +1653,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/astro-blog/1.0.0/astro-blog.zip",
       "manifestPath": "templates/astro-blog/1.0.0/manifest.json",
       "sha256": "f4dc95d7b391ae903c728d59e7d2784250bd4d7323b53c01ca79ca2af614f425",
@@ -1728,7 +1728,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/astro-portfolio/1.0.0/astro-portfolio.zip",
       "manifestPath": "templates/astro-portfolio/1.0.0/manifest.json",
       "sha256": "4cc3ff09eaecb2423073d20ffc7f18437b7b70a219e04f3923a1db7010f2e221",
@@ -1802,7 +1802,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/astro-starlight/1.0.0/astro-starlight.zip",
       "manifestPath": "templates/astro-starlight/1.0.0/manifest.json",
       "sha256": "72f60ed5fc5a3b31bb7721f5446d016307e62c633591e6d926d148c657ab76c1",
@@ -1887,7 +1887,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/docusaurus-starter/1.0.0/docusaurus-starter.zip",
       "manifestPath": "templates/docusaurus-starter/1.0.0/manifest.json",
       "sha256": "49173ec2de81c7e40ceab541cc4afc296b11304138c216e19d49d9b66d1936b2",
@@ -1960,7 +1960,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/eleventy-starter/1.0.0/eleventy-starter.zip",
       "manifestPath": "templates/eleventy-starter/1.0.0/manifest.json",
       "sha256": "7d2e05cd52f380f2f59bf3bc939bf1a4632146e6e2e0d94f194a74c92b72da82",
@@ -2038,7 +2038,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/ladle-starter/1.0.0/ladle-starter.zip",
       "manifestPath": "templates/ladle-starter/1.0.0/manifest.json",
       "sha256": "c10c02acb49cde9f2312b2b1edebbce0ce19a450da8a768f07805ca5d0246f9c",
@@ -2113,7 +2113,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/slidev-starter/1.0.0/slidev-starter.zip",
       "manifestPath": "templates/slidev-starter/1.0.0/manifest.json",
       "sha256": "fc8c78b1e61aa31f87048485ee0a04ac6ba5b5567dbe8fdb8b9c2716e777d513",
@@ -2186,7 +2186,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/vitepress-starter/1.0.0/vitepress-starter.zip",
       "manifestPath": "templates/vitepress-starter/1.0.0/manifest.json",
       "sha256": "b76f4ca3630116586d3ea8b18995d03790a84524e87a95563e43e6301eacbd14",
@@ -2262,7 +2262,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/bootstrap5-js/1.0.0/bootstrap5-js.zip",
       "manifestPath": "templates/bootstrap5-js/1.0.0/manifest.json",
       "sha256": "40f46ca37ce200808a5e5380059e3f03842029d8d5d4c56823511fc306f391f9",
@@ -2342,7 +2342,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/effector-ts/1.0.0/effector-ts.zip",
       "manifestPath": "templates/effector-ts/1.0.0/manifest.json",
       "sha256": "1393cd3f7577ef51c514503005a04eb195097c0139cef709734057d04406f3e7",
@@ -2415,7 +2415,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/ember-js/1.0.0/ember-js.zip",
       "manifestPath": "templates/ember-js/1.0.0/manifest.json",
       "sha256": "669f4133f2390d755f2e554a95c2ede05896dbfabbf33cc4ba6aac1b131af563",
@@ -2490,7 +2490,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/ember-ts/1.0.0/ember-ts.zip",
       "manifestPath": "templates/ember-ts/1.0.0/manifest.json",
       "sha256": "35d5e972a9badc5e65aba44402e6cde9c25d475fc22e12101de4be820956a354",
@@ -2563,7 +2563,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/lit-js/1.0.0/lit-js.zip",
       "manifestPath": "templates/lit-js/1.0.0/manifest.json",
       "sha256": "0d3d19df69f4c169a01e848acc368b0b3c91bdff6aab0f270bcd61e43c354d2b",
@@ -2637,7 +2637,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/lit-ts/1.0.0/lit-ts.zip",
       "manifestPath": "templates/lit-ts/1.0.0/manifest.json",
       "sha256": "cba117aaee0f090c7acad5b85769bb392ce8e3784617a9f718b637debdefe387",
@@ -2711,7 +2711,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/preact-js/1.0.0/preact-js.zip",
       "manifestPath": "templates/preact-js/1.0.0/manifest.json",
       "sha256": "72f857b3334259b9a6ebb9eae18bee723a7190f492a97a37f073d6c5e9ef23d6",
@@ -2786,7 +2786,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/preact-ts/1.0.0/preact-ts.zip",
       "manifestPath": "templates/preact-ts/1.0.0/manifest.json",
       "sha256": "56a6c44154f6afe1b38a935db0ba51ffc58afaa2a207adfc8a27d185d006063d",
@@ -2858,7 +2858,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/qwik-js/1.0.0/qwik-js.zip",
       "manifestPath": "templates/qwik-js/1.0.0/manifest.json",
       "sha256": "67707e7ecc89263499074e503d1f6ac05a8c4d3790266989be80faa0c174ebd1",
@@ -2931,7 +2931,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/qwik-ts/1.0.0/qwik-ts.zip",
       "manifestPath": "templates/qwik-ts/1.0.0/manifest.json",
       "sha256": "0927cb525e9902f9cc4f99f2dcf7734e6e4b540b38f2a2dd064fc3f07e3a9dff",
@@ -3012,7 +3012,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/react-ts/1.0.0/react-ts.zip",
       "manifestPath": "templates/react-ts/1.0.0/manifest.json",
       "sha256": "7da1f0d5da6a23d045237651c1a10224cb0fc8433e696a97bc14346b0d5639a0",
@@ -3088,7 +3088,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/solid-js/1.0.0/solid-js.zip",
       "manifestPath": "templates/solid-js/1.0.0/manifest.json",
       "sha256": "e06e214b6b8436c78617eef0ed25056020095e9149aa6e047028c23e2ffebd1c",
@@ -3165,7 +3165,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/solid-ts/1.0.0/solid-ts.zip",
       "manifestPath": "templates/solid-ts/1.0.0/manifest.json",
       "sha256": "061e4ebaa27d6af6ef2862f0fdfde8a1b3932e8efacc16d0207c8d8f81bcdf5d",
@@ -3240,7 +3240,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/svelte-js/1.0.0/svelte-js.zip",
       "manifestPath": "templates/svelte-js/1.0.0/manifest.json",
       "sha256": "1f6df6b7c29586d4ce9e31714915bc7384df0f2b5f9d46d0ef832ca91e672d5d",
@@ -3314,7 +3314,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/svelte-ts/1.0.0/svelte-ts.zip",
       "manifestPath": "templates/svelte-ts/1.0.0/manifest.json",
       "sha256": "82aa9b7f529cb8ce0e4d505d857b4c7e040e853a2069d27b87c10b57bbb1f182",
@@ -3392,7 +3392,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/vue-ts/1.0.0/vue-ts.zip",
       "manifestPath": "templates/vue-ts/1.0.0/manifest.json",
       "sha256": "1cfa5fb27e324fa2fb7c5ee6a421ffa72e26aab9c6a68be69e3000f5936493c9",
@@ -3463,7 +3463,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/astro-minimal/1.0.0/astro-minimal.zip",
       "manifestPath": "templates/astro-minimal/1.0.0/manifest.json",
       "sha256": "4ba6a14d9e3c110c4c5d0511e1de92ef2500add3c636ff80dc62b73209d879be",
@@ -3538,7 +3538,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/astro-starter/1.0.0/astro-starter.zip",
       "manifestPath": "templates/astro-starter/1.0.0/manifest.json",
       "sha256": "85f7fa05ac12d6c3ebaeed82a413b7d4c8055bd2f8c041e71c066920a7c916a7",
@@ -3620,7 +3620,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/nextjs-genuine-starter/1.0.0/nextjs-genuine-starter.zip",
       "manifestPath": "templates/nextjs-genuine-starter/1.0.0/manifest.json",
       "sha256": "c47b3f395568dbe8ea2230d80e5cb665c50aa1d41f1fda9672e96f687913c24e",
@@ -3700,7 +3700,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/nextjs-pages-router/1.0.0/nextjs-pages-router.zip",
       "manifestPath": "templates/nextjs-pages-router/1.0.0/manifest.json",
       "sha256": "c6f3325bcc9660c84031629900875447b5baf6a8bc3211eb24dd56b62176cdd6",
@@ -3772,7 +3772,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/nuxt-2/1.0.0/nuxt-2.zip",
       "manifestPath": "templates/nuxt-2/1.0.0/manifest.json",
       "sha256": "6de368436afeaa6dc6efd3097a2d6b36f8fc72b00c8be6411e058cf9922a504e",
@@ -3849,7 +3849,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/nuxt-3/1.0.0/nuxt-3.zip",
       "manifestPath": "templates/nuxt-3/1.0.0/manifest.json",
       "sha256": "70673f513e90a42c32c72fae49fa86a6985d7b5958736683e31e5adc51be9055",
@@ -3928,7 +3928,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/quasar-starter/1.0.0/quasar-starter.zip",
       "manifestPath": "templates/quasar-starter/1.0.0/manifest.json",
       "sha256": "0879a3dda808ad51750a00dd7348f8cfd087a7218f0597c6fd693b69ac47d6aa",
@@ -4012,7 +4012,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/remix-starter/1.0.0/remix-starter.zip",
       "manifestPath": "templates/remix-starter/1.0.0/manifest.json",
       "sha256": "170fce1b9f0fd0b01ddea6dee24b57aedc2d06dc4fd921d62c2c01f2fd7cd0e1",
@@ -4090,7 +4090,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/sveltekit-starter/1.0.0/sveltekit-starter.zip",
       "manifestPath": "templates/sveltekit-starter/1.0.0/manifest.json",
       "sha256": "f9345abbbf357b6c2a499169ae010d0f1903679bb07a07d39ec0a8fbf6a22e0e",
@@ -4167,13 +4167,1053 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/webcontainer-api-starter/1.0.0/webcontainer-api-starter.zip",
       "manifestPath": "templates/webcontainer-api-starter/1.0.0/manifest.json",
       "sha256": "74740b3b51f8f92f642789053111393f73427e24f2a8a63ae750d78baae7e29b",
       "archiveSize": 10932,
       "uncompressedSize": 39765,
       "fileCount": 9,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-angular",
+    "aliases": [
+      "ns-ng",
+      "ns-angular",
+      "nativescript-ng"
+    ],
+    "name": "NativeScript (Angular)",
+    "title": "NativeScript Mobile (Angular)",
+    "description": "NativeScript 9 + Angular mobile starter with NativeScriptRouterModule, DI state service, and native iOS/Android views.",
+    "kind": "starter",
+    "framework": "nativescript",
+    "language": "TypeScript",
+    "languageVariant": "NativeScript 9 + Angular",
+    "variants": [
+      "JavaScript",
+      "TypeScript",
+      "Angular",
+      "Vue",
+      "Svelte",
+      "React"
+    ],
+    "variantGroup": "nativescript-mobile",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/app/home/home.component.ts",
+    "dependencies": {
+      "@angular/animations": "~22.0.0",
+      "@angular/common": "~22.0.0",
+      "@angular/compiler": "~22.0.0",
+      "@angular/core": "~22.0.0",
+      "@angular/forms": "~22.0.0",
+      "@angular/platform-browser": "~22.0.0",
+      "@angular/router": "~22.0.0",
+      "@nativescript/angular": "~22.0.0",
+      "@nativescript/core": "~9.1.0",
+      "rxjs": "~7.8.0",
+      "zone.js": "~0.16.0"
+    },
+    "devDependencies": {
+      "@angular/compiler-cli": "~22.0.0",
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.25",
+      "@ngtools/webpack": "~22.0.0",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "nativescript",
+    "iconKey": "nativescript",
+    "badge": "Native Only · Angular",
+    "tags": [
+      "nativescript",
+      "angular",
+      "mobile",
+      "android",
+      "ios",
+      "typescript"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native mobile Angular project (Edit-Only in browser). Requires local NativeScript CLI, Android SDK, or macOS + Xcode.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-angular/1.0.0/nativescript-angular.zip",
+      "manifestPath": "templates/nativescript-angular/1.0.0/manifest.json",
+      "sha256": "e0ddedeeaeeef9efcec99c034bda127da247110710489e9e4b5be61ada6cbc63",
+      "archiveSize": 48304,
+      "uncompressedSize": 183028,
+      "fileCount": 22,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-js",
+    "aliases": [
+      "nativescript",
+      "ns-js",
+      "nativescript-javascript"
+    ],
+    "name": "NativeScript (JavaScript)",
+    "title": "NativeScript Mobile (JavaScript)",
+    "description": "NativeScript 9 mobile starter in plain JavaScript with XML views, Frame navigation, Observable state, and Android/iOS config.",
+    "kind": "starter",
+    "framework": "nativescript",
+    "language": "JavaScript",
+    "languageVariant": "NativeScript 9 + JavaScript",
+    "variants": [
+      "JavaScript",
+      "TypeScript",
+      "Angular",
+      "Vue",
+      "Svelte",
+      "React"
+    ],
+    "variantGroup": "nativescript-mobile",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "app/main-page.js",
+    "dependencies": {
+      "@nativescript/core": "~9.1.0",
+      "@nativescript/theme": "^3.1.0"
+    },
+    "devDependencies": {
+      "@nativescript/webpack": "~5.0.25"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "nativescript",
+    "iconKey": "nativescript",
+    "badge": "Native Only · Mobile",
+    "tags": [
+      "nativescript",
+      "mobile",
+      "android",
+      "ios",
+      "javascript",
+      "xml"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native mobile project (Edit-Only in browser). Requires local NativeScript CLI, Android SDK (JDK + API 23+), or macOS + Xcode for native builds and simulators.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-js/1.0.0/nativescript-js.zip",
+      "manifestPath": "templates/nativescript-js/1.0.0/manifest.json",
+      "sha256": "4accc76ede96dbe076f22fb602cd16b82728e0390a10f3a07ae77d9e7547fe78",
+      "archiveSize": 45422,
+      "uncompressedSize": 176979,
+      "fileCount": 19,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-react",
+    "aliases": [
+      "ns-react",
+      "react-nativescript"
+    ],
+    "name": "NativeScript (React)",
+    "title": "NativeScript Mobile (React NativeScript)",
+    "description": "NativeScript mobile starter powered by react-nativescript and react-nativescript-navigation with React Context state.",
+    "kind": "starter",
+    "framework": "nativescript",
+    "language": "TypeScript",
+    "languageVariant": "NativeScript + React",
+    "variants": [
+      "JavaScript",
+      "TypeScript",
+      "Angular",
+      "Vue",
+      "Svelte",
+      "React"
+    ],
+    "variantGroup": "nativescript-mobile",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "react",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/components/ScreenOne.tsx",
+    "dependencies": {
+      "@nativescript/core": "~9.1.0",
+      "react": "^18.2.0",
+      "react-nativescript": "^5.0.0",
+      "react-nativescript-navigation": "^5.0.0"
+    },
+    "devDependencies": {
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.28",
+      "@types/react": "npm:types-react-without-jsx-intrinsics@^18.0.17",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "nativescript",
+    "iconKey": "nativescript",
+    "badge": "Native Only · React",
+    "tags": [
+      "nativescript",
+      "react",
+      "react-nativescript",
+      "mobile",
+      "android",
+      "ios"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native mobile React NativeScript project (Edit-Only in browser). Requires local NativeScript CLI, Android SDK, or macOS + Xcode.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-react/1.0.0/nativescript-react.zip",
+      "manifestPath": "templates/nativescript-react/1.0.0/manifest.json",
+      "sha256": "a92f5003c5bc4e8b6668d82e4e814bdd9ec37dfdd0fc1fb220702618f0914c3d",
+      "archiveSize": 46275,
+      "uncompressedSize": 174827,
+      "fileCount": 19,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-svelte",
+    "aliases": [
+      "ns-svelte",
+      "svelte-native"
+    ],
+    "name": "NativeScript (Svelte)",
+    "title": "NativeScript Mobile (Svelte Native)",
+    "description": "NativeScript mobile starter powered by @nativescript-community/svelte-native with Svelte stores, native UI tags, and screen navigation.",
+    "kind": "starter",
+    "framework": "nativescript",
+    "language": "TypeScript",
+    "languageVariant": "NativeScript + Svelte Native",
+    "variants": [
+      "JavaScript",
+      "TypeScript",
+      "Angular",
+      "Vue",
+      "Svelte",
+      "React"
+    ],
+    "variantGroup": "nativescript-mobile",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/App.svelte",
+    "dependencies": {
+      "@nativescript-community/svelte-native": "~1.0.30",
+      "@nativescript/core": "~9.1.0"
+    },
+    "devDependencies": {
+      "@nativescript-community/svelte-native-preprocessor": "^1.0.1",
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.28",
+      "@types/node": "^20.0.0",
+      "svelte": "~4.2.20",
+      "svelte-loader": "^3.2.4",
+      "svelte-preprocess": "^6.0.3",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "nativescript",
+    "iconKey": "nativescript",
+    "badge": "Native Only · Svelte",
+    "tags": [
+      "nativescript",
+      "svelte",
+      "svelte-native",
+      "mobile",
+      "android",
+      "ios"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native mobile Svelte Native project (Edit-Only in browser). Requires local NativeScript CLI, Android SDK, or macOS + Xcode.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-svelte/1.0.0/nativescript-svelte.zip",
+      "manifestPath": "templates/nativescript-svelte/1.0.0/manifest.json",
+      "sha256": "62231afc721e6533ec054ab5a059d78b92b417c1b9feb9249d16c52907c77acd",
+      "archiveSize": 45925,
+      "uncompressedSize": 175855,
+      "fileCount": 19,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-ts",
+    "aliases": [
+      "ns-ts",
+      "nativescript-typescript"
+    ],
+    "name": "NativeScript (TypeScript)",
+    "title": "NativeScript Mobile (TypeScript)",
+    "description": "NativeScript 9 TypeScript starter with typed Observable view models, XML layouts, Frame navigation, and native Android/iOS config.",
+    "kind": "starter",
+    "framework": "nativescript",
+    "language": "TypeScript",
+    "languageVariant": "NativeScript 9 + TypeScript",
+    "variants": [
+      "JavaScript",
+      "TypeScript",
+      "Angular",
+      "Vue",
+      "Svelte",
+      "React"
+    ],
+    "variantGroup": "nativescript-mobile",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/main-page.ts",
+    "dependencies": {
+      "@nativescript/core": "~9.1.0",
+      "@nativescript/theme": "^3.1.0"
+    },
+    "devDependencies": {
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.25",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "nativescript",
+    "iconKey": "nativescript",
+    "badge": "Native Only · Mobile",
+    "tags": [
+      "nativescript",
+      "mobile",
+      "android",
+      "ios",
+      "typescript",
+      "xml"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native mobile project (Edit-Only in browser). Requires local NativeScript CLI, Android SDK (JDK + API 23+), or macOS + Xcode for native builds and simulators.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-ts/1.0.0/nativescript-ts.zip",
+      "manifestPath": "templates/nativescript-ts/1.0.0/manifest.json",
+      "sha256": "737e0bb069ba81123ac04c627d2ddcad8b39c533c7131fe1ea4a4123a662e131",
+      "archiveSize": 44206,
+      "uncompressedSize": 166615,
+      "fileCount": 21,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-visionos-angular",
+    "aliases": [
+      "ns-vision-ng",
+      "nativescript-visionos-ng"
+    ],
+    "name": "NativeScript + visionOS (Angular)",
+    "title": "NativeScript visionOS (Angular)",
+    "description": "NativeScript 9 + @nativescript/visionos + Angular starter with spatial SwiftUI lifecycle, router navigation, and reactive RxJS state.",
+    "kind": "starter",
+    "framework": "nativescript-visionos",
+    "language": "TypeScript",
+    "languageVariant": "visionOS + Angular",
+    "variants": [
+      "TypeScript",
+      "Angular",
+      "React",
+      "SolidJS",
+      "Svelte",
+      "Vue"
+    ],
+    "variantGroup": "nativescript-visionos",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/app/spatial/spatial.component.ts",
+    "dependencies": {
+      "@angular/animations": "~22.0.0",
+      "@angular/common": "~22.0.0",
+      "@angular/compiler": "~22.0.0",
+      "@angular/core": "~22.0.0",
+      "@angular/forms": "~22.0.0",
+      "@angular/platform-browser": "~22.0.0",
+      "@angular/router": "~22.0.0",
+      "@nativescript/angular": "~22.0.0",
+      "@nativescript/core": "~9.1.0",
+      "@nativescript/visionos": "~9.1.1",
+      "rxjs": "~7.8.0",
+      "zone.js": "~0.16.0"
+    },
+    "devDependencies": {
+      "@angular/compiler-cli": "~22.0.0",
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.25",
+      "@ngtools/webpack": "~22.0.0",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "visionos",
+    "iconKey": "visionos",
+    "badge": "Native Only · visionOS",
+    "tags": [
+      "nativescript",
+      "visionos",
+      "angular",
+      "spatial",
+      "vision-pro",
+      "vr"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native Apple visionOS Angular project (Edit-Only in browser). Requires macOS, Xcode 15.2+, visionOS SDK, and NativeScript CLI 8.7+ (`ns run vision --no-hmr`).",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-visionos-angular/1.0.0/nativescript-visionos-angular.zip",
+      "manifestPath": "templates/nativescript-visionos-angular/1.0.0/manifest.json",
+      "sha256": "67165783efa23092a2255e0558fb7a0d29eb53b8db922e1398e7c60937a2f991",
+      "archiveSize": 47130,
+      "uncompressedSize": 181705,
+      "fileCount": 19,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-visionos-react",
+    "aliases": [
+      "ns-vision-react"
+    ],
+    "name": "NativeScript + visionOS (React)",
+    "title": "NativeScript visionOS (React)",
+    "description": "NativeScript 9 + @nativescript/visionos + react-nativescript starter with spatial SwiftUI lifecycle and React navigation.",
+    "kind": "starter",
+    "framework": "nativescript-visionos",
+    "language": "TypeScript",
+    "languageVariant": "visionOS + React",
+    "variants": [
+      "TypeScript",
+      "Angular",
+      "React",
+      "SolidJS",
+      "Svelte",
+      "Vue"
+    ],
+    "variantGroup": "nativescript-visionos",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "react",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/components/SpatialHome.tsx",
+    "dependencies": {
+      "@nativescript/core": "~9.1.0",
+      "@nativescript/visionos": "~9.1.1",
+      "react": "^18.2.0",
+      "react-nativescript": "^5.0.0",
+      "react-nativescript-navigation": "^5.0.0"
+    },
+    "devDependencies": {
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.25",
+      "@types/react": "npm:types-react-without-jsx-intrinsics@^18.0.17",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "visionos",
+    "iconKey": "visionos",
+    "badge": "Native Only · visionOS",
+    "tags": [
+      "nativescript",
+      "visionos",
+      "react",
+      "spatial",
+      "vision-pro",
+      "vr"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native Apple visionOS React project (Edit-Only in browser). Requires macOS, Xcode 15.2+, visionOS SDK, and NativeScript CLI 8.7+ (`ns run vision --no-hmr`).",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-visionos-react/1.0.0/nativescript-visionos-react.zip",
+      "manifestPath": "templates/nativescript-visionos-react/1.0.0/manifest.json",
+      "sha256": "10592644159deacfb5bae479ca5400f7a303c6a76ddc0832226c157ac75b0733",
+      "archiveSize": 46018,
+      "uncompressedSize": 174636,
+      "fileCount": 18,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-visionos-solid",
+    "aliases": [
+      "ns-vision-solid"
+    ],
+    "name": "NativeScript + visionOS (SolidJS)",
+    "title": "NativeScript visionOS (SolidJS)",
+    "description": "NativeScript 9 + @nativescript/visionos + @nativescript-community/solid-js starter with dominative elements, Solid signals, and spatial SwiftUI scenes.",
+    "kind": "starter",
+    "framework": "nativescript-visionos",
+    "language": "TypeScript",
+    "languageVariant": "visionOS + SolidJS",
+    "variants": [
+      "TypeScript",
+      "Angular",
+      "React",
+      "SolidJS",
+      "Svelte",
+      "Vue"
+    ],
+    "variantGroup": "nativescript-visionos",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/routes/home.tsx",
+    "dependencies": {
+      "@nativescript-community/solid-js": "^2.0.0",
+      "@nativescript/core": "~9.1.0",
+      "@nativescript/visionos": "~9.1.1",
+      "@solidjs/universal": "^2.0.0",
+      "dominative": "^0.1.3",
+      "solid-js": "^2.0.0",
+      "undom-ng": "^1.1.2"
+    },
+    "devDependencies": {
+      "@babel/core": "^7.24.4",
+      "@babel/preset-env": "^7.24.4",
+      "@babel/preset-typescript": "^7.24.1",
+      "@nativescript-dom/core-types": "~1.0.32",
+      "@nativescript-dom/solidjs-types": "~1.0.25",
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.25",
+      "@solidjs/babel-plugin": "^2.0.0",
+      "babel-loader": "^9.1.3",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "visionos",
+    "iconKey": "visionos",
+    "badge": "Native Only · visionOS",
+    "tags": [
+      "nativescript",
+      "visionos",
+      "solid",
+      "solidjs",
+      "dominative",
+      "spatial",
+      "vr"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native Apple visionOS SolidJS project (Edit-Only in browser). Requires macOS, Xcode 15.2+, visionOS SDK, and NativeScript CLI 8.7+ (`ns run vision --no-hmr`).",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-visionos-solid/1.0.0/nativescript-visionos-solid.zip",
+      "manifestPath": "templates/nativescript-visionos-solid/1.0.0/manifest.json",
+      "sha256": "1fc49eed8b7e5510ea44ebbd67952348912fa22f9e793387533e5815cef66021",
+      "archiveSize": 57114,
+      "uncompressedSize": 242920,
+      "fileCount": 17,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-visionos-svelte",
+    "aliases": [
+      "ns-vision-svelte"
+    ],
+    "name": "NativeScript + visionOS (Svelte)",
+    "title": "NativeScript visionOS (Svelte Native)",
+    "description": "NativeScript 9 + @nativescript/visionos + Svelte Native starter with SwiftUI window scenes, Svelte stores, and spatial navigation.",
+    "kind": "starter",
+    "framework": "nativescript-visionos",
+    "language": "TypeScript",
+    "languageVariant": "visionOS + Svelte",
+    "variants": [
+      "TypeScript",
+      "Angular",
+      "React",
+      "SolidJS",
+      "Svelte",
+      "Vue"
+    ],
+    "variantGroup": "nativescript-visionos",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/App.svelte",
+    "dependencies": {
+      "@nativescript-community/svelte-native": "~1.0.29",
+      "@nativescript/core": "~9.1.0",
+      "@nativescript/visionos": "~9.1.1"
+    },
+    "devDependencies": {
+      "@nativescript-community/svelte-native-preprocessor": "^1.0.1",
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.25",
+      "@types/node": "^20.0.0",
+      "svelte": "~4.2.20",
+      "svelte-loader": "^3.2.4",
+      "svelte-preprocess": "^6.0.3",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "visionos",
+    "iconKey": "visionos",
+    "badge": "Native Only · visionOS",
+    "tags": [
+      "nativescript",
+      "visionos",
+      "svelte",
+      "svelte-native",
+      "spatial",
+      "vr"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native Apple visionOS Svelte project (Edit-Only in browser). Requires macOS, Xcode 15.2+, visionOS SDK, and NativeScript CLI 8.7+ (`ns run vision --no-hmr`).",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-visionos-svelte/1.0.0/nativescript-visionos-svelte.zip",
+      "manifestPath": "templates/nativescript-visionos-svelte/1.0.0/manifest.json",
+      "sha256": "1179dec58569cc46480c8615ee79e91de66a2be7e3b3096b70816bcff904f9c8",
+      "archiveSize": 45722,
+      "uncompressedSize": 175820,
+      "fileCount": 18,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-visionos-ts",
+    "aliases": [
+      "ns-vision",
+      "ns-visionos",
+      "nativescript-visionos"
+    ],
+    "name": "NativeScript + visionOS (TypeScript)",
+    "title": "NativeScript visionOS (TypeScript)",
+    "description": "NativeScript 9 + @nativescript/visionos TypeScript starter with SwiftUI NativeScriptApp lifecycle, spatial window scenes, and glassmorphic layout.",
+    "kind": "starter",
+    "framework": "nativescript-visionos",
+    "language": "TypeScript",
+    "languageVariant": "visionOS + TypeScript",
+    "variants": [
+      "TypeScript",
+      "Angular",
+      "React",
+      "SolidJS",
+      "Svelte",
+      "Vue"
+    ],
+    "variantGroup": "nativescript-visionos",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/main-page.ts",
+    "dependencies": {
+      "@nativescript/core": "~9.1.0",
+      "@nativescript/visionos": "~9.1.1"
+    },
+    "devDependencies": {
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.25",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "visionos",
+    "iconKey": "visionos",
+    "badge": "Native Only · visionOS",
+    "tags": [
+      "nativescript",
+      "visionos",
+      "vision-pro",
+      "spatial",
+      "swiftui",
+      "vr",
+      "typescript"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native Apple visionOS project (Edit-Only in browser). Requires macOS, Xcode 15.2+, visionOS SDK, Vision Pro Simulator, and NativeScript CLI 8.7+ (`ns run vision --no-hmr`).",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-visionos-ts/1.0.0/nativescript-visionos-ts.zip",
+      "manifestPath": "templates/nativescript-visionos-ts/1.0.0/manifest.json",
+      "sha256": "956551ac4f3668f53ac06876f35d1cb74576946d6231b54cb32f26f6ea5ddf13",
+      "archiveSize": 44538,
+      "uncompressedSize": 166674,
+      "fileCount": 22,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-visionos-vue",
+    "aliases": [
+      "ns-vision-vue"
+    ],
+    "name": "NativeScript + visionOS (Vue 3)",
+    "title": "NativeScript visionOS (Vue 3)",
+    "description": "NativeScript 9 + @nativescript/visionos + Vue 3 starter with SwiftUI window scenes, $navigateTo routing, and spatial UI styling.",
+    "kind": "starter",
+    "framework": "nativescript-visionos",
+    "language": "TypeScript",
+    "languageVariant": "visionOS + Vue 3",
+    "variants": [
+      "TypeScript",
+      "Angular",
+      "React",
+      "SolidJS",
+      "Svelte",
+      "Vue"
+    ],
+    "variantGroup": "nativescript-visionos",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "vue",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/components/Home.vue",
+    "dependencies": {
+      "@nativescript/core": "~9.1.0",
+      "@nativescript/visionos": "~9.1.1",
+      "nativescript-vue": "^3.1.2"
+    },
+    "devDependencies": {
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.25",
+      "@types/node": "^20.0.0",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "visionos",
+    "iconKey": "visionos",
+    "badge": "Native Only · visionOS",
+    "tags": [
+      "nativescript",
+      "visionos",
+      "vue",
+      "vue3",
+      "spatial",
+      "vision-pro",
+      "vr"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native Apple visionOS Vue 3 project (Edit-Only in browser). Requires macOS, Xcode 15.2+, visionOS SDK, and NativeScript CLI 8.7+ (`ns run vision --no-hmr`).",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-visionos-vue/1.0.0/nativescript-visionos-vue.zip",
+      "manifestPath": "templates/nativescript-visionos-vue/1.0.0/manifest.json",
+      "sha256": "b104f3fc27c2c78dde130de6223d947c0bf7b00be9bf33a19e9b212ac975009c",
+      "archiveSize": 44039,
+      "uncompressedSize": 166523,
+      "fileCount": 18,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nativescript-vue",
+    "aliases": [
+      "ns-vue",
+      "nativescript-vue3"
+    ],
+    "name": "NativeScript (Vue 3)",
+    "title": "NativeScript Mobile (Vue 3)",
+    "description": "NativeScript 9 + Vue 3 starter using nativescript-vue 3.1, <script setup>, $navigateTo routing, and reactive composable state.",
+    "kind": "starter",
+    "framework": "nativescript",
+    "language": "TypeScript",
+    "languageVariant": "NativeScript 9 + Vue 3",
+    "variants": [
+      "JavaScript",
+      "TypeScript",
+      "Angular",
+      "Vue",
+      "Svelte",
+      "React"
+    ],
+    "variantGroup": "nativescript-mobile",
+    "category": "plain",
+    "categories": [
+      "Mobile/VR"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "native_only",
+    "verificationStatus": "unsupported",
+    "runtimeType": "native-toolchain",
+    "projectType": "vue",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/components/Home.vue",
+    "dependencies": {
+      "@nativescript/core": "~9.1.0",
+      "nativescript-vue": "^3.1.2"
+    },
+    "devDependencies": {
+      "@nativescript/types": "~9.0.0",
+      "@nativescript/webpack": "~5.0.31",
+      "@types/node": "^20.0.0",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "nativescript",
+    "iconKey": "nativescript",
+    "badge": "Native Only · Vue 3",
+    "tags": [
+      "nativescript",
+      "vue",
+      "vue3",
+      "mobile",
+      "android",
+      "ios"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Native mobile Vue 3 project (Edit-Only in browser). Requires local NativeScript CLI, Android SDK, or macOS + Xcode.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
+      "archivePath": "templates/nativescript-vue/1.0.0/nativescript-vue.zip",
+      "manifestPath": "templates/nativescript-vue/1.0.0/manifest.json",
+      "sha256": "2e01c26f5be20d8032f1e7abfc04d8f9d996555ef7db6203346cdf3948bfcb9c",
+      "archiveSize": 43932,
+      "uncompressedSize": 166184,
+      "fileCount": 18,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -4236,7 +5276,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/node-blank/1.0.0/node-blank.zip",
       "manifestPath": "templates/node-blank/1.0.0/manifest.json",
       "sha256": "bd10e226a4135f53022cecf8de531183878aaa44f6ab686ab59ac2ed13e76f24",
@@ -4307,7 +5347,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/node-nodemon/1.0.0/node-nodemon.zip",
       "manifestPath": "templates/node-nodemon/1.0.0/manifest.json",
       "sha256": "c7af99f2877fb0370e676eb8f49ed1b9000b22eda1ea14aa97c145f6ee4680c5",
@@ -4381,7 +5421,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/rxjs-starter/1.0.0/rxjs-starter.zip",
       "manifestPath": "templates/rxjs-starter/1.0.0/manifest.json",
       "sha256": "9db5ef6df7766a75f8724f9c38d85e72388619ecf069a4085430cccb915efb79",
@@ -4453,7 +5493,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/vanilla-js/1.0.0/vanilla-js.zip",
       "manifestPath": "templates/vanilla-js/1.0.0/manifest.json",
       "sha256": "1c34a9b3af1201acab5923e069848b6463eb1ddfbf42d41c636eeffbe3f347fb",
@@ -4527,7 +5567,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/vanilla-ts/1.0.0/vanilla-ts.zip",
       "manifestPath": "templates/vanilla-ts/1.0.0/manifest.json",
       "sha256": "bb3239957de2db561cc02b05dd89f5653d3c738453c80deb825e47a8dd28129a",
@@ -4598,7 +5638,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/vitest-starter/1.0.0/vitest-starter.zip",
       "manifestPath": "templates/vitest-starter/1.0.0/manifest.json",
       "sha256": "a338a957aba6300409429bf9ee6e68be21807bccc9af371998a04f22760dbe70",
@@ -4674,7 +5714,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "1f34e7c1852e4098896aa3eaaf71cee6aa5f0756",
+      "commitSha": "6280e456a48f99ce2ffe166831375bd36ee52737",
       "archivePath": "templates/webpack-starter/1.0.0/webpack-starter.zip",
       "manifestPath": "templates/webpack-starter/1.0.0/manifest.json",
       "sha256": "2f3fdf8d624549df20fc75796e8815c1a4542d767f43ed5f35205ec525521ad8",

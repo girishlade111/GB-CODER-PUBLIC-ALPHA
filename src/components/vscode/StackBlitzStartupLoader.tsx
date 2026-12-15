@@ -85,6 +85,8 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   const isReady = stage === 'ready';
   const isError = stage === 'error';
 
+  const isNonRecoverableError = isError && runtimeError?.recoverable === false;
+
   const isWorking = isBooting || isMounting || isInstalling || isStarting || operationPending;
 
   // Step state calculations
@@ -141,6 +143,8 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
       <h2 className="text-[13px] font-semibold text-[#cccccc] tracking-normal">
         {isReady
           ? 'Development Server Live'
+          : isNonRecoverableError
+          ? 'Native / Edit-Only Workspace'
           : isError
           ? 'WebContainer Runtime Notice'
           : isStarting
@@ -283,7 +287,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
 
       {/* VS Code Native Action Buttons */}
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-        {onStartDevServer && !isReady && !isStarting && !isInstalling && (
+        {!isNonRecoverableError && onStartDevServer && !isReady && !isStarting && !isInstalling && (
           <button
             type="button"
             onClick={onStartDevServer}
@@ -295,7 +299,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             Start Dev Server
           </button>
         )}
-        {onInstallDependencies && !isReady && !isStarting && !isInstalling && (
+        {!isNonRecoverableError && onInstallDependencies && !isReady && !isStarting && !isInstalling && (
           <button
             type="button"
             onClick={onInstallDependencies}
@@ -307,7 +311,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             Install Dependencies
           </button>
         )}
-        {onRetryInstall && isError && errorPhase === 'install' && (
+        {!isNonRecoverableError && onRetryInstall && isError && errorPhase === 'install' && (
           <button
             type="button"
             onClick={onRetryInstall}
@@ -319,7 +323,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             Retry Installation
           </button>
         )}
-        {onRestart && (
+        {!isNonRecoverableError && onRestart && (
           <button
             type="button"
             onClick={onRestart}
@@ -343,6 +347,14 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
           </button>
         )}
       </div>
+      {isNonRecoverableError && (
+        <p
+          className="mt-3 max-w-sm text-[10.5px] leading-relaxed text-[#999999]"
+          data-testid="edit-only-capabilities-note"
+        >
+          Source editing, project persistence, ZIP export, and Git workflows remain active.
+        </p>
+      )}
     </div>
   );
 };

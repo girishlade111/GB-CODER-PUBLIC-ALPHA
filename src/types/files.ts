@@ -60,7 +60,10 @@ export const PLAIN_PATHS = [PLAIN_HTML_PATH, PLAIN_CSS_PATH, PLAIN_JS_PATH] as c
 const EXTENSION_LANGUAGE: Record<string, FileLanguage> = {
   html: 'html',
   htm: 'html',
+  xml: 'html',
+  plist: 'html',
   css: 'css',
+  scss: 'css',
   js: 'javascript',
   mjs: 'javascript',
   cjs: 'javascript',
@@ -73,9 +76,9 @@ const EXTENSION_LANGUAGE: Record<string, FileLanguage> = {
 
 /** File extensions the user is allowed to create, per project type. */
 export const ALLOWED_EXTENSIONS: Record<ProjectType, string[]> = {
-  plain: ['html', 'css', 'js', 'mjs', 'cjs', 'ts', 'mts', 'json', 'astro', 'svelte', 'md', 'mdx', 'njk', 'svg'],
-  react: ['jsx', 'tsx', 'js', 'ts', 'mjs', 'cjs', 'mts', 'css', 'json', 'html', 'md', 'mdx', 'svg'],
-  vue: ['vue', 'js', 'ts', 'mjs', 'cjs', 'mts', 'css', 'json', 'html', 'md', 'mdx', 'svg'],
+  plain: ['html', 'css', 'scss', 'js', 'mjs', 'cjs', 'ts', 'mts', 'json', 'astro', 'svelte', 'md', 'mdx', 'njk', 'svg', 'xml', 'plist', 'swift', 'gradle', 'xcconfig', 'entitlements'],
+  react: ['jsx', 'tsx', 'js', 'ts', 'mjs', 'cjs', 'mts', 'css', 'scss', 'json', 'html', 'md', 'mdx', 'svg', 'xml', 'plist', 'swift', 'gradle', 'xcconfig', 'entitlements'],
+  vue: ['vue', 'js', 'ts', 'mjs', 'cjs', 'mts', 'css', 'scss', 'json', 'html', 'md', 'mdx', 'svg', 'xml', 'plist', 'swift', 'gradle', 'xcconfig', 'entitlements'],
 };
 
 export const getExtension = (path: string): string => {

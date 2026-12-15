@@ -75,6 +75,8 @@ export type TemplateFramework =
   | 'tresjs'
   | 'remotion'
   | 'gsap'
+  | 'nativescript'
+  | 'nativescript-visionos'
   | 'qwik'
   | 'solid'
   | 'ember'
@@ -100,6 +102,7 @@ export type TemplateSupportStatus =
   | 'ready'
   | 'experimental'
   | 'client_simulated'
+  | 'native_only'
   | 'planned_phase_1e'
   | 'planned_phase_1f'
   | 'deprecated';
@@ -115,6 +118,7 @@ export type TemplateVerificationStatus =
 export type TemplateRuntimeType =
   | 'webcontainer'
   | 'client-simulated'
+  | 'native-toolchain'
   | 'planned';
 
 export type TemplateKind = 'starter' | 'website';
@@ -142,6 +146,8 @@ export type TemplateIconKey =
   | 'tresjs'
   | 'remotion'
   | 'gsap'
+  | 'nativescript'
+  | 'visionos'
   | 'node'
   | 'globe'
   | 'layout'

@@ -11,6 +11,7 @@ import {
   Database,
   FileCode2,
   FilePlus2,
+  Glasses,
   Globe,
   Layers,
   LayoutTemplate,
@@ -19,6 +20,7 @@ import {
   Server,
   Shapes,
   ShoppingBag,
+  Smartphone,
   Sparkles,
   Terminal,
   Triangle,
@@ -223,6 +225,10 @@ export const renderStarterIcon = (
       return <Clapperboard className={className} aria-hidden />;
     case 'gsap':
       return <Sparkles className={className} aria-hidden />;
+    case 'nativescript':
+      return <Smartphone className={className} aria-hidden />;
+    case 'visionos':
+      return <Glasses className={className} aria-hidden />;
     case 'angular':
     case 'blocks':
       return <Blocks className={className} aria-hidden />;

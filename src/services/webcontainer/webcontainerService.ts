@@ -481,15 +481,29 @@ console.log(\`
     } catch {}
   }
 
+  const isNativeScriptProject = Boolean(
+    pkgDeps['@nativescript/core'] ||
+      pkgDeps['@nativescript/visionos'] ||
+      pkgDeps['@nativescript/angular'] ||
+      pkgDeps['nativescript-vue'] ||
+      pkgDeps['@nativescript-community/svelte-native'] ||
+      pkgDeps['react-nativescript'] ||
+      pkgDeps['@nativescript-community/solid-js'] ||
+      root['nativescript.config.ts'] ||
+      root['nativescript.config.js'],
+  );
+
   // Ensure framework Vite projects have index.html and vite.config.js entry points for Vite dev server
   const isReactProject =
-    projectType === 'react' ||
-    files.some((f) => /\.(jsx|tsx)$/i.test(f.path) || f.content?.includes('react'));
+    !isNativeScriptProject &&
+    (projectType === 'react' ||
+      files.some((f) => /\.(jsx|tsx)$/i.test(f.path) || f.content?.includes('react')));
   const isVueProject =
-    projectType === 'vue' ||
-    files.some((f) => /\.vue$/i.test(f.path) || f.content?.includes('vue'));
+    !isNativeScriptProject &&
+    (projectType === 'vue' ||
+      files.some((f) => /\.vue$/i.test(f.path) || f.content?.includes('vue')));
 
-  if (!root['index.html'] && files.length > 0) {
+  if (!isNativeScriptProject && !root['index.html'] && files.length > 0) {
     if (isReactProject) {
       const match = files.find((f) => /^(src\/)?(main|index)\.(jsx|tsx|js|ts)$/i.test(f.path.replace(/\\/g, '/').replace(/^\/+/, '')));
       let entryFile: string | null = null;
@@ -576,7 +590,7 @@ console.log(\`
     }
   }
 
-  if (!root['vite.config.js'] && !root['vite.config.ts'] && files.length > 0) {
+  if (!isNativeScriptProject && !root['vite.config.js'] && !root['vite.config.ts'] && files.length > 0) {
     if (isReactProject) {
       const hasReactPlugin = Boolean(pkgDeps['@vitejs/plugin-react'] || pkgDeps['@vitejs/plugin-react-swc']);
       if (hasReactPlugin) {

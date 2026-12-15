@@ -34,6 +34,8 @@ export type FrameworkId =
   | 'ladle'
   | 'tresjs'
   | 'remotion'
+  | 'nativescript'
+  | 'nativescript-visionos'
   | 'express'
   | 'node-cli'
   | 'unknown';
@@ -234,6 +236,8 @@ export const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
   ladle: 'Ladle',
   tresjs: 'TresJS (Vue + Three.js)',
   remotion: 'Remotion (React Video)',
+  nativescript: 'NativeScript (Mobile)',
+  'nativescript-visionos': 'NativeScript + visionOS',
   express: 'Express / Node.js',
   'node-cli': 'Node.js CLI',
   unknown: 'Web Project',
@@ -424,6 +428,22 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
     recommendedEditor: 'vscode',
     defaultPort: 5173,
   },
+  nativescript: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: false,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 0,
+  },
+  'nativescript-visionos': {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: false,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 0,
+  },
   express: {
     supportsSSR: false,
     supportsAPI: true,
@@ -538,6 +558,12 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const hasLadleConfig = lowerPaths.some((p) => /^\.ladle\/config\.(js|mjs|ts)$/i.test(p));
   if (hasLadleConfig) configFiles.push('.ladle/config');
 
+  const hasNativeScriptConfig = lowerPaths.some((p) => /^nativescript\.config\.(ts|js|mjs)$/i.test(p));
+  if (hasNativeScriptConfig) configFiles.push('nativescript.config');
+
+  const hasVisionOSResources = lowerPaths.some((p) => /(^|\/)app_resources\/visionos\//i.test(p));
+  if (hasVisionOSResources) configFiles.push('App_Resources/visionOS');
+
   const hasTsConfig = lowerPaths.includes('tsconfig.json');
   if (hasTsConfig) configFiles.push('tsconfig.json');
 
@@ -576,6 +602,20 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const isTresJs = depNames.includes('@tresjs/core');
   const isRemotion = depNames.includes('remotion') || depNames.includes('@remotion/player');
   const hasGsap = depNames.includes('gsap') || depNames.includes('@gsap/react');
+
+  // NATIVESCRIPT (MOBILE & VISIONOS)
+  const hasNativeScriptDep =
+    depNames.includes('@nativescript/core') ||
+    depNames.includes('@nativescript/angular') ||
+    depNames.includes('nativescript-vue') ||
+    depNames.includes('@nativescript-community/svelte-native') ||
+    depNames.includes('svelte-native') ||
+    depNames.includes('react-nativescript') ||
+    depNames.includes('@nativescript-community/solid-js') ||
+    depNames.includes('@nativescript/visionos');
+  const isNativeScript = hasNativeScriptDep || hasNativeScriptConfig;
+  const isNativeScriptVisionOS =
+    isNativeScript && (depNames.includes('@nativescript/visionos') || hasVisionOSResources);
 
   // ANGULAR
   const hasAngularDep = depNames.some((d) => d.startsWith('@angular/'));
@@ -757,7 +797,65 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   let projectType: ProjectType = 'plain';
   let requiresAdvancedMode = false;
 
-  if (isNextJs) {
+  if (isNativeScriptVisionOS) {
+    primaryFramework = 'nativescript-visionos';
+    displayName = 'NativeScript + visionOS';
+    technologies.push('nativescript', 'visionos');
+    if (depNames.includes('@nativescript/angular')) technologies.push('angular');
+    if (depNames.includes('nativescript-vue')) technologies.push('vue');
+    if (depNames.includes('@nativescript-community/svelte-native') || depNames.includes('svelte-native')) {
+      technologies.push('svelte');
+    }
+    if (depNames.includes('react-nativescript')) technologies.push('react');
+    if (depNames.includes('@nativescript-community/solid-js')) technologies.push('solid');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts', '.tsx'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'unsupported';
+    projectType = depNames.includes('nativescript-vue')
+      ? 'vue'
+      : depNames.includes('react-nativescript')
+        ? 'react'
+        : 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'NativeScript + visionOS project',
+      detail: hasVisionOSResources
+        ? '@nativescript/visionos with App_Resources/visionOS SwiftUI entry'
+        : '@nativescript/visionos dependency',
+    });
+    warnings.push(
+      'NativeScript + visionOS requires macOS, Xcode 15.2+, visionOS SDK, Vision Pro Simulator, and NativeScript CLI (`ns run vision --no-hmr`). Opened in VS Code edit-only mode.',
+    );
+  } else if (isNativeScript) {
+    primaryFramework = 'nativescript';
+    displayName = 'NativeScript (Mobile)';
+    technologies.push('nativescript');
+    if (depNames.includes('@nativescript/angular')) technologies.push('angular');
+    if (depNames.includes('nativescript-vue')) technologies.push('vue');
+    if (depNames.includes('@nativescript-community/svelte-native') || depNames.includes('svelte-native')) {
+      technologies.push('svelte');
+    }
+    if (depNames.includes('react-nativescript')) technologies.push('react');
+    if (depNames.includes('@nativescript-community/solid-js')) technologies.push('solid');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts', '.tsx'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'unsupported';
+    projectType = depNames.includes('nativescript-vue')
+      ? 'vue'
+      : depNames.includes('react-nativescript')
+        ? 'react'
+        : 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'NativeScript Mobile project',
+      detail: hasNativeScriptConfig ? 'nativescript.config and @nativescript/core dependencies' : '@nativescript/core mobile dependencies',
+    });
+    warnings.push(
+      'NativeScript Mobile requires local NativeScript CLI (`ns`), Android SDK (JDK + API 23+), or macOS + Xcode for native builds and simulators. Opened in VS Code edit-only mode.',
+    );
+  } else if (isNextJs) {
     primaryFramework = 'nextjs';
     displayName = 'Next.js';
     technologies.push('nextjs', 'react');
@@ -1199,6 +1297,14 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
 
   // Pick Entry Point
   const entry = pickEntry(paths, [
+    'src/app/home/home.component.ts',
+    'src/app/spatial/spatial.component.ts',
+    'src/components/Home.vue',
+    'src/components/ScreenOne.tsx',
+    'src/components/SpatialHome.tsx',
+    'src/routes/home.tsx',
+    'src/main-page.ts',
+    'app/main-page.js',
     'src/remotion/ShowcaseVideo.tsx',
     'app/components/GsapShowcase.tsx',
     'pages/index.vue',
