@@ -105,14 +105,18 @@ async function createAndBootStarter(page, starterId, projectName, timeoutMs = 42
   await page.locator('[data-testid="vscode-mode"]').waitFor({ state: 'visible', timeout: 60000 });
 
   const start = Date.now();
-  await page.waitForFunction(
-    () =>
-      Boolean(
-        document.querySelector('iframe[src*="webcontainer"], iframe[src*="local-corp"]')?.getAttribute('src'),
-      ),
-    undefined,
-    { timeout: timeoutMs, polling: 1000 },
-  );
+  try {
+    await page.waitForFunction(
+      () =>
+        Boolean(
+          document.querySelector('iframe[src*="webcontainer"], iframe[src*="local-corp"]')?.getAttribute('src'),
+        ),
+      undefined,
+      { timeout: timeoutMs, polling: 1000 },
+    );
+  } catch (err) {
+    await dumpTerminalOnFailure(page, starterId, err);
+  }
   const elapsedSec = ((Date.now() - start) / 1000).toFixed(1);
   const iframeSrc = await page.evaluate(
     () =>
