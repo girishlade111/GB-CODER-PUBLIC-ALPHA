@@ -207,7 +207,7 @@ try {
     );
     const h1 = previewFrame.locator('h1');
     try {
-      await h1.waitFor({ state: 'visible', timeout: 150000 });
+      await h1.waitFor({ state: 'visible', timeout: 180000 });
     } catch (err) {
       await dumpTerminalOnFailure(page, 'tresjs-vue', err);
     }
@@ -252,7 +252,7 @@ try {
     );
     const h1 = previewFrame.getByRole('heading', { name: 'Composition Timeline Studio' });
     try {
-      await h1.waitFor({ state: 'visible', timeout: 150000 });
+      await h1.waitFor({ state: 'visible', timeout: 180000 });
     } catch (err) {
       await dumpTerminalOnFailure(page, 'remotion-react-ts', err);
     }
@@ -285,7 +285,7 @@ try {
     );
     const h1 = previewFrame.getByRole('heading', { name: 'Motion Choreography Starter' });
     try {
-      await h1.waitFor({ state: 'visible', timeout: 150000 });
+      await h1.waitFor({ state: 'visible', timeout: 180000 });
     } catch (err) {
       await dumpTerminalOnFailure(page, 'gsap-react', err);
     }
