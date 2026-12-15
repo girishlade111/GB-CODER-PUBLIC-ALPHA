@@ -114,15 +114,23 @@ async function createFromStarterAndWaitForPreview(page, starterId, projectName, 
 }
 
 const previewProc = startPreviewServer();
-let browser;
+const userDataDir = mkdtempSync(join(tmpdir(), 'gb-smoke-p13-'));
+let context;
 
 try {
   await waitForServer(BASE_URL);
   console.log(`[Phase 13 E2E] Preview server ready on ${BASE_URL}`);
 
-  browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext();
-  const page = await context.newPage();
+  context = await chromium.launchPersistentContext(userDataDir, {
+    headless: true,
+    channel: 'chromium',
+    args: [
+      '--enable-features=SharedArrayBuffer,ThirdPartyStoragePartitioning',
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+    ],
+  });
+  const page = context.pages()[0] || (await context.newPage());
 
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
@@ -153,6 +161,11 @@ try {
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
   console.log('[Phase 13 E2E] Browser + WebContainer smoke PASSED.');
 } finally {
-  if (browser) await browser.close();
+  if (context) await context.close();
   previewProc.kill();
+  try {
+    rmSync(userDataDir, { recursive: true, force: true });
+  } catch {
+    // ignore
+  }
 }
