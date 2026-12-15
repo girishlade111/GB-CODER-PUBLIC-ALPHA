@@ -261,8 +261,22 @@ try {
     assert.ok(introText.includes('Programmatic Motion in React'), `Missing Remotion intro text: ${introText}`);
     const badgeImg = previewFrame.locator('img[alt="Remotion composition emblem"]');
     await badgeImg.waitFor({ state: 'visible', timeout: 25000 });
-    const imgNaturalWidth = await badgeImg.evaluate((el) => el.naturalWidth);
-    assert.ok(imgNaturalWidth > 0, 'Expected local SVG brand-badge.svg asset to load');
+    await badgeImg.evaluate(
+      (el) =>
+        new Promise((resolve) => {
+          if (el.complete) return resolve(true);
+          el.addEventListener('load', () => resolve(true), { once: true });
+          el.addEventListener('error', () => resolve(false), { once: true });
+          setTimeout(() => resolve(el.complete), 10000);
+        }),
+    );
+    const imgInfo = await badgeImg.evaluate((el) => ({
+      src: el.src,
+      complete: el.complete,
+      naturalWidth: el.naturalWidth,
+      naturalHeight: el.naturalHeight,
+    }));
+    assert.ok(imgInfo.naturalWidth > 0, `Expected local SVG brand-badge.svg asset to load: ${JSON.stringify(imgInfo)}`);
 
     await previewFrame.getByTestId('scene-timeline').click();
     await previewFrame.getByText('SEQUENCE 02 : TIMELINE & STAGGER').waitFor({ state: 'visible', timeout: 20000 });
@@ -273,7 +287,7 @@ try {
     const noteText = await previewFrame.getByTestId('remotion-runtime-note').innerText();
     assert.ok(noteText.includes('@remotion/player'), 'Expected honest Remotion browser preview disclaimer');
 
-    console.log('[Phase 17 E2E] remotion-react-ts verified:', { elapsedSec, iframeSrc, imgNaturalWidth });
+    console.log('[Phase 17 E2E] remotion-react-ts verified:', { elapsedSec, iframeSrc, imgInfo });
   }
 
   // 3. GSAP + React + animation + HMR
