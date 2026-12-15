@@ -32,6 +32,8 @@ export type FrameworkId =
   | 'astro-starlight'
   | 'vitepress'
   | 'ladle'
+  | 'tresjs'
+  | 'remotion'
   | 'express'
   | 'node-cli'
   | 'unknown';
@@ -230,6 +232,8 @@ export const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
   'astro-starlight': 'Astro Starlight',
   vitepress: 'VitePress',
   ladle: 'Ladle',
+  tresjs: 'TresJS (Vue + Three.js)',
+  remotion: 'Remotion (React Video)',
   express: 'Express / Node.js',
   'node-cli': 'Node.js CLI',
   unknown: 'Web Project',
@@ -404,6 +408,22 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
     recommendedEditor: 'vscode',
     defaultPort: 61000,
   },
+  tresjs: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 5173,
+  },
+  remotion: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 5173,
+  },
   express: {
     supportsSSR: false,
     supportsAPI: true,
@@ -553,6 +573,9 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const isSlidev = depNames.includes('@slidev/cli');
   const isEleventy = depNames.includes('@11ty/eleventy') || hasEleventyConfig;
   const isLadle = depNames.includes('@ladle/react') || hasLadleConfig;
+  const isTresJs = depNames.includes('@tresjs/core');
+  const isRemotion = depNames.includes('remotion') || depNames.includes('@remotion/player');
+  const hasGsap = depNames.includes('gsap') || depNames.includes('@gsap/react');
 
   // ANGULAR
   const hasAngularDep = depNames.some((d) => d.startsWith('@angular/'));
@@ -594,14 +617,16 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isNuxt &&
     !isQuasar &&
     !isVitePress &&
-    !isSlidev;
+    !isSlidev &&
+    !isTresJs;
   const isVue =
     (hasVueDep || hasVueFiles) &&
     !isVueVite &&
     !isNuxt &&
     !isQuasar &&
     !isVitePress &&
-    !isSlidev;
+    !isSlidev &&
+    !isTresJs;
 
   // REACT
   const hasReactDep = depNames.includes('react');
@@ -613,14 +638,16 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isNextJs &&
     !isRemix &&
     !isDocusaurus &&
-    !isLadle;
+    !isLadle &&
+    !isRemotion;
   const isReact =
     (hasReactDep || hasJsx) &&
     !isReactVite &&
     !isNextJs &&
     !isRemix &&
     !isDocusaurus &&
-    !isLadle;
+    !isLadle &&
+    !isRemotion;
 
   // EXPRESS / NODE BACKEND
   const backendDepsFound = BACKEND_DEPENDENCIES.filter((d) => depNames.includes(d));
@@ -637,6 +664,8 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isSlidev &&
     !isEleventy &&
     !isLadle &&
+    !isTresJs &&
+    !isRemotion &&
     !isReactVite &&
     !isVueVite;
 
@@ -660,6 +689,8 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isSlidev &&
     !isEleventy &&
     !isLadle &&
+    !isTresJs &&
+    !isRemotion &&
     !isWebContainerApi;
 
   // NODE CLI
@@ -677,6 +708,8 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isSlidev &&
     !isEleventy &&
     !isLadle &&
+    !isTresJs &&
+    !isRemotion &&
     !isWebContainerApi &&
     !isReact &&
     !isReactVite &&
@@ -973,6 +1006,37 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
       label: 'Svelte component framework',
       detail: 'svelte dependency with .svelte files',
     });
+  } else if (isTresJs) {
+    primaryFramework = 'tresjs';
+    displayName = 'TresJS (Vue + Three.js)';
+    technologies.push('tresjs', 'three', 'vue', 'vite');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'verified';
+    projectType = 'vue';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'TresJS 3D framework',
+      detail: '@tresjs/core Three.js Vue renderer',
+    });
+  } else if (isRemotion) {
+    primaryFramework = 'remotion';
+    displayName = 'Remotion (React Video)';
+    technologies.push('remotion', 'react', 'vite');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.tsx'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'verified';
+    projectType = 'react';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Remotion video framework',
+      detail: 'remotion composition and @remotion/player runtime',
+    });
+    warnings.push(
+      'Remotion browser preview executes via @remotion/player; native headless Chromium/FFmpeg video export requires a desktop or CI Node.js environment.',
+    );
   } else if (isVueVite) {
     primaryFramework = 'vue-vite';
     displayName = 'Vue + Vite';
@@ -1125,8 +1189,20 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     }
   }
 
+  if (hasGsap) {
+    if (!technologies.includes('gsap')) technologies.push('gsap');
+    evidence.push({
+      label: 'GSAP animation library',
+      detail: 'gsap motion dependency detected (client-side execution)',
+    });
+  }
+
   // Pick Entry Point
   const entry = pickEntry(paths, [
+    'src/remotion/ShowcaseVideo.tsx',
+    'app/components/GsapShowcase.tsx',
+    'pages/index.vue',
+    'src/routes/+page.svelte',
     'src/main.jsx',
     'src/main.tsx',
     'src/main.js',
@@ -1201,9 +1277,17 @@ export const detectProject = (entries: ManifestEntry[]): DetectionResult => {
     fw.runtimeSupport === 'unsupported'
   ) {
     kind = 'fullstack';
-  } else if (fw.primaryFramework === 'vue' || fw.primaryFramework === 'vue-vite') {
+  } else if (
+    fw.primaryFramework === 'vue' ||
+    fw.primaryFramework === 'vue-vite' ||
+    fw.primaryFramework === 'tresjs'
+  ) {
     kind = 'vue';
-  } else if (fw.primaryFramework === 'react' || fw.primaryFramework === 'react-vite') {
+  } else if (
+    fw.primaryFramework === 'react' ||
+    fw.primaryFramework === 'react-vite' ||
+    fw.primaryFramework === 'remotion'
+  ) {
     kind = 'react';
   } else {
     kind = 'simple';

@@ -73,7 +73,8 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
         starter.name.toLowerCase().includes(q) ||
         starter.framework.toLowerCase().includes(q) ||
         starter.languageVariant.toLowerCase().includes(q) ||
-        starter.description.toLowerCase().includes(q)
+        starter.description.toLowerCase().includes(q) ||
+        starter.tags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
   }, [frameworkStarters, starterCategory, starterLanguage, searchQuery]);

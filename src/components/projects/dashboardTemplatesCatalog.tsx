@@ -5,7 +5,9 @@ import {
   Blocks,
   BookOpen,
   Bot,
+  Box,
   Briefcase,
+  Clapperboard,
   Database,
   FileCode2,
   FilePlus2,
@@ -17,6 +19,7 @@ import {
   Server,
   Shapes,
   ShoppingBag,
+  Sparkles,
   Terminal,
   Triangle,
   Webhook,
@@ -70,6 +73,7 @@ export interface FrameworkStarterSpec {
   /** Authoritative registry key resolved via unifiedTemplateRegistry */
   unifiedTemplateId: string;
   iconKey: TemplateIconKey;
+  tags: string[];
 }
 
 const BUILTIN_STARTER_KEYS = new Set(['starter', 'blank', 'empty', 'react', 'vue']);
@@ -107,6 +111,7 @@ function toStarterSpec(d: UnifiedTemplateDescriptor): FrameworkStarterSpec {
       : {}),
     unifiedTemplateId: d.id,
     iconKey: d.iconKey,
+    tags: d.tags || [],
   };
 }
 
@@ -212,6 +217,12 @@ export const renderStarterIcon = (
       return <FileCode2 className={className} aria-hidden />;
     case 'ladle':
       return <Blocks className={className} aria-hidden />;
+    case 'tresjs':
+      return <Box className={className} aria-hidden />;
+    case 'remotion':
+      return <Clapperboard className={className} aria-hidden />;
+    case 'gsap':
+      return <Sparkles className={className} aria-hidden />;
     case 'angular':
     case 'blocks':
       return <Blocks className={className} aria-hidden />;

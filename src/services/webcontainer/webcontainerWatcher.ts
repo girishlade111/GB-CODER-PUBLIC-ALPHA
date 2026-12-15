@@ -45,6 +45,7 @@ const IGNORED_PATH_PREFIXES = [
   '.vitepress/dist/',
   '_site/',
   '.slidev/',
+  '.remotion/',
   'build/',
 ];
 
@@ -59,6 +60,7 @@ const IGNORED_EXACT_FILES = [
   '.docusaurus',
   '_site',
   '.slidev',
+  '.remotion',
   '.npmrc',
   '.help.js',
   '.DS_Store',

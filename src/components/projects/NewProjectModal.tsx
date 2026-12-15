@@ -206,7 +206,8 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
         item.name.toLowerCase().includes(q) ||
         item.framework.toLowerCase().includes(q) ||
         item.languageVariant.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q)
+        item.description.toLowerCase().includes(q) ||
+        item.tags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
   }, [frameworkStarters, starterSearch, selectedCategory, selectedLanguage]);
