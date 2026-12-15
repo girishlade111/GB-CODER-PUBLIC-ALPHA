@@ -753,22 +753,6 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
       label: 'Quasar framework',
       detail: hasQuasarConfig ? 'quasar.config configuration' : 'Quasar dependencies',
     });
-  } else if (isWebContainerApi) {
-    primaryFramework = 'webcontainer-api';
-    displayName = 'WebContainer API';
-    technologies.push('webcontainer-api', 'typescript');
-    confidence = 'high';
-    runtimeSupport = 'experimental';
-    projectType = 'plain';
-    requiresAdvancedMode = true;
-
-    evidence.push({
-      label: 'WebContainer API SDK',
-      detail: '@webcontainer/api dependency',
-    });
-    warnings.push(
-      'Nested WebContainer.boot() inside an active WebContainer preview iframe is unsupported. Export and run on a top-level COOP/COEP host for nested container execution.',
-    );
   } else if (isSvelteKit) {
     primaryFramework = 'sveltekit';
     displayName = 'SvelteKit';
@@ -849,6 +833,22 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
       label: 'React project',
       detail: 'react dependency with JSX components',
     });
+  } else if (isWebContainerApi) {
+    primaryFramework = 'webcontainer-api';
+    displayName = 'WebContainer API';
+    technologies.push('webcontainer-api', 'typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'WebContainer API SDK',
+      detail: '@webcontainer/api dependency',
+    });
+    warnings.push(
+      'Nested WebContainer.boot() inside an active WebContainer preview iframe is unsupported. Export and run on a top-level COOP/COEP host for nested container execution.',
+    );
   } else if (isExpress) {
     primaryFramework = 'express';
     displayName = 'Express / Node.js';

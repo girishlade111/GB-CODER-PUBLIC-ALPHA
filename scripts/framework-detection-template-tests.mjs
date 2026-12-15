@@ -49,6 +49,7 @@ const {
   listUnifiedTemplates,
   getTemplatesByFramework,
   generateTemplateFiles,
+  loadUnifiedTemplatePayload,
   detectProjectCommands,
   saveProjectFiles,
   readProjectFiles,
@@ -446,7 +447,7 @@ describe('GB Coder Phase 1D — Framework Detection Engine & Unified Template In
     const nextStarter = getUnifiedTemplate('nextjs-genuine-starter');
     assert.ok(nextStarter);
     assert.ok(['ready', 'experimental', 'planned_phase_1e'].includes(nextStarter.supportStatus));
-    assert.ok(nextStarter.targetMilestone.startsWith('Phase 1E'));
+    assert.equal(nextStarter.runtimeType, 'webcontainer');
   });
 
   // T21: New project creation and persistence with framework metadata
@@ -610,11 +611,16 @@ describe('GB Coder Phase 1D — Framework Detection Engine & Unified Template In
     assert.equal(validateTemplatePath('safe/relative/file.ts').valid, true);
     assert.equal(validateTemplatePath('package.json').valid, true);
 
-    // Attempting to generate a planned template throws descriptive error
+    // Unsupported legacy template loadPayload throws descriptive error
     await assert.rejects(
-      () => generateTemplateFiles('sveltekit-starter'),
-      /scheduled for Phase 1F/
+      () => loadUnifiedTemplatePayload('nuxt-2'),
+      /unsupported runtime/
     );
+
+    // Implemented SvelteKit starter generates valid file dictionary
+    const svelteKitFiles = await generateTemplateFiles('sveltekit-starter');
+    assert.ok(svelteKitFiles['package.json']);
+    assert.ok(svelteKitFiles['src/routes/+page.svelte']);
 
     // Genuine Next.js starter generates valid file dictionary
     const nextFiles = await generateTemplateFiles('nextjs-genuine-starter');
