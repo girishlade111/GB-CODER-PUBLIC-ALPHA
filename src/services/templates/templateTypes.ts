@@ -68,6 +68,15 @@ export type TemplateFramework =
   | 'effector'
   | 'bootstrap'
   | 'express'
+  | 'nestjs'
+  | 'koa'
+  | 'egg'
+  | 'feathers'
+  | 'graphql'
+  | 'json-server'
+  | 'json-graphql-server'
+  | 'h3'
+  | 'nitro'
   | 'node-cli'
   | 'node-server'
   | 'vitest'
@@ -121,6 +130,10 @@ export type TemplateIconKey =
   | 'layers'
   | 'blocks'
   | 'terminal'
+  | 'server'
+  | 'database'
+  | 'webhook'
+  | 'zap'
   | 'file-code';
 
 export interface TemplateStartupConfig {

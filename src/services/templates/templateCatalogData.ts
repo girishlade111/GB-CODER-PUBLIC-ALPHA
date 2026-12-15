@@ -489,7 +489,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
     loader: loadStarter('empty'),
   },
 
-  // --- Planned Future Framework Slots (2 slots, hidden from active starter lists) ---
+  // --- Planned Future Framework Slots (1 slot, hidden from active starter lists) ---
   {
     descriptor: {
       id: 'sveltekit-starter',
@@ -532,50 +532,6 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
     },
     loader: async () => {
       throw new Error('Template "sveltekit-starter" is scheduled for Phase 1F and cannot be generated yet.');
-    },
-  },
-  {
-    descriptor: {
-      id: 'express-starter',
-      name: 'Express REST API',
-      title: 'Express REST API',
-      description: 'Modular Node.js REST API with routing and JSON serialization. Planned for upcoming phase.',
-      kind: 'starter',
-      framework: 'express',
-      language: 'JavaScript',
-      languageVariant: 'Node.js',
-      category: 'fullstack',
-      categories: ['Backend'],
-      difficulty: 'intermediate',
-      author: 'GB Coder',
-      supportStatus: 'planned_phase_1f',
-      verificationStatus: 'planned',
-      runtimeType: 'planned',
-      projectType: 'plain',
-      recommendedEditor: 'vscode',
-      packageManager: 'npm',
-      entry: 'server.js',
-      startupConfig: {
-        requiresInstall: true,
-        requiresBuildStep: false,
-        devCommand: 'npm start',
-        buildCommand: null,
-        defaultPort: 3000,
-        executionKind: 'planned',
-        autoInstall: false,
-        autoStart: false,
-      },
-      targetMilestone: 'Phase 1F',
-      icon: 'node',
-      iconKey: 'node',
-      badge: 'Planned',
-      tags: ['express', 'node', 'api', 'planned'],
-      isOfficial: true,
-      requiresBuildStep: false,
-      runtimeNotes: 'Express server runtime planned for a future milestone.',
-    },
-    loader: async () => {
-      throw new Error('Template "express-starter" is scheduled for Phase 1F and cannot be generated yet.');
     },
   },
 

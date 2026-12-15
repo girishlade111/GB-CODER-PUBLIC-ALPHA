@@ -51,6 +51,854 @@ export function getRemoteTemplateBaseUrls(): string[] {
 
 export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
   {
+    "id": "egg-js",
+    "aliases": [
+      "egg",
+      "eggjs",
+      "egg-starter"
+    ],
+    "name": "Egg.js (JavaScript)",
+    "title": "Egg.js Enterprise MVC API (JavaScript)",
+    "description": "Egg.js 3 MVC backend with convention-based routing, controllers, and single-process WebContainer startup.",
+    "kind": "starter",
+    "framework": "egg",
+    "language": "JavaScript",
+    "languageVariant": "Node.js CommonJS",
+    "variants": [
+      "JavaScript"
+    ],
+    "variantGroup": "egg",
+    "category": "plain",
+    "categories": [
+      "Backend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "app/router.js",
+    "dependencies": {
+      "egg": "^3.34.0"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "egg",
+    "iconKey": "server",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "egg",
+      "eggjs",
+      "mvc",
+      "koa",
+      "api",
+      "javascript",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: starts Egg 3 via single-process egg.start() to avoid multi-worker cluster forks inside browser WebContainer.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/egg-js/1.0.0/egg-js.zip",
+      "manifestPath": "templates/egg-js/1.0.0/manifest.json",
+      "sha256": "491a6ab16560e8934d4897d85febf2423ffc49992a43d592b915696839c88578",
+      "archiveSize": 40457,
+      "uncompressedSize": 153312,
+      "fileCount": 10,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "express-starter",
+    "aliases": [
+      "express",
+      "express-js",
+      "express-rest-api"
+    ],
+    "name": "Express.js (JavaScript)",
+    "title": "Express.js REST API (JavaScript)",
+    "description": "Modular Express 4 REST API with CORS, JSON routes, in-memory data, and interactive API docs.",
+    "kind": "starter",
+    "framework": "express",
+    "language": "JavaScript",
+    "languageVariant": "Node.js ESM",
+    "variants": [
+      "JavaScript",
+      "TypeScript"
+    ],
+    "variantGroup": "express",
+    "category": "plain",
+    "categories": [
+      "Popular",
+      "Backend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "server.js",
+    "dependencies": {
+      "cors": "^2.8.5",
+      "express": "^4.21.2"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "express",
+    "iconKey": "server",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "express",
+      "expressjs",
+      "rest",
+      "api",
+      "node",
+      "javascript",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: configured for Express 4 HTTP server on port 3000 in WebContainer.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/express-starter/1.0.0/express-starter.zip",
+      "manifestPath": "templates/express-starter/1.0.0/manifest.json",
+      "sha256": "07c8788a16ce2b00a1d40dec0617477462668fec32c5852a606488e4baad2342",
+      "archiveSize": 11826,
+      "uncompressedSize": 37687,
+      "fileCount": 7,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "express-ts",
+    "aliases": [
+      "express-typescript"
+    ],
+    "name": "Express.js (TypeScript)",
+    "title": "Express.js REST API (TypeScript)",
+    "description": "Type-safe Express 4 REST API with TypeScript, tsx watch reload, and interactive API docs.",
+    "kind": "starter",
+    "framework": "express",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + Node.js",
+    "variants": [
+      "JavaScript",
+      "TypeScript"
+    ],
+    "variantGroup": "express",
+    "category": "plain",
+    "categories": [
+      "Backend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/server.ts",
+    "dependencies": {
+      "cors": "^2.8.5",
+      "express": "^4.21.2"
+    },
+    "devDependencies": {
+      "@types/cors": "^2.8.17",
+      "@types/express": "^4.17.21",
+      "@types/node": "^22.10.0",
+      "tsx": "^4.19.2",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "express",
+    "iconKey": "server",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "express",
+      "expressjs",
+      "typescript",
+      "rest",
+      "api",
+      "node",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: configured for Express 4 + tsx watch on port 3000 in WebContainer.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/express-ts/1.0.0/express-ts.zip",
+      "manifestPath": "templates/express-ts/1.0.0/manifest.json",
+      "sha256": "98b0472c0b45204f12c7166869ccef0d32bd8ccce154596282c7801667c3448a",
+      "archiveSize": 16568,
+      "uncompressedSize": 59562,
+      "fileCount": 8,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "feathers-ts",
+    "aliases": [
+      "feathers",
+      "feathersjs",
+      "feathers-starter"
+    ],
+    "name": "FeathersJS (TypeScript)",
+    "title": "FeathersJS v5 Service API (TypeScript)",
+    "description": "FeathersJS v5 (Dove) service-oriented REST API with Koa transport, in-memory service, and TypeScript.",
+    "kind": "starter",
+    "framework": "feathers",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + Feathers v5",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "feathers",
+    "category": "plain",
+    "categories": [
+      "Backend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/app.ts",
+    "dependencies": {
+      "@feathersjs/errors": "^5.0.31",
+      "@feathersjs/feathers": "^5.0.31",
+      "@feathersjs/koa": "^5.0.31",
+      "@feathersjs/memory": "^5.0.31"
+    },
+    "devDependencies": {
+      "@types/node": "^22.10.0",
+      "tsx": "^4.19.2",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "feathers",
+    "iconKey": "server",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "feathers",
+      "feathersjs",
+      "koa",
+      "rest",
+      "services",
+      "typescript",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: configured for FeathersJS v5 Koa REST transport on port 3000 with @feathersjs/memory.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/feathers-ts/1.0.0/feathers-ts.zip",
+      "manifestPath": "templates/feathers-ts/1.0.0/manifest.json",
+      "sha256": "711e545256cce6ea260396657405b067f8bfb65c9f00fd22ce56fe402cdc35ec",
+      "archiveSize": 23380,
+      "uncompressedSize": 88969,
+      "fileCount": 7,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "graphql-ts",
+    "aliases": [
+      "graphql",
+      "graphql-api",
+      "graphql-yoga"
+    ],
+    "name": "GraphQL API (TypeScript)",
+    "title": "GraphQL Yoga API Server (TypeScript)",
+    "description": "Type-safe GraphQL API server powered by GraphQL Yoga 5 with queries, mutations, and interactive explorer.",
+    "kind": "starter",
+    "framework": "graphql",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + GraphQL",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "graphql",
+    "category": "plain",
+    "categories": [
+      "Backend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/server.ts",
+    "dependencies": {
+      "graphql": "^16.10.0",
+      "graphql-yoga": "^5.10.1"
+    },
+    "devDependencies": {
+      "@types/node": "^22.10.0",
+      "tsx": "^4.19.2",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "graphql",
+    "iconKey": "webhook",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "graphql",
+      "graphql-yoga",
+      "api",
+      "schema",
+      "typescript",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: configured for GraphQL Yoga 5 HTTP server on port 3000; individual browser verification pending.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/graphql-ts/1.0.0/graphql-ts.zip",
+      "manifestPath": "templates/graphql-ts/1.0.0/manifest.json",
+      "sha256": "5f12653e19f086ff66d1eec2db27ee63349d1db519f597093f42bca21ab39fb1",
+      "archiveSize": 10753,
+      "uncompressedSize": 38958,
+      "fileCount": 7,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "h3-ts",
+    "aliases": [
+      "h3",
+      "h3-starter"
+    ],
+    "name": "H3 (TypeScript)",
+    "title": "UnJS H3 HTTP Server (TypeScript)",
+    "description": "Minimal high-performance UnJS H3 HTTP server with typed router, event handlers, and Node HTTP adapter.",
+    "kind": "starter",
+    "framework": "h3",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + UnJS H3",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "h3",
+    "category": "plain",
+    "categories": [
+      "Popular",
+      "Backend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/server.ts",
+    "dependencies": {
+      "h3": "^1.15.11"
+    },
+    "devDependencies": {
+      "@types/node": "^22.10.0",
+      "tsx": "^4.19.2",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "h3",
+    "iconKey": "zap",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "h3",
+      "unjs",
+      "http",
+      "api",
+      "typescript",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: configured for UnJS H3 v1 + Node HTTP adapter on port 3000 in WebContainer.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/h3-ts/1.0.0/h3-ts.zip",
+      "manifestPath": "templates/h3-ts/1.0.0/manifest.json",
+      "sha256": "fe1cc68e1205ad3a5b5f313b0011f57465fa1688bcdaf63873b2a7214e371781",
+      "archiveSize": 8158,
+      "uncompressedSize": 26052,
+      "fileCount": 6,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "json-graphql-server",
+    "aliases": [
+      "json-graphql",
+      "mock-graphql-api"
+    ],
+    "name": "JSON GraphQL Server",
+    "title": "JSON GraphQL Server Mock API",
+    "description": "Instant GraphQL schema & CRUD resolvers generated from db.json using json-graphql-server.",
+    "kind": "starter",
+    "framework": "json-graphql-server",
+    "language": "JavaScript",
+    "languageVariant": "JavaScript + GraphQL",
+    "variants": [
+      "JavaScript"
+    ],
+    "variantGroup": "json-graphql-server",
+    "category": "plain",
+    "categories": [
+      "Backend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "server.js",
+    "dependencies": {
+      "cors": "^2.8.5",
+      "express": "^5.2.1",
+      "json-graphql-server": "^3.3.2"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "json-graphql-server",
+    "iconKey": "database",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "json-graphql-server",
+      "graphql",
+      "mock",
+      "json",
+      "api",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: wraps json-graphql-server middleware on /graphql with a self-contained root explorer on port 3000.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/json-graphql-server/1.0.0/json-graphql-server.zip",
+      "manifestPath": "templates/json-graphql-server/1.0.0/manifest.json",
+      "sha256": "4fa14c41d97c7130c77a39eaba50a2b736f8b009d2bde4aeaac2c7eca2886f33",
+      "archiveSize": 15131,
+      "uncompressedSize": 52950,
+      "fileCount": 6,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "json-server",
+    "aliases": [
+      "json-server-starter",
+      "mock-rest-api"
+    ],
+    "name": "JSON Server",
+    "title": "JSON Server Mock REST API",
+    "description": "Zero-code REST API powered by json-server 0.17 and db.json with live file watching and CRUD routes.",
+    "kind": "starter",
+    "framework": "json-server",
+    "language": "JavaScript",
+    "languageVariant": "JSON + CLI",
+    "variants": [
+      "JavaScript"
+    ],
+    "variantGroup": "json-server",
+    "category": "plain",
+    "categories": [
+      "Backend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "db.json",
+    "dependencies": {
+      "json-server": "0.17.4"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "json-server",
+    "iconKey": "database",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "json-server",
+      "mock",
+      "rest",
+      "api",
+      "json",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: runs stable json-server 0.17.4 watching db.json on port 3000 in WebContainer.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/json-server/1.0.0/json-server.zip",
+      "manifestPath": "templates/json-server/1.0.0/manifest.json",
+      "sha256": "83b460f3c723c53fda52eb193ecb046e04886d2a6a01cb41c4c8192e16b486dd",
+      "archiveSize": 15036,
+      "uncompressedSize": 52860,
+      "fileCount": 5,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "koa-js",
+    "aliases": [
+      "koa",
+      "koa-starter"
+    ],
+    "name": "Koa.js (JavaScript)",
+    "title": "Koa 2 Middleware API (JavaScript)",
+    "description": "Lightweight Koa 2 HTTP API with @koa/router, CORS, body parsing, and interactive root docs.",
+    "kind": "starter",
+    "framework": "koa",
+    "language": "JavaScript",
+    "languageVariant": "Node.js ESM",
+    "variants": [
+      "JavaScript"
+    ],
+    "variantGroup": "koa",
+    "category": "plain",
+    "categories": [
+      "Backend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "server.js",
+    "dependencies": {
+      "@koa/cors": "^5.0.0",
+      "@koa/router": "^13.0.1",
+      "koa": "^2.15.3",
+      "koa-bodyparser": "^4.4.1"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": false,
+      "devCommand": "npm run dev",
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "koa",
+    "iconKey": "server",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "koa",
+      "koajs",
+      "router",
+      "middleware",
+      "api",
+      "javascript",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Experimental: configured for Koa 2 HTTP server on port 3000; individual browser verification pending.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/koa-js/1.0.0/koa-js.zip",
+      "manifestPath": "templates/koa-js/1.0.0/manifest.json",
+      "sha256": "bbe9b54f202d864e2ef3eba9876d91e0166756392f160839c59fe5b71d592428",
+      "archiveSize": 12255,
+      "uncompressedSize": 40400,
+      "fileCount": 6,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nestjs-ts",
+    "aliases": [
+      "nestjs",
+      "nest",
+      "nestjs-starter"
+    ],
+    "name": "NestJS (TypeScript)",
+    "title": "NestJS 10 Modular API (TypeScript)",
+    "description": "Structured NestJS 10 backend with dependency injection, controllers, services, and TypeScript compilation.",
+    "kind": "starter",
+    "framework": "nestjs",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + Decorators",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "nestjs",
+    "category": "plain",
+    "categories": [
+      "Popular",
+      "Backend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/main.ts",
+    "dependencies": {
+      "@nestjs/common": "^10.4.15",
+      "@nestjs/core": "^10.4.15",
+      "@nestjs/platform-express": "^10.4.15",
+      "reflect-metadata": "^0.2.2",
+      "rxjs": "^7.8.1"
+    },
+    "devDependencies": {
+      "@types/express": "^4.17.21",
+      "@types/node": "^22.10.0",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "web-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "nestjs",
+    "iconKey": "server",
+    "badge": "Experimental · Web Server",
+    "tags": [
+      "nestjs",
+      "nest",
+      "typescript",
+      "decorators",
+      "di",
+      "api",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Experimental: compiles TypeScript with decorator metadata (tsc) and boots NestJS Express adapter on port 3000.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/nestjs-ts/1.0.0/nestjs-ts.zip",
+      "manifestPath": "templates/nestjs-ts/1.0.0/manifest.json",
+      "sha256": "238189b634bfc427d1ab60144f68c37dd41a6d256c3e8dd91be8e39ef0311a1f",
+      "archiveSize": 19492,
+      "uncompressedSize": 64404,
+      "fileCount": 9,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nitro-ts",
+    "aliases": [
+      "nitro",
+      "nitropack",
+      "nitro-starter"
+    ],
+    "name": "Nitro (TypeScript)",
+    "title": "UnJS Nitro Server Engine (TypeScript)",
+    "description": "File-routed UnJS Nitro 2 TypeScript server with auto-imported H3 handlers, HMR dev server, and API routes.",
+    "kind": "starter",
+    "framework": "nitro",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + Nitro",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "nitro",
+    "category": "plain",
+    "categories": [
+      "Backend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "server/routes/index.ts",
+    "dependencies": {
+      "nitropack": "^2.10.4"
+    },
+    "devDependencies": {
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "nitro",
+    "iconKey": "zap",
+    "badge": "Experimental · Dev Server",
+    "tags": [
+      "nitro",
+      "nitropack",
+      "unjs",
+      "h3",
+      "typescript",
+      "api",
+      "backend"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Experimental: uses nitropack v2 dev server with Rollup/esbuild bundling inside WebContainer.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "7fece3857adc1df1b496eb01bab22451e83217c4",
+      "archivePath": "templates/nitro-ts/1.0.0/nitro-ts.zip",
+      "manifestPath": "templates/nitro-ts/1.0.0/manifest.json",
+      "sha256": "7fa21a2d45e96091e49598c281293fcb282be3bc12288a59b0d83706cb8981c3",
+      "archiveSize": 42623,
+      "uncompressedSize": 164169,
+      "fileCount": 9,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
     "id": "bootstrap5-js",
     "aliases": [
       "bootstrap5",

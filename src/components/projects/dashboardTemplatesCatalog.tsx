@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Briefcase,
+  Database,
   FileCode2,
   FilePlus2,
   Globe,
@@ -13,11 +14,14 @@ import {
   LayoutTemplate,
   Palette,
   Rocket,
+  Server,
   Shapes,
   ShoppingBag,
   Terminal,
   Triangle,
+  Webhook,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import type { ProjectType } from '../../types/files';
 import {
@@ -190,6 +194,14 @@ export const renderStarterIcon = (
     case 'node':
     case 'terminal':
       return <Terminal className={className} aria-hidden />;
+    case 'server':
+      return <Server className={className} aria-hidden />;
+    case 'database':
+      return <Database className={className} aria-hidden />;
+    case 'webhook':
+      return <Webhook className={className} aria-hidden />;
+    case 'zap':
+      return <Zap className={className} aria-hidden />;
     case 'blank':
     case 'file-code':
       return <FileCode2 className={className} aria-hidden />;
