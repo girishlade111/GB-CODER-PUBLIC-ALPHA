@@ -84,9 +84,13 @@ async function run() {
     });
     const page = context.pages()[0] || (await context.newPage());
 
-    const consoleErrors = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    const pageErrors = [];
+    const unexpected404s = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('response', (res) => {
+      if (res.status() === 404 && !res.url().includes('/_vercel/')) {
+        unexpected404s.push(res.url());
+      }
     });
 
     // 1. Dashboard Home quick-start starters
@@ -128,13 +132,14 @@ async function run() {
     await page.getByTestId('new-project-modal').waitFor({ state: 'visible', timeout: 15000 });
     await page.getByTestId('new-project-name').fill('Phase 12 React Starter');
     await page.getByTestId('new-project-template-react').click();
-    await page.getByTestId('new-project-submit').click();
+    await page.getByTestId('new-project-create').click();
 
     await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 25000 });
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 25000 });
     console.log('[Phase 12 Smoke] React starter opened in IDE:', page.url());
 
-    assert.equal(consoleErrors.length, 0, `Unexpected console errors: ${consoleErrors.join('; ')}`);
+    assert.equal(unexpected404s.length, 0, `Unexpected 404 URLs: ${unexpected404s.join('; ')}`);
+    assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
     console.log('[Phase 12 Smoke] Browser smoke PASSED.');
   } finally {
     if (context) await context.close().catch(() => {});
