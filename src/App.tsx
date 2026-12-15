@@ -1962,6 +1962,21 @@ function App() {
               content: f.content,
               language: languageForPath(f.path),
             }));
+            if (
+              (projectType === 'react' || projectType === 'vue') &&
+              !files.some((f) => f.path.toLowerCase() === 'package.json')
+            ) {
+              const generated = await import('./services/templates/unifiedTemplateRegistry').then((m) =>
+                m.generateTemplateFiles(selectedTemplate.meta.id),
+              );
+              if (generated['package.json']) {
+                files.push({
+                  path: 'package.json',
+                  content: generated['package.json'],
+                  language: 'json',
+                });
+              }
+            }
             entry = files.find((f) => f.path === (projectType === 'vue' ? 'main.js' : 'main.jsx'))?.path;
           } else if (fetched && 'html' in fetched) {
             files = createPlainProject(fetched.html || '', fetched.css || '', fetched.javascript || '').files;
@@ -2058,6 +2073,22 @@ function App() {
           content: f.content,
           language: languageForPath(f.path),
         }));
+        if (
+          (projectType === 'react' || projectType === 'vue') &&
+          !files.some((f) => f.path.toLowerCase() === 'package.json')
+        ) {
+          const { generateTemplateFiles } = await import(
+            './services/templates/unifiedTemplateRegistry'
+          );
+          const generated = await generateTemplateFiles(meta.id).catch(() => null);
+          if (generated?.['package.json']) {
+            files.push({
+              path: 'package.json',
+              content: generated['package.json'],
+              language: 'json',
+            });
+          }
+        }
         entry = files.find((f) => f.path === (projectType === 'vue' ? 'main.js' : 'main.jsx'))?.path;
       } else {
         files = createPlainProject(payload.html || '', payload.css || '', payload.javascript || '').files;

@@ -29,7 +29,6 @@ after(() => {
   } catch {
     // ignore
   }
-  setTimeout(() => process.exit(0), 50);
 });
 
 function makeStorage() {

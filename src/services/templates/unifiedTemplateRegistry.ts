@@ -507,6 +507,35 @@ class UnifiedTemplateRegistry {
         }
         result[cleanPath] = f.content || '';
       }
+      if (
+        !result['package.json'] &&
+        entry.descriptor.startupConfig.requiresInstall &&
+        (entry.descriptor.projectType === 'react' || entry.descriptor.projectType === 'vue')
+      ) {
+        result['package.json'] = JSON.stringify(
+          entry.descriptor.projectType === 'vue'
+            ? {
+                name: entry.descriptor.id,
+                private: true,
+                version: '0.0.0',
+                type: 'module',
+                scripts: { dev: 'vite', build: 'vite build', preview: 'vite preview' },
+                dependencies: { vue: '^3.5.13' },
+                devDependencies: { '@vitejs/plugin-vue': '^5.2.1', vite: '^5.4.11' },
+              }
+            : {
+                name: entry.descriptor.id,
+                private: true,
+                version: '0.0.0',
+                type: 'module',
+                scripts: { dev: 'vite', build: 'vite build', preview: 'vite preview' },
+                dependencies: { react: '^18.3.1', 'react-dom': '^18.3.1' },
+                devDependencies: { '@vitejs/plugin-react': '^4.3.4', vite: '^5.4.11' },
+              },
+          null,
+          2,
+        );
+      }
       return result;
     }
 
@@ -653,7 +682,7 @@ class UnifiedTemplateRegistry {
       tags: d.tags,
       difficulty: d.difficulty,
       features: d.features,
-      projectType: d.legacyProjectType || d.projectType,
+      projectType: d.projectType,
       author: d.author,
     };
   }
