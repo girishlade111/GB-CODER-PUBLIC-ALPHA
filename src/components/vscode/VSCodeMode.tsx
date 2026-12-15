@@ -1904,7 +1904,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const staticFallbackDoc = useMemo(() => {
     if (currentTrustPolicy.requiresConsent || !currentTrustPolicy.canAutoStart) return null;
     if (activePreview?.url) return null;
-    if (webcontainer.runtimeError?.recoverable === false) return null;
+    if (webcontainer.runtimeError?.recoverable === false && webcontainer.runtimeError?.phase !== 'boot') {
+      return null;
+    }
     if (webcontainerService.hasNpmManifest(project.files, project.dependencies, project.projectType)) {
       return null;
     }
@@ -1922,6 +1924,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     project.projectType,
     webcontainer.startupStage,
     webcontainer.runtimeError?.recoverable,
+    webcontainer.runtimeError?.phase,
   ]);
 
   useEffect(() => {

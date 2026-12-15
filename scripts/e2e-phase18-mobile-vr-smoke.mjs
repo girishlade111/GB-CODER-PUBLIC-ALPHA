@@ -106,6 +106,7 @@ try {
 
   context = await chromium.launchPersistentContext(userDataDir, {
     headless: true,
+    viewport: { width: 1280, height: 800 },
     acceptDownloads: true,
     channel: 'chromium',
     args: [
@@ -140,6 +141,13 @@ try {
   // Edit nativescript.config.ts in Monaco editor, save, and verify persistence across page reload
   const persistMarker = '// PHASE18_SMOKE_PERSIST_MARKER';
   const configNode = page.locator('[data-testid="tree-file"][data-path="nativescript.config.ts"]');
+  if (!(await configNode.isVisible().catch(() => false))) {
+    const explorerBtn = page.getByRole('button', { name: 'Explorer' }).first();
+    if (await explorerBtn.isVisible().catch(() => false)) {
+      await explorerBtn.click();
+    }
+  }
+  await configNode.scrollIntoViewIfNeeded().catch(() => {});
   await configNode.waitFor({ state: 'visible', timeout: 15000 });
   await configNode.click();
   await page.locator('.monaco-editor').first().waitFor({ state: 'visible', timeout: 15000 });

@@ -85,7 +85,9 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   const isReady = stage === 'ready';
   const isError = stage === 'error';
 
-  const isNonRecoverableError = isError && runtimeError?.recoverable === false;
+  // Distinguish unsupported native/edit-only toolchains from COOP/COEP boot failures.
+  const isNonRecoverableError =
+    isError && runtimeError?.recoverable === false && runtimeError?.phase !== 'boot';
 
   const isWorking = isBooting || isMounting || isInstalling || isStarting || operationPending;
 
