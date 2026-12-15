@@ -85,11 +85,12 @@ async function createBackendAndVerifyWebContainer(
   expectedFramework,
   timeoutMs = 300000,
 ) {
+  await page.evaluate(() => {
+    try {
+      localStorage.removeItem('gbcoder_autosave_current');
+    } catch {}
+  });
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
-  const startFreshBtn = page.getByRole('button', { name: 'Start Fresh' });
-  if (await startFreshBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await startFreshBtn.click();
-  }
   await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 20000 });
   await page.getByTestId('dashboard-new-project').click();
 
@@ -143,10 +144,6 @@ async function createBackendAndVerifyWebContainer(
   );
 
   // Exercise real HTTP endpoints from inside the running WebContainer server
-  const startFreshInIde = page.getByRole('button', { name: 'Start Fresh' });
-  if (await startFreshInIde.isVisible({ timeout: 500 }).catch(() => false)) {
-    await startFreshInIde.click();
-  }
   await previewFrame.getByRole('button', { name: 'Test /api/health' }).click();
   const outputPre = previewFrame.locator('#output');
   await previewFrame.locator('#output').waitFor({ state: 'visible', timeout: 10000 });

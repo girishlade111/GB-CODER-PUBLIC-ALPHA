@@ -203,15 +203,15 @@ const {
 setTemplateCdnBaseUrlOverride(baseUrl);
 
 describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frameworks', () => {
-  test('01: registers all 23 remote starters alongside 74 existing templates without duplicates or invalid metadata', () => {
+  test('01: registers all 34 remote starters alongside 74 existing templates without duplicates or invalid metadata', () => {
     const stats = unifiedTemplateRegistry.getStats();
     assert.equal(stats.bundledStarters, 10);
-    assert.equal(stats.remoteStarters, 23);
-    assert.equal(stats.starters, 33);
+    assert.equal(stats.remoteStarters, 34);
+    assert.equal(stats.starters, 44);
     assert.equal(stats.websites, 64);
-    assert.equal(stats.totalActive, 97);
-    assert.equal(stats.planned, 2);
-    assert.equal(stats.totalAll, 99);
+    assert.equal(stats.totalActive, 108);
+    assert.equal(stats.planned, 1);
+    assert.equal(stats.totalAll, 109);
 
     const all = listUnifiedTemplates({ includePlanned: true, includeLegacy: true });
     const validation = validateTemplateRegistry(all);
@@ -278,14 +278,14 @@ describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frame
     const verifiedRemoteIds = PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'verified')
       .map((t) => t.id)
       .sort();
-    assert.deepEqual(verifiedRemoteIds, ['preact-ts', 'svelte-js', 'vanilla-ts']);
+    assert.deepEqual(verifiedRemoteIds, ['express-starter', 'h3-ts', 'nestjs-ts', 'preact-ts', 'svelte-js', 'vanilla-ts']);
     const cliRemoteIds = PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'cli-only')
       .map((t) => t.id)
       .sort();
     assert.deepEqual(cliRemoteIds, ['node-blank', 'vitest-starter']);
     assert.equal(
       PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'experimental').length,
-      18,
+      26,
     );
   });
 
@@ -319,7 +319,7 @@ describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frame
     }
 
     const cacheStats = await getRemoteCacheStats();
-    assert.equal(cacheStats.entryCount, 23);
+    assert.equal(cacheStats.entryCount, 34);
     assert.ok(cacheStats.totalBytes > 10000);
   });
 
