@@ -2264,6 +2264,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           expectedRevision: existing.cloud_revision,
           name: projectName,
           attemptId,
+          isPrivateRepo: Boolean(importSourceRef.current?.isPrivate),
         });
         setCloudRevision(updated.cloud_revision);
         toast.success(`Synced "${projectName}" to Private Cloud (Rev ${updated.cloud_revision}).`, {
@@ -2276,6 +2277,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           editor_style: 'vscode',
           entry: 'index.html',
           files: filesToSync,
+          isPrivateRepo: Boolean(importSourceRef.current?.isPrivate),
         });
         setCloudRevision(updated.cloud_revision);
         toast.success(`Saved "${projectName}" to Private Cloud (Rev 1).`, {
@@ -3077,6 +3079,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               ref: importSource?.ref || 'snapshot',
               commitSha: importSource?.commitSha,
               subdirectory: importSource?.subdirectory,
+              isPrivate: importSource?.isPrivate,
               importKind: importSource?.importKind || 'public-snapshot',
             }}
             frameworkLabel={fwLabel}

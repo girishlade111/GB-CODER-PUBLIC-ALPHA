@@ -504,6 +504,11 @@ export const publishCollection = async (
         entry = localProj.entry || 'index.html';
       } else if (cloudProj) {
         const loaded = await loadCloudProjectFiles(cloudProj.storage_path);
+        if (loaded.isPrivateRepo) {
+          throw new Error(
+            `Project "${cloudProj.name}" was imported from a private GitHub repository and cannot be published to a public collection.`,
+          );
+        }
         files = loaded.files;
         projectName = cloudProj.name;
         projectType = cloudProj.project_type;

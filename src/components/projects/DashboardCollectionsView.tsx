@@ -560,6 +560,7 @@ export const DashboardCollectionsView: React.FC<DashboardCollectionsViewProps> =
           expectedRevision: existingCloud.cloud_revision,
           name: project.name,
           attemptId,
+          isPrivateRepo: Boolean(project.importSource?.isPrivate),
         });
         toast.success(
           `Updated "${project.name}" in Private Cloud (Rev ${updated.cloud_revision}).`,

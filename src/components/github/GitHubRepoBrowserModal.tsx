@@ -354,6 +354,16 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
             supabaseUserId: authUser?.id,
           };
           await hydrateSessionWithAuth(patAuth);
+          return;
+        }
+
+        if (!cancelled) {
+          setActiveAuth(null);
+          setViewer(null);
+          setRepos([]);
+          setOrgs([]);
+          setSelectedRepo(null);
+          setPendingImportResult(null);
         }
       } catch (err) {
         if (!cancelled) {
@@ -849,7 +859,17 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
                     <ExternalLink className="h-3 w-3" aria-hidden />
                   </a>
                 )}
-                {browserError.needsReconnect && authUser && (
+                {browserError.needsReconnect && activeAuth?.mode === 'pat' && (
+                  <VscButton
+                    variant="primary"
+                    size="xs"
+                    onClick={() => setShowAuthSwitch(true)}
+                    data-testid="github-update-token-btn"
+                  >
+                    Update Access Token
+                  </VscButton>
+                )}
+                {browserError.needsReconnect && authUser && activeAuth?.mode !== 'pat' && (
                   <VscButton
                     variant="primary"
                     size="xs"

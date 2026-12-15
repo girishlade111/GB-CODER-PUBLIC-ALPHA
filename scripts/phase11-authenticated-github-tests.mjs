@@ -885,4 +885,115 @@ describe('Phase 11 — Private/Org Repository Import, Refs, Clone vs Snapshot & 
     assert.match(proxySrc, /Access-Control-Expose-Headers/);
     assert.match(proxySrc, /GITHUB_TOKEN_REVOKED/);
   });
+
+  test('08: handles partial blob fetch failures gracefully and propagates isPrivateRepo to cloud snapshots', async () => {
+    const pkgB64 = Buffer.from(JSON.stringify({ name: 'partial-app', dependencies: { react: '^18.3.1' } })).toString('base64');
+    const mockFetch = async (url) => {
+      const u = new URL(String(url));
+      if (u.pathname === '/repos/acme/partial-repo') {
+        return jsonResponse({
+          id: 901,
+          name: 'partial-repo',
+          full_name: 'acme/partial-repo',
+          private: true,
+          default_branch: 'main',
+          size: 40,
+          permissions: { push: true, pull: true },
+        });
+      }
+      if (u.pathname.startsWith('/repos/acme/partial-repo/commits/')) {
+        return jsonResponse({ sha: 'deadbeef1234567890abcdef1234567890abcdef' });
+      }
+      if (u.pathname.startsWith('/repos/acme/partial-repo/git/trees/')) {
+        return jsonResponse({
+          truncated: false,
+          tree: [
+            { path: 'package.json', mode: '100644', type: 'blob', sha: 'sha-pkg', size: 60 },
+            { path: 'src/missing.ts', mode: '100644', type: 'blob', sha: 'sha-missing', size: 20 },
+          ],
+        });
+      }
+      if (u.pathname.endsWith('/git/blobs/sha-pkg')) {
+        return jsonResponse({ encoding: 'base64', content: pkgB64 });
+      }
+      if (u.pathname.endsWith('/git/blobs/sha-missing')) {
+        return jsonResponse({ message: 'Blob temporarily unavailable' }, 502);
+      }
+      return jsonResponse({ message: 'Not found' }, 404);
+    };
+
+    const result = await importAuthenticatedGitHubRepository({
+      auth: { mode: 'pat', token: 'ghp_partial_test' },
+      repo: {
+        id: 901,
+        name: 'partial-repo',
+        fullName: 'acme/partial-repo',
+        owner: 'acme',
+        ownerType: 'User',
+        private: true,
+        defaultBranch: 'main',
+        updatedAt: '2026-12-10T00:00:00Z',
+        canPush: true,
+      },
+      ref: 'main',
+      fetchFn: mockFetch,
+    });
+
+    assert.equal(result.files.length, 1);
+    assert.equal(result.files[0].path, 'package.json');
+    assert.ok(result.warnings.some((w) => w.code === 'PARTIAL_FILE_SKIPPED' && w.file === 'src/missing.ts'));
+
+    // Default destination stays local and never invokes cloud upload
+    let cloudCalled = false;
+    await finalizeAuthenticatedGitHubProject({
+      importResult: result,
+      existingProjects: await listProjects(),
+      trustChoice: 'import_only',
+      isUserAuthenticated: true,
+      createCloudProjectFn: async () => {
+        cloudCalled = true;
+        throw new Error('Should not be called by default');
+      },
+    });
+    assert.equal(cloudCalled, false);
+
+    // Explicit opt-in cloud backup marks isPrivateRepo so public collection publish stays blocked
+    let capturedCloudInput = null;
+    await finalizeAuthenticatedGitHubProject({
+      importResult: result,
+      existingProjects: await listProjects(),
+      trustChoice: 'import_only',
+      destination: 'cloud',
+      isUserAuthenticated: true,
+      createCloudProjectFn: async (input) => {
+        capturedCloudInput = input;
+        return {
+          id: 'cloud-901',
+          owner_id: 'u1',
+          name: input.name,
+          description: input.description || '',
+          project_type: input.project_type,
+          editor_style: input.editor_style,
+          source_provider: 'github',
+          source_repo_full_name: input.source_repo_full_name || null,
+          source_repo_id: input.source_repo_id || null,
+          source_branch: input.source_branch || null,
+          cloud_revision: 1,
+          storage_path: 'u1/cloud-901/revisions/1.json',
+          file_count: input.files.length,
+          entry: input.entry || null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          last_synced_at: new Date().toISOString(),
+        };
+      },
+    });
+    assert.equal(capturedCloudInput?.isPrivateRepo, true);
+
+    const cloudCollectionSrc = readFileSync(
+      join(process.cwd(), 'src/services/collections/cloudCollectionService.ts'),
+      'utf8',
+    );
+    assert.match(cloudCollectionSrc, /loaded\.isPrivateRepo/);
+  });
 });

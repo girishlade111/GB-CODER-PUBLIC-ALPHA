@@ -353,15 +353,42 @@ async function fetchAuthenticatedTreeAndBlobs(
       const target = candidateBlobs[idx];
 
       const blobPath = `/repos/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/git/blobs/${encodeURIComponent(target.sha)}`;
-      const { data: blobData } = await performAuthenticatedGitHubJson<{
-        content?: string;
-        encoding?: string;
-        size?: number;
-      }>(auth, blobPath, {
-        fetchFn,
-        signal,
-        context: `fetch file ${target.scopedPath}`,
-      });
+      let blobData: { content?: string; encoding?: string; size?: number };
+      try {
+        const res = await performAuthenticatedGitHubJson<{
+          content?: string;
+          encoding?: string;
+          size?: number;
+        }>(auth, blobPath, {
+          fetchFn,
+          signal,
+          context: `fetch file ${target.scopedPath}`,
+        });
+        blobData = res.data;
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) {
+          throw new PublicGitHubImportError('GitHub import was cancelled.', { code: 'CANCELLED' });
+        }
+        if (
+          err instanceof GitHubBrowserError &&
+          (err.code === 'CANCELLED' ||
+            err.code === 'REVOKED_OR_EXPIRED' ||
+            err.code === 'SSO_REQUIRED' ||
+            err.code === 'ORG_RESTRICTED' ||
+            err.code === 'INSTALLATION_EXPIRED' ||
+            err.code === 'RATE_LIMITED' ||
+            err.code === 'PERMISSION_DENIED')
+        ) {
+          throw err;
+        }
+        warnings.push({
+          code: 'PARTIAL_FILE_SKIPPED',
+          file: target.scopedPath,
+          message: `Skipped "${target.scopedPath}" after blob fetch failure (${err instanceof Error ? err.message : 'unknown error'}).`,
+        });
+        completed += 1;
+        continue;
+      }
 
       const bytes =
         blobData.encoding === 'base64' && typeof blobData.content === 'string'
@@ -864,6 +891,7 @@ export async function finalizeAuthenticatedGitHubProject(
       source_branch: importResult.repoInfo.selectedRef,
       entry: importResult.entry,
       files: importResult.files,
+      isPrivateRepo: importResult.repoInfo.isPrivate,
     });
     cloudSaved = true;
   }

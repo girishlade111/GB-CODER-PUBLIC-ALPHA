@@ -180,7 +180,8 @@ export interface PublicGitHubImportWarning {
     | 'TRUNCATED_TREE'
     | 'MONOREPO_NESTED'
     | 'BLOB_PARENT_SCOPE'
-    | 'ENV_LOCAL_ONLY';
+    | 'ENV_LOCAL_ONLY'
+    | 'PARTIAL_FILE_SKIPPED';
   file?: string;
   message: string;
 }

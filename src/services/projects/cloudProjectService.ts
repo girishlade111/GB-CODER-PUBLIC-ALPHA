@@ -48,6 +48,7 @@ export interface CloudProjectSnapshot {
   entry?: string;
   files: ProjectFile[];
   exportedAt: string;
+  isPrivateRepo?: boolean;
 }
 
 export interface CreateCloudProjectInput {
@@ -61,6 +62,7 @@ export interface CreateCloudProjectInput {
   source_branch?: string | null;
   entry?: string;
   files: ProjectFile[];
+  isPrivateRepo?: boolean;
 }
 
 export interface SaveCloudProjectOptions {
@@ -70,6 +72,7 @@ export interface SaveCloudProjectOptions {
   expectedRevision?: number;
   forceOverwrite?: boolean;
   attemptId?: string;
+  isPrivateRepo?: boolean;
 }
 
 export class CloudSyncConflictError extends Error {
@@ -159,6 +162,7 @@ export const createCloudProject = async (
     entry: input.entry || 'index.html',
     files: input.files,
     exportedAt: new Date().toISOString(),
+    ...(input.isPrivateRepo ? { isPrivateRepo: true } : {}),
   };
 
   const payload = JSON.stringify(snapshot, null, 2);
@@ -254,6 +258,7 @@ export const saveProjectToCloud = async (
     entry: options?.entry || existing.entry || 'index.html',
     files,
     exportedAt: new Date().toISOString(),
+    ...(options?.isPrivateRepo ? { isPrivateRepo: true } : {}),
   };
 
   const payload = JSON.stringify(snapshot, null, 2);
@@ -317,7 +322,7 @@ export const saveProjectToCloud = async (
  */
 export const loadCloudProjectFiles = async (
   storagePath: string,
-): Promise<{ files: ProjectFile[]; entry: string }> => {
+): Promise<{ files: ProjectFile[]; entry: string; isPrivateRepo?: boolean }> => {
   const client = getSupabaseClient();
   if (!client) {
     throw new Error('Supabase client is not configured.');
@@ -338,6 +343,7 @@ export const loadCloudProjectFiles = async (
   return {
     files: parsed.files,
     entry: parsed.entry || 'index.html',
+    isPrivateRepo: Boolean(parsed.isPrivateRepo),
   };
 };
 
@@ -392,6 +398,7 @@ export const uploadLocalProjectToCloud = async (
     entry: localProject.entry || 'index.html',
     files,
     source_provider: 'local',
+    isPrivateRepo: Boolean(localProject.importSource?.isPrivate),
   });
 };
 
