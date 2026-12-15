@@ -34,12 +34,23 @@ const IGNORED_PATH_PREFIXES = [
   'dist/',
   '.cache/',
   '.next/',
+  '.astro/',
+  '.svelte-kit/',
+  '.nuxt/',
+  '.output/',
+  '.quasar/',
+  '.turbo/',
   'build/',
 ];
 
 const IGNORED_EXACT_FILES = [
   'node_modules',
   '.git',
+  '.astro',
+  '.svelte-kit',
+  '.nuxt',
+  '.output',
+  '.quasar',
   '.npmrc',
   '.help.js',
   '.DS_Store',

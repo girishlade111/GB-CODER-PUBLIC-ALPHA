@@ -663,7 +663,9 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                                           ? 'success'
                                           : starter.verificationStatus === 'cli-only'
                                             ? 'accent'
-                                            : 'warning'
+                                            : starter.verificationStatus === 'unsupported'
+                                              ? 'neutral'
+                                              : 'warning'
                                       }
                                     >
                                       {starter.verificationStatus === 'verified'
@@ -674,7 +676,9 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                                           ? starter.executionKind === 'test-runner'
                                             ? 'Test Runner'
                                             : 'CLI Only'
-                                          : 'Experimental'}
+                                          : starter.verificationStatus === 'unsupported'
+                                            ? 'Edit Only'
+                                            : 'Experimental'}
                                     </VscBadge>
                                   </div>
                                   <p className="mt-0.5 text-[10.5px] font-medium text-content-muted">
@@ -693,6 +697,25 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                         })}
                       </div>
                     )}
+                    {(() => {
+                      const activeStarter = frameworkStarters.find((item) => isStarterSelected(item));
+                      if (
+                        activeStarter &&
+                        (activeStarter.verificationStatus === 'unsupported' ||
+                          activeStarter.framework === 'webcontainer-api')
+                      ) {
+                        return (
+                          <div
+                            className="flex items-start gap-2 rounded-[4px] border border-warning/30 bg-warning-subtle/40 p-2.5 text-[11px] text-content-secondary"
+                            data-testid="new-project-starter-runtime-notice"
+                          >
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+                            <span>{activeStarter.runtimeNotes}</span>
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
                   </div>
 
                   {/* Distinct Ready-Made Website Templates Section */}

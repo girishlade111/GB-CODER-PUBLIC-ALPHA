@@ -905,11 +905,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             }
             const existing = projectFilesMirrorRef.current.find((f) => f.path === filePath);
             if (!existing) {
-              projectFilesMirrorRef.current = [
-                ...projectFilesMirrorRef.current,
-                { path: filePath, content, language: monacoLanguageForPath(filePath) as any },
-              ];
-              onCreateFileRef.current?.(filePath, content);
+              const created = onCreateFileRef.current?.(filePath, content);
+              if (created !== false) {
+                projectFilesMirrorRef.current = [
+                  ...projectFilesMirrorRef.current,
+                  { path: filePath, content, language: monacoLanguageForPath(filePath) as any },
+                ];
+              }
             } else {
               projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
                 f.path === filePath ? { ...f, content } : f,

@@ -62,6 +62,10 @@ export type TemplateFramework =
   | 'lit'
   | 'svelte'
   | 'sveltekit'
+  | 'nuxt'
+  | 'remix'
+  | 'quasar'
+  | 'webcontainer-api'
   | 'qwik'
   | 'solid'
   | 'ember'
@@ -115,6 +119,11 @@ export type TemplateIconKey =
   | 'nextjs'
   | 'astro'
   | 'angular'
+  | 'nuxt'
+  | 'remix'
+  | 'sveltekit'
+  | 'quasar'
+  | 'webcontainer'
   | 'node'
   | 'globe'
   | 'layout'
@@ -150,7 +159,8 @@ export interface TemplateStartupConfig {
     | 'test-runner'
     | 'cli-only'
     | 'empty'
-    | 'planned';
+    | 'planned'
+    | 'unsupported';
   autoInstall: boolean;
   autoStart: boolean;
 }

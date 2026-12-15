@@ -326,8 +326,15 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
   );
 
   let executionKind: ProjectExecutionKind;
-  if (compatibilityStatus === 'unsupported_version' || frameworkInfo.runtimeSupport === 'not_implemented') {
+  if (
+    compatibilityStatus === 'unsupported_version' ||
+    frameworkInfo.runtimeSupport === 'not_implemented' ||
+    frameworkInfo.runtimeSupport === 'unsupported'
+  ) {
     executionKind = 'unsupported';
+    if (!runtimeWarning && frameworkInfo.warnings.length > 0) {
+      runtimeWarning = frameworkInfo.warnings[0];
+    }
   } else if (isStaticProject) {
     executionKind = 'static-preview';
   } else if (devCommand) {

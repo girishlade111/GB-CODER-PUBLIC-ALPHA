@@ -263,7 +263,9 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
                           ? 'success'
                           : starter.verificationStatus === 'cli-only'
                             ? 'accent'
-                            : 'warning'
+                            : starter.verificationStatus === 'unsupported'
+                              ? 'neutral'
+                              : 'warning'
                       }
                     >
                       {starter.verificationStatus === 'verified'
@@ -274,7 +276,9 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
                           ? starter.executionKind === 'test-runner'
                             ? 'Test Runner'
                             : 'CLI Only'
-                          : 'Experimental'}
+                          : starter.verificationStatus === 'unsupported'
+                            ? 'Edit Only'
+                            : 'Experimental'}
                     </VscBadge>
                   </div>
                   <p className="mt-2.5 text-xs leading-relaxed text-content-secondary">

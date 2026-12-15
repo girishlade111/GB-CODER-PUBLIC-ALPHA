@@ -22,6 +22,10 @@ export type FrameworkId =
   | 'angular'
   | 'svelte'
   | 'sveltekit'
+  | 'nuxt'
+  | 'remix'
+  | 'quasar'
+  | 'webcontainer-api'
   | 'express'
   | 'node-cli'
   | 'unknown';
@@ -210,6 +214,10 @@ export const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
   angular: 'Angular',
   svelte: 'Svelte',
   sveltekit: 'SvelteKit',
+  nuxt: 'Nuxt',
+  remix: 'Remix',
+  quasar: 'Quasar',
+  'webcontainer-api': 'WebContainer API',
   express: 'Express / Node.js',
   'node-cli': 'Node.js CLI',
   unknown: 'Web Project',
@@ -299,6 +307,38 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
   sveltekit: {
     supportsSSR: true,
     supportsAPI: true,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 5173,
+  },
+  nuxt: {
+    supportsSSR: true,
+    supportsAPI: true,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 3000,
+  },
+  remix: {
+    supportsSSR: true,
+    supportsAPI: true,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 5173,
+  },
+  quasar: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 9000,
+  },
+  'webcontainer-api': {
+    supportsSSR: false,
+    supportsAPI: false,
     supportsHMR: true,
     requiresBuildStep: true,
     recommendedEditor: 'vscode',
@@ -397,6 +437,12 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const hasSvelteConfig = lowerPaths.some((p) => /^svelte\.config\.(js|ts|cjs)$/i.test(p));
   if (hasSvelteConfig) configFiles.push('svelte.config');
 
+  const hasNuxtConfig = lowerPaths.some((p) => /^nuxt\.config\.(js|ts|mjs)$/i.test(p));
+  if (hasNuxtConfig) configFiles.push('nuxt.config');
+
+  const hasQuasarConfig = lowerPaths.some((p) => /^quasar\.config\.(js|ts|mjs)$/i.test(p));
+  if (hasQuasarConfig) configFiles.push('quasar.config');
+
   const hasViteConfig = lowerPaths.some((p) => /^vite\.config\.(js|ts|mjs)$/i.test(p));
   if (hasViteConfig) configFiles.push('vite.config');
 
@@ -438,24 +484,57 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const isSvelteKit = hasSvelteKitDep || (hasSvelteConfig && hasRoutesFolder);
   const isSvelte = !isSvelteKit && (hasSvelteDep || hasSvelteFiles);
 
+  // NUXT
+  const nuxtVersion = dependencies['nuxt'] || '';
+  const hasNuxtDep = depNames.includes('nuxt') || depNames.includes('nuxt3');
+  const isNuxt = hasNuxtDep || hasNuxtConfig;
+  const isNuxt2Legacy = isNuxt && /^(?:[\^~>=<\s]*2\.|2$)/.test(nuxtVersion.trim());
+
+  // REMIX
+  const hasRemixDep = depNames.some((d) => d.startsWith('@remix-run/'));
+  const isRemix = hasRemixDep;
+
+  // QUASAR
+  const hasQuasarDep = depNames.includes('quasar') || depNames.includes('@quasar/app-vite');
+  const isQuasar = hasQuasarDep || hasQuasarConfig;
+
+  // WEBCONTAINER API
+  const isWebContainerApi = depNames.includes('@webcontainer/api');
+
   // VUE
   const hasVueDep = depNames.includes('vue');
   const hasVuePlugin = depNames.includes('@vitejs/plugin-vue');
   const hasVueFiles = hasExtension(lowerPaths, ['.vue']);
-  const isVueVite = (hasVueDep || hasVueFiles) && (hasViteConfig || hasVuePlugin || depNames.includes('vite'));
-  const isVue = (hasVueDep || hasVueFiles) && !isVueVite;
+  const isVueVite =
+    (hasVueDep || hasVueFiles) &&
+    (hasViteConfig || hasVuePlugin || depNames.includes('vite')) &&
+    !isNuxt &&
+    !isQuasar;
+  const isVue = (hasVueDep || hasVueFiles) && !isVueVite && !isNuxt && !isQuasar;
 
   // REACT
   const hasReactDep = depNames.includes('react');
   const hasReactPlugin = depNames.includes('@vitejs/plugin-react');
   const hasJsx = hasExtension(lowerPaths, ['.jsx', '.tsx']);
-  const isReactVite = (hasReactDep || hasJsx) && (hasViteConfig || hasReactPlugin || depNames.includes('vite')) && !isNextJs;
-  const isReact = (hasReactDep || hasJsx) && !isReactVite && !isNextJs;
+  const isReactVite =
+    (hasReactDep || hasJsx) &&
+    (hasViteConfig || hasReactPlugin || depNames.includes('vite')) &&
+    !isNextJs &&
+    !isRemix;
+  const isReact = (hasReactDep || hasJsx) && !isReactVite && !isNextJs && !isRemix;
 
   // EXPRESS / NODE BACKEND
   const backendDepsFound = BACKEND_DEPENDENCIES.filter((d) => depNames.includes(d));
   const hasNonJsBackend = BACKEND_FILE_PATTERNS.some(({ pattern }) => paths.some((p) => pattern.test(p)));
-  const isExpress = backendDepsFound.length > 0 && !isNextJs && !isAstro && !isReactVite && !isVueVite;
+  const isExpress =
+    backendDepsFound.length > 0 &&
+    !isNextJs &&
+    !isAstro &&
+    !isNuxt &&
+    !isRemix &&
+    !isQuasar &&
+    !isReactVite &&
+    !isVueVite;
 
   // TYPESCRIPT
   const isTypeScript =
@@ -468,7 +547,11 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isVueVite &&
     !isSvelte &&
     !isSvelteKit &&
-    !isAstro;
+    !isAstro &&
+    !isNuxt &&
+    !isRemix &&
+    !isQuasar &&
+    !isWebContainerApi;
 
   // NODE CLI
   const hasBinField = Boolean(manifest?.bin);
@@ -477,6 +560,10 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isNextJs &&
     !isAstro &&
     !isAngular &&
+    !isNuxt &&
+    !isRemix &&
+    !isQuasar &&
+    !isWebContainerApi &&
     !isReact &&
     !isReactVite &&
     !isVue &&
@@ -618,6 +705,69 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     });
     warnings.push(
       'Angular project detected. Angular CLI runtime build is supported in experimental mode in WebContainer IDE (port 4200). Esbuild builder may require Webpack browser target.'
+    );
+  } else if (isNuxt) {
+    primaryFramework = 'nuxt';
+    displayName = isNuxt2Legacy ? 'Nuxt 2 (Legacy)' : 'Nuxt';
+    technologies.push('nuxt', 'vue');
+    if (hasTsConfig) technologies.push('typescript');
+    confidence = hasNuxtDep || hasNuxtConfig ? 'high' : 'medium';
+    runtimeSupport = isNuxt2Legacy ? 'unsupported' : 'experimental';
+    projectType = 'vue';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: isNuxt2Legacy ? 'Legacy Nuxt 2 framework' : 'Nuxt framework',
+      detail: hasNuxtDep ? `nuxt dependency (${nuxtVersion || 'detected'})` : 'nuxt.config configuration',
+    });
+    if (isNuxt2Legacy) {
+      warnings.push(
+        'Nuxt 2 reached End-of-Life (June 2024) and relies on Webpack 4 / legacy Node tooling incompatible with WebContainer Node v22. Opened in edit-only mode.',
+      );
+    }
+  } else if (isRemix) {
+    primaryFramework = 'remix';
+    displayName = 'Remix';
+    technologies.push('remix', 'react', 'vite');
+    if (hasTsConfig) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'react';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Remix framework',
+      detail: '@remix-run/* dependencies with Vite SSR',
+    });
+  } else if (isQuasar) {
+    primaryFramework = 'quasar';
+    displayName = 'Quasar';
+    technologies.push('quasar', 'vue', 'vite');
+    if (hasTsConfig) technologies.push('typescript');
+    confidence = hasQuasarConfig || hasQuasarDep ? 'high' : 'medium';
+    runtimeSupport = 'experimental';
+    projectType = 'vue';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Quasar framework',
+      detail: hasQuasarConfig ? 'quasar.config configuration' : 'Quasar dependencies',
+    });
+  } else if (isWebContainerApi) {
+    primaryFramework = 'webcontainer-api';
+    displayName = 'WebContainer API';
+    technologies.push('webcontainer-api', 'typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'WebContainer API SDK',
+      detail: '@webcontainer/api dependency',
+    });
+    warnings.push(
+      'Nested WebContainer.boot() inside an active WebContainer preview iframe is unsupported. Export and run on a top-level COOP/COEP host for nested container execution.',
     );
   } else if (isSvelteKit) {
     primaryFramework = 'sveltekit';
@@ -832,7 +982,18 @@ export const detectProject = (entries: ManifestEntry[]): DetectionResult => {
 
   // Backward-compatible kind mapping
   let kind: DetectedProjectKind = 'simple';
-  if (fw.primaryFramework === 'nextjs' || fw.primaryFramework === 'astro' || fw.primaryFramework === 'angular' || fw.primaryFramework === 'express' || fw.runtimeSupport === 'unsupported') {
+  if (
+    fw.primaryFramework === 'nextjs' ||
+    fw.primaryFramework === 'astro' ||
+    fw.primaryFramework === 'angular' ||
+    fw.primaryFramework === 'sveltekit' ||
+    fw.primaryFramework === 'nuxt' ||
+    fw.primaryFramework === 'remix' ||
+    fw.primaryFramework === 'quasar' ||
+    fw.primaryFramework === 'webcontainer-api' ||
+    fw.primaryFramework === 'express' ||
+    fw.runtimeSupport === 'unsupported'
+  ) {
     kind = 'fullstack';
   } else if (fw.primaryFramework === 'vue' || fw.primaryFramework === 'vue-vite') {
     kind = 'vue';

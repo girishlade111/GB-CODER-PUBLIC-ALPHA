@@ -45,7 +45,7 @@ export const ALL_STARTER_CATEGORIES: readonly StarterCategory[] = ALL_UNIFIED_CA
   (c): c is StarterCategory => c !== 'Ready-Made Websites',
 );
 
-export type StarterCompatibility = 'ready' | 'experimental';
+export type StarterCompatibility = 'ready' | 'experimental' | 'unsupported';
 
 export interface FrameworkStarterSpec {
   id: string;
@@ -76,7 +76,11 @@ const BUILTIN_STARTER_KEYS = new Set(['starter', 'blank', 'empty', 'react', 'vue
 
 function toStarterSpec(d: UnifiedTemplateDescriptor): FrameworkStarterSpec {
   const compatibility: StarterCompatibility =
-    d.verificationStatus === 'experimental' ? 'experimental' : 'ready';
+    d.verificationStatus === 'unsupported'
+      ? 'unsupported'
+      : d.verificationStatus === 'experimental'
+        ? 'experimental'
+        : 'ready';
   const starterCategories = d.categories.filter(
     (c): c is StarterCategory => c !== 'Ready-Made Websites',
   );
@@ -188,6 +192,16 @@ export const renderStarterIcon = (
       return <Triangle className={className} aria-hidden />;
     case 'astro':
       return <BookOpen className={className} aria-hidden />;
+    case 'nuxt':
+      return <Layers className={className} aria-hidden />;
+    case 'remix':
+      return <Rocket className={className} aria-hidden />;
+    case 'sveltekit':
+      return <Zap className={className} aria-hidden />;
+    case 'quasar':
+      return <Atom className={className} aria-hidden />;
+    case 'webcontainer':
+      return <Terminal className={className} aria-hidden />;
     case 'angular':
     case 'blocks':
       return <Blocks className={className} aria-hidden />;

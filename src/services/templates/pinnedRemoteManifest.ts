@@ -12,7 +12,7 @@ import type { UnifiedTemplateDescriptor } from './templateTypes';
  */
 
 export const PINNED_TEMPLATE_REPO = 'girishlade111/GB-CODER-TEMPLATES';
-export const PINNED_TEMPLATE_COMMIT_SHA = '3390c837b7499484fd8487cfbaea156b440b5b67';
+export const PINNED_TEMPLATE_COMMIT_SHA = 'b1a4705887322961684a25d4942d18bfb2737ea1';
 
 let runtimeCdnBaseUrlOverride: string | null = null;
 
@@ -114,7 +114,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/egg-js/1.0.0/egg-js.zip",
       "manifestPath": "templates/egg-js/1.0.0/manifest.json",
       "sha256": "491a6ab16560e8934d4897d85febf2423ffc49992a43d592b915696839c88578",
@@ -191,7 +191,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/express-starter/1.0.0/express-starter.zip",
       "manifestPath": "templates/express-starter/1.0.0/manifest.json",
       "sha256": "07c8788a16ce2b00a1d40dec0617477462668fec32c5852a606488e4baad2342",
@@ -271,7 +271,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/express-ts/1.0.0/express-ts.zip",
       "manifestPath": "templates/express-ts/1.0.0/manifest.json",
       "sha256": "98b0472c0b45204f12c7166869ccef0d32bd8ccce154596282c7801667c3448a",
@@ -352,7 +352,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/feathers-ts/1.0.0/feathers-ts.zip",
       "manifestPath": "templates/feathers-ts/1.0.0/manifest.json",
       "sha256": "711e545256cce6ea260396657405b067f8bfb65c9f00fd22ce56fe402cdc35ec",
@@ -430,7 +430,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/graphql-ts/1.0.0/graphql-ts.zip",
       "manifestPath": "templates/graphql-ts/1.0.0/manifest.json",
       "sha256": "5f12653e19f086ff66d1eec2db27ee63349d1db519f597093f42bca21ab39fb1",
@@ -507,7 +507,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/h3-ts/1.0.0/h3-ts.zip",
       "manifestPath": "templates/h3-ts/1.0.0/manifest.json",
       "sha256": "fe1cc68e1205ad3a5b5f313b0011f57465fa1688bcdaf63873b2a7214e371781",
@@ -581,7 +581,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/json-graphql-server/1.0.0/json-graphql-server.zip",
       "manifestPath": "templates/json-graphql-server/1.0.0/manifest.json",
       "sha256": "4fa14c41d97c7130c77a39eaba50a2b736f8b009d2bde4aeaac2c7eca2886f33",
@@ -653,7 +653,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/json-server/1.0.0/json-server.zip",
       "manifestPath": "templates/json-server/1.0.0/manifest.json",
       "sha256": "83b460f3c723c53fda52eb193ecb046e04886d2a6a01cb41c4c8192e16b486dd",
@@ -729,7 +729,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/koa-js/1.0.0/koa-js.zip",
       "manifestPath": "templates/koa-js/1.0.0/manifest.json",
       "sha256": "bbe9b54f202d864e2ef3eba9876d91e0166756392f160839c59fe5b71d592428",
@@ -812,7 +812,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/nestjs-ts/1.0.0/nestjs-ts.zip",
       "manifestPath": "templates/nestjs-ts/1.0.0/manifest.json",
       "sha256": "238189b634bfc427d1ab60144f68c37dd41a6d256c3e8dd91be8e39ef0311a1f",
@@ -888,7 +888,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/nitro-ts/1.0.0/nitro-ts.zip",
       "manifestPath": "templates/nitro-ts/1.0.0/manifest.json",
       "sha256": "7fa21a2d45e96091e49598c281293fcb282be3bc12288a59b0d83706cb8981c3",
@@ -964,7 +964,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/bootstrap5-js/1.0.0/bootstrap5-js.zip",
       "manifestPath": "templates/bootstrap5-js/1.0.0/manifest.json",
       "sha256": "40f46ca37ce200808a5e5380059e3f03842029d8d5d4c56823511fc306f391f9",
@@ -1044,7 +1044,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/effector-ts/1.0.0/effector-ts.zip",
       "manifestPath": "templates/effector-ts/1.0.0/manifest.json",
       "sha256": "1393cd3f7577ef51c514503005a04eb195097c0139cef709734057d04406f3e7",
@@ -1117,7 +1117,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/ember-js/1.0.0/ember-js.zip",
       "manifestPath": "templates/ember-js/1.0.0/manifest.json",
       "sha256": "669f4133f2390d755f2e554a95c2ede05896dbfabbf33cc4ba6aac1b131af563",
@@ -1192,7 +1192,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/ember-ts/1.0.0/ember-ts.zip",
       "manifestPath": "templates/ember-ts/1.0.0/manifest.json",
       "sha256": "35d5e972a9badc5e65aba44402e6cde9c25d475fc22e12101de4be820956a354",
@@ -1265,7 +1265,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/lit-js/1.0.0/lit-js.zip",
       "manifestPath": "templates/lit-js/1.0.0/manifest.json",
       "sha256": "0d3d19df69f4c169a01e848acc368b0b3c91bdff6aab0f270bcd61e43c354d2b",
@@ -1339,7 +1339,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/lit-ts/1.0.0/lit-ts.zip",
       "manifestPath": "templates/lit-ts/1.0.0/manifest.json",
       "sha256": "cba117aaee0f090c7acad5b85769bb392ce8e3784617a9f718b637debdefe387",
@@ -1413,7 +1413,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/preact-js/1.0.0/preact-js.zip",
       "manifestPath": "templates/preact-js/1.0.0/manifest.json",
       "sha256": "72f857b3334259b9a6ebb9eae18bee723a7190f492a97a37f073d6c5e9ef23d6",
@@ -1488,7 +1488,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/preact-ts/1.0.0/preact-ts.zip",
       "manifestPath": "templates/preact-ts/1.0.0/manifest.json",
       "sha256": "56a6c44154f6afe1b38a935db0ba51ffc58afaa2a207adfc8a27d185d006063d",
@@ -1560,7 +1560,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/qwik-js/1.0.0/qwik-js.zip",
       "manifestPath": "templates/qwik-js/1.0.0/manifest.json",
       "sha256": "67707e7ecc89263499074e503d1f6ac05a8c4d3790266989be80faa0c174ebd1",
@@ -1633,7 +1633,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/qwik-ts/1.0.0/qwik-ts.zip",
       "manifestPath": "templates/qwik-ts/1.0.0/manifest.json",
       "sha256": "0927cb525e9902f9cc4f99f2dcf7734e6e4b540b38f2a2dd064fc3f07e3a9dff",
@@ -1714,7 +1714,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/react-ts/1.0.0/react-ts.zip",
       "manifestPath": "templates/react-ts/1.0.0/manifest.json",
       "sha256": "7da1f0d5da6a23d045237651c1a10224cb0fc8433e696a97bc14346b0d5639a0",
@@ -1790,7 +1790,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/solid-js/1.0.0/solid-js.zip",
       "manifestPath": "templates/solid-js/1.0.0/manifest.json",
       "sha256": "e06e214b6b8436c78617eef0ed25056020095e9149aa6e047028c23e2ffebd1c",
@@ -1867,7 +1867,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/solid-ts/1.0.0/solid-ts.zip",
       "manifestPath": "templates/solid-ts/1.0.0/manifest.json",
       "sha256": "061e4ebaa27d6af6ef2862f0fdfde8a1b3932e8efacc16d0207c8d8f81bcdf5d",
@@ -1942,7 +1942,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/svelte-js/1.0.0/svelte-js.zip",
       "manifestPath": "templates/svelte-js/1.0.0/manifest.json",
       "sha256": "1f6df6b7c29586d4ce9e31714915bc7384df0f2b5f9d46d0ef832ca91e672d5d",
@@ -2016,7 +2016,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/svelte-ts/1.0.0/svelte-ts.zip",
       "manifestPath": "templates/svelte-ts/1.0.0/manifest.json",
       "sha256": "82aa9b7f529cb8ce0e4d505d857b4c7e040e853a2069d27b87c10b57bbb1f182",
@@ -2094,12 +2094,786 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/vue-ts/1.0.0/vue-ts.zip",
       "manifestPath": "templates/vue-ts/1.0.0/manifest.json",
       "sha256": "1cfa5fb27e324fa2fb7c5ee6a421ffa72e26aab9c6a68be69e3000f5936493c9",
       "archiveSize": 3019,
       "uncompressedSize": 3561,
+      "fileCount": 9,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "astro-minimal",
+    "aliases": [
+      "astro-min"
+    ],
+    "name": "Astro Minimal",
+    "title": "Astro Minimal Starter",
+    "description": "Minimal Astro 5 workspace with single-page entry, TypeScript strict config, and noop image service.",
+    "kind": "starter",
+    "framework": "astro",
+    "language": "TypeScript",
+    "languageVariant": "Astro + TypeScript",
+    "variants": [
+      "Minimal",
+      "Basics"
+    ],
+    "variantGroup": "astro",
+    "category": "plain",
+    "categories": [
+      "Fullstack",
+      "Frontend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/pages/index.astro",
+    "dependencies": {
+      "astro": "^5.4.2"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 4321,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "astro",
+    "iconKey": "astro",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "astro",
+      "astro-minimal",
+      "minimal",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs minimal Astro 5 dev server inside WebContainer on port 4321.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/astro-minimal/1.0.0/astro-minimal.zip",
+      "manifestPath": "templates/astro-minimal/1.0.0/manifest.json",
+      "sha256": "4ba6a14d9e3c110c4c5d0511e1de92ef2500add3c636ff80dc62b73209d879be",
+      "archiveSize": 43896,
+      "uncompressedSize": 198173,
+      "fileCount": 7,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "astro-starter",
+    "aliases": [
+      "astro",
+      "astro-basics"
+    ],
+    "name": "Astro Basics",
+    "title": "Astro Basics (Islands & SSR)",
+    "description": "Content-first Astro 5 starter with islands architecture, layouts, API JSON endpoint, and zero-JS defaults.",
+    "kind": "starter",
+    "framework": "astro",
+    "language": "TypeScript",
+    "languageVariant": "Astro + TypeScript",
+    "variants": [
+      "Basics",
+      "Minimal"
+    ],
+    "variantGroup": "astro",
+    "category": "plain",
+    "categories": [
+      "Popular",
+      "Fullstack",
+      "Frontend",
+      "Docs/Blogs/Slides"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/pages/index.astro",
+    "dependencies": {
+      "astro": "^5.4.2"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 4321,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "astro",
+    "iconKey": "astro",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "astro",
+      "astro-basics",
+      "islands",
+      "ssr",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Astro 5 dev server inside WebContainer on port 4321 with noop image service for WASM compatibility.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/astro-starter/1.0.0/astro-starter.zip",
+      "manifestPath": "templates/astro-starter/1.0.0/manifest.json",
+      "sha256": "85f7fa05ac12d6c3ebaeed82a413b7d4c8055bd2f8c041e71c066920a7c916a7",
+      "archiveSize": 47244,
+      "uncompressedSize": 203311,
+      "fileCount": 13,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nextjs-genuine-starter",
+    "aliases": [
+      "nextjs-starter",
+      "nextjs",
+      "nextjs-app-router"
+    ],
+    "name": "Next.js 16 App Router",
+    "title": "Next.js 16 App Router (Node SSR)",
+    "description": "Genuine Next.js 16 App Router starter with React Server Components, Client Hydration, and Route Handlers in WebContainer.",
+    "kind": "starter",
+    "framework": "nextjs",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + App Router",
+    "variants": [
+      "App Router",
+      "Pages Router"
+    ],
+    "variantGroup": "nextjs",
+    "category": "nextjs",
+    "categories": [
+      "Popular",
+      "Fullstack"
+    ],
+    "difficulty": "advanced",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "react",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "app/page.tsx",
+    "dependencies": {
+      "next": "16.4.4",
+      "react": "^19.0.0",
+      "react-dom": "^19.0.0",
+      "@next/swc-wasm-nodejs": "16.4.4"
+    },
+    "devDependencies": {
+      "@types/node": "^22.0.0",
+      "@types/react": "^19.0.0",
+      "@types/react-dom": "^19.0.0",
+      "typescript": "^5.7.0"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "nextjs",
+    "iconKey": "nextjs",
+    "badge": "Experimental · Node SSR",
+    "tags": [
+      "nextjs",
+      "ssr",
+      "app-router",
+      "webcontainer",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Next.js 16.4.4 with Webpack and @next/swc-wasm-nodejs in WebContainer on port 3000.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/nextjs-genuine-starter/1.0.0/nextjs-genuine-starter.zip",
+      "manifestPath": "templates/nextjs-genuine-starter/1.0.0/manifest.json",
+      "sha256": "c47b3f395568dbe8ea2230d80e5cb665c50aa1d41f1fda9672e96f687913c24e",
+      "archiveSize": 12306,
+      "uncompressedSize": 42550,
+      "fileCount": 12,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nextjs-pages-router",
+    "aliases": [
+      "nextjs-pages",
+      "next-pages"
+    ],
+    "name": "Next.js 16 Pages Router",
+    "title": "Next.js 16 Pages Router (SSR & API Routes)",
+    "description": "Genuine Next.js 16 Pages Router starter with getServerSideProps, client navigation, and /api/health endpoint.",
+    "kind": "starter",
+    "framework": "nextjs",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + Pages Router",
+    "variants": [
+      "Pages Router",
+      "App Router"
+    ],
+    "variantGroup": "nextjs",
+    "category": "nextjs",
+    "categories": [
+      "Fullstack"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "react",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "pages/index.tsx",
+    "dependencies": {
+      "next": "16.4.4",
+      "react": "^19.0.0",
+      "react-dom": "^19.0.0",
+      "@next/swc-wasm-nodejs": "16.4.4"
+    },
+    "devDependencies": {
+      "@types/node": "^22.0.0",
+      "@types/react": "^19.0.0",
+      "@types/react-dom": "^19.0.0",
+      "typescript": "^5.7.0"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "nextjs",
+    "iconKey": "nextjs",
+    "badge": "Experimental · Pages SSR",
+    "tags": [
+      "nextjs",
+      "pages-router",
+      "ssr",
+      "api-routes",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Experimental: runs Next.js 16.4.4 Pages Router with Webpack and @next/swc-wasm-nodejs on port 3000.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/nextjs-pages-router/1.0.0/nextjs-pages-router.zip",
+      "manifestPath": "templates/nextjs-pages-router/1.0.0/manifest.json",
+      "sha256": "c6f3325bcc9660c84031629900875447b5baf6a8bc3211eb24dd56b62176cdd6",
+      "archiveSize": 11406,
+      "uncompressedSize": 39990,
+      "fileCount": 12,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nuxt-2",
+    "aliases": [
+      "nuxt2",
+      "nuxt-legacy"
+    ],
+    "name": "Nuxt 2 (Legacy)",
+    "title": "Nuxt 2 Legacy Reference (Edit Only)",
+    "description": "Legacy Nuxt 2 (Vue 2, EOL) template preserved for code inspection and migration to Nuxt 3. Edit-only in GB Coder.",
+    "kind": "starter",
+    "framework": "nuxt",
+    "language": "JavaScript",
+    "languageVariant": "JavaScript + Vue 2 (EOL)",
+    "variants": [
+      "Nuxt 2 (Legacy)",
+      "Nuxt 3"
+    ],
+    "variantGroup": "nuxt",
+    "category": "plain",
+    "categories": [
+      "Fullstack"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "deprecated",
+    "verificationStatus": "unsupported",
+    "runtimeType": "webcontainer",
+    "projectType": "vue",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "pages/index.vue",
+    "dependencies": {
+      "nuxt": "^2.18.1"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": false,
+      "requiresBuildStep": false,
+      "devCommand": null,
+      "buildCommand": null,
+      "testCommand": null,
+      "defaultPort": null,
+      "executionKind": "unsupported",
+      "autoInstall": false,
+      "autoStart": false
+    },
+    "icon": "nuxt",
+    "iconKey": "nuxt",
+    "badge": "Edit Only · Legacy EOL",
+    "tags": [
+      "nuxt",
+      "nuxt2",
+      "legacy",
+      "vue2",
+      "edit-only"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": false,
+    "runtimeNotes": "Nuxt 2 reached End-of-Life (June 2024) and relies on Webpack 4 and Node 14-18/OpenSSL legacy internals incompatible with WebContainer Node v22. Opened in edit-only mode; use Nuxt 3 for live preview.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/nuxt-2/1.0.0/nuxt-2.zip",
+      "manifestPath": "templates/nuxt-2/1.0.0/manifest.json",
+      "sha256": "6de368436afeaa6dc6efd3097a2d6b36f8fc72b00c8be6411e058cf9922a504e",
+      "archiveSize": 146715,
+      "uncompressedSize": 659656,
+      "fileCount": 7,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "nuxt-3",
+    "aliases": [
+      "nuxt",
+      "nuxt3",
+      "nuxt-starter"
+    ],
+    "name": "Nuxt 3",
+    "title": "Nuxt 3 Fullstack (Vue 3 + Nitro)",
+    "description": "Nuxt 3 fullstack application with Vue 3 file-based pages, SSR, and Nitro server API routes.",
+    "kind": "starter",
+    "framework": "nuxt",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + Vue 3",
+    "variants": [
+      "Nuxt 3",
+      "Nuxt 2 (Legacy)"
+    ],
+    "variantGroup": "nuxt",
+    "category": "plain",
+    "categories": [
+      "Fullstack",
+      "Frontend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "vue",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "app.vue",
+    "dependencies": {
+      "nuxt": "^3.21.11",
+      "vue": "^3.5.13",
+      "vue-router": "^4.5.0"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "nuxt",
+    "iconKey": "nuxt",
+    "badge": "Experimental · Nuxt SSR",
+    "tags": [
+      "nuxt",
+      "nuxt3",
+      "vue",
+      "nitro",
+      "ssr",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Experimental: runs Nuxt 3.21.x with Nitro dev server on port 3000 inside WebContainer.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/nuxt-3/1.0.0/nuxt-3.zip",
+      "manifestPath": "templates/nuxt-3/1.0.0/manifest.json",
+      "sha256": "70673f513e90a42c32c72fae49fa86a6985d7b5958736683e31e5adc51be9055",
+      "archiveSize": 83330,
+      "uncompressedSize": 364360,
+      "fileCount": 10,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "quasar-starter",
+    "aliases": [
+      "quasar",
+      "quasar-vite"
+    ],
+    "name": "Quasar Framework",
+    "title": "Quasar Framework v2 (Vue 3 + Vite)",
+    "description": "Quasar v2 SPA/PWA/SSR-ready Vue 3 workspace powered by @quasar/app-vite and Material UI components.",
+    "kind": "starter",
+    "framework": "quasar",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + Vue 3 + Quasar",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "quasar",
+    "category": "vue",
+    "categories": [
+      "Fullstack",
+      "Frontend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "vue",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/pages/IndexPage.vue",
+    "dependencies": {
+      "@quasar/extras": "^1.17.0",
+      "quasar": "^2.17.7",
+      "vue": "^3.5.13",
+      "vue-router": "^4.5.0"
+    },
+    "devDependencies": {
+      "@quasar/app-vite": "^2.6.2",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 9000,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "quasar",
+    "iconKey": "quasar",
+    "badge": "Experimental · Quasar Vite",
+    "tags": [
+      "quasar",
+      "vue",
+      "vue3",
+      "vite",
+      "typescript",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Experimental: runs @quasar/app-vite dev server inside WebContainer on port 9000.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/quasar-starter/1.0.0/quasar-starter.zip",
+      "manifestPath": "templates/quasar-starter/1.0.0/manifest.json",
+      "sha256": "0879a3dda808ad51750a00dd7348f8cfd087a7218f0597c6fd693b69ac47d6aa",
+      "archiveSize": 53956,
+      "uncompressedSize": 234491,
+      "fileCount": 13,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "remix-starter",
+    "aliases": [
+      "remix",
+      "remix-vite"
+    ],
+    "name": "Remix (Vite + SSR)",
+    "title": "Remix Fullstack Web Framework",
+    "description": "Remix v2 with Vite SSR, typed route loaders, resource API route, and nested layouts.",
+    "kind": "starter",
+    "framework": "remix",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + React + Vite",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "remix",
+    "category": "react",
+    "categories": [
+      "Fullstack",
+      "Frontend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "react",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "app/routes/_index.tsx",
+    "dependencies": {
+      "@remix-run/node": "^2.17.5",
+      "@remix-run/react": "^2.17.5",
+      "@remix-run/serve": "^2.17.5",
+      "isbot": "^5.1.22",
+      "react": "^18.3.1",
+      "react-dom": "^18.3.1"
+    },
+    "devDependencies": {
+      "@remix-run/dev": "^2.17.5",
+      "@types/react": "^18.3.12",
+      "@types/react-dom": "^18.3.5",
+      "typescript": "^5.7.2",
+      "vite": "^5.4.14",
+      "vite-tsconfig-paths": "^5.1.4"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 5173,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "remix",
+    "iconKey": "remix",
+    "badge": "Experimental · Remix SSR",
+    "tags": [
+      "remix",
+      "react",
+      "vite",
+      "ssr",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Experimental: runs Remix v2 Vite dev server with Node SSR and resource routes on port 5173.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/remix-starter/1.0.0/remix-starter.zip",
+      "manifestPath": "templates/remix-starter/1.0.0/manifest.json",
+      "sha256": "170fce1b9f0fd0b01ddea6dee24b57aedc2d06dc4fd921d62c2c01f2fd7cd0e1",
+      "archiveSize": 75397,
+      "uncompressedSize": 324889,
+      "fileCount": 10,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "sveltekit-starter",
+    "aliases": [
+      "sveltekit",
+      "svelte-kit"
+    ],
+    "name": "SvelteKit (Fullstack)",
+    "title": "SvelteKit 2 Fullstack Starter",
+    "description": "SvelteKit 2 + Svelte 5 fullstack app with SSR load functions, file-based routing, and +server.ts API endpoints.",
+    "kind": "starter",
+    "framework": "sveltekit",
+    "language": "TypeScript",
+    "languageVariant": "Svelte 5 + TypeScript",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "sveltekit",
+    "category": "plain",
+    "categories": [
+      "Popular",
+      "Fullstack",
+      "Frontend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/routes/+page.svelte",
+    "dependencies": {},
+    "devDependencies": {
+      "@sveltejs/adapter-auto": "^6.1.1",
+      "@sveltejs/kit": "^2.20.2",
+      "@sveltejs/vite-plugin-svelte": "^4.0.4",
+      "svelte": "^5.19.0",
+      "typescript": "^5.7.2",
+      "vite": "^5.4.14"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 5173,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "sveltekit",
+    "iconKey": "sveltekit",
+    "badge": "Experimental · SvelteKit SSR",
+    "tags": [
+      "svelte",
+      "sveltekit",
+      "vite",
+      "ssr",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs SvelteKit 2 + Svelte 5 dev server inside WebContainer on port 5173.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/sveltekit-starter/1.0.0/sveltekit-starter.zip",
+      "manifestPath": "templates/sveltekit-starter/1.0.0/manifest.json",
+      "sha256": "f9345abbbf357b6c2a499169ae010d0f1903679bb07a07d39ec0a8fbf6a22e0e",
+      "archiveSize": 15180,
+      "uncompressedSize": 54348,
+      "fileCount": 12,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "webcontainer-api-starter",
+    "aliases": [
+      "webcontainer-api",
+      "webcontainer-starter"
+    ],
+    "name": "WebContainer API",
+    "title": "WebContainer API Developer Starter",
+    "description": "Developer starter for @webcontainer/api with COOP/COEP headers, mount/spawn SDK sample, and honest nested-runtime detection.",
+    "kind": "starter",
+    "framework": "webcontainer-api",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + @webcontainer/api",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "webcontainer-api",
+    "category": "plain",
+    "categories": [
+      "Fullstack",
+      "Vanilla"
+    ],
+    "difficulty": "advanced",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/main.ts",
+    "dependencies": {
+      "@webcontainer/api": "^1.6.4"
+    },
+    "devDependencies": {
+      "typescript": "^5.7.2",
+      "vite": "^5.4.14"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 5173,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "webcontainer",
+    "iconKey": "webcontainer",
+    "badge": "Experimental · Nested Boot Unsupported",
+    "tags": [
+      "webcontainer",
+      "webcontainer-api",
+      "wasm",
+      "coop",
+      "coep",
+      "fullstack"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Experimental: Vite dev server runs in GB Coder, but booting a nested WebContainer inside GB Coder's active WebContainer preview iframe is unsupported. Export and run standalone on a COOP/COEP host (StackBlitz commercial license terms apply for production apps).",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
+      "archivePath": "templates/webcontainer-api-starter/1.0.0/webcontainer-api-starter.zip",
+      "manifestPath": "templates/webcontainer-api-starter/1.0.0/manifest.json",
+      "sha256": "74740b3b51f8f92f642789053111393f73427e24f2a8a63ae750d78baae7e29b",
+      "archiveSize": 10932,
+      "uncompressedSize": 39765,
       "fileCount": 9,
       "trustVerifiedByPinnedManifest": true
     }
@@ -2163,7 +2937,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/node-blank/1.0.0/node-blank.zip",
       "manifestPath": "templates/node-blank/1.0.0/manifest.json",
       "sha256": "bd10e226a4135f53022cecf8de531183878aaa44f6ab686ab59ac2ed13e76f24",
@@ -2234,7 +3008,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/node-nodemon/1.0.0/node-nodemon.zip",
       "manifestPath": "templates/node-nodemon/1.0.0/manifest.json",
       "sha256": "c7af99f2877fb0370e676eb8f49ed1b9000b22eda1ea14aa97c145f6ee4680c5",
@@ -2308,7 +3082,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/rxjs-starter/1.0.0/rxjs-starter.zip",
       "manifestPath": "templates/rxjs-starter/1.0.0/manifest.json",
       "sha256": "9db5ef6df7766a75f8724f9c38d85e72388619ecf069a4085430cccb915efb79",
@@ -2380,7 +3154,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/vanilla-js/1.0.0/vanilla-js.zip",
       "manifestPath": "templates/vanilla-js/1.0.0/manifest.json",
       "sha256": "1c34a9b3af1201acab5923e069848b6463eb1ddfbf42d41c636eeffbe3f347fb",
@@ -2454,7 +3228,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/vanilla-ts/1.0.0/vanilla-ts.zip",
       "manifestPath": "templates/vanilla-ts/1.0.0/manifest.json",
       "sha256": "bb3239957de2db561cc02b05dd89f5653d3c738453c80deb825e47a8dd28129a",
@@ -2525,7 +3299,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/vitest-starter/1.0.0/vitest-starter.zip",
       "manifestPath": "templates/vitest-starter/1.0.0/manifest.json",
       "sha256": "a338a957aba6300409429bf9ee6e68be21807bccc9af371998a04f22760dbe70",
@@ -2601,7 +3375,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "3390c837b7499484fd8487cfbaea156b440b5b67",
+      "commitSha": "b1a4705887322961684a25d4942d18bfb2737ea1",
       "archivePath": "templates/webpack-starter/1.0.0/webpack-starter.zip",
       "manifestPath": "templates/webpack-starter/1.0.0/manifest.json",
       "sha256": "2f3fdf8d624549df20fc75796e8815c1a4542d767f43ed5f35205ec525521ad8",

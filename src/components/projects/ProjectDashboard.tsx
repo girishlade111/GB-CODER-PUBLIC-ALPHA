@@ -1026,8 +1026,20 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                     </div>
                   </div>
                 </div>
-                <VscBadge tone={starter.compatibility === 'ready' ? 'success' : 'warning'}>
-                  {starter.compatibility === 'ready' ? 'Ready' : 'Exp.'}
+                <VscBadge
+                  tone={
+                    starter.compatibility === 'ready'
+                      ? 'success'
+                      : starter.compatibility === 'unsupported'
+                        ? 'neutral'
+                        : 'warning'
+                  }
+                >
+                  {starter.compatibility === 'ready'
+                    ? 'Ready'
+                    : starter.compatibility === 'unsupported'
+                      ? 'Edit Only'
+                      : 'Exp.'}
                 </VscBadge>
               </VscCard>
             ))}
