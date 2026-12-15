@@ -273,6 +273,20 @@ describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frame
     assert.equal(getUnifiedTemplate('webpack-starter').startupConfig.executionKind, 'dev-server');
     assert.equal(getUnifiedTemplate('ember-js').verificationStatus, 'experimental');
     assert.equal(getUnifiedTemplate('qwik-ts').verificationStatus, 'experimental');
+
+    // Honest runtime verification status checks: only templates with WebContainer evidence are verified
+    const verifiedRemoteIds = PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'verified')
+      .map((t) => t.id)
+      .sort();
+    assert.deepEqual(verifiedRemoteIds, ['preact-ts', 'svelte-js', 'vanilla-ts']);
+    const cliRemoteIds = PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'cli-only')
+      .map((t) => t.id)
+      .sort();
+    assert.deepEqual(cliRemoteIds, ['node-blank', 'vitest-starter']);
+    assert.equal(
+      PINNED_REMOTE_TEMPLATES.filter((t) => t.verificationStatus === 'experimental').length,
+      18,
+    );
   });
 
   test('03: downloads, verifies SHA-256, extracts, caches, and validates commands for ALL 23 remote templates', async () => {
