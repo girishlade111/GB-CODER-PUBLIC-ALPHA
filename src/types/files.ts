@@ -73,9 +73,9 @@ const EXTENSION_LANGUAGE: Record<string, FileLanguage> = {
 
 /** File extensions the user is allowed to create, per project type. */
 export const ALLOWED_EXTENSIONS: Record<ProjectType, string[]> = {
-  plain: ['html', 'css', 'js', 'mjs', 'cjs', 'ts', 'json', 'astro', 'svelte', 'md', 'svg'],
-  react: ['jsx', 'tsx', 'js', 'ts', 'mjs', 'cjs', 'css', 'json', 'html', 'md', 'svg'],
-  vue: ['vue', 'js', 'ts', 'mjs', 'cjs', 'css', 'json', 'html', 'md', 'svg'],
+  plain: ['html', 'css', 'js', 'mjs', 'cjs', 'ts', 'mts', 'json', 'astro', 'svelte', 'md', 'mdx', 'njk', 'svg'],
+  react: ['jsx', 'tsx', 'js', 'ts', 'mjs', 'cjs', 'mts', 'css', 'json', 'html', 'md', 'mdx', 'svg'],
+  vue: ['vue', 'js', 'ts', 'mjs', 'cjs', 'mts', 'css', 'json', 'html', 'md', 'mdx', 'svg'],
 };
 
 export const getExtension = (path: string): string => {

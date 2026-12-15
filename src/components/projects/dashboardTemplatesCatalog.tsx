@@ -202,6 +202,16 @@ export const renderStarterIcon = (
       return <Atom className={className} aria-hidden />;
     case 'webcontainer':
       return <Terminal className={className} aria-hidden />;
+    case 'docusaurus':
+    case 'starlight':
+    case 'vitepress':
+      return <BookOpen className={className} aria-hidden />;
+    case 'slidev':
+      return <LayoutTemplate className={className} aria-hidden />;
+    case 'eleventy':
+      return <FileCode2 className={className} aria-hidden />;
+    case 'ladle':
+      return <Blocks className={className} aria-hidden />;
     case 'angular':
     case 'blocks':
       return <Blocks className={className} aria-hidden />;

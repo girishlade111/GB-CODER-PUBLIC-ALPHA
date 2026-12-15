@@ -114,7 +114,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/egg-js/1.0.0/egg-js.zip",
       "manifestPath": "templates/egg-js/1.0.0/manifest.json",
       "sha256": "491a6ab16560e8934d4897d85febf2423ffc49992a43d592b915696839c88578",
@@ -191,7 +191,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/express-starter/1.0.0/express-starter.zip",
       "manifestPath": "templates/express-starter/1.0.0/manifest.json",
       "sha256": "07c8788a16ce2b00a1d40dec0617477462668fec32c5852a606488e4baad2342",
@@ -271,7 +271,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/express-ts/1.0.0/express-ts.zip",
       "manifestPath": "templates/express-ts/1.0.0/manifest.json",
       "sha256": "98b0472c0b45204f12c7166869ccef0d32bd8ccce154596282c7801667c3448a",
@@ -352,7 +352,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/feathers-ts/1.0.0/feathers-ts.zip",
       "manifestPath": "templates/feathers-ts/1.0.0/manifest.json",
       "sha256": "711e545256cce6ea260396657405b067f8bfb65c9f00fd22ce56fe402cdc35ec",
@@ -430,7 +430,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/graphql-ts/1.0.0/graphql-ts.zip",
       "manifestPath": "templates/graphql-ts/1.0.0/manifest.json",
       "sha256": "5f12653e19f086ff66d1eec2db27ee63349d1db519f597093f42bca21ab39fb1",
@@ -507,7 +507,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/h3-ts/1.0.0/h3-ts.zip",
       "manifestPath": "templates/h3-ts/1.0.0/manifest.json",
       "sha256": "fe1cc68e1205ad3a5b5f313b0011f57465fa1688bcdaf63873b2a7214e371781",
@@ -581,7 +581,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/json-graphql-server/1.0.0/json-graphql-server.zip",
       "manifestPath": "templates/json-graphql-server/1.0.0/manifest.json",
       "sha256": "4fa14c41d97c7130c77a39eaba50a2b736f8b009d2bde4aeaac2c7eca2886f33",
@@ -653,7 +653,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/json-server/1.0.0/json-server.zip",
       "manifestPath": "templates/json-server/1.0.0/manifest.json",
       "sha256": "83b460f3c723c53fda52eb193ecb046e04886d2a6a01cb41c4c8192e16b486dd",
@@ -729,7 +729,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/koa-js/1.0.0/koa-js.zip",
       "manifestPath": "templates/koa-js/1.0.0/manifest.json",
       "sha256": "bbe9b54f202d864e2ef3eba9876d91e0166756392f160839c59fe5b71d592428",
@@ -812,7 +812,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/nestjs-ts/1.0.0/nestjs-ts.zip",
       "manifestPath": "templates/nestjs-ts/1.0.0/manifest.json",
       "sha256": "238189b634bfc427d1ab60144f68c37dd41a6d256c3e8dd91be8e39ef0311a1f",
@@ -888,12 +888,623 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/nitro-ts/1.0.0/nitro-ts.zip",
       "manifestPath": "templates/nitro-ts/1.0.0/manifest.json",
       "sha256": "7fa21a2d45e96091e49598c281293fcb282be3bc12288a59b0d83706cb8981c3",
       "archiveSize": 42623,
       "uncompressedSize": 164169,
+      "fileCount": 9,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "astro-blog",
+    "aliases": [
+      "astro-blog-starter"
+    ],
+    "name": "Astro Blog",
+    "title": "Astro 5 Editorial Blog (MDX + RSS)",
+    "description": "Content-first Astro 5 blog starter with typed content collections, MDX support, RSS feed, sitemap, and article metadata.",
+    "kind": "starter",
+    "framework": "astro",
+    "language": "TypeScript",
+    "languageVariant": "Astro 5 + MDX + RSS",
+    "variants": [
+      "Blog",
+      "Portfolio",
+      "Starlight Docs",
+      "Basics",
+      "Minimal"
+    ],
+    "variantGroup": "astro",
+    "category": "plain",
+    "categories": [
+      "Docs/Blogs/Slides",
+      "Frontend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/pages/index.astro",
+    "dependencies": {
+      "@astrojs/mdx": "^4.3.14",
+      "@astrojs/rss": "^4.0.20",
+      "@astrojs/sitemap": "^3.2.1",
+      "astro": "^5.5.0"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 4321,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "astro",
+    "iconKey": "astro",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "astro",
+      "blog",
+      "mdx",
+      "rss",
+      "markdown"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Astro 5 dev server on port 4321 with content collections, MDX articles, /rss.xml feed, and noop WebContainer image service.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "local-phase16-verification",
+      "archivePath": "templates/astro-blog/1.0.0/astro-blog.zip",
+      "manifestPath": "templates/astro-blog/1.0.0/manifest.json",
+      "sha256": "f4dc95d7b391ae903c728d59e7d2784250bd4d7323b53c01ca79ca2af614f425",
+      "archiveSize": 55513,
+      "uncompressedSize": 240274,
+      "fileCount": 16,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "astro-portfolio",
+    "aliases": [
+      "astro-portfolio-starter"
+    ],
+    "name": "Astro Portfolio",
+    "title": "Astro 5 Developer Portfolio",
+    "description": "Responsive Astro 5 portfolio workspace featuring home showcase, project case studies, about page, and TypeScript data models.",
+    "kind": "starter",
+    "framework": "astro",
+    "language": "TypeScript",
+    "languageVariant": "Astro 5 + TypeScript",
+    "variants": [
+      "Portfolio",
+      "Blog",
+      "Starlight Docs",
+      "Basics",
+      "Minimal"
+    ],
+    "variantGroup": "astro",
+    "category": "plain",
+    "categories": [
+      "Docs/Blogs/Slides",
+      "Frontend",
+      "Creative"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/pages/index.astro",
+    "dependencies": {
+      "astro": "^5.5.0"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 4321,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "astro",
+    "iconKey": "astro",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "astro",
+      "portfolio",
+      "showcase",
+      "typescript"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Astro 5 portfolio dev server on port 4321 with noop image service and responsive CSS layout.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "local-phase16-verification",
+      "archivePath": "templates/astro-portfolio/1.0.0/astro-portfolio.zip",
+      "manifestPath": "templates/astro-portfolio/1.0.0/manifest.json",
+      "sha256": "4cc3ff09eaecb2423073d20ffc7f18437b7b70a219e04f3923a1db7010f2e221",
+      "archiveSize": 47533,
+      "uncompressedSize": 204095,
+      "fileCount": 13,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "astro-starlight",
+    "aliases": [
+      "starlight",
+      "starlight-docs"
+    ],
+    "name": "Astro Starlight",
+    "title": "Astro Starlight Documentation Site",
+    "description": "Astro 5 Starlight documentation starter with sidebar navigation, expressive code blocks, MDX guides, and Pagefind production search.",
+    "kind": "starter",
+    "framework": "astro-starlight",
+    "language": "TypeScript",
+    "languageVariant": "Astro 5 + Starlight + MDX",
+    "variants": [
+      "Starlight Docs"
+    ],
+    "variantGroup": "astro",
+    "category": "plain",
+    "categories": [
+      "Docs/Blogs/Slides",
+      "Popular",
+      "Fullstack"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/content/docs/index.mdx",
+    "dependencies": {
+      "@astrojs/starlight": "^0.34.8",
+      "astro": "^5.5.0"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 4321,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "starlight",
+    "iconKey": "starlight",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "astro",
+      "starlight",
+      "docs",
+      "mdx",
+      "pagefind"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Astro 5 + Starlight dev server on port 4321 with noop image service. Built-in Pagefind search index builds on `npm run build` (not active in dev server).",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "local-phase16-verification",
+      "archivePath": "templates/astro-starlight/1.0.0/astro-starlight.zip",
+      "manifestPath": "templates/astro-starlight/1.0.0/manifest.json",
+      "sha256": "72f60ed5fc5a3b31bb7721f5446d016307e62c633591e6d926d148c657ab76c1",
+      "archiveSize": 56850,
+      "uncompressedSize": 255028,
+      "fileCount": 11,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "docusaurus-starter",
+    "aliases": [
+      "docusaurus",
+      "docusaurus-docs"
+    ],
+    "name": "Docusaurus",
+    "title": "Docusaurus 3 Documentation & Blog",
+    "description": "Docusaurus 3 starter with sidebar docs, MDX pages, TypeScript config, syntax-highlighted code blocks, and blog.",
+    "kind": "starter",
+    "framework": "docusaurus",
+    "language": "TypeScript",
+    "languageVariant": "TypeScript + React + MDX",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "docusaurus",
+    "category": "react",
+    "categories": [
+      "Docs/Blogs/Slides",
+      "Popular",
+      "Frontend"
+    ],
+    "difficulty": "intermediate",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "react",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "docs/intro.md",
+    "dependencies": {
+      "@docusaurus/core": "3.10.2",
+      "@docusaurus/preset-classic": "3.10.2",
+      "@mdx-js/react": "^3.0.0",
+      "clsx": "^2.1.1",
+      "prism-react-renderer": "^2.4.1",
+      "react": "^19.0.0",
+      "react-dom": "^19.0.0"
+    },
+    "devDependencies": {
+      "@docusaurus/module-type-aliases": "3.10.2",
+      "@docusaurus/types": "3.10.2",
+      "@types/react": "^19.0.0",
+      "@types/react-dom": "^19.0.0",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3000,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "docusaurus",
+    "iconKey": "docusaurus",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "docusaurus",
+      "docs",
+      "mdx",
+      "react",
+      "blog"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Docusaurus 3 Webpack dev server on port 3000 inside WebContainer. Site search plugins (e.g. Algolia DocSearch) require external credentials and are not bundled.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "local-phase16-verification",
+      "archivePath": "templates/docusaurus-starter/1.0.0/docusaurus-starter.zip",
+      "manifestPath": "templates/docusaurus-starter/1.0.0/manifest.json",
+      "sha256": "64fbe3ddac8edcab5d827e2925a687d3d7609ee4af37b4e1be7431229b454531",
+      "archiveSize": 141418,
+      "uncompressedSize": 696374,
+      "fileCount": 14,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "eleventy-starter",
+    "aliases": [
+      "eleventy",
+      "11ty"
+    ],
+    "name": "Eleventy (11ty)",
+    "title": "Eleventy 3 Static Site & Blog",
+    "description": "Zero-client-JS Eleventy 3 starter with Nunjucks layouts, Markdown blog collections, and live reload server.",
+    "kind": "starter",
+    "framework": "eleventy",
+    "language": "JavaScript",
+    "languageVariant": "JavaScript + Nunjucks + Markdown",
+    "variants": [
+      "JavaScript"
+    ],
+    "variantGroup": "eleventy",
+    "category": "plain",
+    "categories": [
+      "Docs/Blogs/Slides",
+      "Frontend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "plain",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/index.md",
+    "dependencies": {},
+    "devDependencies": {
+      "@11ty/eleventy": "^3.1.8"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 8080,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "eleventy",
+    "iconKey": "eleventy",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "eleventy",
+      "11ty",
+      "markdown",
+      "nunjucks",
+      "blog",
+      "docs"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Eleventy 3 dev server on port 8080 inside WebContainer with live template reload.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "local-phase16-verification",
+      "archivePath": "templates/eleventy-starter/1.0.0/eleventy-starter.zip",
+      "manifestPath": "templates/eleventy-starter/1.0.0/manifest.json",
+      "sha256": "7d2e05cd52f380f2f59bf3bc939bf1a4632146e6e2e0d94f194a74c92b72da82",
+      "archiveSize": 18582,
+      "uncompressedSize": 63162,
+      "fileCount": 11,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "ladle-starter",
+    "aliases": [
+      "ladle",
+      "ladle-stories"
+    ],
+    "name": "Ladle",
+    "title": "Ladle React Component Workbench",
+    "description": "Fast React component story explorer powered by Ladle and Vite with interactive controls and reusable TypeScript components.",
+    "kind": "starter",
+    "framework": "ladle",
+    "language": "TypeScript",
+    "languageVariant": "React 19 + TypeScript + Ladle",
+    "variants": [
+      "TypeScript"
+    ],
+    "variantGroup": "ladle",
+    "category": "react",
+    "categories": [
+      "Docs/Blogs/Slides",
+      "Frontend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "react",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "src/components/Button.stories.tsx",
+    "dependencies": {
+      "react": "^19.0.0",
+      "react-dom": "^19.0.0"
+    },
+    "devDependencies": {
+      "@ladle/react": "^5.1.1",
+      "@types/react": "^19.0.0",
+      "@types/react-dom": "^19.0.0",
+      "typescript": "^5.7.2"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 61000,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "ladle",
+    "iconKey": "ladle",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "ladle",
+      "stories",
+      "react",
+      "components",
+      "design-system"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Ladle Vite workbench on port 61000 inside WebContainer for authoring isolated React component stories.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "local-phase16-verification",
+      "archivePath": "templates/ladle-starter/1.0.0/ladle-starter.zip",
+      "manifestPath": "templates/ladle-starter/1.0.0/manifest.json",
+      "sha256": "c10c02acb49cde9f2312b2b1edebbce0ce19a450da8a768f07805ca5d0246f9c",
+      "archiveSize": 57094,
+      "uncompressedSize": 256965,
+      "fileCount": 10,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "slidev-starter",
+    "aliases": [
+      "slidev",
+      "slides"
+    ],
+    "name": "Slidev",
+    "title": "Slidev Presentation Deck (Markdown + Vue)",
+    "description": "Developer presentation starter powered by Slidev with transitions, syntax-highlighted code blocks, Vue interactive slides, and presenter navigation.",
+    "kind": "starter",
+    "framework": "slidev",
+    "language": "Markdown",
+    "languageVariant": "Markdown + Vue 3 (Slidev)",
+    "variants": [
+      "Markdown + Vue"
+    ],
+    "variantGroup": "slidev",
+    "category": "vue",
+    "categories": [
+      "Docs/Blogs/Slides",
+      "Popular",
+      "Creative"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "vue",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "slides.md",
+    "dependencies": {
+      "@slidev/cli": "^51.8.2",
+      "@slidev/theme-default": "^0.25.0",
+      "vue": "^3.5.13"
+    },
+    "devDependencies": {},
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 3030,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "slidev",
+    "iconKey": "slidev",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "slidev",
+      "slides",
+      "presentation",
+      "markdown",
+      "vue"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs Slidev dev server on port 3030 inside WebContainer. PDF/PNG export via Playwright requires a headless Chromium binary outside the browser sandbox.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "local-phase16-verification",
+      "archivePath": "templates/slidev-starter/1.0.0/slidev-starter.zip",
+      "manifestPath": "templates/slidev-starter/1.0.0/manifest.json",
+      "sha256": "fc8c78b1e61aa31f87048485ee0a04ac6ba5b5567dbe8fdb8b9c2716e777d513",
+      "archiveSize": 80507,
+      "uncompressedSize": 342298,
+      "fileCount": 6,
+      "trustVerifiedByPinnedManifest": true
+    }
+  },
+  {
+    "id": "vitepress-starter",
+    "aliases": [
+      "vitepress",
+      "vitepress-docs"
+    ],
+    "name": "VitePress",
+    "title": "VitePress Documentation Site (Vue + Vite)",
+    "description": "VitePress starter with sidebar navigation, Markdown extensions, code highlighting, and built-in local search.",
+    "kind": "starter",
+    "framework": "vitepress",
+    "language": "Markdown",
+    "languageVariant": "Markdown + Vue 3 + VitePress",
+    "variants": [
+      "Markdown + Vue"
+    ],
+    "variantGroup": "vitepress",
+    "category": "vue",
+    "categories": [
+      "Docs/Blogs/Slides",
+      "Frontend"
+    ],
+    "difficulty": "beginner",
+    "author": "GB Coder",
+    "supportStatus": "experimental",
+    "verificationStatus": "experimental",
+    "runtimeType": "webcontainer",
+    "projectType": "vue",
+    "recommendedEditor": "vscode",
+    "packageManager": "npm",
+    "entry": "docs/index.md",
+    "dependencies": {},
+    "devDependencies": {
+      "vitepress": "^1.6.4",
+      "vue": "^3.5.13"
+    },
+    "startupConfig": {
+      "requiresInstall": true,
+      "requiresBuildStep": true,
+      "devCommand": "npm run dev",
+      "buildCommand": "npm run build",
+      "testCommand": null,
+      "defaultPort": 5173,
+      "executionKind": "dev-server",
+      "autoInstall": true,
+      "autoStart": true
+    },
+    "icon": "vitepress",
+    "iconKey": "vitepress",
+    "badge": "Experimental · WebContainer",
+    "tags": [
+      "vitepress",
+      "vue",
+      "docs",
+      "markdown",
+      "vite"
+    ],
+    "isOfficial": true,
+    "requiresBuildStep": true,
+    "runtimeNotes": "Runs VitePress Vite dev server on port 5173 inside WebContainer with native local MiniSearch enabled.",
+    "source": "remote",
+    "remoteMetadata": {
+      "version": "1.0.0",
+      "commitSha": "local-phase16-verification",
+      "archivePath": "templates/vitepress-starter/1.0.0/vitepress-starter.zip",
+      "manifestPath": "templates/vitepress-starter/1.0.0/manifest.json",
+      "sha256": "b76f4ca3630116586d3ea8b18995d03790a84524e87a95563e43e6301eacbd14",
+      "archiveSize": 22520,
+      "uncompressedSize": 92740,
       "fileCount": 9,
       "trustVerifiedByPinnedManifest": true
     }
@@ -964,7 +1575,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/bootstrap5-js/1.0.0/bootstrap5-js.zip",
       "manifestPath": "templates/bootstrap5-js/1.0.0/manifest.json",
       "sha256": "40f46ca37ce200808a5e5380059e3f03842029d8d5d4c56823511fc306f391f9",
@@ -1044,7 +1655,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/effector-ts/1.0.0/effector-ts.zip",
       "manifestPath": "templates/effector-ts/1.0.0/manifest.json",
       "sha256": "1393cd3f7577ef51c514503005a04eb195097c0139cef709734057d04406f3e7",
@@ -1117,7 +1728,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/ember-js/1.0.0/ember-js.zip",
       "manifestPath": "templates/ember-js/1.0.0/manifest.json",
       "sha256": "669f4133f2390d755f2e554a95c2ede05896dbfabbf33cc4ba6aac1b131af563",
@@ -1192,7 +1803,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/ember-ts/1.0.0/ember-ts.zip",
       "manifestPath": "templates/ember-ts/1.0.0/manifest.json",
       "sha256": "35d5e972a9badc5e65aba44402e6cde9c25d475fc22e12101de4be820956a354",
@@ -1265,7 +1876,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/lit-js/1.0.0/lit-js.zip",
       "manifestPath": "templates/lit-js/1.0.0/manifest.json",
       "sha256": "0d3d19df69f4c169a01e848acc368b0b3c91bdff6aab0f270bcd61e43c354d2b",
@@ -1339,7 +1950,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/lit-ts/1.0.0/lit-ts.zip",
       "manifestPath": "templates/lit-ts/1.0.0/manifest.json",
       "sha256": "cba117aaee0f090c7acad5b85769bb392ce8e3784617a9f718b637debdefe387",
@@ -1413,7 +2024,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/preact-js/1.0.0/preact-js.zip",
       "manifestPath": "templates/preact-js/1.0.0/manifest.json",
       "sha256": "72f857b3334259b9a6ebb9eae18bee723a7190f492a97a37f073d6c5e9ef23d6",
@@ -1488,7 +2099,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/preact-ts/1.0.0/preact-ts.zip",
       "manifestPath": "templates/preact-ts/1.0.0/manifest.json",
       "sha256": "56a6c44154f6afe1b38a935db0ba51ffc58afaa2a207adfc8a27d185d006063d",
@@ -1560,7 +2171,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/qwik-js/1.0.0/qwik-js.zip",
       "manifestPath": "templates/qwik-js/1.0.0/manifest.json",
       "sha256": "67707e7ecc89263499074e503d1f6ac05a8c4d3790266989be80faa0c174ebd1",
@@ -1633,7 +2244,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/qwik-ts/1.0.0/qwik-ts.zip",
       "manifestPath": "templates/qwik-ts/1.0.0/manifest.json",
       "sha256": "0927cb525e9902f9cc4f99f2dcf7734e6e4b540b38f2a2dd064fc3f07e3a9dff",
@@ -1714,7 +2325,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/react-ts/1.0.0/react-ts.zip",
       "manifestPath": "templates/react-ts/1.0.0/manifest.json",
       "sha256": "7da1f0d5da6a23d045237651c1a10224cb0fc8433e696a97bc14346b0d5639a0",
@@ -1790,7 +2401,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/solid-js/1.0.0/solid-js.zip",
       "manifestPath": "templates/solid-js/1.0.0/manifest.json",
       "sha256": "e06e214b6b8436c78617eef0ed25056020095e9149aa6e047028c23e2ffebd1c",
@@ -1867,7 +2478,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/solid-ts/1.0.0/solid-ts.zip",
       "manifestPath": "templates/solid-ts/1.0.0/manifest.json",
       "sha256": "061e4ebaa27d6af6ef2862f0fdfde8a1b3932e8efacc16d0207c8d8f81bcdf5d",
@@ -1942,7 +2553,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/svelte-js/1.0.0/svelte-js.zip",
       "manifestPath": "templates/svelte-js/1.0.0/manifest.json",
       "sha256": "1f6df6b7c29586d4ce9e31714915bc7384df0f2b5f9d46d0ef832ca91e672d5d",
@@ -2016,7 +2627,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/svelte-ts/1.0.0/svelte-ts.zip",
       "manifestPath": "templates/svelte-ts/1.0.0/manifest.json",
       "sha256": "82aa9b7f529cb8ce0e4d505d857b4c7e040e853a2069d27b87c10b57bbb1f182",
@@ -2094,7 +2705,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/vue-ts/1.0.0/vue-ts.zip",
       "manifestPath": "templates/vue-ts/1.0.0/manifest.json",
       "sha256": "1cfa5fb27e324fa2fb7c5ee6a421ffa72e26aab9c6a68be69e3000f5936493c9",
@@ -2165,7 +2776,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/astro-minimal/1.0.0/astro-minimal.zip",
       "manifestPath": "templates/astro-minimal/1.0.0/manifest.json",
       "sha256": "4ba6a14d9e3c110c4c5d0511e1de92ef2500add3c636ff80dc62b73209d879be",
@@ -2240,7 +2851,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/astro-starter/1.0.0/astro-starter.zip",
       "manifestPath": "templates/astro-starter/1.0.0/manifest.json",
       "sha256": "85f7fa05ac12d6c3ebaeed82a413b7d4c8055bd2f8c041e71c066920a7c916a7",
@@ -2322,7 +2933,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/nextjs-genuine-starter/1.0.0/nextjs-genuine-starter.zip",
       "manifestPath": "templates/nextjs-genuine-starter/1.0.0/manifest.json",
       "sha256": "c47b3f395568dbe8ea2230d80e5cb665c50aa1d41f1fda9672e96f687913c24e",
@@ -2402,7 +3013,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/nextjs-pages-router/1.0.0/nextjs-pages-router.zip",
       "manifestPath": "templates/nextjs-pages-router/1.0.0/manifest.json",
       "sha256": "c6f3325bcc9660c84031629900875447b5baf6a8bc3211eb24dd56b62176cdd6",
@@ -2474,7 +3085,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/nuxt-2/1.0.0/nuxt-2.zip",
       "manifestPath": "templates/nuxt-2/1.0.0/manifest.json",
       "sha256": "6de368436afeaa6dc6efd3097a2d6b36f8fc72b00c8be6411e058cf9922a504e",
@@ -2551,7 +3162,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/nuxt-3/1.0.0/nuxt-3.zip",
       "manifestPath": "templates/nuxt-3/1.0.0/manifest.json",
       "sha256": "70673f513e90a42c32c72fae49fa86a6985d7b5958736683e31e5adc51be9055",
@@ -2630,7 +3241,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/quasar-starter/1.0.0/quasar-starter.zip",
       "manifestPath": "templates/quasar-starter/1.0.0/manifest.json",
       "sha256": "0879a3dda808ad51750a00dd7348f8cfd087a7218f0597c6fd693b69ac47d6aa",
@@ -2714,7 +3325,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/remix-starter/1.0.0/remix-starter.zip",
       "manifestPath": "templates/remix-starter/1.0.0/manifest.json",
       "sha256": "170fce1b9f0fd0b01ddea6dee24b57aedc2d06dc4fd921d62c2c01f2fd7cd0e1",
@@ -2792,7 +3403,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/sveltekit-starter/1.0.0/sveltekit-starter.zip",
       "manifestPath": "templates/sveltekit-starter/1.0.0/manifest.json",
       "sha256": "f9345abbbf357b6c2a499169ae010d0f1903679bb07a07d39ec0a8fbf6a22e0e",
@@ -2822,7 +3433,8 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "category": "plain",
     "categories": [
       "Fullstack",
-      "Vanilla"
+      "Vanilla",
+      "Docs/Blogs/Slides"
     ],
     "difficulty": "advanced",
     "author": "GB Coder",
@@ -2868,7 +3480,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/webcontainer-api-starter/1.0.0/webcontainer-api-starter.zip",
       "manifestPath": "templates/webcontainer-api-starter/1.0.0/manifest.json",
       "sha256": "74740b3b51f8f92f642789053111393f73427e24f2a8a63ae750d78baae7e29b",
@@ -2937,7 +3549,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/node-blank/1.0.0/node-blank.zip",
       "manifestPath": "templates/node-blank/1.0.0/manifest.json",
       "sha256": "bd10e226a4135f53022cecf8de531183878aaa44f6ab686ab59ac2ed13e76f24",
@@ -3008,7 +3620,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/node-nodemon/1.0.0/node-nodemon.zip",
       "manifestPath": "templates/node-nodemon/1.0.0/manifest.json",
       "sha256": "c7af99f2877fb0370e676eb8f49ed1b9000b22eda1ea14aa97c145f6ee4680c5",
@@ -3082,7 +3694,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/rxjs-starter/1.0.0/rxjs-starter.zip",
       "manifestPath": "templates/rxjs-starter/1.0.0/manifest.json",
       "sha256": "9db5ef6df7766a75f8724f9c38d85e72388619ecf069a4085430cccb915efb79",
@@ -3154,7 +3766,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/vanilla-js/1.0.0/vanilla-js.zip",
       "manifestPath": "templates/vanilla-js/1.0.0/manifest.json",
       "sha256": "1c34a9b3af1201acab5923e069848b6463eb1ddfbf42d41c636eeffbe3f347fb",
@@ -3228,7 +3840,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/vanilla-ts/1.0.0/vanilla-ts.zip",
       "manifestPath": "templates/vanilla-ts/1.0.0/manifest.json",
       "sha256": "bb3239957de2db561cc02b05dd89f5653d3c738453c80deb825e47a8dd28129a",
@@ -3299,7 +3911,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/vitest-starter/1.0.0/vitest-starter.zip",
       "manifestPath": "templates/vitest-starter/1.0.0/manifest.json",
       "sha256": "a338a957aba6300409429bf9ee6e68be21807bccc9af371998a04f22760dbe70",
@@ -3375,7 +3987,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "55b46731751e07cb081eede82361fc2f05718bdc",
+      "commitSha": "local-phase16-verification",
       "archivePath": "templates/webpack-starter/1.0.0/webpack-starter.zip",
       "manifestPath": "templates/webpack-starter/1.0.0/manifest.json",
       "sha256": "2f3fdf8d624549df20fc75796e8815c1a4542d767f43ed5f35205ec525521ad8",
@@ -3385,7 +3997,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
       "trustVerifiedByPinnedManifest": true
     }
   }
-];
+]
 
 const PINNED_BY_ID = new Map<string, UnifiedTemplateDescriptor>(
   PINNED_REMOTE_TEMPLATES.map((item) => [item.id, item]),

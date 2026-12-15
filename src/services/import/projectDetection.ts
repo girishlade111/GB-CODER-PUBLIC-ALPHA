@@ -26,6 +26,12 @@ export type FrameworkId =
   | 'remix'
   | 'quasar'
   | 'webcontainer-api'
+  | 'eleventy'
+  | 'docusaurus'
+  | 'slidev'
+  | 'astro-starlight'
+  | 'vitepress'
+  | 'ladle'
   | 'express'
   | 'node-cli'
   | 'unknown';
@@ -218,6 +224,12 @@ export const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
   remix: 'Remix',
   quasar: 'Quasar',
   'webcontainer-api': 'WebContainer API',
+  eleventy: 'Eleventy (11ty)',
+  docusaurus: 'Docusaurus',
+  slidev: 'Slidev',
+  'astro-starlight': 'Astro Starlight',
+  vitepress: 'VitePress',
+  ladle: 'Ladle',
   express: 'Express / Node.js',
   'node-cli': 'Node.js CLI',
   unknown: 'Web Project',
@@ -344,6 +356,54 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
     recommendedEditor: 'vscode',
     defaultPort: 5173,
   },
+  eleventy: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 8080,
+  },
+  docusaurus: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 3000,
+  },
+  slidev: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 3030,
+  },
+  'astro-starlight': {
+    supportsSSR: true,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 4321,
+  },
+  vitepress: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 5173,
+  },
+  ladle: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 61000,
+  },
   express: {
     supportsSSR: false,
     supportsAPI: true,
@@ -446,6 +506,18 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const hasViteConfig = lowerPaths.some((p) => /^vite\.config\.(js|ts|mjs)$/i.test(p));
   if (hasViteConfig) configFiles.push('vite.config');
 
+  const hasDocusaurusConfig = lowerPaths.some((p) => /^docusaurus\.config\.(js|ts|mjs)$/i.test(p));
+  if (hasDocusaurusConfig) configFiles.push('docusaurus.config');
+
+  const hasVitePressConfig = lowerPaths.some((p) => /(^|\/)\.vitepress\/config\.(js|ts|mjs|mts)$/i.test(p));
+  if (hasVitePressConfig) configFiles.push('.vitepress/config');
+
+  const hasEleventyConfig = lowerPaths.some((p) => /^(\.eleventy|eleventy\.config)\.(js|mjs|cjs)$/i.test(p));
+  if (hasEleventyConfig) configFiles.push('eleventy.config');
+
+  const hasLadleConfig = lowerPaths.some((p) => /^\.ladle\/config\.(js|mjs|ts)$/i.test(p));
+  if (hasLadleConfig) configFiles.push('.ladle/config');
+
   const hasTsConfig = lowerPaths.includes('tsconfig.json');
   if (hasTsConfig) configFiles.push('tsconfig.json');
 
@@ -470,6 +542,17 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const hasAstroScript = Object.values(scripts).some((s) => /\bastro\s+(dev|build|preview)\b/i.test(s));
 
   const isAstro = hasAstroDep || hasAstroConfig || hasAstroFiles || hasAstroScript;
+  const isStarlight = isAstro && depNames.includes('@astrojs/starlight');
+
+  // DOCUSAURUS / VITEPRESS / SLIDEV / ELEVENTY / LADLE
+  const isDocusaurus =
+    depNames.includes('@docusaurus/core') ||
+    depNames.includes('@docusaurus/preset-classic') ||
+    hasDocusaurusConfig;
+  const isVitePress = depNames.includes('vitepress') || hasVitePressConfig;
+  const isSlidev = depNames.includes('@slidev/cli');
+  const isEleventy = depNames.includes('@11ty/eleventy') || hasEleventyConfig;
+  const isLadle = depNames.includes('@ladle/react') || hasLadleConfig;
 
   // ANGULAR
   const hasAngularDep = depNames.some((d) => d.startsWith('@angular/'));
@@ -509,8 +592,16 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     (hasVueDep || hasVueFiles) &&
     (hasViteConfig || hasVuePlugin || depNames.includes('vite')) &&
     !isNuxt &&
-    !isQuasar;
-  const isVue = (hasVueDep || hasVueFiles) && !isVueVite && !isNuxt && !isQuasar;
+    !isQuasar &&
+    !isVitePress &&
+    !isSlidev;
+  const isVue =
+    (hasVueDep || hasVueFiles) &&
+    !isVueVite &&
+    !isNuxt &&
+    !isQuasar &&
+    !isVitePress &&
+    !isSlidev;
 
   // REACT
   const hasReactDep = depNames.includes('react');
@@ -520,8 +611,16 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     (hasReactDep || hasJsx) &&
     (hasViteConfig || hasReactPlugin || depNames.includes('vite')) &&
     !isNextJs &&
-    !isRemix;
-  const isReact = (hasReactDep || hasJsx) && !isReactVite && !isNextJs && !isRemix;
+    !isRemix &&
+    !isDocusaurus &&
+    !isLadle;
+  const isReact =
+    (hasReactDep || hasJsx) &&
+    !isReactVite &&
+    !isNextJs &&
+    !isRemix &&
+    !isDocusaurus &&
+    !isLadle;
 
   // EXPRESS / NODE BACKEND
   const backendDepsFound = BACKEND_DEPENDENCIES.filter((d) => depNames.includes(d));
@@ -533,6 +632,11 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isNuxt &&
     !isRemix &&
     !isQuasar &&
+    !isDocusaurus &&
+    !isVitePress &&
+    !isSlidev &&
+    !isEleventy &&
+    !isLadle &&
     !isReactVite &&
     !isVueVite;
 
@@ -551,6 +655,11 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isNuxt &&
     !isRemix &&
     !isQuasar &&
+    !isDocusaurus &&
+    !isVitePress &&
+    !isSlidev &&
+    !isEleventy &&
+    !isLadle &&
     !isWebContainerApi;
 
   // NODE CLI
@@ -563,6 +672,11 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isNuxt &&
     !isRemix &&
     !isQuasar &&
+    !isDocusaurus &&
+    !isVitePress &&
+    !isSlidev &&
+    !isEleventy &&
+    !isLadle &&
     !isWebContainerApi &&
     !isReact &&
     !isReactVite &&
@@ -669,6 +783,19 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
         ? `next dependency (${dependencies['next'] || 'detected'})`
         : 'Next.js configuration and router structure',
     });
+  } else if (isStarlight) {
+    primaryFramework = 'astro-starlight';
+    displayName = 'Astro Starlight';
+    technologies.push('astro', 'starlight', 'mdx');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Astro Starlight framework',
+      detail: '@astrojs/starlight documentation integration',
+    });
   } else if (isAstro) {
     primaryFramework = 'astro';
     displayName = 'Astro';
@@ -752,6 +879,73 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     evidence.push({
       label: 'Quasar framework',
       detail: hasQuasarConfig ? 'quasar.config configuration' : 'Quasar dependencies',
+    });
+  } else if (isDocusaurus) {
+    primaryFramework = 'docusaurus';
+    displayName = 'Docusaurus';
+    technologies.push('docusaurus', 'react', 'mdx');
+    if (hasTsConfig) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'react';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Docusaurus documentation framework',
+      detail: hasDocusaurusConfig ? 'docusaurus.config configuration' : '@docusaurus/* dependencies',
+    });
+  } else if (isVitePress) {
+    primaryFramework = 'vitepress';
+    displayName = 'VitePress';
+    technologies.push('vitepress', 'vue', 'vite');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'vue';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'VitePress documentation framework',
+      detail: hasVitePressConfig ? '.vitepress/config configuration' : 'vitepress dependency',
+    });
+  } else if (isSlidev) {
+    primaryFramework = 'slidev';
+    displayName = 'Slidev';
+    technologies.push('slidev', 'vue', 'vite');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'vue';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Slidev presentation framework',
+      detail: '@slidev/cli dependency with slides.md',
+    });
+  } else if (isEleventy) {
+    primaryFramework = 'eleventy';
+    displayName = 'Eleventy (11ty)';
+    technologies.push('eleventy', 'markdown', 'nunjucks');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Eleventy static site generator',
+      detail: hasEleventyConfig ? 'eleventy.config configuration' : '@11ty/eleventy dependency',
+    });
+  } else if (isLadle) {
+    primaryFramework = 'ladle';
+    displayName = 'Ladle';
+    technologies.push('ladle', 'react', 'vite');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.tsx'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'react';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Ladle React stories workbench',
+      detail: hasLadleConfig ? '.ladle/config configuration' : '@ladle/react dependency',
     });
   } else if (isSvelteKit) {
     primaryFramework = 'sveltekit';
@@ -947,6 +1141,12 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     'src/app/page.jsx',
     'app/page.tsx',
     'app/page.jsx',
+    'docs/intro.md',
+    'docs/index.md',
+    'slides.md',
+    'src/content/docs/index.mdx',
+    'src/index.md',
+    'src/components/Button.stories.tsx',
     'src/pages/index.astro',
     'src/pages/index.tsx',
     'src/pages/index.jsx',
@@ -985,11 +1185,17 @@ export const detectProject = (entries: ManifestEntry[]): DetectionResult => {
   if (
     fw.primaryFramework === 'nextjs' ||
     fw.primaryFramework === 'astro' ||
+    fw.primaryFramework === 'astro-starlight' ||
     fw.primaryFramework === 'angular' ||
     fw.primaryFramework === 'sveltekit' ||
     fw.primaryFramework === 'nuxt' ||
     fw.primaryFramework === 'remix' ||
     fw.primaryFramework === 'quasar' ||
+    fw.primaryFramework === 'docusaurus' ||
+    fw.primaryFramework === 'vitepress' ||
+    fw.primaryFramework === 'slidev' ||
+    fw.primaryFramework === 'eleventy' ||
+    fw.primaryFramework === 'ladle' ||
     fw.primaryFramework === 'webcontainer-api' ||
     fw.primaryFramework === 'express' ||
     fw.runtimeSupport === 'unsupported'

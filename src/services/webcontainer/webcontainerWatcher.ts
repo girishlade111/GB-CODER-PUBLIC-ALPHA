@@ -40,6 +40,12 @@ const IGNORED_PATH_PREFIXES = [
   '.output/',
   '.quasar/',
   '.turbo/',
+  '.docusaurus/',
+  '.vitepress/',
+  'docs/.vitepress/cache/',
+  'docs/.vitepress/dist/',
+  '_site/',
+  '.slidev/',
   'build/',
 ];
 
@@ -51,6 +57,10 @@ const IGNORED_EXACT_FILES = [
   '.nuxt',
   '.output',
   '.quasar',
+  '.docusaurus',
+  '.vitepress',
+  '_site',
+  '.slidev',
   '.npmrc',
   '.help.js',
   '.DS_Store',
