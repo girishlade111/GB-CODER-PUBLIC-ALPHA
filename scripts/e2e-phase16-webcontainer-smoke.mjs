@@ -183,7 +183,11 @@ try {
     await previewFrame.getByRole('link', { name: 'Read the Docs' }).click();
     await previewFrame.getByRole('heading', { name: 'Introduction' }).waitFor({ state: 'visible', timeout: 25000 });
 
-    await previewFrame.getByRole('link', { name: 'MDX Components' }).click();
+    // Navigate through Docusaurus doc pagination (works in both responsive split-pane and wide desktop sidebars)
+    await previewFrame.locator('a.pagination-nav__link[href="/docs/guides/getting-started"]').click();
+    await previewFrame.getByRole('heading', { name: 'Getting Started' }).waitFor({ state: 'visible', timeout: 25000 });
+    await previewFrame.locator('a.pagination-nav__link[href="/docs/guides/mdx-components"]').click();
+
     const mdxBtn = previewFrame.getByRole('button', { name: 'Increment' });
     await mdxBtn.waitFor({ state: 'visible', timeout: 25000 });
     await mdxBtn.click();
