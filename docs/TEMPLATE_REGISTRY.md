@@ -93,3 +93,19 @@ registerUnifiedTemplate(
 ```
 
 3. Verify registry integrity, duplicate-ID/alias validation, path safety, lazy chunk splitting, and WebContainer startup via `node scripts/phase12-unified-template-registry-tests.mjs`, `npm run typecheck`, and `npm run verify:bundle`.
+
+## External Template Architecture (Phase 13)
+
+New starter source payloads live exclusively in the separate `GB-CODER-TEMPLATES` monorepo and are never bundled into GB Coder's JavaScript chunks.
+
+### Core Remote Modules
+
+- `src/services/templates/pinnedRemoteManifest.ts`: Lightweight app-controlled official manifest (`PINNED_REMOTE_TEMPLATES`) pinning version, commit SHA, SHA-256 checksum, and archive byte size. Also resolves delivery base URLs (`VITE_TEMPLATE_CDN_BASE_URL` for Cloudflare R2/custom CDN, `raw.githubusercontent.com`, `cdn.jsdelivr.net`, GitHub Pages).
+- `src/services/templates/remoteTemplateCache.ts`: Bounded IndexedDB archive cache (`MAX_CACHED_TEMPLATES = 40`, `MAX_CACHE_BYTES = 25 MB`) with LRU eviction and offline catalog snapshot persistence.
+- `src/services/templates/remoteTemplateLoader.ts`: Dynamically imported loader verifying origin/redirect trust, HTTP downloads, SHA-256 digests, archive sizes, ZIP path traversal/decompression caps, request deduplication, progress reporting, retries, and `AbortSignal` cancellation.
+
+### Adding a Remote Template Workflow
+
+1. Add the starter directory under `GB-CODER-TEMPLATES/templates/<domain>/<id>/` with `template.json`, `LICENSE`, `README.md`, `package.json`, compatible lockfile, and source files.
+2. Run `npm run check` inside `GB-CODER-TEMPLATES` to validate metadata, duplicate IDs, and path safety, and generate deterministic ZIPs + `dist/catalog.json` + `dist/pinned-manifest.json`.
+3. Update `src/services/templates/pinnedRemoteManifest.ts` in `GB-CODER-PUBLIC-ALPHA` with the pinned entry checksums (`version`, `sha256`, `archiveSize`, `commitSha`). Only artifacts matching the app-controlled pinned manifest run automatically; unpinned remote catalog entries require explicit Phase 09-11 execution consent.

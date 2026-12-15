@@ -499,6 +499,7 @@ export async function loadRemoteTemplatePayload(
     bypassCache?: boolean;
     fetchFn?: FetchFn;
     baseUrls?: string[];
+    trustedOrigins?: string[];
   } = {},
 ): Promise<RemoteLoadResult> {
   const meta = descriptor.remoteMetadata;
@@ -600,15 +601,7 @@ export async function loadRemoteTemplatePayload(
       ? [meta.cdnBaseUrl, ...getRemoteTemplateBaseUrls().filter((u) => u !== meta.cdnBaseUrl)]
       : getRemoteTemplateBaseUrls();
 
-  const trustedExtraOrigins: string[] = [];
-  for (const base of candidateBaseUrls) {
-    try {
-      const origin = new URL(base).origin;
-      trustedExtraOrigins.push(origin);
-    } catch {
-      // Malformed candidate will be rejected in assertTrustedRemoteUrl
-    }
-  }
+  const trustedExtraOrigins = options.trustedOrigins ? [...options.trustedOrigins] : [];
 
   const downloadUrls = candidateBaseUrls.map((base) => {
     const cleanBase = base.replace(/\/+$/, '');
@@ -845,13 +838,14 @@ export function validateAndNormalizeRemoteCatalog(
 
 export async function fetchRemoteCatalog(options: {
   baseUrl?: string;
+  trustedOrigins?: string[];
   signal?: AbortSignal;
   fetchFn?: FetchFn;
   persistOfflineCache?: boolean;
 } = {}): Promise<UnifiedTemplateDescriptor[]> {
   const candidates = options.baseUrl ? [options.baseUrl] : getRemoteTemplateBaseUrls();
   const fetchFn: FetchFn = options.fetchFn || globalThis.fetch.bind(globalThis);
-  const trustedOrigins = options.baseUrl ? [options.baseUrl] : [];
+  const trustedOrigins = options.trustedOrigins ? [...options.trustedOrigins] : [];
   let lastError: unknown;
 
   for (const base of candidates) {
