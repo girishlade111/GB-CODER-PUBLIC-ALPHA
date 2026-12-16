@@ -242,7 +242,7 @@ function decorateHtmlPreview(rawHtml, currentPath) {
     if (!link) return;
     var href = link.getAttribute('href') || '';
     if (!href || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href)) return;
-    if (/^https?:\\/\\//i.test(href) && href.indexOf(${JSON.stringify(SITE_URL)}) !== 0) return;
+    if (/^https?:\\/\\//i.test(href) && href.indexOf(\${JSON.stringify(SITE_URL)}) !== 0) return;
     if (link.target === '_blank') return;
     ev.preventDefault();
     try {

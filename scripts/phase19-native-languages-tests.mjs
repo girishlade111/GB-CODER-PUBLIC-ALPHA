@@ -68,12 +68,12 @@ test('Phase 19 — Native Language Templates & Browser Runtime Adapters', async 
 
   await t.test('01: reconciles counts (150 active = 8 bundled + 78 remote + 64 websites; 0 planned) and preserves aliases', () => {
     const stats = mod.unifiedTemplateRegistry.getStats();
-    assert.equal(stats.totalRegistered, 150);
-    assert.equal(stats.activeCount, 150);
-    assert.equal(stats.plannedCount, 0);
+    assert.equal(stats.totalAll, 150);
+    assert.equal(stats.totalActive, 150);
+    assert.equal(stats.planned, 0);
     assert.equal(stats.bundledStarters, 8);
     assert.equal(stats.remoteStarters, 78);
-    assert.equal(stats.remoteWebsites, 64);
+    assert.equal(stats.websites, 64);
     assert.equal(mod.PINNED_REMOTE_TEMPLATES.length, 78);
 
     // Prior entries & aliases preserved

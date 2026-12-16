@@ -194,7 +194,75 @@ try {
   assert.ok(jqErr.length > 0, 'Expected real jq syntax error in stderr');
   console.log('[Phase 19 E2E] 4/5 jq 1.8.2 WASM query + real jq syntax error PASSED.');
 
-  // 5. Switch project back to dashboard + check cleanup (disposed native runtime) & unsupported python repo
+  // 5. Untrusted imported Python gate -> Trust & Run consent -> Unsupported Django edit-only project
+  await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open('gb-coder-projects-db', 1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const tx = db.transaction(['projects', 'projectFiles'], 'readwrite');
+    const now = Date.now();
+    tx.objectStore('projects').put({
+      id: 'p19-untrusted-py',
+      name: 'Untrusted Python Repo',
+      createdAt: now,
+      lastOpenedAt: now,
+      editorStyle: 'vscode',
+      projectType: 'plain',
+      trustLevel: 'untrusted',
+      fileCount: 1,
+    });
+    tx.objectStore('projectFiles').put({
+      projectId: 'p19-untrusted-py',
+      path: 'main.py',
+      content: 'print("P19_UNTRUSTED_AFTER_CONSENT")',
+      language: 'javascript',
+    });
+    tx.objectStore('projects').put({
+      id: 'p19-unsupported-django',
+      name: 'Unsupported Django Repo',
+      createdAt: now,
+      lastOpenedAt: now,
+      editorStyle: 'vscode',
+      projectType: 'plain',
+      fileCount: 2,
+    });
+    tx.objectStore('projectFiles').put({
+      projectId: 'p19-unsupported-django',
+      path: 'main.py',
+      content: 'from django.http import HttpResponse\nprint("not browser safe")',
+      language: 'javascript',
+    });
+    tx.objectStore('projectFiles').put({
+      projectId: 'p19-unsupported-django',
+      path: 'requirements.txt',
+      content: 'django==5.0\npsycopg2-binary\n',
+      language: 'javascript',
+    });
+    await new Promise((res) => {
+      tx.oncomplete = res;
+    });
+  });
+
+  await page.goto(`${BASE_URL}/app/projects/p19-untrusted-py/ide`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('native-runtime-trust-gate').waitFor({ state: 'visible', timeout: 20000 });
+  assert.equal(await page.getByTestId('native-stdout').count(), 0, 'Untrusted native project must not execute automatically');
+  await page.getByTestId('native-review-trust-btn').click();
+  await page.getByRole('button', { name: 'Trust & Run' }).click();
+  await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 60000 });
+  const consentedPyOut = await page.getByTestId('native-stdout').innerText();
+  assert.ok(consentedPyOut.includes('P19_UNTRUSTED_AFTER_CONSENT'), `Expected Python output after consent, got: ${consentedPyOut}`);
+
+  // Switch to unsupported Django/psycopg2 repo and verify cleanup + zero WASM/npm auto-exec
+  await page.goto(`${BASE_URL}/app/projects/p19-unsupported-django/ide`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-testid="vscode-mode"]').waitFor({ state: 'visible', timeout: 30000 });
+  await page.waitForTimeout(1500);
+  assert.equal(await page.getByTestId('native-runtime-preview').count(), 0, 'Unsupported Django repo must stay edit-only');
+  const snapUnsupported = await page.evaluate(() => window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.());
+  assert.equal(snapUnsupported?.status, 'idle', 'Switching to unsupported repo must dispose active native worker');
+
+  // Switch back to dashboard and check final cleanup + network counts
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 15000 });
   const snapAfterLeave = await page.evaluate(() => window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.());
@@ -204,7 +272,7 @@ try {
   assert.ok(remoteZipRequests.every((r) => r.status === 200), 'Every remote ZIP request must return 200');
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
 
-  console.log('[Phase 19 E2E] 5/5 Project switch disposal, COOP/COEP, and remote ZIP verification PASSED.');
+  console.log('[Phase 19 E2E] 5/5 Untrusted trust gate, unsupported-runtime handling, disposal, and ZIP checks PASSED.');
 } finally {
   if (context) await context.close().catch(() => {});
   previewProc.kill();
