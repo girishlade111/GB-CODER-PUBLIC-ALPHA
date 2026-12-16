@@ -66,16 +66,14 @@ async function createNativeProject(page, starterId, projectName, expectedBadge) 
 }
 
 async function replaceActiveMonacoContent(page, code) {
-  await page.locator('.monaco-editor').first().waitFor({ state: 'visible', timeout: 15000 });
-  await page.evaluate(() => {
-    const ta = document.querySelector('.monaco-editor textarea');
-    if (ta) ta.focus();
-  });
+  await page.locator('.monaco-editor .view-lines').first().waitFor({ state: 'visible', timeout: 15000 });
+  await page.waitForTimeout(350);
+  await page.locator('.monaco-editor .view-lines').first().click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('Backspace');
-  await page.keyboard.insertText(code);
+  await page.keyboard.type(code, { delay: 12 });
   await page.keyboard.press('ControlOrMeta+s');
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(900);
 }
 
 const previewProc = startPreviewServer();

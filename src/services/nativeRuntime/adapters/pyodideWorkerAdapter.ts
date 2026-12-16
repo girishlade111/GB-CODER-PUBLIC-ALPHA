@@ -41,8 +41,8 @@ export const PYTHON_CAPABILITIES: NativeRuntimeCapabilities = {
 function buildPyodideWorkerScript(): string {
   const security = buildWorkerSecurityPreamble([PYODIDE_BASE_URL]);
   return `
-importScripts('${PYODIDE_BASE_URL}pyodide.js');
 ${security}
+import { loadPyodide } from '${PYODIDE_BASE_URL}pyodide.mjs';
 
 let pyodide = null;
 let loadedPackages = new Set();
@@ -209,7 +209,7 @@ _exit_code
 export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
   public readonly id = 'python' as const;
   public readonly capabilities = PYTHON_CAPABILITIES;
-  private client = new IsolatedWorkerClient(buildPyodideWorkerScript, false);
+  private client = new IsolatedWorkerClient(buildPyodideWorkerScript, true);
 
   public async init(
     files: ProjectFile[],
@@ -292,7 +292,7 @@ export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
     onProgress?: (label: string) => void,
   ): Promise<void> {
     this.client.terminate();
-    this.client = new IsolatedWorkerClient(buildPyodideWorkerScript, false);
+    this.client = new IsolatedWorkerClient(buildPyodideWorkerScript, true);
     await this.init(files, onLog, onProgress);
   }
 
