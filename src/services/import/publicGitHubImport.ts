@@ -197,6 +197,8 @@ export interface PublicGitHubImportResult {
   lifecycleHooks: LifecycleHookInspection;
   executionConfigHash: string;
   warnings: PublicGitHubImportWarning[];
+  missingFiles: string[];
+  isIncomplete: boolean;
   skippedGroups: Array<{ name: string; count: number }>;
   retrievalMethod: 'archive' | 'tree-raw';
   importKind: 'public-snapshot';
@@ -979,6 +981,8 @@ export async function extractGitHubZipArchive(
 ): Promise<{
   files: ProjectFile[];
   warnings: PublicGitHubImportWarning[];
+  missingFiles: string[];
+  isIncomplete: boolean;
   skippedGroups: Array<{ name: string; count: number }>;
   extractedBytes: number;
   lfsPointers: string[];
@@ -1289,6 +1293,8 @@ async function fetchViaTreeAndRaw(
 ): Promise<{
   files: ProjectFile[];
   warnings: PublicGitHubImportWarning[];
+  missingFiles: string[];
+  isIncomplete: boolean;
   skippedGroups: Array<{ name: string; count: number }>;
   extractedBytes: number;
   lfsPointers: string[];
@@ -1667,6 +1673,23 @@ export async function importPublicGitHubRepository(
     percent: 100,
   });
 
+  const missingFiles = Array.from(
+    new Set(
+      warnings
+        .filter(
+          (w) =>
+            w.code === 'PARTIAL_FILE_SKIPPED' ||
+            w.code === 'OVERSIZED_FILE' ||
+            w.code === 'GIT_LFS_POINTER' ||
+            w.code === 'SUBMODULE_SKIPPED',
+        )
+        .map((w) => w.file)
+        .filter((f): f is string => Boolean(f)),
+    ),
+  );
+  const isIncomplete =
+    missingFiles.length > 0 || warnings.some((w) => w.code === 'TRUNCATED_TREE');
+
   return {
     repoInfo,
     projectName: options.projectNameOverride?.trim() || defaultName,
@@ -1678,6 +1701,8 @@ export async function importPublicGitHubRepository(
     lifecycleHooks,
     executionConfigHash,
     warnings,
+    missingFiles,
+    isIncomplete,
     skippedGroups: extracted.skippedGroups,
     retrievalMethod,
     importKind: 'public-snapshot',

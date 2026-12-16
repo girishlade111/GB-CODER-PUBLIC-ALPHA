@@ -39,6 +39,7 @@ import {
   subscribeUnifiedRegistry,
   unifiedTemplateRegistry,
   type TemplateIconKey,
+  type TemplateRuntimeType,
   type TemplateSourceKind,
   type TemplateStartupConfig,
   type TemplateVerificationStatus,
@@ -306,3 +307,33 @@ export const FRAMEWORK_DISPLAY_LABEL: Record<string, string> = {
   vue: 'Vue (Vite)',
   nextjs: 'Next.js',
 };
+
+export function getStarterStatusBadge(starter: {
+  verificationStatus: TemplateVerificationStatus;
+  runtimeType?: TemplateRuntimeType;
+  executionKind?: string;
+}): { tone: 'success' | 'accent' | 'neutral' | 'warning'; label: string } {
+  switch (starter.verificationStatus) {
+    case 'verified':
+      return {
+        tone: 'success',
+        label:
+          starter.runtimeType === 'wasm-sandbox'
+            ? 'WASM Sandbox'
+            : starter.executionKind === 'web-server'
+              ? 'Web Server'
+              : 'Verified',
+      };
+    case 'cli-only':
+      return {
+        tone: 'accent',
+        label: starter.executionKind === 'test-runner' ? 'Test Runner' : 'CLI Only',
+      };
+    case 'unsupported':
+      return { tone: 'neutral', label: 'Edit Only' };
+    case 'simulated':
+      return { tone: 'warning', label: 'Simulated Router' };
+    default:
+      return { tone: 'warning', label: 'Experimental' };
+  }
+}

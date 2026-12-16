@@ -1,14 +1,18 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Codicon from '../ui/Codicon';
 import {
   ProjectStartupStage,
   WebContainerRuntimeError,
 } from '../../services/webcontainer/webcontainerService';
 
+export const SLOW_STARTUP_NOTICE_MS = 30_000;
+
 interface StackBlitzStartupLoaderProps {
   stage: ProjectStartupStage;
   serverPort?: number | null;
   runtimeError?: WebContainerRuntimeError | null;
+  activeProjectId?: string | null;
+  sessionEpoch?: number;
   onOpenTerminal?: () => void;
   onRestart?: () => void;
   onRetryInstall?: () => void;
@@ -24,6 +28,8 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   stage,
   serverPort,
   runtimeError,
+  activeProjectId,
+  sessionEpoch,
   onOpenTerminal,
   onRestart,
   onRetryInstall,
@@ -34,6 +40,26 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   trustReason,
   onReviewTrust,
 }) => {
+  const [slowNoticeVisible, setSlowNoticeVisible] = useState(false);
+
+  useEffect(() => {
+    setSlowNoticeVisible(false);
+    const trackSlow =
+      !trustRequired &&
+      (stage === 'booting' ||
+        stage === 'mounting_files' ||
+        stage === 'installing' ||
+        stage === 'starting_server');
+    if (!trackSlow) return;
+
+    const timer = setTimeout(() => {
+      setSlowNoticeVisible(true);
+    }, SLOW_STARTUP_NOTICE_MS);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [stage, activeProjectId, sessionEpoch, trustRequired]);
   if (trustRequired) {
     return (
       <div
@@ -286,6 +312,22 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
           </span>
         </div>
       </div>
+
+      {slowNoticeVisible && isWorking && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="loader-slow-notice"
+          className="mt-4 max-w-sm rounded border border-[#cca700]/40 bg-[#252526] px-3 py-2 text-[11px] leading-relaxed text-[#cccccc]"
+        >
+          <span className="font-medium text-[#cca700]">
+            {isInstalling
+              ? 'Dependency installation is taking longer than usual.'
+              : 'Development server startup is still in progress.'}
+          </span>{' '}
+          Heavy frameworks (such as Slidev, Docusaurus, or Next.js) may need extra time on first cold install/compile. Inspect live progress in Terminal or restart if stalled.
+        </div>
+      )}
 
       {/* VS Code Native Action Buttons */}
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">

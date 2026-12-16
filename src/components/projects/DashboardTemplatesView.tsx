@@ -3,6 +3,7 @@ import { Eye, Layers, Plus, RotateCcw, Search, Star, X } from 'lucide-react';
 import { VscBadge, VscButton, VscCard, VscEmptyState, VscSelect } from '../ui/vscPrimitives';
 import type { CodeTemplate, TemplateCategoryInfo } from '../../services/templates/unifiedTemplateRegistry';
 import {
+  getStarterStatusBadge,
   renderProjectTypeIcon,
   renderStarterIcon,
   useStarterCatalog,
@@ -258,31 +259,10 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
                         </p>
                       </div>
                     </div>
-                    <VscBadge
-                      tone={
-                        starter.verificationStatus === 'verified'
-                          ? 'success'
-                          : starter.verificationStatus === 'cli-only'
-                            ? 'accent'
-                            : starter.verificationStatus === 'unsupported'
-                              ? 'neutral'
-                              : 'warning'
-                      }
-                    >
-                      {starter.verificationStatus === 'verified'
-                        ? starter.runtimeType === 'wasm-sandbox'
-                          ? 'WASM Sandbox'
-                          : starter.executionKind === 'web-server'
-                            ? 'Web Server'
-                            : 'Verified'
-                        : starter.verificationStatus === 'cli-only'
-                          ? starter.executionKind === 'test-runner'
-                            ? 'Test Runner'
-                            : 'CLI Only'
-                          : starter.verificationStatus === 'unsupported'
-                            ? 'Edit Only'
-                            : 'Experimental'}
-                    </VscBadge>
+                    {(() => {
+                      const statusBadge = getStarterStatusBadge(starter);
+                      return <VscBadge tone={statusBadge.tone}>{statusBadge.label}</VscBadge>;
+                    })()}
                   </div>
                   <p className="mt-2.5 text-xs leading-relaxed text-content-secondary">
                     {starter.description}

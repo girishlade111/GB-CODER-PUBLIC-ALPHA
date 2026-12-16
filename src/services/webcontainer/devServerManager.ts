@@ -27,6 +27,9 @@ export interface DevServerState {
   selectedPort: number | null;
 }
 
+const STARTUP_IDLE_TIMEOUT_MS = 45_000;
+const STARTUP_MAX_TIMEOUT_MS = 150_000;
+
 export class DevServerManager {
   private state: DevServerState = {
     status: 'idle',
@@ -47,6 +50,52 @@ export class DevServerManager {
   private pendingStopPromise: Promise<boolean> | null = null;
   private portCloseListeners = new Set<(port: number) => void>();
   private startupTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private startupMaxTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private startupOutputUnsub: (() => void) | null = null;
+  private startupDeadlineAt = 0;
+
+  private clearStartupTimers(): void {
+    if (this.startupTimeoutTimer) {
+      clearTimeout(this.startupTimeoutTimer);
+      this.startupTimeoutTimer = null;
+    }
+    if (this.startupMaxTimeoutTimer) {
+      clearTimeout(this.startupMaxTimeoutTimer);
+      this.startupMaxTimeoutTimer = null;
+    }
+    if (this.startupOutputUnsub) {
+      try {
+        this.startupOutputUnsub();
+      } catch {}
+      this.startupOutputUnsub = null;
+    }
+    this.startupDeadlineAt = 0;
+  }
+
+  private scheduleIdleStartupTimeout(boundProject: string | null | undefined, boundEpoch: number): void {
+    if (this.startupTimeoutTimer) {
+      clearTimeout(this.startupTimeoutTimer);
+      this.startupTimeoutTimer = null;
+    }
+    const remainingTotal = this.startupDeadlineAt - Date.now();
+    if (remainingTotal <= 0) return;
+    const waitMs = Math.min(STARTUP_IDLE_TIMEOUT_MS, remainingTotal);
+    this.startupTimeoutTimer = setTimeout(() => {
+      if (
+        this.state.status === 'starting' &&
+        this.state.projectId === boundProject &&
+        this.state.sessionEpoch === boundEpoch
+      ) {
+        this.clearStartupTimers();
+        console.warn('[DevServerManager] Startup timed out waiting for server-ready event.');
+        this.updateState({
+          status: 'error',
+          error: 'Dev server startup timed out with no port readiness signal. Check terminal logs for compilation or port errors.',
+        });
+        webcontainerService.setDevServerStarting(false);
+      }
+    }, waitMs);
+  }
 
   public getState(): DevServerState {
     return this.state;
@@ -138,10 +187,7 @@ export class DevServerManager {
       }
     }
 
-    if (this.startupTimeoutTimer) {
-      clearTimeout(this.startupTimeoutTimer);
-      this.startupTimeoutTimer = null;
-    }
+    this.clearStartupTimers();
 
     if (this.state.status === 'stopping') {
       console.warn('[DevServerManager] Dev server is currently stopping. Waiting before start.');
@@ -212,16 +258,38 @@ export class DevServerManager {
 
     webcontainerService.setDevServerStarting(true, boundEpoch, boundProject ?? undefined);
 
-    this.startupTimeoutTimer = setTimeout(() => {
-      if (this.state.status === 'starting') {
-        console.warn('[DevServerManager] Startup timed out waiting for server-ready event.');
+    this.startupDeadlineAt = Date.now() + STARTUP_MAX_TIMEOUT_MS;
+    this.scheduleIdleStartupTimeout(boundProject, boundEpoch);
+    this.startupMaxTimeoutTimer = setTimeout(() => {
+      if (
+        this.state.status === 'starting' &&
+        this.state.projectId === boundProject &&
+        this.state.sessionEpoch === boundEpoch
+      ) {
+        this.clearStartupTimers();
+        console.warn('[DevServerManager] Startup exceeded 150s maximum startup budget.');
         this.updateState({
           status: 'error',
-          error: 'Dev server startup timed out. Check terminal logs for compilation errors.',
+          error: 'Dev server startup exceeded 150s limit. Check terminal logs or restart the server.',
         });
         webcontainerService.setDevServerStarting(false);
       }
-    }, 45000);
+    }, STARTUP_MAX_TIMEOUT_MS);
+
+    this.startupOutputUnsub = terminalSessionManager.subscribeSession(
+      sessionId,
+      (chunk) => {
+        if (
+          chunk &&
+          this.state.status === 'starting' &&
+          this.state.projectId === boundProject &&
+          this.state.sessionEpoch === boundEpoch
+        ) {
+          this.scheduleIdleStartupTimeout(boundProject, boundEpoch);
+        }
+      },
+      false,
+    );
 
     // Send command to the session with carriage return for reliable jsh PTY execution
     const cmdPayload = command.endsWith('\r') ? command : `${command.trim()}\r`;
@@ -253,10 +321,7 @@ export class DevServerManager {
     }
 
     this.pendingStopPromise = (async () => {
-      if (this.startupTimeoutTimer) {
-        clearTimeout(this.startupTimeoutTimer);
-        this.startupTimeoutTimer = null;
-      }
+      this.clearStartupTimers();
       this.updateState({ status: 'stopping' });
 
       const targetSessionId = this.devSessionId;
@@ -419,10 +484,7 @@ export class DevServerManager {
     const selectedPort = isCurrentStillActive ? currentSelected : port;
     const activeEntry = currentPorts.find((p) => p.port === selectedPort) || newPortEntry;
 
-    if (this.startupTimeoutTimer) {
-      clearTimeout(this.startupTimeoutTimer);
-      this.startupTimeoutTimer = null;
-    }
+    this.clearStartupTimers();
 
     this.updateState({
       status: 'running',
@@ -522,6 +584,7 @@ export class DevServerManager {
   }
 
   public reset(): void {
+    this.clearStartupTimers();
     this.state = {
       status: 'idle',
       serverUrl: null,
@@ -548,6 +611,9 @@ export class DevServerManager {
   public recordLog(log: string): void {
     const updated = [...this.state.logs, log];
     if (updated.length > 500) updated.shift();
+    if (this.state.status === 'starting' && this.startupDeadlineAt > 0) {
+      this.scheduleIdleStartupTimeout(this.state.projectId, this.state.sessionEpoch ?? 0);
+    }
     this.updateState({ logs: updated });
   }
 

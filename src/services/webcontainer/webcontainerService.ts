@@ -2344,9 +2344,36 @@ class WebContainerManager {
         return { ok: false, exitCode: -1, error: errMsg };
       }
 
+      let timedOut = false;
+      let timeoutReason = 'overall limit';
+      const maxTimer = setTimeout(() => {
+        timedOut = true;
+        timeoutReason = `${Math.round(timeoutMs / 1000)}s limit`;
+        try {
+          installProcess.kill();
+        } catch {}
+      }, timeoutMs);
+
+      const idleLimitMs = Math.min(120_000, timeoutMs);
+      let idleTimer: ReturnType<typeof setTimeout> | null = null;
+      const bumpIdleTimer = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          timedOut = true;
+          timeoutReason = `${Math.round(idleLimitMs / 1000)}s inactivity stall`;
+          try {
+            installProcess.kill();
+          } catch {}
+        }, idleLimitMs);
+      };
+      bumpIdleTimer();
+
+      let installTail = '';
       void installProcess.output.pipeTo(
         new WritableStream({
           write: (chunk: string) => {
+            bumpIdleTimer();
+            installTail = (installTail + chunk).slice(-4000);
             emitInstallOutput(chunk);
           },
         }),
@@ -2370,17 +2397,17 @@ class WebContainerManager {
         }
       }
 
-      let timedOut = false;
-      const timer = setTimeout(() => {
-        timedOut = true;
-        try {
-          installProcess.kill();
-        } catch {}
-      }, timeoutMs);
+      const clearAllTimers = () => {
+        clearTimeout(maxTimer);
+        if (idleTimer) {
+          clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+      };
 
       try {
         const exitCode = await installProcess.exit;
-        clearTimeout(timer);
+        clearAllTimers();
         if (this.currentInstallProcess === installProcess) {
           this.currentInstallProcess = null;
         }
@@ -2390,7 +2417,7 @@ class WebContainerManager {
         }
 
         if (timedOut) {
-          const timeoutMsg = `Dependency installation exceeded ${Math.round(timeoutMs / 1000)}s timeout.`;
+          const timeoutMsg = `Dependency installation exceeded ${timeoutReason}. Check network connectivity or retry installation.`;
           this.setStartupStage('error', {
             phase: 'install',
             message: timeoutMsg,
@@ -2407,12 +2434,15 @@ class WebContainerManager {
           this.diagnostics.record(this.diagnosticAttempt, 'install', 'succeeded');
           return { ok: true, exitCode: 0 };
         } else {
+          const isNetworkErr = /\b(EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|network)\b/i.test(installTail);
           const failMsg = `\r\n\x1b[31m[GB Coder] ${pkgManager} install exited with code ${exitCode}.\x1b[0m\r\n`;
           emitInstallOutput(failMsg);
           this.diagnostics.record(this.diagnosticAttempt, 'install', 'failed', { exitCode });
           this.setStartupStage('error', {
             phase: 'install',
-            message: `${pkgManager} install exited with code ${exitCode}. Check terminal logs for package errors.`,
+            message: isNetworkErr
+              ? `Network failure during ${pkgManager} install (exit ${exitCode}). Check connection and retry installation.`
+              : `${pkgManager} install exited with code ${exitCode}. Check terminal logs for package errors.`,
             timestamp: Date.now(),
             recoverable: true,
             retryAction: 'retry_install',
@@ -2420,7 +2450,7 @@ class WebContainerManager {
           return { ok: false, exitCode, error: `Process exited with code ${exitCode}` };
         }
       } catch (err) {
-        clearTimeout(timer);
+        clearAllTimers();
         if (this.currentInstallProcess === installProcess) {
           this.currentInstallProcess = null;
         }

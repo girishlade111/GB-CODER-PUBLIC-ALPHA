@@ -2652,6 +2652,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             <WorkbenchLivePreview
               activePreview={activePreview}
               staticFallbackDoc={staticFallbackDoc}
+              activeProjectId={activeProjectId || (project as { id?: string }).id || null}
+              sessionEpoch={webcontainerService.getSessionEpoch()}
               webcontainerState={webcontainer}
               deviceViewport={deviceViewport}
               setDeviceViewport={setDeviceViewport}

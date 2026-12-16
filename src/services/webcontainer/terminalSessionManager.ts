@@ -405,18 +405,24 @@ export class TerminalSessionManager {
     }
   }
 
-  public subscribeSession(id: string, onData: (chunk: string) => void): () => void {
+  public subscribeSession(
+    id: string,
+    onData: (chunk: string) => void,
+    replayBuffer = true,
+  ): () => void {
     const session = this.sessions.get(id);
     if (!session) return () => {};
 
     session.dataListeners.add(onData);
 
-    // Replay buffer
-    for (const chunk of session.outputBuffer) {
-      try {
-        onData(chunk);
-      } catch {
-        // Ignored
+    if (replayBuffer) {
+      // Replay buffer
+      for (const chunk of session.outputBuffer) {
+        try {
+          onData(chunk);
+        } catch {
+          // Ignored
+        }
       }
     }
 

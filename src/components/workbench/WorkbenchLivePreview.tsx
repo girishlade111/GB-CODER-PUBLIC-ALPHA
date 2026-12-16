@@ -21,6 +21,8 @@ const NativeRuntimePreview = lazy(() => import('../vscode/NativeRuntimePreview')
 interface WorkbenchLivePreviewProps {
   activePreview: { url: string; port: number; label: string } | null;
   staticFallbackDoc?: string | null;
+  activeProjectId?: string | null;
+  sessionEpoch?: number;
   webcontainerState: {
     startupStage: ProjectStartupStage;
     serverPort: number | null;
@@ -59,6 +61,8 @@ interface WorkbenchLivePreviewProps {
 export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   activePreview,
   staticFallbackDoc = null,
+  activeProjectId,
+  sessionEpoch,
   webcontainerState,
   deviceViewport,
   setDeviceViewport,
@@ -350,6 +354,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
         ) : trustRequired ? (
           <StackBlitzStartupLoader
             operationPending={false}
+            activeProjectId={activeProjectId}
+            sessionEpoch={sessionEpoch}
             stage={webcontainerState.startupStage}
             serverPort={webcontainerState.serverPort}
             runtimeError={webcontainerState.runtimeError}
@@ -467,6 +473,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
         ) : (
           <StackBlitzStartupLoader
             operationPending={webcontainerService.isAutomaticStartupBusy()}
+            activeProjectId={activeProjectId}
+            sessionEpoch={sessionEpoch}
             stage={webcontainerState.startupStage}
             serverPort={webcontainerState.serverPort}
             runtimeError={webcontainerState.runtimeError}

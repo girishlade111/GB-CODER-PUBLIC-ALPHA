@@ -35,6 +35,7 @@ import {
 } from '../ui/vscPrimitives';
 import {
   FEATURED_WEBSITE_TEMPLATES,
+  getStarterStatusBadge,
   renderProjectTypeIcon,
   renderStarterIcon,
   useStarterCatalog,
@@ -658,31 +659,10 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                                     <span className="text-xs font-semibold text-content-primary">
                                       {starter.name}
                                     </span>
-                                    <VscBadge
-                                      tone={
-                                        starter.verificationStatus === 'verified'
-                                          ? 'success'
-                                          : starter.verificationStatus === 'cli-only'
-                                            ? 'accent'
-                                            : starter.verificationStatus === 'unsupported'
-                                              ? 'neutral'
-                                              : 'warning'
-                                      }
-                                    >
-                                      {starter.verificationStatus === 'verified'
-                                        ? starter.runtimeType === 'wasm-sandbox'
-                                          ? 'WASM Sandbox'
-                                          : starter.executionKind === 'web-server'
-                                            ? 'Web Server'
-                                            : 'Verified'
-                                        : starter.verificationStatus === 'cli-only'
-                                          ? starter.executionKind === 'test-runner'
-                                            ? 'Test Runner'
-                                            : 'CLI Only'
-                                          : starter.verificationStatus === 'unsupported'
-                                            ? 'Edit Only'
-                                            : 'Experimental'}
-                                    </VscBadge>
+                                    {(() => {
+                                      const statusBadge = getStarterStatusBadge(starter);
+                                      return <VscBadge tone={statusBadge.tone}>{statusBadge.label}</VscBadge>;
+                                    })()}
                                   </div>
                                   <p className="mt-0.5 text-[10.5px] font-medium text-content-muted">
                                     {starter.languageVariant} · {starter.compatibilityLabel}
