@@ -175,14 +175,32 @@ try {
   );
 
   // Test valid edit + reload persistence
-  const prevPersistSeq = await page.evaluate(() => window.__GBCODER_LAST_PERSIST__?.seq || 0);
   await replaceActiveMonacoContent(page, 'print("P19_PYTHON_RELOAD_PERSISTED")\n');
   await page.waitForFunction(
-    (prev) => (window.__GBCODER_LAST_PERSIST__?.seq || 0) > prev,
-    prevPersistSeq,
-    { timeout: 10000 },
-  ).catch(() => {});
-  await page.waitForTimeout(1000);
+    async () => {
+      try {
+        const db = await new Promise((resolve, reject) => {
+          const req = indexedDB.open('gb-coder-projects-db', 1);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        const rows = await new Promise((resolve, reject) => {
+          const tx = db.transaction('projectFiles', 'readonly');
+          const req = tx.objectStore('projectFiles').getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return rows.some(
+          (row) => typeof row?.content === 'string' && row.content.includes('P19_PYTHON_RELOAD_PERSISTED'),
+        );
+      } catch {
+        return false;
+      }
+    },
+    null,
+    { timeout: 15000 },
+  );
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.getByTestId('native-runtime-preview').waitFor({ state: 'visible', timeout: 60000 });
   try {
@@ -265,6 +283,7 @@ try {
 
   // 5. Untrusted imported Python gate -> Trust & Run consent -> Unsupported Django edit-only project
   await page.evaluate(async () => {
+    localStorage.removeItem('gbcoder_autosave_current');
     const db = await new Promise((resolve, reject) => {
       const req = indexedDB.open('gb-coder-projects-db', 1);
       req.onsuccess = () => resolve(req.result);
@@ -324,6 +343,9 @@ try {
   assert.ok(consentedPyOut.includes('P19_UNTRUSTED_AFTER_CONSENT'), `Expected Python output after consent, got: ${consentedPyOut}`);
 
   // Switch to unsupported Django/psycopg2 repo and verify cleanup + zero WASM/npm auto-exec
+  await page.evaluate(() => {
+    localStorage.removeItem('gbcoder_autosave_current');
+  });
   await page.goto(`${BASE_URL}/app/projects/p19-unsupported-django/ide`, { waitUntil: 'domcontentloaded' });
   await page.locator('[data-testid="vscode-mode"]').waitFor({ state: 'visible', timeout: 30000 });
   await page.waitForTimeout(1500);
