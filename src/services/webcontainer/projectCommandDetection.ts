@@ -325,11 +325,13 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
       ('vitest' in allDeps || 'jest' in allDeps || 'mocha' in allDeps || /\b(vitest|jest|mocha)\b/i.test(scripts['test'])),
   );
 
+  const isWasmNativeRuntime = ['python', 'php', 'wordpress', 'jq'].includes(frameworkInfo.primaryFramework);
   let executionKind: ProjectExecutionKind;
   if (
     compatibilityStatus === 'unsupported_version' ||
     frameworkInfo.runtimeSupport === 'not_implemented' ||
-    frameworkInfo.runtimeSupport === 'unsupported'
+    frameworkInfo.runtimeSupport === 'unsupported' ||
+    isWasmNativeRuntime
   ) {
     executionKind = 'unsupported';
     if (!runtimeWarning && frameworkInfo.warnings.length > 0) {
