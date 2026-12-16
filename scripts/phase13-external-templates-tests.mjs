@@ -346,6 +346,7 @@ describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frame
 
   test('04: serves cached template offline and fails gracefully on uncached offline request', async () => {
     const cachedDesc = getUnifiedTemplate('preact-ts');
+    await generateTemplateProjectFiles('preact-ts');
     const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
     Object.defineProperty(globalThis, 'navigator', {
       configurable: true,
