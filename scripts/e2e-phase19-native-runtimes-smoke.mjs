@@ -67,13 +67,16 @@ async function createNativeProject(page, starterId, projectName, expectedBadge) 
 
 async function replaceActiveMonacoContent(page, code) {
   await page.locator('.monaco-editor .view-lines').first().waitFor({ state: 'visible', timeout: 15000 });
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(300);
   await page.locator('.monaco-editor .view-lines').first().click();
+  await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('Backspace');
-  await page.keyboard.type(code, { delay: 12 });
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.insertText(code);
   await page.keyboard.press('ControlOrMeta+s');
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(800);
 }
 
 const previewProc = startPreviewServer();
@@ -192,7 +195,10 @@ try {
         });
         db.close();
         return rows.some(
-          (row) => typeof row?.content === 'string' && row.content.includes('P19_PYTHON_RELOAD_PERSISTED'),
+          (row) =>
+            typeof row?.content === 'string' &&
+            row.content.includes('P19_PYTHON_RELOAD_PERSISTED') &&
+            !row.content.includes('while True'),
         );
       } catch {
         return false;
