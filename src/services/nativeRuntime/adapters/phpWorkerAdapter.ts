@@ -161,16 +161,31 @@ async function activateWordPressWorkspace(files) {
     }
   }
 
-  const bootstrapPhp = \`<?php
-    define('WP_USE_THEMES', false);
-    require_once '/wordpress/wp-load.php';
-    require_once ABSPATH . 'wp-admin/includes/plugin.php';
-    update_option('blogname', \${JSON.stringify(siteTitle)});
-    \${pluginEntry ? \`if (file_exists(WP_PLUGIN_DIR . '/' . \${JSON.stringify(pluginEntry)})) { activate_plugin(\${JSON.stringify(pluginEntry)}); }\` : ''}
-    \${themeSlug ? \`if (is_dir(get_theme_root() . '/' . \${JSON.stringify(themeSlug)})) { switch_theme(\${JSON.stringify(themeSlug)}); }\` : ''}
-  \`;
+  const phpParts = [
+    "<?php",
+    "if (!defined('WP_USE_THEMES')) define('WP_USE_THEMES', false);",
+    "require_once '/wordpress/wp-load.php';",
+    "require_once ABSPATH . 'wp-admin/includes/plugin.php';",
+    "update_option('blogname', " + JSON.stringify(siteTitle) + ");",
+  ];
+  if (pluginEntry) {
+    const pJson = JSON.stringify(pluginEntry);
+    phpParts.push("if (file_exists(WP_PLUGIN_DIR . '/' . " + pJson + ")) { activate_plugin(" + pJson + "); }");
+  }
+  if (themeSlug) {
+    const tJson = JSON.stringify(themeSlug);
+    phpParts.push("if (is_dir(get_theme_root() . '/' . " + tJson + ")) { switch_theme(" + tJson + "); }");
+  }
+  const bootstrapPhp = phpParts.join("\\n");
   try {
-    await primaryPhp.run({ code: bootstrapPhp });
+    const bootRes = await primaryPhp.run({ code: bootstrapPhp });
+    if (bootRes && bootRes.errors) {
+      self.postMessage({
+        kind: 'log',
+        level: 'warn',
+        message: 'WordPress workspace bootstrap stderr: ' + String(bootRes.errors),
+      });
+    }
   } catch (err) {
     self.postMessage({
       kind: 'log',
@@ -242,7 +257,7 @@ function decorateHtmlPreview(rawHtml, currentPath) {
     if (!link) return;
     var href = link.getAttribute('href') || '';
     if (!href || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href)) return;
-    if (/^https?:\\/\\//i.test(href) && href.indexOf(\${JSON.stringify(SITE_URL)}) !== 0) return;
+    if ((href.indexOf('http://') === 0 || href.indexOf('https://') === 0) && href.indexOf(\${JSON.stringify(SITE_URL)}) !== 0) return;
     if (link.target === '_blank') return;
     ev.preventDefault();
     try {

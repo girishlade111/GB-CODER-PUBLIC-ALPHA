@@ -87,6 +87,7 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
           ? input
           : (input instanceof URL ? input.href : (input && typeof input.url === 'string' ? input.url : ''));
         if (!raw) return false;
+        if (raw.startsWith('data:application/wasm;base64,')) return true;
         const parsed = new URL(raw, self.location && self.location.href ? self.location.href : 'https://invalid.local');
         if (parsed.protocol !== 'https:') return false;
         const href = parsed.href;
@@ -101,7 +102,7 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
           const target = typeof input === 'string'
             ? input
             : (input instanceof URL ? input.href : (input && input.url) || 'unknown');
-          return Promise.reject(new Error('Sandbox network policy blocked outbound fetch to: ' + target));
+          return Promise.reject(new Error('Sandbox network policy blocked outbound fetch to: ' + String(target).slice(0, 120)));
         }
         const safeInit = init ? { ...init, credentials: 'omit' } : { credentials: 'omit' };
         return __origFetch__(input, safeInit);

@@ -235,7 +235,18 @@ try {
   // 3. WordPress Playground (6.7 + SQLite + custom plugin & REST route)
   await createNativeProject(page, 'wordpress-playground', 'Smoke WordPress Playground', 'Experimental');
   const wpIframe = page.frameLocator('[data-testid="native-preview-iframe"]');
-  await wpIframe.locator('.gb-status-card').waitFor({ state: 'visible', timeout: 90000 });
+  try {
+    await wpIframe.locator('.gb-status-card').waitFor({ state: 'visible', timeout: 90000 });
+  } catch (err) {
+    const diag = await page.evaluate(() => ({
+      snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
+      stage: document.querySelector('[data-testid="native-stage-label"]')?.textContent,
+      errBox: document.querySelector('[data-testid="native-error-box"]')?.textContent,
+      srcdocHead: document.querySelector('[data-testid="native-preview-iframe"]')?.getAttribute('srcdoc')?.slice(0, 600),
+    }));
+    console.error('[Phase 19 E2E] WP timeout diag:', JSON.stringify(diag, null, 2));
+    throw err;
+  }
   const wpCard = await wpIframe.locator('.gb-status-card').innerText();
   assert.ok(wpCard.includes('WordPress') && wpCard.includes('PHP 8.3'), `Unexpected WP status card: ${wpCard}`);
   await page.getByRole('button', { name: '/wp-login.php' }).click();
