@@ -325,14 +325,14 @@ describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frame
       if (descriptor.runtimeType !== 'wasm-sandbox') {
         assert.equal(cmdInfo.hasValidManifest, true, `${descriptor.id} has valid package.json`);
       }
-      if (descriptor.startupConfig.executionKind === 'test-runner') {
+      if (descriptor.runtimeType === 'wasm-sandbox' || descriptor.startupConfig.executionKind === 'unsupported') {
+        assert.equal(cmdInfo.executionKind, 'unsupported');
+      } else if (descriptor.startupConfig.executionKind === 'test-runner') {
         assert.equal(cmdInfo.executionKind, 'test-runner');
         assert.equal(cmdInfo.devCommand, null);
       } else if (descriptor.startupConfig.executionKind === 'cli-only') {
         assert.equal(cmdInfo.executionKind, 'cli-only');
         assert.equal(cmdInfo.devCommand, null);
-      } else if (descriptor.startupConfig.executionKind === 'unsupported' || descriptor.runtimeType === 'wasm-sandbox') {
-        assert.equal(cmdInfo.executionKind, 'unsupported');
       } else {
         assert.equal(cmdInfo.executionKind, 'dev-server');
         assert.ok(cmdInfo.devCommand, `${descriptor.id} should resolve devCommand`);
