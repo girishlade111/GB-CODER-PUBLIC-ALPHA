@@ -1,0 +1,567 @@
+import type { ProjectFile } from '../../../types/files';
+import {
+  buildWorkerSecurityPreamble,
+  clampNativeOutput,
+  DEFAULT_NATIVE_EXECUTION_MS,
+  MAX_NATIVE_HTML_BYTES,
+  MAX_NATIVE_OUTPUT_BYTES,
+  sanitizeWorkspaceFiles,
+  WORDPRESS_BOOT_TIMEOUT_MS,
+} from '../security';
+import type {
+  NativeExecutionRequest,
+  NativeExecutionResult,
+  NativeLogEntry,
+  NativeRuntimeAdapter,
+  NativeRuntimeCapabilities,
+} from '../types';
+import { IsolatedWorkerClient } from '../workerClient';
+
+const PHP_UNIVERSAL_URL = 'https://cdn.jsdelivr.net/npm/@php-wasm/universal@3.1.68/+esm';
+const PHP_83_PREFIX = 'https://cdn.jsdelivr.net/npm/@php-wasm/web-8-3@3.1.68/';
+const PHP_83_LOADER_URL = `${PHP_83_PREFIX}asyncify/php_8_3.js`;
+const PHP_83_WASM_URL = `${PHP_83_PREFIX}asyncify/8_3_37/php_8_3.wasm`;
+const WP_PLAYGROUND_URL = 'https://cdn.jsdelivr.net/npm/@wp-playground/wordpress@3.1.68/+esm';
+const WP_BUILDS_PREFIX =
+  'https://cdn.jsdelivr.net/gh/WordPress/wordpress-playground@trunk/packages/playground/wordpress-builds/src/';
+const WP_CORE_URL = `${WP_BUILDS_PREFIX}wordpress/wp-6.7.tar.zst`;
+const WP_SQLITE_URL = `${WP_BUILDS_PREFIX}sqlite-database-integration/sqlite-database-integration-trunk.zip`;
+
+export const PHP_CAPABILITIES: NativeRuntimeCapabilities = {
+  id: 'php',
+  label: 'PHP 8.3 (WASM)',
+  runtimeName: '@php-wasm/web 3.1.68 (PHP 8.3.37 WebAssembly)',
+  license: 'GPL-2.0-or-later / PHP License',
+  supportsTerminalOutput: true,
+  supportsHtmlPreview: true,
+  supportsInteractiveForms: true,
+  supportsPackages: false,
+  supportsCancellation: true,
+  supportsMultiFile: true,
+  experimental: false,
+  maxExecutionMs: DEFAULT_NATIVE_EXECUTION_MS,
+  maxOutputBytes: MAX_NATIVE_OUTPUT_BYTES,
+  limitations: [
+    'Runs PHP 8.3.37 in an isolated Web Worker with in-memory filesystem (/www), HttpCookieStore, and PDO SQLite.',
+    'Supports GET/POST routing, multi-file includes, sessions/cookies within the worker, and SQLite databases.',
+    'Unsupported: Composer network installs, MySQL/PostgreSQL TCP sockets, cURL outbound internet requests, proc_open, and persistent server processes.',
+  ],
+};
+
+export const WORDPRESS_CAPABILITIES: NativeRuntimeCapabilities = {
+  id: 'wordpress',
+  label: 'WordPress 6.7 Playground (WASM)',
+  runtimeName: '@wp-playground/wordpress 3.1.68 + PHP 8.3 + SQLite',
+  license: 'GPL-2.0-or-later',
+  supportsTerminalOutput: true,
+  supportsHtmlPreview: true,
+  supportsInteractiveForms: true,
+  supportsPackages: false,
+  supportsCancellation: true,
+  supportsMultiFile: true,
+  experimental: true,
+  maxExecutionMs: DEFAULT_NATIVE_EXECUTION_MS,
+  maxOutputBytes: MAX_NATIVE_OUTPUT_BYTES,
+  limitations: [
+    'Runs WordPress 6.7 Core + SQLite database drop-in inside an isolated PHP 8.3 Web Worker (ephemeral sandbox credentials: admin / password).',
+    'Isolated from GB Coder app credentials, cookies, localStorage, and unrelated projects.',
+    'Unsupported: downloading remote plugins/themes from wordpress.org inside PHP, external SMTP email, persistent cloud disk state across resets, and real cron daemons.',
+  ],
+};
+
+function buildPhpOrWordPressWorkerScript(mode: 'php' | 'wordpress'): string {
+  const allowedPrefixes = [
+    'https://cdn.jsdelivr.net/npm/@php-wasm/',
+    'https://cdn.jsdelivr.net/npm/@wp-playground/',
+    'https://cdn.jsdelivr.net/npm/wasm-feature-detect@',
+    PHP_83_PREFIX,
+    ...(mode === 'wordpress' ? [WP_BUILDS_PREFIX] : []),
+  ];
+  const security = buildWorkerSecurityPreamble(allowedPrefixes);
+
+  return `
+${security}
+import { loadPHPRuntime, PHP, PHPRequestHandler, HttpCookieStore } from '${PHP_UNIVERSAL_URL}';
+${mode === 'wordpress' ? `import { bootWordPressAndRequestHandler } from '${WP_PLAYGROUND_URL}';` : ''}
+
+const MODE = ${JSON.stringify(mode)};
+const DOC_ROOT = MODE === 'wordpress' ? '/wordpress' : '/www';
+const SITE_URL = MODE === 'wordpress' ? 'http://playground.local' : 'http://php.local';
+
+let handler = null;
+let primaryPhp = null;
+let knownWorkspacePaths = [];
+
+async function createPhpRuntimeId() {
+  const loader = await import('${PHP_83_LOADER_URL}');
+  return loadPHPRuntime(loader, {
+    locateFile: (file) =>
+      String(file).endsWith('.wasm') ? '${PHP_83_WASM_URL}' : '${PHP_83_PREFIX}asyncify/' + file,
+  });
+}
+
+function writeWorkspaceFiles(php, files) {
+  if (!php) return;
+  for (const prevPath of knownWorkspacePaths) {
+    const absPrev = DOC_ROOT + '/' + prevPath;
+    try {
+      if (php.fileExists(absPrev) && !php.isDir(absPrev)) {
+        php.unlink(absPrev);
+      }
+    } catch {}
+  }
+  const nextPaths = [];
+  for (const file of files || []) {
+    const clean = String(file.path || '').replace(/^\\/+/, '');
+    if (!clean || clean.includes('..')) continue;
+    if (MODE === 'wordpress' && clean === 'index.html') continue;
+    const absPath = DOC_ROOT + '/' + clean;
+    const slash = absPath.lastIndexOf('/');
+    if (slash > 0) {
+      php.mkdirTree(absPath.slice(0, slash));
+    }
+    php.writeFile(absPath, String(file.content ?? ''));
+    nextPaths.push(clean);
+  }
+  knownWorkspacePaths = nextPaths;
+}
+
+async function activateWordPressWorkspace(files) {
+  if (!primaryPhp) return;
+  let siteTitle = 'GB Coder WordPress Playground';
+  let pluginEntry = null;
+  let themeSlug = null;
+
+  const blueprintFile = (files || []).find((f) => String(f.path || '').toLowerCase() === 'blueprint.json');
+  if (blueprintFile && blueprintFile.content) {
+    try {
+      const bp = JSON.parse(blueprintFile.content);
+      if (bp && typeof bp.siteTitle === 'string' && bp.siteTitle.trim()) {
+        siteTitle = bp.siteTitle.trim();
+      }
+      if (bp && typeof bp.activatePlugin === 'string' && bp.activatePlugin.trim()) {
+        pluginEntry = bp.activatePlugin.trim();
+      }
+      if (bp && typeof bp.activateTheme === 'string' && bp.activateTheme.trim()) {
+        themeSlug = bp.activateTheme.trim();
+      }
+    } catch {}
+  }
+
+  if (!pluginEntry) {
+    const pluginMain = (files || []).find((f) => /^wp-content\\/plugins\\/([^/]+)\\/\\1\\.php$/i.test(String(f.path || '')));
+    if (pluginMain) {
+      pluginEntry = String(pluginMain.path).replace(/^wp-content\\/plugins\\//i, '');
+    }
+  }
+  if (!themeSlug) {
+    const themeCss = (files || []).find((f) => /^wp-content\\/themes\\/([^/]+)\\/style\\.css$/i.test(String(f.path || '')));
+    if (themeCss) {
+      themeSlug = String(themeCss.path).split('/')[2] || null;
+    }
+  }
+
+  const bootstrapPhp = \`<?php
+    define('WP_USE_THEMES', false);
+    require_once '/wordpress/wp-load.php';
+    require_once ABSPATH . 'wp-admin/includes/plugin.php';
+    update_option('blogname', \${JSON.stringify(siteTitle)});
+    \${pluginEntry ? \`if (file_exists(WP_PLUGIN_DIR . '/' . \${JSON.stringify(pluginEntry)})) { activate_plugin(\${JSON.stringify(pluginEntry)}); }\` : ''}
+    \${themeSlug ? \`if (is_dir(get_theme_root() . '/' . \${JSON.stringify(themeSlug)})) { switch_theme(\${JSON.stringify(themeSlug)}); }\` : ''}
+  \`;
+  try {
+    await primaryPhp.run({ code: bootstrapPhp });
+  } catch (err) {
+    self.postMessage({
+      kind: 'log',
+      level: 'warn',
+      message: 'WordPress workspace bootstrap warning: ' + (err && err.message ? err.message : String(err)),
+    });
+  }
+}
+
+function normalizeRoutePath(rawUrl) {
+  let clean = String(rawUrl || '/').trim() || '/';
+  if (clean.startsWith(SITE_URL)) {
+    clean = clean.slice(SITE_URL.length) || '/';
+  }
+  try {
+    const u = new URL(clean, SITE_URL);
+    if (u.origin !== SITE_URL) return '/';
+    return u.pathname + u.search;
+  } catch {
+    return clean.startsWith('/') ? clean : '/' + clean;
+  }
+}
+
+function inlineVfsStylesheets(html) {
+  if (!primaryPhp || !html) return html;
+  return html.replace(/<link\\b([^>]*rel=["']stylesheet["'][^>]*)>/gi, (full, attrs) => {
+    const hrefMatch = attrs.match(/href=["']([^"']+)["']/i);
+    if (!hrefMatch) return full;
+    let href = hrefMatch[1].replace(SITE_URL, '');
+    if (/^https?:\\/\\//i.test(href)) return '';
+    const relPath = href.split('?')[0].split('#')[0].replace(/^\\/+/, '');
+    const candidates = [
+      DOC_ROOT + '/' + relPath,
+      MODE === 'wordpress' ? '/wordpress/' + relPath : '/www/' + relPath,
+    ];
+    for (const absPath of candidates) {
+      try {
+        if (primaryPhp.fileExists(absPath) && !primaryPhp.isDir(absPath)) {
+          const css = primaryPhp.readFileAsText(absPath);
+          if (css && css.length < 180000) {
+            const safeCss = css.replace(/<\\/style/gi, '<\\\\/style');
+            return '<style data-gb-vfs="' + relPath.replace(/"/g, '') + '">' + safeCss + '</style>';
+          }
+        }
+      } catch {}
+    }
+    return '';
+  });
+}
+
+function decorateHtmlPreview(rawHtml, currentPath) {
+  let html = String(rawHtml || '');
+  html = html.split(SITE_URL).join('');
+  html = inlineVfsStylesheets(html);
+
+  const bridgeScript = \`<script>
+(function(){
+  var currentPath = \${JSON.stringify(currentPath || '/')};
+  function sendNav(method, path, body) {
+    window.parent.postMessage({
+      __gbNativeNav: true,
+      method: method || 'GET',
+      path: path || '/',
+      body: body || ''
+    }, '*');
+  }
+  document.addEventListener('click', function(ev) {
+    var link = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+    if (!link) return;
+    var href = link.getAttribute('href') || '';
+    if (!href || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href)) return;
+    if (/^https?:\\/\\//i.test(href) && href.indexOf(${JSON.stringify(SITE_URL)}) !== 0) return;
+    if (link.target === '_blank') return;
+    ev.preventDefault();
+    try {
+      var u = new URL(href, 'http://local.invalid' + currentPath);
+      sendNav('GET', u.pathname + u.search, '');
+    } catch {
+      sendNav('GET', href, '');
+    }
+  }, true);
+  document.addEventListener('submit', function(ev) {
+    var form = ev.target;
+    if (!form || form.tagName !== 'FORM') return;
+    ev.preventDefault();
+    var action = form.getAttribute('action') || currentPath;
+    var method = (form.getAttribute('method') || 'GET').toUpperCase();
+    var fd = new FormData(form);
+    var params = new URLSearchParams();
+    fd.forEach(function(val, key) {
+      if (typeof val === 'string') params.append(key, val);
+    });
+    var encoded = params.toString();
+    try {
+      var u = new URL(action, 'http://local.invalid' + currentPath);
+      if (method === 'GET') {
+        var qs = u.search ? u.search + '&' + encoded : (encoded ? '?' + encoded : '');
+        sendNav('GET', u.pathname + qs, '');
+      } else {
+        sendNav('POST', u.pathname + u.search, encoded);
+      }
+    } catch {
+      sendNav(method === 'POST' ? 'POST' : 'GET', action, method === 'POST' ? encoded : '');
+    }
+  }, true);
+})();
+<\\/script>\`;
+
+  if (/<\\/body>/i.test(html)) {
+    html = html.replace(/<\\/body>/i, bridgeScript + '</body>');
+  } else {
+    html += bridgeScript;
+  }
+  return html;
+}
+
+async function handleRequestWithRedirects(req) {
+  let method = req.method === 'POST' ? 'POST' : 'GET';
+  let path = normalizeRoutePath(req.requestPath || '/');
+  let body = typeof req.body === 'string' ? req.body : '';
+
+  for (let hop = 0; hop < 5; hop++) {
+    const requestHeaders = {};
+    if (method === 'POST') {
+      requestHeaders['content-type'] = req.contentType || 'application/x-www-form-urlencoded';
+    }
+    const resp = await handler.request({
+      url: SITE_URL + path,
+      method,
+      headers: requestHeaders,
+      body: method === 'POST' ? body : undefined,
+    });
+    const locHeader = resp.headers && (resp.headers.location || resp.headers.Location);
+    const location = Array.isArray(locHeader) ? locHeader[0] : locHeader;
+    if (resp.httpStatusCode >= 300 && resp.httpStatusCode < 400 && location) {
+      path = normalizeRoutePath(location);
+      method = 'GET';
+      body = '';
+      continue;
+    }
+    const ctHeader = resp.headers && (resp.headers['content-type'] || resp.headers['Content-Type']);
+    const ct = String(Array.isArray(ctHeader) ? ctHeader[0] : ctHeader || 'text/html');
+    const isHtml = ct.includes('text/html') || /<html|<body|<div|<!doctype/i.test(resp.text || '');
+    const finalHtml = isHtml
+      ? decorateHtmlPreview(String(resp.text || '').slice(0, ${MAX_NATIVE_HTML_BYTES}), path)
+      : undefined;
+    return {
+      statusCode: Number(resp.httpStatusCode || 200),
+      mimeType: ct,
+      currentPath: path,
+      html: finalHtml,
+      text: String(resp.text || ''),
+      errors: String(resp.errors || ''),
+    };
+  }
+  throw new Error('Too many redirects handling ' + path);
+}
+
+self.onmessage = async (event) => {
+  const { id, method, payload } = event.data || {};
+  try {
+    if (method === 'init') {
+      const files = (payload && payload.files) || [];
+      if (MODE === 'wordpress') {
+        self.postMessage({ kind: 'progress', label: 'Downloading WordPress 6.7 & SQLite bundles...' });
+        const [wpBuf, sqliteBuf] = await Promise.all([
+          fetch('${WP_CORE_URL}').then((r) => {
+            if (!r.ok) throw new Error('Failed to fetch WordPress bundle: HTTP ' + r.status);
+            return r.arrayBuffer();
+          }),
+          fetch('${WP_SQLITE_URL}').then((r) => {
+            if (!r.ok) throw new Error('Failed to fetch SQLite plugin: HTTP ' + r.status);
+            return r.arrayBuffer();
+          }),
+        ]);
+        self.postMessage({ kind: 'progress', label: 'Booting PHP 8.3 & installing WordPress SQLite...' });
+        const wpFile = new File([wpBuf], 'wp-6.7.tar.zst', { type: 'application/octet-stream' });
+        const sqliteFile = new File([sqliteBuf], 'sqlite.zip', { type: 'application/zip' });
+        handler = await bootWordPressAndRequestHandler({
+          createPhpRuntime: createPhpRuntimeId,
+          phpVersion: '8.3',
+          siteUrl: SITE_URL,
+          wordPressZip: wpFile,
+          sqliteIntegrationPluginZip: sqliteFile,
+          wordpressInstallMode: 'install-from-existing-files-if-needed',
+          onPHPInstanceCreated: async (php, { isPrimary }) => {
+            if (isPrimary) {
+              primaryPhp = php;
+            }
+          },
+          onProgress: (caption) => {
+            if (caption) self.postMessage({ kind: 'progress', label: String(caption) });
+          },
+        });
+        if (!primaryPhp && typeof handler.getPrimaryPhp === 'function') {
+          primaryPhp = await handler.getPrimaryPhp();
+        }
+        writeWorkspaceFiles(primaryPhp, files);
+        await activateWordPressWorkspace(files);
+      } else {
+        self.postMessage({ kind: 'progress', label: 'Loading PHP 8.3 WebAssembly runtime...' });
+        const runtimeId = await createPhpRuntimeId();
+        primaryPhp = new PHP(runtimeId);
+        primaryPhp.mkdirTree('/www');
+        writeWorkspaceFiles(primaryPhp, files);
+        handler = new PHPRequestHandler({
+          phpFactory: () => primaryPhp,
+          documentRoot: '/www',
+          absoluteUrl: SITE_URL,
+          cookieStore: new HttpCookieStore(),
+        });
+      }
+      self.postMessage({ kind: 'response', id, ok: true, result: { ready: true } });
+      return;
+    }
+
+    if (method === 'syncFiles') {
+      if (primaryPhp) {
+        writeWorkspaceFiles(primaryPhp, (payload && payload.files) || []);
+        if (MODE === 'wordpress') {
+          await activateWordPressWorkspace((payload && payload.files) || []);
+        }
+      }
+      self.postMessage({ kind: 'response', id, ok: true, result: { synced: true } });
+      return;
+    }
+
+    if (method === 'execute') {
+      if (!handler || !primaryPhp) throw new Error('PHP runtime not initialized.');
+      const t0 = performance.now();
+      const files = (payload && payload.files) || [];
+      writeWorkspaceFiles(primaryPhp, files);
+      const res = await handleRequestWithRedirects(payload || {});
+      const durationMs = Math.round(performance.now() - t0);
+      self.postMessage({
+        kind: 'response',
+        id,
+        ok: true,
+        result: { ...res, durationMs },
+      });
+      return;
+    }
+
+    throw new Error('Unknown PHP worker method: ' + method);
+  } catch (err) {
+    self.postMessage({
+      kind: 'response',
+      id,
+      ok: false,
+      error: err && err.message ? err.message : String(err),
+    });
+  }
+};
+`;
+}
+
+export class PhpWorkerAdapter implements NativeRuntimeAdapter {
+  public readonly id: 'php' | 'wordpress';
+  public readonly capabilities: NativeRuntimeCapabilities;
+  private client: IsolatedWorkerClient;
+
+  constructor(mode: 'php' | 'wordpress') {
+    this.id = mode;
+    this.capabilities = mode === 'wordpress' ? WORDPRESS_CAPABILITIES : PHP_CAPABILITIES;
+    this.client = new IsolatedWorkerClient(() => buildPhpOrWordPressWorkerScript(mode), true);
+  }
+
+  public async init(
+    files: ProjectFile[],
+    onLog: (entry: NativeLogEntry) => void,
+    onProgress?: (label: string) => void,
+  ): Promise<void> {
+    const initTimeout =
+      this.id === 'wordpress' ? WORDPRESS_BOOT_TIMEOUT_MS : 45_000;
+    onLog({
+      level: 'info',
+      message:
+        this.id === 'wordpress'
+          ? 'Booting WordPress Playground 6.7 (PHP 8.3 + SQLite WASM)...'
+          : 'Initializing PHP 8.3.37 WebAssembly runtime...',
+    });
+    await this.client.call(
+      'init',
+      { files: sanitizeWorkspaceFiles(files) },
+      initTimeout,
+      onLog,
+      onProgress,
+    );
+    onLog({
+      level: 'success',
+      message:
+        this.id === 'wordpress'
+          ? 'WordPress Playground SQLite runtime ready (sandbox admin: admin / password).'
+          : 'PHP 8.3 WASM request handler ready.',
+    });
+  }
+
+  public async syncFiles(files: ProjectFile[]): Promise<void> {
+    if (!this.client.isAlive()) return;
+    await this.client.call('syncFiles', { files: sanitizeWorkspaceFiles(files) }, 15_000);
+  }
+
+  public async execute(
+    request: NativeExecutionRequest,
+    onLog: (entry: NativeLogEntry) => void,
+  ): Promise<NativeExecutionResult> {
+    const safeFiles = sanitizeWorkspaceFiles(
+      (request as NativeExecutionRequest & { _files?: ProjectFile[] })._files ?? [],
+    );
+    const requestPath =
+      request.requestPath ||
+      (this.id === 'php' && request.entryFile && request.entryFile.endsWith('.php')
+        ? `/${request.entryFile.replace(/^\/+/, '')}`
+        : '/');
+    const method = request.method ?? 'GET';
+    onLog({ level: 'info', message: `${method} ${requestPath}` });
+
+    try {
+      const res = await this.client.call<{
+        statusCode: number;
+        mimeType: string;
+        currentPath: string;
+        html?: string;
+        text: string;
+        errors?: string;
+        durationMs: number;
+      }>(
+        'execute',
+        {
+          requestPath,
+          method,
+          body: request.body ?? '',
+          contentType: request.contentType,
+          files: safeFiles,
+        },
+        this.capabilities.maxExecutionMs,
+        onLog,
+      );
+
+      const errClamped = clampNativeOutput(res.errors || '');
+      const textClamped = clampNativeOutput(res.text || '');
+      const ok = res.statusCode < 500;
+      if (errClamped.text) {
+        onLog({ level: 'warn', message: errClamped.text });
+      }
+      onLog({
+        level: ok ? 'success' : 'error',
+        message: `${method} ${res.currentPath} -> HTTP ${res.statusCode} (${res.durationMs}ms)`,
+      });
+
+      return {
+        ok,
+        stdout: textClamped.text,
+        stderr: errClamped.text,
+        exitCode: ok ? 0 : 1,
+        html: res.html,
+        statusCode: res.statusCode,
+        currentPath: res.currentPath,
+        mimeType: res.mimeType,
+        durationMs: res.durationMs,
+        truncated: textClamped.truncated || errClamped.truncated,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onLog({ level: 'error', message: msg });
+      return {
+        ok: false,
+        stdout: '',
+        stderr: msg,
+        exitCode: 1,
+        durationMs: 0,
+        error: msg,
+      };
+    }
+  }
+
+  public cancel(onLog?: (entry: NativeLogEntry) => void): void {
+    this.client.cancel(`${this.id.toUpperCase()} execution cancelled; worker terminated.`, onLog);
+  }
+
+  public async reset(
+    files: ProjectFile[],
+    onLog: (entry: NativeLogEntry) => void,
+    onProgress?: (label: string) => void,
+  ): Promise<void> {
+    this.client.terminate();
+    this.client = new IsolatedWorkerClient(() => buildPhpOrWordPressWorkerScript(this.id), true);
+    await this.init(files, onLog, onProgress);
+  }
+
+  public dispose(): void {
+    this.client.terminate();
+  }
+}
