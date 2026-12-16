@@ -6,7 +6,7 @@ export const MAX_NATIVE_HTML_BYTES = 1_572_864;
 export const MAX_NATIVE_WORKSPACE_BYTES = 8 * 1024 * 1024;
 export const MAX_NATIVE_FILE_BYTES = 1024 * 1024;
 export const DEFAULT_NATIVE_EXECUTION_MS = 15_000;
-export const WORDPRESS_BOOT_TIMEOUT_MS = 90_000;
+export const WORDPRESS_BOOT_TIMEOUT_MS = 120_000;
 
 export interface SanitizedNativeFile {
   path: string;

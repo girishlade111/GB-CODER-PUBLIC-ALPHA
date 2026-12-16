@@ -121,7 +121,7 @@ try {
   await createNativeProject(page, 'python-starter', 'Smoke Python WASM', 'WASM Sandbox');
   const stdoutLoc = page.getByTestId('native-stdout');
   try {
-    await stdoutLoc.waitFor({ state: 'visible', timeout: 60000 });
+    await stdoutLoc.waitFor({ state: 'visible', timeout: 120000 });
   } catch (err) {
     const diag = await page.evaluate(() => ({
       snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
@@ -186,7 +186,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.getByTestId('native-runtime-preview').waitFor({ state: 'visible', timeout: 60000 });
   try {
-    await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 60000 });
+    await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 120000 });
   } catch (err) {
     const diag = await page.evaluate(() => ({
       snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),

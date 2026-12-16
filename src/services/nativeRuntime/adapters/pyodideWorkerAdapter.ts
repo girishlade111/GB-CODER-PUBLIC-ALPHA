@@ -218,7 +218,7 @@ export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
   ): Promise<void> {
     const safeFiles = sanitizeWorkspaceFiles(files);
     onLog({ level: 'info', message: 'Initializing Pyodide 0.27.8 WebAssembly runtime...' });
-    await this.client.call('init', { files: safeFiles }, 60_000, onLog, onProgress);
+    await this.client.call('init', { files: safeFiles }, 150_000, onLog, onProgress);
     onLog({ level: 'success', message: 'Python 3.12 (Pyodide) runtime ready.' });
   }
 
