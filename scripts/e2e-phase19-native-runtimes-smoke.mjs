@@ -223,11 +223,32 @@ try {
   try {
     await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 120000 });
   } catch (err) {
-    const diag = await page.evaluate(() => ({
-      snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
-      stage: document.querySelector('[data-testid="native-stage-label"]')?.textContent,
-      errBox: document.querySelector('[data-testid="native-error-box"]')?.textContent,
-    }));
+    const diag = await page.evaluate(async () => {
+      let idbMain = null;
+      try {
+        const db = await new Promise((resolve, reject) => {
+          const req = indexedDB.open('gb-coder-projects-db', 1);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        const rows = await new Promise((resolve, reject) => {
+          const tx = db.transaction('projectFiles', 'readonly');
+          const req = tx.objectStore('projectFiles').getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        idbMain = rows.find((r) => r?.path === 'main.py')?.content ?? null;
+      } catch (e) {
+        idbMain = String(e);
+      }
+      return {
+        snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
+        stage: document.querySelector('[data-testid="native-stage-label"]')?.textContent,
+        errBox: document.querySelector('[data-testid="native-error-box"]')?.textContent,
+        idbMain,
+      };
+    });
     console.error('[Phase 19 E2E] Py reload diag:', JSON.stringify(diag, null, 2));
     throw err;
   }
