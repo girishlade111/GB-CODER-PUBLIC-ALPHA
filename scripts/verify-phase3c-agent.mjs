@@ -1356,6 +1356,15 @@ await runTestAsync('Suite 8', '8.4 Dirty buffer in Monaco blocks file edit appli
   providerRegistry.setActiveProvider('mock');
 
   let fileModified = false;
+  const unsubDirty = engine.subscribe((state) => {
+    if (state && state.status === 'awaiting_approval' && state.pendingApproval) {
+      // Test duplicate approval rejection synchronously while approving the edit proposal
+      const first = engine.approveAction(state.pendingApproval.id);
+      const duplicate = engine.approveAction(state.pendingApproval.id);
+      assert.equal(first, true, 'Initial approval must succeed once');
+      assert.equal(duplicate, false, 'Synchronous duplicate approval must be rejected');
+    }
+  });
   const task = await engine.startTask('Dirty buffer protection test', {
     project: mockProject,
     projectId: mockProject.id,
@@ -1372,6 +1381,7 @@ await runTestAsync('Suite 8', '8.4 Dirty buffer in Monaco blocks file edit appli
   });
 
   const finalState = await waitForCompletion(engine, task.taskId);
+  unsubDirty();
 
   assert.ok(dirtyBufferChecked, 'isEditorDirty must be consulted before applying edits');
   assert.equal(fileModified, false, 'Target file with unsaved changes must NEVER be modified');

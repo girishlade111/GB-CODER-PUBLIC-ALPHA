@@ -105,7 +105,9 @@ describe('GB Coder Task 07 — Reload Recovery & Persistence Matrix (20 Tests)',
 
   // TEST 03: Wait for auto-save confirmation
   test('TEST 03: Wait for auto-save confirmation commits updated files to IndexedDB', async () => {
-    const nextSnapshot = await saveProjectFiles(sampleProjectId, sampleFiles, sampleSnapshot);
+    const saveResult = await saveProjectFiles(sampleProjectId, sampleFiles, sampleSnapshot);
+    assert.equal(saveResult.persisted, true);
+    const nextSnapshot = saveResult.snapshot;
     assert.ok(nextSnapshot instanceof Map);
     assert.equal(nextSnapshot.get('src/App.tsx'), 'export default () => <h1>Edited V2</h1>;');
 
@@ -181,12 +183,18 @@ describe('GB Coder Task 07 — Reload Recovery & Persistence Matrix (20 Tests)',
 
   // TEST 09: Verify dev server automatically starts
   test('TEST 09: Verify dev server automatically starts on restoration', () => {
+    webcontainerService.attachProject(sampleProjectId);
     webcontainerService.setDevServerStarting(true);
     assert.equal(webcontainerService.isDevServerStarting(), true);
 
-    // Simulate Vite server ready event
+    // Simulate Vite server ready response via state contract (getState returns a defensive copy)
     const fakeUrl = 'http://localhost:5173';
-    webcontainerService.getState().serverUrl = fakeUrl;
+    webcontainerService.updateState({
+      serverUrl: fakeUrl,
+      serverPort: 5173,
+      startupStage: 'ready',
+      activeServers: [{ port: 5173, url: fakeUrl, discoveredAt: Date.now() }],
+    });
     webcontainerService.setDevServerStarting(false);
     assert.equal(webcontainerService.isDevServerRunning(), true);
   });

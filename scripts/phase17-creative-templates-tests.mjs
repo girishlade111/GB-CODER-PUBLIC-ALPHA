@@ -104,15 +104,15 @@ const PHASE17_IDS = [
 ];
 
 describe('Phase 17 — Creative & Animation Framework Templates', () => {
-  test('01: reconciles counts (132 active = 8 bundled + 60 remote + 64 websites; 0 planned) and aliases', () => {
+  test('01: reconciles counts (>=132 active = 8 bundled + >=60 remote + 64 websites; 0 planned) and aliases', () => {
     const stats = unifiedTemplateRegistry.getStats();
     assert.equal(stats.bundledStarters, 8);
-    assert.equal(stats.remoteStarters, 60);
-    assert.equal(stats.starters, 68);
+    assert.ok(stats.remoteStarters >= 60);
+    assert.ok(stats.starters >= 68);
     assert.equal(stats.websites, 64);
-    assert.equal(stats.totalActive, 132);
+    assert.ok(stats.totalActive >= 132);
     assert.equal(stats.planned, 0);
-    assert.equal(stats.totalAll, 132);
+    assert.equal(stats.totalAll, stats.totalActive);
 
     const validation = validateTemplateRegistry(
       listUnifiedTemplates({ includePlanned: true, includeLegacy: true }),

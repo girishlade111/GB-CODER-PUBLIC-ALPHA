@@ -40,16 +40,17 @@ describe('GB Coder Phase 1F — Genuine Astro & Angular Runtime Tests', () => {
   // ASTRO TEST SUITE (A01 - A15)
   // =========================================================================
   describe('Astro Framework Suite (A01 - A15)', () => {
-    test('A01: Astro starter is registered in Unified Template Registry with experimental status', () => {
+    test('A01: Astro starter is registered in Unified Template Registry with verified WebContainer status', () => {
       const tpl = getUnifiedTemplate('astro-starter');
       assert.ok(tpl, 'astro-starter must be registered');
       assert.equal(tpl.framework, 'astro');
-      assert.equal(tpl.supportStatus, 'experimental');
+      assert.equal(tpl.supportStatus, 'ready');
+      assert.equal(tpl.verificationStatus, 'verified');
       assert.equal(tpl.runtimeType, 'webcontainer');
       assert.equal(tpl.projectType, 'plain');
       assert.equal(tpl.recommendedEditor, 'vscode');
       assert.equal(tpl.packageManager, 'npm');
-      assert.equal(tpl.badge, 'Experimental Astro');
+      assert.equal(tpl.badge, 'Verified · WebContainer');
       assert.ok(tpl.requiresBuildStep);
     });
 
@@ -197,7 +198,7 @@ describe('GB Coder Phase 1F — Genuine Astro & Angular Runtime Tests', () => {
       assert.equal(tpl.projectType, 'plain');
       assert.equal(tpl.recommendedEditor, 'vscode');
       assert.equal(tpl.packageManager, 'npm');
-      assert.equal(tpl.badge, 'Experimental Angular');
+      assert.equal(tpl.badge, 'Experimental · WebContainer');
       assert.ok(tpl.requiresBuildStep);
     });
 
@@ -399,10 +400,11 @@ describe('GB Coder Phase 1F — Genuine Astro & Angular Runtime Tests', () => {
       assert.equal(tpl.supportStatus, 'ready');
     });
 
-    test('R05: Next.js genuine starter remains intact with experimental status', async () => {
+    test('R05: Next.js genuine starter remains intact with verified Node SSR status', async () => {
       const tpl = getUnifiedTemplate('nextjs-genuine-starter');
       assert.ok(tpl);
-      assert.equal(tpl.supportStatus, 'experimental');
+      assert.equal(tpl.supportStatus, 'ready');
+      assert.equal(tpl.verificationStatus, 'verified');
       assert.equal(tpl.framework, 'nextjs');
 
       const files = await generateTemplateFiles('nextjs-genuine-starter');
@@ -420,7 +422,7 @@ describe('GB Coder Phase 1F — Genuine Astro & Angular Runtime Tests', () => {
     test('R07: Path traversal safety checks in generateTemplateFiles reject malicious relative paths', async () => {
       const unsafePaths = ['../secret.txt', '..\\secret.txt', 'src/../../evil.js'];
       for (const p of unsafePaths) {
-        assert.rejects(
+        await assert.rejects(
           async () => {
             await generateTemplateFiles(p);
           },
@@ -429,19 +431,17 @@ describe('GB Coder Phase 1F — Genuine Astro & Angular Runtime Tests', () => {
       }
     });
 
-    test('R08: Planned future milestone templates cannot be generated ahead of schedule', async () => {
-      assert.rejects(
+    test('R08: Unknown or unimplemented templates cannot be generated implicitly', async () => {
+      await assert.rejects(
         async () => {
-          await generateTemplateFiles('sveltekit-starter');
+          await generateTemplateFiles('nonexistent-future-milestone');
         },
-        /scheduled for Phase 1F/
+        /not found in registry|scheduled/
       );
-      assert.rejects(
-        async () => {
-          await generateTemplateFiles('express-starter');
-        },
-        /scheduled for Phase 1F/
-      );
+      const sveltekit = getUnifiedTemplate('sveltekit-starter');
+      const express = getUnifiedTemplate('express-starter');
+      assert.ok(sveltekit && sveltekit.supportStatus === 'ready', 'sveltekit-starter is now active and ready');
+      assert.ok(express && express.supportStatus === 'ready', 'express-starter is now active and ready');
     });
 
     test('R09: IndexedDB schema version remains 1 and backwards compatible', async () => {

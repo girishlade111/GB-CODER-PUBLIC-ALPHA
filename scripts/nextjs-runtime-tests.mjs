@@ -68,16 +68,17 @@ describe('GB Coder Phase 1E — Genuine Next.js Runtime, SSR, API Routes & Live 
   });
 
   // T01: Genuine Next.js starter registration
-  test('T01: Genuine Next.js starter is registered in Unified Template Registry with experimental status', () => {
+  test('T01: Genuine Next.js starter is registered in Unified Template Registry with verified status', () => {
     const tpl = getUnifiedTemplate('nextjs-genuine-starter');
     assert.ok(tpl, 'nextjs-genuine-starter must be registered');
     assert.equal(tpl.framework, 'nextjs');
-    assert.equal(tpl.supportStatus, 'experimental');
+    assert.equal(tpl.supportStatus, 'ready');
+    assert.equal(tpl.verificationStatus, 'verified');
     assert.equal(tpl.runtimeType, 'webcontainer');
     assert.equal(tpl.projectType, 'react');
     assert.equal(tpl.recommendedEditor, 'vscode');
     assert.equal(tpl.packageManager, 'npm');
-    assert.equal(tpl.badge, 'Experimental SSR');
+    assert.equal(tpl.badge, 'Verified · Node SSR');
     assert.ok(tpl.requiresBuildStep);
   });
 
@@ -144,7 +145,7 @@ describe('GB Coder Phase 1E — Genuine Next.js Runtime, SSR, API Routes & Live 
     assert.equal(cmdInfo.packageManager, 'npm');
     assert.equal(cmdInfo.devCommand, 'npm run dev');
     assert.equal(cmdInfo.buildCommand, 'npm run build');
-    assert.equal(cmdInfo.installCommand, 'npm install --prefer-offline');
+    assert.equal(cmdInfo.installCommand, 'npm install --prefer-offline --no-audit --cache /tmp/.npm-cache');
     assert.ok(cmdInfo.frameworkInfo);
     assert.equal(cmdInfo.frameworkInfo.primaryFramework, 'nextjs');
   });

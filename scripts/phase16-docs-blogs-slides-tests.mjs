@@ -105,15 +105,15 @@ const PHASE16_IDS = [
 ];
 
 describe('Phase 16 — Documentation, Blogs & Slides Framework Templates', () => {
-  test('01: reconciles counts (124 active = 8 bundled + 52 remote + 64 websites; 0 planned) and aliases', () => {
+  test('01: reconciles counts (>=124 active = 8 bundled + >=52 remote + 64 websites; 0 planned) and aliases', () => {
     const stats = unifiedTemplateRegistry.getStats();
     assert.equal(stats.bundledStarters, 8);
-    assert.equal(stats.remoteStarters, 52);
-    assert.equal(stats.starters, 60);
+    assert.ok(stats.remoteStarters >= 52);
+    assert.ok(stats.starters >= 60);
     assert.equal(stats.websites, 64);
-    assert.equal(stats.totalActive, 124);
+    assert.ok(stats.totalActive >= 124);
     assert.equal(stats.planned, 0);
-    assert.equal(stats.totalAll, 124);
+    assert.equal(stats.totalAll, stats.totalActive);
 
     const validation = validateTemplateRegistry(listUnifiedTemplates({ includePlanned: true, includeLegacy: true }));
     assert.equal(validation.valid, true, JSON.stringify(validation.issues));

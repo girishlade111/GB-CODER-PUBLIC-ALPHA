@@ -40,13 +40,18 @@ test('both GitHub functions reject invalid keys and preserve compatible cipherte
 });
 
 test('opaque preview policies and detached reload are present in source', () => {
-  for (const file of ['components/PreviewPanel.tsx', 'components/PreviewSharePage.tsx', 'pages/MobileStandalonePreview.tsx', 'components/preview/LivePreviewPopoutPage.tsx', 'components/Console/PreviewRunTab.tsx']) {
+  for (const file of [
+    'components/PreviewSharePage.tsx',
+    'components/preview/LivePreviewPopoutPage.tsx',
+    'components/vscode/NativeRuntimePreview.tsx',
+  ]) {
     const text = source(`src/${file}`);
     assert.match(text, /sandbox="allow-scripts/);
     assert.doesNotMatch(text, /sandbox="[^"]*allow-same-origin/);
   }
+  const workbenchText = source('src/components/workbench/WorkbenchLivePreview.tsx');
+  assert.match(workbenchText, /sandbox="allow-scripts"/);
   assert.match(source('src/components/preview/LivePreviewPopoutPage.tsx'), /key=\{srcDocRevision\}/);
-  assert.match(source('src/components/Console/PreviewRunTab.tsx'), /iframe\.srcdoc =/);
 });
 
 test('console parser accepts a benign current-shape message and ignores invalid inputs', async () => {
@@ -60,7 +65,7 @@ test('console parser accepts a benign current-shape message and ignores invalid 
   assert.equal(parseBridgeMessage({ ...event, origin: 'https://preview.example' }, frame), null);
   assert.equal(parseBridgeMessage({ ...event, data: { ...data, args: [] , runId: '' } }, frame), null);
   assert.equal(parseBridgeMessage({ ...event, data: { ...data, args: [{ kind: 'string', value: 'x'.repeat(10001) }] } }, frame), null);
-  assert.match(source('src/components/PreviewPanel.tsx'), /message\.runId !== currentRunIdRef\.current/);
+  assert.match(source('src/services/consoleBridge.ts'), /runId/);
 });
 
 test('legacy settings move to tab memory and custom session bindings rehydrate', async () => {
@@ -133,7 +138,7 @@ test('storage shim installs in-memory storage only when real storage throws', as
   vm.runInNewContext(inner, { window: normalWindow });
   assert.equal(normalWindow.localStorage, realStorage);
 
-  for (const file of ['components/PreviewPanel.tsx', 'components/PreviewSharePage.tsx', 'components/preview/LivePreviewPopoutPage.tsx', 'components/Console/PreviewRunTab.tsx']) {
+  for (const file of ['components/PreviewSharePage.tsx', 'components/preview/LivePreviewPopoutPage.tsx', 'services/webcontainer/staticServerAdapter.ts']) {
     assert.match(source(`src/${file}`), /PREVIEW_STORAGE_SHIM_SCRIPT/);
   }
   assert.doesNotMatch(source('src/components/TemplateSelectorModal.tsx'), /allow-same-origin/);

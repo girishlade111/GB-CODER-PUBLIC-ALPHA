@@ -20,7 +20,7 @@
  */
 
 import { chromium } from 'playwright';
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const PORT = 4182;
@@ -96,7 +96,7 @@ async function run() {
     assert.equal(collapsedAttr, 'true');
 
     await page.click('[data-testid="sidebar-nav-collections"]');
-    await page.waitForSelector('[data-testid="collections-phase07-boundary"]');
+    await page.waitForSelector('[data-testid="collections-view"]');
     assert.equal(new URL(page.url()).pathname, '/app/collections');
 
     await page.click('[data-testid="sidebar-nav-templates"]');
@@ -140,18 +140,18 @@ async function run() {
       hasFullstack: Boolean(document.querySelector('[data-testid="starter-category-Fullstack"]')),
       hasDocs: Boolean(document.querySelector('[data-testid="starter-category-Docs/Blogs/Slides"]')),
       hasVanilla: Boolean(document.querySelector('[data-testid="starter-category-Vanilla"]')),
-      hidesCreative: !document.querySelector('[data-testid="starter-category-Creative"]'),
-      hidesMobileVr: !document.querySelector('[data-testid="starter-category-Mobile/VR"]'),
-      hidesNative: !document.querySelector('[data-testid="starter-category-Native Languages"]'),
+      hasCreative: Boolean(document.querySelector('[data-testid="starter-category-Creative"]')),
+      hasMobileVr: Boolean(document.querySelector('[data-testid="starter-category-Mobile/VR"]')),
+      hasNative: Boolean(document.querySelector('[data-testid="starter-category-Native Languages"]')),
     }));
     for (const [k, v] of Object.entries(modalChecks)) {
       assert.equal(v, true, `Expected ${k} to be true`);
     }
 
-    // Check GitHub Import tab (authenticated browser + Phase 09 boundary)
+    // Check GitHub Import tab (authenticated browser + live Phase 09 public URL importer)
     await page.click('[data-testid="new-project-tab-github"]');
     await page.waitForSelector('[data-testid="new-project-open-github-browser"]');
-    await page.waitForSelector('[data-testid="public-github-url-phase09-boundary"]');
+    await page.waitForSelector('[data-testid="public-github-url-import"]');
 
     // Check Upload tab (folder + ZIP inputs)
     await page.click('[data-testid="new-project-tab-upload"]');
@@ -320,8 +320,14 @@ async function run() {
     console.log('\nPHASE 06 BROWSER SMOKE TEST RESULTS:');
     for (const r of results) console.log(`  - ${r}`);
   } finally {
-    await browser.close();
-    server.kill();
+    await browser.close().catch(() => {});
+    if (process.platform === 'win32' && server.pid) {
+      try {
+        execSync(`taskkill /pid ${server.pid} /T /F`, { stdio: 'ignore' });
+      } catch {}
+    } else {
+      server.kill();
+    }
   }
 }
 

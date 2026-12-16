@@ -451,12 +451,13 @@ await testTerminalExecution();
 // ── SUITE 5: Permission Controller & Tool Executor Lifecycle ──
 console.log('\nSuite 5: Permission Controller & Tool Executor Lifecycle');
 
-runTest('Suite 5', '5.1 Permission controller requires explicit user approval for terminal and high risk', () => {
-  // Read tools auto-approved
+runTest('Suite 5', '5.1 Permission controller requires explicit user approval for edit, terminal, and high risk', () => {
+  // Read tools with safe risk auto-approved
   assert.equal(PermissionController.requiresApproval('read', 'safe'), false);
 
-  // Edit tools generate proposals safely without blocking, proposal itself gates application
-  assert.equal(PermissionController.requiresApproval('edit', 'moderate'), false);
+  // Edit tools ALWAYS require human approval before modifying workspace files (Phase 00 hardening)
+  assert.equal(PermissionController.requiresApproval('edit', 'moderate'), true);
+  assert.equal(PermissionController.requiresApproval('edit', 'low'), true);
 
   // Terminal commands ALWAYS require approval
   assert.equal(PermissionController.requiresApproval('terminal', 'safe'), true);
