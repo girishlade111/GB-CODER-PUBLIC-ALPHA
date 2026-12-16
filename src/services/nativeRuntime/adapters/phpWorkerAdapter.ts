@@ -209,14 +209,13 @@ function normalizeRoutePath(rawUrl) {
   }
 }
 
-function inlineVfsStylesheets(html) {
+function resolveVfsAssets(html) {
   if (!primaryPhp || !html) return html;
-  return html.replace(/<link\\b([^>]*rel=["']stylesheet["'][^>]*)>/gi, (full, attrs) => {
-    const hrefMatch = attrs.match(/href=["']([^"']+)["']/i);
-    if (!hrefMatch) return full;
-    let href = hrefMatch[1].replace(SITE_URL, '');
-    if (/^https?:\\/\\//i.test(href)) return '';
+  const readVfsAsset = (rawHref) => {
+    let href = String(rawHref || '').split(SITE_URL).join('');
+    if (/^https?:\\/\\//i.test(href) || href.startsWith('//') || href.startsWith('data:')) return null;
     const relPath = href.split('?')[0].split('#')[0].replace(/^\\/+/, '');
+    if (!relPath || relPath.includes('..')) return null;
     const candidates = [
       DOC_ROOT + '/' + relPath,
       MODE === 'wordpress' ? '/wordpress/' + relPath : '/www/' + relPath,
@@ -224,22 +223,47 @@ function inlineVfsStylesheets(html) {
     for (const absPath of candidates) {
       try {
         if (primaryPhp.fileExists(absPath) && !primaryPhp.isDir(absPath)) {
-          const css = primaryPhp.readFileAsText(absPath);
-          if (css && css.length < 180000) {
-            const safeCss = css.replace(/<\\/style/gi, '<\\\\/style');
-            return '<style data-gb-vfs="' + relPath.replace(/"/g, '') + '">' + safeCss + '</style>';
-          }
+          return { relPath, text: primaryPhp.readFileAsText(absPath) };
         }
       } catch {}
     }
+    return null;
+  };
+
+  let out = html.replace(/<link\\b([^>]*)>/gi, (full, attrs) => {
+    if (!/rel=["'](?:stylesheet|icon|shortcut icon|apple-touch-icon|wlwmanifest|EditURI)[^"']*["']/i.test(attrs)) {
+      return full;
+    }
+    if (!/rel=["']stylesheet["']/i.test(attrs)) {
+      return '';
+    }
+    const hrefMatch = attrs.match(/href=["']([^"']+)["']/i);
+    if (!hrefMatch) return '';
+    const asset = readVfsAsset(hrefMatch[1]);
+    if (asset && asset.text && asset.text.length < 180000) {
+      const safeCss = asset.text.replace(/<\\/style/gi, '<\\\\/style');
+      return '<style data-gb-vfs="' + asset.relPath.replace(/"/g, '') + '">' + safeCss + '</style>';
+    }
     return '';
   });
+
+  out = out.replace(/<script\\b([^>]*)src=["']([^"']+)["']([^>]*)>\\s*<\\/script>/gi, (full, pre, src) => {
+    if (/^https?:\\/\\//i.test(src) || src.startsWith('//')) return '';
+    const asset = readVfsAsset(src);
+    if (asset && asset.text && asset.text.length < 300000) {
+      const safeJs = asset.text.replace(/<\\/script/gi, '<\\\\/script');
+      return '<script data-gb-vfs="' + asset.relPath.replace(/"/g, '') + '">' + safeJs + '</script>';
+    }
+    return '';
+  });
+
+  return out;
 }
 
 function decorateHtmlPreview(rawHtml, currentPath) {
   let html = String(rawHtml || '');
   html = html.split(SITE_URL).join('');
-  html = inlineVfsStylesheets(html);
+  html = resolveVfsAssets(html);
 
   const bridgeScript = \`<script>
 (function(){
