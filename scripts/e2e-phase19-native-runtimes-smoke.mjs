@@ -107,6 +107,9 @@ try {
   const remoteZipRequests = [];
   page.on('response', (res) => {
     const url = res.url();
+    if (res.status() >= 400 && !url.includes('favicon')) {
+      console.error(`[HTTP ${res.status()}]`, url);
+    }
     if (url.includes('GB-CODER-TEMPLATES') && url.endsWith('.zip')) {
       remoteZipRequests.push({ url, status: res.status() });
     }
@@ -174,10 +177,27 @@ try {
   );
 
   // Test valid edit + reload persistence
-  await replaceActiveMonacoContent(page, 'print("P19_PYTHON_RELOAD_PERSISTED")');
+  const prevPersistSeq = await page.evaluate(() => window.__GBCODER_LAST_PERSIST__?.seq || 0);
+  await replaceActiveMonacoContent(page, 'print("P19_PYTHON_RELOAD_PERSISTED")\n');
+  await page.waitForFunction(
+    (prev) => (window.__GBCODER_LAST_PERSIST__?.seq || 0) > prev,
+    prevPersistSeq,
+    { timeout: 10000 },
+  ).catch(() => {});
+  await page.waitForTimeout(1000);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.getByTestId('native-runtime-preview').waitFor({ state: 'visible', timeout: 60000 });
-  await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 60000 });
+  try {
+    await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 60000 });
+  } catch (err) {
+    const diag = await page.evaluate(() => ({
+      snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
+      stage: document.querySelector('[data-testid="native-stage-label"]')?.textContent,
+      errBox: document.querySelector('[data-testid="native-error-box"]')?.textContent,
+    }));
+    console.error('[Phase 19 E2E] Py reload diag:', JSON.stringify(diag, null, 2));
+    throw err;
+  }
   const reloadedPyOut = await page.getByTestId('native-stdout').innerText();
   assert.ok(reloadedPyOut.includes('P19_PYTHON_RELOAD_PERSISTED'), `Expected persisted Python output, got: ${reloadedPyOut}`);
   console.log('[Phase 19 E2E] 1/5 Python Pyodide execution, error traceback, cancel, and reload persistence PASSED.');
