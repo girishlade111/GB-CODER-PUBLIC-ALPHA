@@ -377,7 +377,7 @@ export const NativeRuntimePreview: React.FC<NativeRuntimePreviewProps> = ({
               ref={iframeRef}
               title="Sandboxed native preview"
               srcDoc={res.html}
-              sandbox="allow-scripts"
+              sandbox="allow-scripts allow-forms"
               style={{
                 width:
                   deviceViewport === 'mobile'
