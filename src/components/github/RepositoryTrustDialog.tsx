@@ -72,24 +72,32 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
   if (!isOpen) return null;
 
   const badge = SUPPORT_BADGE[runtimeSupport] ?? SUPPORT_BADGE.unverified;
+  const isWasmNativeRuntime =
+    runtimeSupport !== 'unsupported' &&
+    ['python', 'php', 'wordpress', 'jq'].includes(commandInfo.frameworkInfo?.primaryFramework ?? '');
   const isUnsupportedRuntime =
-    runtimeSupport === 'unsupported' || commandInfo.executionKind === 'unsupported';
+    runtimeSupport === 'unsupported' ||
+    (commandInfo.executionKind === 'unsupported' && !isWasmNativeRuntime);
   const isStaticNoPkg = !commandInfo.hasManifest && commandInfo.isStaticProject;
   const shortSha = repository.commitSha ? repository.commitSha.slice(0, 7) : undefined;
 
-  const installDisplay = isStaticNoPkg
-    ? 'None required (static site without package.json)'
-    : commandInfo.hasManifest
-      ? commandInfo.installCommand
-      : 'None detected';
+  const installDisplay = isWasmNativeRuntime
+    ? 'None required (isolated browser WebAssembly Worker)'
+    : isStaticNoPkg
+      ? 'None required (static site without package.json)'
+      : commandInfo.hasManifest
+        ? commandInfo.installCommand
+        : 'None detected';
 
-  const startupDisplay = isStaticNoPkg
-    ? 'Built-in WebContainer static HTTP server (port 4173)'
-    : commandInfo.devCommand
-      ? commandInfo.devCommand
-      : commandInfo.executionKind === 'cli-only'
-        ? 'CLI / library project (run scripts manually in Terminal)'
-        : 'No dev/start/serve script detected';
+  const startupDisplay = isWasmNativeRuntime
+    ? `Browser WASM Sandbox (${frameworkLabel})`
+    : isStaticNoPkg
+      ? 'Built-in WebContainer static HTTP server (port 4173)'
+      : commandInfo.devCommand
+        ? commandInfo.devCommand
+        : commandInfo.executionKind === 'cli-only'
+          ? 'CLI / library project (run scripts manually in Terminal)'
+          : 'No dev/start/serve script detected';
 
   return (
     <VscDialog
