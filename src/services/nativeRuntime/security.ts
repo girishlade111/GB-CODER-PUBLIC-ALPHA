@@ -83,7 +83,10 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
     const __origFetch__ = typeof self.fetch === 'function' ? self.fetch.bind(self) : null;
     const __isAllowedUrl__ = (input) => {
       try {
-        const raw = typeof input === 'string' ? input : (input && typeof input.url === 'string' ? input.url : '');
+        const raw = typeof input === 'string'
+          ? input
+          : (input instanceof URL ? input.href : (input && typeof input.url === 'string' ? input.url : ''));
+        if (!raw) return false;
         const parsed = new URL(raw, self.location && self.location.href ? self.location.href : 'https://invalid.local');
         if (parsed.protocol !== 'https:') return false;
         const href = parsed.href;
@@ -95,7 +98,9 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
     if (__origFetch__) {
       self.fetch = (input, init) => {
         if (!__isAllowedUrl__(input)) {
-          const target = typeof input === 'string' ? input : (input && input.url) || 'unknown';
+          const target = typeof input === 'string'
+            ? input
+            : (input instanceof URL ? input.href : (input && input.url) || 'unknown');
           return Promise.reject(new Error('Sandbox network policy blocked outbound fetch to: ' + target));
         }
         const safeInit = init ? { ...init, credentials: 'omit' } : { credentials: 'omit' };

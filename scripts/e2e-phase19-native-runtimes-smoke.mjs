@@ -116,7 +116,18 @@ try {
   // 1. Python Pyodide: genuine execution, error traceback, cancellation, edit & reload persistence
   await createNativeProject(page, 'python-starter', 'Smoke Python WASM', 'WASM Sandbox');
   const stdoutLoc = page.getByTestId('native-stdout');
-  await stdoutLoc.waitFor({ state: 'visible', timeout: 60000 });
+  try {
+    await stdoutLoc.waitFor({ state: 'visible', timeout: 60000 });
+  } catch (err) {
+    const diag = await page.evaluate(() => ({
+      snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
+      stage: document.querySelector('[data-testid="native-stage-label"]')?.textContent,
+      errBox: document.querySelector('[data-testid="native-error-box"]')?.textContent,
+      stderr: document.querySelector('[data-testid="native-stderr"]')?.textContent,
+    }));
+    console.error('[Phase 19 E2E] Python timeout diag:', JSON.stringify(diag, null, 2));
+    throw err;
+  }
   const pyOut = await stdoutLoc.innerText();
   assert.ok(pyOut.includes('Python Runtime: 3.12') && pyOut.includes('parse-ast'), `Unexpected Python output: ${pyOut}`);
   const xtermText = await page.evaluate(() => document.querySelector('.xterm-rows')?.innerText || '');
