@@ -744,7 +744,11 @@ class UnifiedTemplateRegistry {
           runtimeNote: descriptor.runtimeNotes,
         };
       }
-      if (descriptor.projectType === 'plain' && !descriptor.startupConfig.requiresInstall) {
+      if (
+        descriptor.projectType === 'plain' &&
+        !descriptor.startupConfig.requiresInstall &&
+        descriptor.recommendedEditor !== 'vscode'
+      ) {
         return {
           compatible: true,
           verificationStatus: 'verified',

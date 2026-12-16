@@ -77,6 +77,10 @@ export type TemplateFramework =
   | 'gsap'
   | 'nativescript'
   | 'nativescript-visionos'
+  | 'python'
+  | 'php'
+  | 'wordpress'
+  | 'jq'
   | 'qwik'
   | 'solid'
   | 'ember'
@@ -117,6 +121,7 @@ export type TemplateVerificationStatus =
 
 export type TemplateRuntimeType =
   | 'webcontainer'
+  | 'wasm-sandbox'
   | 'client-simulated'
   | 'native-toolchain'
   | 'planned';
@@ -148,6 +153,10 @@ export type TemplateIconKey =
   | 'gsap'
   | 'nativescript'
   | 'visionos'
+  | 'python'
+  | 'php'
+  | 'wordpress'
+  | 'jq'
   | 'node'
   | 'globe'
   | 'layout'
