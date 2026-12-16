@@ -186,6 +186,31 @@ export interface PublicGitHubImportWarning {
   message: string;
 }
 
+const INCOMPLETE_IMPORT_WARNING_CODES = new Set([
+  'PARTIAL_FILE_SKIPPED',
+  'OVERSIZED_FILE',
+  'GIT_LFS_POINTER',
+  'GIT_SUBMODULE',
+  'TRUNCATED_TREE',
+]);
+
+/** Summarizes missing/skipped files and incomplete-import status from warnings. */
+export function summarizeIncompleteImport(
+  warnings: Array<{ code?: string; file?: string; message: string }>,
+): { missingFiles: string[]; isIncomplete: boolean } {
+  const missingFiles = Array.from(
+    new Set(
+      warnings
+        .filter((w) => w.code && INCOMPLETE_IMPORT_WARNING_CODES.has(w.code))
+        .map((w) => w.file)
+        .filter((f): f is string => Boolean(f)),
+    ),
+  );
+  const isIncomplete =
+    missingFiles.length > 0 || warnings.some((w) => w.code === 'TRUNCATED_TREE');
+  return { missingFiles, isIncomplete };
+}
+
 export interface PublicGitHubImportResult {
   repoInfo: PublicGitHubRepoInfo;
   projectName: string;
@@ -981,8 +1006,6 @@ export async function extractGitHubZipArchive(
 ): Promise<{
   files: ProjectFile[];
   warnings: PublicGitHubImportWarning[];
-  missingFiles: string[];
-  isIncomplete: boolean;
   skippedGroups: Array<{ name: string; count: number }>;
   extractedBytes: number;
   lfsPointers: string[];
@@ -1293,8 +1316,6 @@ async function fetchViaTreeAndRaw(
 ): Promise<{
   files: ProjectFile[];
   warnings: PublicGitHubImportWarning[];
-  missingFiles: string[];
-  isIncomplete: boolean;
   skippedGroups: Array<{ name: string; count: number }>;
   extractedBytes: number;
   lfsPointers: string[];
@@ -1673,22 +1694,7 @@ export async function importPublicGitHubRepository(
     percent: 100,
   });
 
-  const missingFiles = Array.from(
-    new Set(
-      warnings
-        .filter(
-          (w) =>
-            w.code === 'PARTIAL_FILE_SKIPPED' ||
-            w.code === 'OVERSIZED_FILE' ||
-            w.code === 'GIT_LFS_POINTER' ||
-            w.code === 'SUBMODULE_SKIPPED',
-        )
-        .map((w) => w.file)
-        .filter((f): f is string => Boolean(f)),
-    ),
-  );
-  const isIncomplete =
-    missingFiles.length > 0 || warnings.some((w) => w.code === 'TRUNCATED_TREE');
+  const { missingFiles, isIncomplete } = summarizeIncompleteImport(warnings);
 
   return {
     repoInfo,

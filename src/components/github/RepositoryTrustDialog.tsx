@@ -12,6 +12,7 @@ import { VscBadge, VscButton, VscCard, VscDialog } from '../ui/vscPrimitives';
 import type { ProjectCommandInfo } from '../../services/webcontainer/projectCommandDetection';
 import type { LifecycleHookInspection } from '../../services/webcontainer/runtimeTrust';
 import type { FrameworkRuntimeSupport } from '../../services/import/projectDetection';
+import { summarizeIncompleteImport } from '../../services/import/publicGitHubImport';
 
 export interface RepositoryTrustIdentity {
   fullName: string;
@@ -76,23 +77,10 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
   if (!isOpen) return null;
 
   const badge = SUPPORT_BADGE[runtimeSupport] ?? SUPPORT_BADGE.unverified;
-  const derivedMissingFiles =
-    missingFiles.length > 0
-      ? missingFiles
-      : warnings
-          .filter(
-            (w) =>
-              w.code === 'PARTIAL_FILE_SKIPPED' ||
-              w.code === 'OVERSIZED_FILE' ||
-              w.code === 'GIT_LFS_POINTER' ||
-              w.code === 'SUBMODULE_SKIPPED',
-          )
-          .map((w) => w.file)
-          .filter((f): f is string => Boolean(f));
+  const summarized = summarizeIncompleteImport(warnings);
+  const derivedMissingFiles = missingFiles.length > 0 ? missingFiles : summarized.missingFiles;
   const incompleteImport =
-    isIncomplete ||
-    derivedMissingFiles.length > 0 ||
-    warnings.some((w) => w.code === 'TRUNCATED_TREE');
+    isIncomplete || derivedMissingFiles.length > 0 || summarized.isIncomplete;
   const isWasmNativeRuntime =
     runtimeSupport !== 'unsupported' &&
     ['python', 'php', 'wordpress', 'jq'].includes(commandInfo.frameworkInfo?.primaryFramework ?? '');

@@ -54,6 +54,7 @@ import {
   PublicGitHubImportError,
   shouldSkipRepoPath,
   SUBDIR_TREE_PREFERENCE_KB,
+  summarizeIncompleteImport,
   type ImportProgressEvent,
   type PublicGitHubImportWarning,
 } from './publicGitHubImport';
@@ -211,8 +212,6 @@ async function fetchAuthenticatedTreeAndBlobs(
 ): Promise<{
   files: ProjectFile[];
   warnings: PublicGitHubImportWarning[];
-  missingFiles: string[];
-  isIncomplete: boolean;
   skippedGroups: Array<{ name: string; count: number }>;
   extractedBytes: number;
   lfsPointers: string[];
@@ -740,22 +739,7 @@ export async function importAuthenticatedGitHubRepository(params: {
     percent: 100,
   });
 
-  const missingFiles = Array.from(
-    new Set(
-      warnings
-        .filter(
-          (w) =>
-            w.code === 'PARTIAL_FILE_SKIPPED' ||
-            w.code === 'OVERSIZED_FILE' ||
-            w.code === 'GIT_LFS_POINTER' ||
-            w.code === 'SUBMODULE_SKIPPED',
-        )
-        .map((w) => w.file)
-        .filter((f): f is string => Boolean(f)),
-    ),
-  );
-  const isIncomplete =
-    missingFiles.length > 0 || warnings.some((w) => w.code === 'TRUNCATED_TREE');
+  const { missingFiles, isIncomplete } = summarizeIncompleteImport(warnings);
 
   return {
     repoInfo,
