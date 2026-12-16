@@ -64,6 +64,11 @@ try {
 
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' || msg.text().includes('Content Security Policy') || msg.text().includes('Sandbox')) {
+      console.error(`[Browser ${msg.type()}] ${msg.text()}`);
+    }
+  });
 
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 20000 });
@@ -117,7 +122,18 @@ try {
   await page.getByTestId('new-project-create').click();
   await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 90000 });
   await page.getByTestId('native-runtime-preview').waitFor({ state: 'visible', timeout: 30000 });
-  await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 150000 });
+  try {
+    await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 60000 });
+  } catch (err) {
+    const diag = await page.evaluate(() => ({
+      snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
+      stage: document.querySelector('[data-testid="native-stage-label"]')?.textContent,
+      errBox: document.querySelector('[data-testid="native-error-box"]')?.textContent,
+      hasIframe: Boolean(document.querySelector('[data-testid="native-worker-sandbox-iframe"]')),
+    }));
+    console.error('[Phase 20 E2E] Py boot diag:', JSON.stringify(diag, null, 2));
+    throw err;
+  }
 
   // Verify the worker sandbox iframe enforces opaque null-origin without allow-same-origin
   const sandboxAttr = await page
