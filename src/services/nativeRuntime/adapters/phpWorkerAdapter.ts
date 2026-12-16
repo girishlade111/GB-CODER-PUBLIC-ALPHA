@@ -73,7 +73,8 @@ function getPhpAllowedPrefixes(mode: 'php' | 'wordpress'): string[] {
   return [
     'https://cdn.jsdelivr.net/npm/@php-wasm/',
     'https://cdn.jsdelivr.net/npm/@wp-playground/',
-    'https://cdn.jsdelivr.net/npm/wasm-feature-detect@',
+    'https://cdn.jsdelivr.net/npm/ini@4.1.2/',
+    'https://cdn.jsdelivr.net/npm/wasm-feature-detect@1.8.0/',
     PHP_83_PREFIX,
     ...(mode === 'wordpress' ? [WP_BUILDS_PREFIX] : []),
   ];
