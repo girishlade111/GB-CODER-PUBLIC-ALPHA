@@ -4,7 +4,7 @@
  * project switching cleanup, and unsupported-runtime isolation inside Chromium with COOP/COEP.
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,15 +15,26 @@ const BASE_URL = `http://localhost:${PREVIEW_PORT}`;
 
 function startPreviewServer() {
   const proc = spawn(
-    process.platform === 'win32' ? 'cmd.exe' : 'npm',
-    process.platform === 'win32'
-      ? ['/c', 'npm', 'run', 'preview', '--', '--port', String(PREVIEW_PORT), '--strictPort']
-      : ['run', 'preview', '--', '--port', String(PREVIEW_PORT), '--strictPort'],
-    { cwd: process.cwd(), stdio: 'pipe', env: { ...process.env } },
+    process.execPath,
+    ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PREVIEW_PORT), '--strictPort'],
+    { cwd: process.cwd(), stdio: 'ignore', env: { ...process.env } },
   );
-  proc.stdout.on('data', () => {});
-  proc.stderr.on('data', () => {});
   return proc;
+}
+
+function stopPreviewServer(proc) {
+  if (!proc) return;
+  try {
+    if (process.platform === 'win32' && proc.pid) {
+      execSync(`taskkill /pid ${proc.pid} /T /F`, { stdio: 'ignore' });
+    } else {
+      proc.kill('SIGTERM');
+    }
+  } catch {
+    try {
+      proc.kill('SIGKILL');
+    } catch {}
+  }
 }
 
 async function waitForServer(url, timeoutMs = 30000) {
@@ -372,6 +383,6 @@ try {
   console.log('[Phase 19 E2E] 5/5 Untrusted trust gate, unsupported-runtime handling, disposal, and ZIP checks PASSED.');
 } finally {
   if (context) await context.close().catch(() => {});
-  previewProc.kill();
+  stopPreviewServer(previewProc);
   if (existsSync(userDataDir)) rmSync(userDataDir, { recursive: true, force: true });
 }
