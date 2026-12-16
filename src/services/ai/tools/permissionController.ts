@@ -37,6 +37,12 @@ export class PermissionController {
    * Returns a promise resolving to true (approved) or false (denied).
    */
   public static requestApproval(toolCall: ToolCallRecord): Promise<boolean> {
+    const existing = this.pendingApprovals.get(toolCall.id);
+    if (existing) {
+      this.pendingApprovals.delete(toolCall.id);
+      existing.toolCall.status = 'denied';
+      existing.resolve(false);
+    }
     return new Promise<boolean>((resolve) => {
       this.pendingApprovals.set(toolCall.id, {
         toolCall,

@@ -571,9 +571,9 @@ export class AgentEngine {
           }
 
           if (!userApproved) {
-            // User denied execution
+            // User denied execution or approval expired
             toolCall.status = 'denied';
-            toolCall.error = 'User denied permission for command execution.';
+            toolCall.error = toolCall.error || 'User denied permission for command execution.';
             task.status = 'running';
             this.notify();
 
@@ -753,7 +753,12 @@ export class AgentEngine {
     }
 
     if (this.approvalResolver) {
-      this.approvalResolver(true);
+      const resolver = this.approvalResolver;
+      this.approvalResolver = null;
+      pending.isResolved = true;
+      pending.decision = 'approved';
+      pending.decisionAt = Date.now();
+      resolver(true);
       return true;
     }
     return false;
@@ -782,7 +787,12 @@ export class AgentEngine {
     }
 
     if (this.approvalResolver) {
-      this.approvalResolver(false);
+      const resolver = this.approvalResolver;
+      this.approvalResolver = null;
+      pending.isResolved = true;
+      pending.decision = 'denied';
+      pending.decisionAt = Date.now();
+      resolver(false);
       return true;
     }
     return false;
