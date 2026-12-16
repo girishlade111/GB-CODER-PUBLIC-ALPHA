@@ -36,6 +36,10 @@ export type FrameworkId =
   | 'remotion'
   | 'nativescript'
   | 'nativescript-visionos'
+  | 'python'
+  | 'php'
+  | 'wordpress'
+  | 'jq'
   | 'express'
   | 'node-cli'
   | 'unknown';
@@ -238,6 +242,10 @@ export const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
   remotion: 'Remotion (React Video)',
   nativescript: 'NativeScript (Mobile)',
   'nativescript-visionos': 'NativeScript + visionOS',
+  python: 'Python (Pyodide WASM)',
+  php: 'PHP (WASM)',
+  wordpress: 'WordPress Playground',
+  jq: 'jq (WASM JSON Processor)',
   express: 'Express / Node.js',
   'node-cli': 'Node.js CLI',
   unknown: 'Web Project',
@@ -441,6 +449,38 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
     supportsAPI: false,
     supportsHMR: false,
     requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 0,
+  },
+  python: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: false,
+    requiresBuildStep: false,
+    recommendedEditor: 'vscode',
+    defaultPort: 0,
+  },
+  php: {
+    supportsSSR: true,
+    supportsAPI: false,
+    supportsHMR: false,
+    requiresBuildStep: false,
+    recommendedEditor: 'vscode',
+    defaultPort: 0,
+  },
+  wordpress: {
+    supportsSSR: true,
+    supportsAPI: true,
+    supportsHMR: false,
+    requiresBuildStep: false,
+    recommendedEditor: 'vscode',
+    defaultPort: 0,
+  },
+  jq: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: false,
+    requiresBuildStep: false,
     recommendedEditor: 'vscode',
     defaultPort: 0,
   },
@@ -775,6 +815,40 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
       detail: 'Found server entry files alongside client directory structure.',
     });
   }
+
+  // NATIVE LANGUAGES / WASM SANDBOXES (WORDPRESS, PHP, PYTHON, JQ)
+  const hasContainerConfig = lowerPaths.some((p) =>
+    /(^|\/)(dockerfile|docker-compose\.ya?ml|go\.mod|cargo\.toml|gemfile|pom\.xml|build\.gradle)$/i.test(p),
+  );
+  const isWordPress =
+    !hasContainerConfig &&
+    lowerPaths.some(
+      (p) =>
+        p.startsWith('wp-content/') ||
+        p === 'wp-config.php' ||
+        p === 'wp-load.php' ||
+        p === 'blueprint.json',
+    );
+  const hasPhpFiles = lowerPaths.some((p) => p.endsWith('.php'));
+  const composerEntry = entries.find((e) => (e.path || '').replace(/^\/+/, '').toLowerCase() === 'composer.json');
+  const composerText = (composerEntry?.content || '').toLowerCase();
+  const hasHeavyPhpFramework =
+    composerText.includes('laravel/framework') || composerText.includes('symfony/framework-bundle');
+  const isPhpProject = !hasContainerConfig && !isWordPress && hasPhpFiles;
+
+  const isJqProject = !hasContainerConfig && lowerPaths.some((p) => p.endsWith('.jq'));
+
+  const hasPythonFiles = lowerPaths.some((p) => p.endsWith('.py'));
+  const pyReqEntry = entries.find((e) => {
+    const clean = (e.path || '').replace(/^\/+/, '').toLowerCase();
+    return clean === 'requirements.txt' || clean === 'pyproject.toml';
+  });
+  const pyReqText = (pyReqEntry?.content || '').toLowerCase();
+  const hasNativePythonServerOrCExt = /\b(django|fastapi|flask|uvicorn|gunicorn|psycopg2|torch|tensorflow|celery|aiohttp)\b/.test(
+    pyReqText,
+  );
+  const isPythonProject =
+    !hasContainerConfig && !isWordPress && !isPhpProject && hasPythonFiles && !rootPackageEntry;
 
   // CONFLICT DETECTION
   if (isNextJs && isAngular) {
@@ -1218,6 +1292,75 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
       label: 'Node.js backend dependencies',
       detail: `Backend modules: ${backendDepsFound.slice(0, 3).join(', ')}`,
     });
+  } else if (isWordPress) {
+    primaryFramework = 'wordpress';
+    displayName = 'WordPress Playground';
+    technologies.push('wordpress', 'php', 'sqlite');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'WordPress Playground workspace',
+      detail: 'WordPress content/plugin/theme files detected for WASM Playground runtime',
+    });
+    warnings.push(
+      'WordPress runs experimentally inside an isolated PHP 8.3 + SQLite WASM worker. Remote WP.org installs and outbound SMTP are disabled.',
+    );
+  } else if (isPhpProject) {
+    primaryFramework = 'php';
+    displayName = 'PHP (WASM)';
+    technologies.push('php');
+    confidence = 'high';
+    runtimeSupport = hasHeavyPhpFramework ? 'unsupported' : 'verified';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'PHP scripts detected',
+      detail: hasHeavyPhpFramework
+        ? 'Laravel/Symfony Composer server framework detected'
+        : 'PHP 8.3 WebAssembly runtime supported via @php-wasm/web',
+    });
+    if (hasHeavyPhpFramework) {
+      warnings.push(
+        'Laravel/Symfony Composer applications require local PHP CLI and vendor dependencies; opened in edit-only mode.',
+      );
+    }
+  } else if (isJqProject) {
+    primaryFramework = 'jq';
+    displayName = 'jq (WASM JSON Processor)';
+    technologies.push('jq', 'json');
+    confidence = 'high';
+    runtimeSupport = 'verified';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'jq filter detected',
+      detail: '.jq filter executed natively via jq-wasm 1.8.2',
+    });
+  } else if (isPythonProject) {
+    primaryFramework = 'python';
+    displayName = hasNativePythonServerOrCExt ? 'Python (Native Backend)' : 'Python (Pyodide WASM)';
+    technologies.push('python');
+    confidence = 'high';
+    runtimeSupport = hasNativePythonServerOrCExt ? 'unsupported' : 'verified';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Python project detected',
+      detail: hasNativePythonServerOrCExt
+        ? 'Native Python web/DB/C-extension dependencies require server runtime'
+        : 'Pure-Python / Pyodide WASM workspace supported in isolated worker',
+    });
+    if (hasNativePythonServerOrCExt) {
+      warnings.push(
+        'Python server frameworks or native C-extension packages (Django, FastAPI, Flask, psycopg2, torch) are not supported in browser WASM; opened in edit-only mode.',
+      );
+    }
   } else if (hasNonJsBackend) {
     primaryFramework = 'unknown';
     displayName = 'Non-JS Backend Project';
@@ -1305,6 +1448,10 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     'src/routes/home.tsx',
     'src/main-page.ts',
     'app/main-page.js',
+    'main.py',
+    'index.php',
+    'wp-content/plugins/gb-starter-plugin/gb-starter-plugin.php',
+    'filter.jq',
     'src/remotion/ShowcaseVideo.tsx',
     'app/components/GsapShowcase.tsx',
     'pages/index.vue',
@@ -1378,6 +1525,10 @@ export const detectProject = (entries: ManifestEntry[]): DetectionResult => {
     fw.primaryFramework === 'slidev' ||
     fw.primaryFramework === 'eleventy' ||
     fw.primaryFramework === 'ladle' ||
+    fw.primaryFramework === 'python' ||
+    fw.primaryFramework === 'php' ||
+    fw.primaryFramework === 'wordpress' ||
+    fw.primaryFramework === 'jq' ||
     fw.primaryFramework === 'webcontainer-api' ||
     fw.primaryFramework === 'express' ||
     fw.runtimeSupport === 'unsupported'
