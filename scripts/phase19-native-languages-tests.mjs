@@ -138,9 +138,12 @@ test('Phase 19 — Native Language Templates & Browser Runtime Adapters', async 
 
     const preamble = mod.buildWorkerSecurityPreamble(['https://cdn.jsdelivr.net/pyodide/']);
     assert.ok(preamble.includes("credentials: 'omit'"));
-    assert.ok(preamble.includes('self.XMLHttpRequest'));
-    assert.ok(preamble.includes('self.WebSocket'));
-    assert.ok(preamble.includes('indexedDB'));
+    assert.ok(preamble.includes("'XMLHttpRequest'"));
+    assert.ok(preamble.includes("'WebSocket'"));
+    assert.ok(preamble.includes("'BroadcastChannel'"));
+    assert.ok(preamble.includes("'caches'"));
+    assert.ok(preamble.includes("'indexedDB'"));
+    assert.ok(preamble.includes('configurable: false'));
   });
 
   await t.test('03: downloads all 6 Native Languages ZIPs from raw.githubusercontent.com, verifies SHA-256 and WebContainer bypass', async () => {
