@@ -265,6 +265,15 @@ function decorateHtmlPreview(rawHtml, currentPath) {
   html = html.split(SITE_URL).join('');
   html = resolveVfsAssets(html);
 
+  if (MODE === 'wordpress') {
+    const wpShim = '<script>window.wp=window.wp||{i18n:{setLocaleData:function(){},__:function(s){return s;}},hooks:{addFilter:function(){},addAction:function(){},applyFilters:function(t,v){return v;}}};<\\/script>';
+    if (/<head[^>]*>/i.test(html)) {
+      html = html.replace(/<head[^>]*>/i, (m) => m + wpShim);
+    } else {
+      html = wpShim + html;
+    }
+  }
+
   const bridgeScript = \`<script>
 (function(){
   var currentPath = \${JSON.stringify(currentPath || '/')};
