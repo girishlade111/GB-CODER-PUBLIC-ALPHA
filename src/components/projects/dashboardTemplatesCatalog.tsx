@@ -6,8 +6,10 @@ import {
   BookOpen,
   Bot,
   Box,
+  Braces,
   Briefcase,
   Clapperboard,
+  Code2,
   Database,
   FileCode2,
   FilePlus2,
@@ -68,6 +70,7 @@ export interface FrameworkStarterSpec {
   runtimeNotes: string;
   projectType: ProjectType;
   source: TemplateSourceKind;
+  runtimeType?: UnifiedTemplateDescriptor['runtimeType'];
   executionKind: TemplateStartupConfig['executionKind'];
   trustVerifiedByPinnedManifest: boolean;
   /** Legacy scaffold key preserved for test IDs and backwards compatibility */
@@ -106,6 +109,7 @@ function toStarterSpec(d: UnifiedTemplateDescriptor): FrameworkStarterSpec {
     runtimeNotes: d.runtimeNotes,
     projectType: d.projectType,
     source: d.source || 'bundled',
+    runtimeType: d.runtimeType,
     executionKind: d.startupConfig.executionKind,
     trustVerifiedByPinnedManifest: isRemoteTemplatePinnedTrusted(d),
     ...(BUILTIN_STARTER_KEYS.has(d.id)
@@ -229,6 +233,14 @@ export const renderStarterIcon = (
       return <Smartphone className={className} aria-hidden />;
     case 'visionos':
       return <Glasses className={className} aria-hidden />;
+    case 'python':
+      return <Code2 className={className} aria-hidden />;
+    case 'php':
+      return <Server className={className} aria-hidden />;
+    case 'wordpress':
+      return <Globe className={className} aria-hidden />;
+    case 'jq':
+      return <Braces className={className} aria-hidden />;
     case 'angular':
     case 'blocks':
       return <Blocks className={className} aria-hidden />;

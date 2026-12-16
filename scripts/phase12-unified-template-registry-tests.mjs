@@ -181,7 +181,7 @@ describe('Phase 12 — Unified Template Registry & Framework Catalog', () => {
     assert.ok(starterCats.includes('Fullstack'));
     assert.ok(starterCats.includes('Vanilla'));
     assert.ok(starterCats.includes('Mobile/VR'), 'Populated Mobile/VR category must be visible');
-    assert.ok(!starterCats.includes('Native Languages'), 'Empty Native Languages category must stay hidden');
+    assert.ok(starterCats.includes('Native Languages'), 'Populated Native Languages category must be visible');
     assert.ok(!starterCats.includes('Ready-Made Websites'));
 
     // Full taxonomy includes all 10 categories

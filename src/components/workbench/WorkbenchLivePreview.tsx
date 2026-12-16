@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import toast from 'react-hot-toast';
 import Tooltip from '../ui/Tooltip';
 import Codicon from '../ui/Codicon';
@@ -10,6 +10,13 @@ import {
   WebContainerRuntimeError,
 } from '../../services/webcontainer/webcontainerService';
 import { evaluatePreviewProvenance } from '../../services/webcontainer/previewProvenance';
+import type { ProjectFile } from '../../types/files';
+import type {
+  NativeExecutionRequest,
+  NativeRuntimeSnapshot,
+} from '../../services/nativeRuntime/types';
+
+const NativeRuntimePreview = lazy(() => import('../vscode/NativeRuntimePreview'));
 
 interface WorkbenchLivePreviewProps {
   activePreview: { url: string; port: number; label: string } | null;
@@ -40,6 +47,13 @@ interface WorkbenchLivePreviewProps {
   trustRequired?: boolean;
   trustReason?: string;
   onReviewTrust?: () => void;
+  nativeRuntimeActive?: boolean;
+  nativeRuntimeState?: NativeRuntimeSnapshot;
+  projectFiles?: ProjectFile[];
+  activeFilePath?: string | null;
+  onRunNative?: (req?: NativeExecutionRequest) => void;
+  onCancelNative?: () => void;
+  onResetNative?: () => void;
 }
 
 export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
@@ -66,6 +80,13 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   trustRequired = false,
   trustReason,
   onReviewTrust,
+  nativeRuntimeActive = false,
+  nativeRuntimeState,
+  projectFiles = [],
+  activeFilePath = null,
+  onRunNative,
+  onCancelNative,
+  onResetNative,
 }) => {
   const devServerState = React.useSyncExternalStore(
     (cb) => devServerManager.subscribe(cb),
@@ -305,7 +326,28 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
 
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-hidden relative bg-[#1f1f1f]">
-        {trustRequired ? (
+        {nativeRuntimeActive && nativeRuntimeState && onRunNative && onCancelNative && onResetNative ? (
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-xs text-[#858585]">
+                Loading runtime panel...
+              </div>
+            }
+          >
+            <NativeRuntimePreview
+              snapshot={nativeRuntimeState}
+              files={projectFiles}
+              activePath={activeFilePath}
+              deviceViewport={deviceViewport}
+              trustRequired={trustRequired}
+              trustReason={trustReason}
+              onReviewTrust={onReviewTrust}
+              onRun={onRunNative}
+              onCancel={onCancelNative}
+              onReset={onResetNative}
+            />
+          </Suspense>
+        ) : trustRequired ? (
           <StackBlitzStartupLoader
             operationPending={false}
             stage={webcontainerState.startupStage}

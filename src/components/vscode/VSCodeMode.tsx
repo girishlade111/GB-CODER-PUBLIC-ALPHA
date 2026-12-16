@@ -61,7 +61,12 @@ import type {
 } from '../../services/projects/projectDatabase';
 import RepositoryTrustDialog from '../github/RepositoryTrustDialog';
 import OpenInGbCoderModal from '../github/OpenInGbCoderModal';
-import { FRAMEWORK_LABELS } from '../../services/import/projectDetection';
+import { detectFramework, FRAMEWORK_LABELS } from '../../services/import/projectDetection';
+import {
+  detectNativeRuntimeFromFiles,
+  nativeRuntimeManager,
+} from '../../services/nativeRuntime/nativeRuntimeManager';
+import type { NativeExecutionRequest } from '../../services/nativeRuntime/types';
 import { livePreviewChannel } from '../../services/preview/livePreviewChannel';
 import { previewReloadService } from '../../services/preview/previewReloadService';
 import {
@@ -138,7 +143,7 @@ const MONACO_LANGUAGE_BY_EXTENSION: Record<string, string> = {
   vue: 'html', svelte: 'html',
   json: 'json', jsonc: 'json',
   py: 'python', rb: 'ruby', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin',
-  php: 'php', cs: 'csharp', sh: 'shell', bash: 'shell', sql: 'sql',
+  php: 'php', jq: 'plaintext', cs: 'csharp', sh: 'shell', bash: 'shell', sql: 'sql',
   graphql: 'graphql', gql: 'graphql',
   md: 'markdown', mdx: 'markdown',
   yml: 'yaml', yaml: 'yaml', toml: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini',
@@ -183,6 +188,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     getWebContainerSnapshot,
     getWebContainerSnapshot,
   );
+  const nativeRuntimeState = useSyncExternalStore(
+    nativeRuntimeManager.subscribe,
+    nativeRuntimeManager.getSnapshot,
+    nativeRuntimeManager.getSnapshot,
+  );
+  const detectedNativeRuntime = useMemo(() => {
+    const fw = detectFramework(project.files);
+    if (fw.runtimeSupport === 'unsupported') return null;
+    return detectNativeRuntimeFromFiles(project.files, fw.primaryFramework);
+  }, [project.files]);
 
   const [isReloadingPreview, setIsReloadingPreview] = useState(false);
   const [previewLoadError, setPreviewLoadError] = useState<string | null>(null);
@@ -797,6 +812,22 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
     const bootAndMount = async () => {
       try {
+        if (detectedNativeRuntime) {
+          if (devServerManager.getState().projectId) {
+            await devServerManager.stop();
+          }
+          mountedProjectIdRef.current = null;
+          await nativeRuntimeManager.activateProject({
+            projectId: effectiveProjectId,
+            runtimeId: detectedNativeRuntime,
+            files: project.files,
+            trustLevel: trustLevelRef.current,
+            importSource: importSourceRef.current,
+            autoRun: true,
+          });
+          return;
+        }
+        nativeRuntimeManager.dispose();
         if (devServerManager.getState().projectId && devServerManager.getState().projectId !== effectiveProjectId) {
           await devServerManager.stop();
         }
@@ -998,8 +1029,20 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       isCancelled = true;
       webcontainerWatcher.stop();
       void webcontainerService.flushFileSync();
+      if (detectedNativeRuntime) {
+        nativeRuntimeManager.dispose();
+      }
     };
-  }, [effectiveProjectId, project.projectType, project.files.length > 0, runManagedProjectStartup]);
+  }, [effectiveProjectId, project.projectType, project.files.length > 0, detectedNativeRuntime, runManagedProjectStartup]);
+
+  // Sync edits cleanly into active native WASM runtime without rebuilding workers
+  useEffect(() => {
+    if (!detectedNativeRuntime) return;
+    const timer = setTimeout(() => {
+      void nativeRuntimeManager.syncFiles(effectiveProjectId, project.files);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [effectiveProjectId, project.files, detectedNativeRuntime]);
 
   // Execute requested restarts / retries (from Retry Installation, Container Reset, App restore, etc.)
   useEffect(() => {
@@ -1902,6 +1945,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   ]);
 
   const staticFallbackDoc = useMemo(() => {
+    if (detectedNativeRuntime) return null;
     if (currentTrustPolicy.requiresConsent || !currentTrustPolicy.canAutoStart) return null;
     if (activePreview?.url) return null;
     if (webcontainer.runtimeError?.recoverable === false && webcontainer.runtimeError?.phase !== 'boot') {
@@ -1925,6 +1969,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     webcontainer.startupStage,
     webcontainer.runtimeError?.recoverable,
     webcontainer.runtimeError?.phase,
+    detectedNativeRuntime,
   ]);
 
   useEffect(() => {
@@ -2628,6 +2673,17 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               trustRequired={currentTrustPolicy.requiresConsent}
               trustReason={currentTrustPolicy.reason}
               onReviewTrust={() => setIsTrustDialogOpen(true)}
+              nativeRuntimeActive={Boolean(detectedNativeRuntime)}
+              nativeRuntimeState={nativeRuntimeState}
+              projectFiles={project.files}
+              activeFilePath={activePath}
+              onRunNative={(req?: NativeExecutionRequest) => {
+                void nativeRuntimeManager.execute(req ?? {}, projectFilesMirrorRef.current);
+              }}
+              onCancelNative={() => nativeRuntimeManager.cancel()}
+              onResetNative={() => {
+                void nativeRuntimeManager.reset(projectFilesMirrorRef.current);
+              }}
             />
           );
 
@@ -2812,6 +2868,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       onChangeFile,
       activePreview,
       webcontainer,
+      nativeRuntimeState,
+      detectedNativeRuntime,
       deviceViewport,
       isReloadingPreview,
       handleReloadPreview,
@@ -3115,7 +3173,18 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               });
               setTrustRevision((n) => n + 1);
               setIsTrustDialogOpen(false);
-              void handleStartDevServer();
+              if (detectedNativeRuntime) {
+                void nativeRuntimeManager.activateProject({
+                  projectId: effectiveProjectId,
+                  runtimeId: detectedNativeRuntime,
+                  files: project.files,
+                  trustLevel: trustLevelRef.current,
+                  importSource: importSourceRef.current,
+                  autoRun: true,
+                });
+              } else {
+                void handleStartDevServer();
+              }
             }}
           />
         );

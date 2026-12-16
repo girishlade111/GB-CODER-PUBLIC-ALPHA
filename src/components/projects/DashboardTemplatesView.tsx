@@ -270,9 +270,11 @@ export const DashboardTemplatesView: React.FC<DashboardTemplatesViewProps> = ({
                       }
                     >
                       {starter.verificationStatus === 'verified'
-                        ? starter.executionKind === 'web-server'
-                          ? 'Web Server'
-                          : 'Verified'
+                        ? starter.runtimeType === 'wasm-sandbox'
+                          ? 'WASM Sandbox'
+                          : starter.executionKind === 'web-server'
+                            ? 'Web Server'
+                            : 'Verified'
                         : starter.verificationStatus === 'cli-only'
                           ? starter.executionKind === 'test-runner'
                             ? 'Test Runner'
