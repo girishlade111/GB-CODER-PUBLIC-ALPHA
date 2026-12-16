@@ -79,7 +79,7 @@ test('Phase 19 — Native Language Templates & Browser Runtime Adapters', async 
     // Prior entries & aliases preserved
     assert.equal(mod.getUnifiedTemplate('starter').id, 'starter');
     assert.equal(mod.getUnifiedTemplate('nativescript-ts').id, 'nativescript-ts');
-    assert.equal(mod.getUnifiedTemplate('remotion').id, 'remotion-video');
+    assert.equal(mod.getUnifiedTemplate('remotion').id, 'remotion-react-ts');
     assert.equal(mod.getUnifiedTemplate('python-wasm').id, 'python-starter');
     assert.equal(mod.getUnifiedTemplate('wp-playground').id, 'wordpress-playground');
   });
