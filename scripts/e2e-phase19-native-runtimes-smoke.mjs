@@ -135,12 +135,26 @@ try {
 
   // Test Python exception capture
   const mainPyNode = page.locator('[data-testid="tree-file"][data-path="main.py"]');
-  if (await mainPyNode.isVisible().catch(() => false)) {
-    await mainPyNode.click();
+  if (!(await mainPyNode.isVisible().catch(() => false))) {
+    const explorerBtn = page.getByRole('button', { name: 'Explorer' }).first();
+    if (await explorerBtn.isVisible().catch(() => false)) {
+      await explorerBtn.click();
+    }
   }
-  await replaceActiveMonacoContent(page, 'raise RuntimeError("P19_PY_TRACEBACK_TEST")');
+  await mainPyNode.waitFor({ state: 'visible', timeout: 10000 });
+  await mainPyNode.click();
+  await replaceActiveMonacoContent(page, 'raise RuntimeError("P19_PY_TRACEBACK_TEST")\n');
   await page.getByTestId('native-run-btn').click();
-  await page.getByTestId('native-stderr').waitFor({ state: 'visible', timeout: 15000 });
+  try {
+    await page.getByTestId('native-stderr').waitFor({ state: 'visible', timeout: 15000 });
+  } catch (err) {
+    const diag = await page.evaluate(() => ({
+      snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
+      editorVal: document.querySelector('.monaco-editor')?.textContent?.slice(0, 120),
+    }));
+    console.error('[Phase 19 E2E] Py stderr diag:', JSON.stringify(diag, null, 2));
+    throw err;
+  }
   const pyErr = await page.getByTestId('native-stderr').innerText();
   assert.ok(pyErr.includes('RuntimeError: P19_PY_TRACEBACK_TEST'), `Expected Python traceback, got: ${pyErr}`);
 
