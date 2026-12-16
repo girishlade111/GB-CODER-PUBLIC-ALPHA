@@ -194,9 +194,11 @@ test('04: Native runtime security enforces entry path validation, non-configurab
   assert.match(csp, /connect-src https:\/\/cdn\.jsdelivr\.net\/pyodide\/v0\.27\.8\/full\/ data:/);
 
   const preamble = nativeSecMod.buildWorkerSecurityPreamble(['https://cdn.jsdelivr.net/pyodide/v0.27.8/full/']);
+  const loadedScripts = [];
   const fakeSelf = {
     location: { href: 'blob:null/worker' },
     fetch: async () => ({ ok: true }),
+    importScripts: (...urls) => loadedScripts.push(...urls),
     indexedDB: { canary: 'should-be-hidden' },
     caches: { canary: 'should-be-hidden' },
     navigator: { sendBeacon: () => true },
@@ -219,6 +221,9 @@ test('04: Native runtime security enforces entry path validation, non-configurab
   assert.throws(() => new fakeSelf.XMLHttpRequest(), /Sandbox security policy/);
   assert.throws(() => new fakeSelf.BroadcastChannel('x'), /Sandbox security policy/);
   assert.throws(() => new fakeSelf.Worker('blob:x'), /Sandbox security policy/);
+  assert.throws(() => fakeSelf.importScripts('https://example.com/evil.js'), /Sandbox security policy blocked importScripts/);
+  fakeSelf.importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.8/full/pyodide.asm.js');
+  assert.deepEqual(loadedScripts, ['https://cdn.jsdelivr.net/pyodide/v0.27.8/full/pyodide.asm.js']);
 });
 
 test('05: GitHub incomplete imports flag missing files accurately without losing paths', () => {

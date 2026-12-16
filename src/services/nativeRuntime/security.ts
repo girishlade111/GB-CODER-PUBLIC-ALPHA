@@ -132,6 +132,18 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
         self.fetch = __safeFetch__;
       }
     }
+    const __origImportScripts__ = typeof self.importScripts === 'function' ? self.importScripts.bind(self) : null;
+    const __safeImportScripts__ = (...urls) => {
+      for (const u of urls) {
+        if (!__isAllowedUrl__(u)) {
+          throw new Error('Sandbox security policy blocked importScripts to: ' + String(u).slice(0, 120));
+        }
+      }
+      if (!__origImportScripts__) {
+        throw new Error('Sandbox security policy disables importScripts inside native runtime worker.');
+      }
+      return __origImportScripts__(...urls);
+    };
     const __blockedApi__ = (name) => function() {
       throw new Error('Sandbox security policy disables ' + name + ' inside native runtime worker.');
     };
@@ -142,7 +154,7 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
       ['BroadcastChannel', __blockedApi__('BroadcastChannel')],
       ['SharedWorker', __blockedApi__('SharedWorker')],
       ['Worker', __blockedApi__('Worker')],
-      ['importScripts', __blockedApi__('importScripts')],
+      ['importScripts', __safeImportScripts__],
     ]) {
       try {
         Object.defineProperty(self, apiName, {
