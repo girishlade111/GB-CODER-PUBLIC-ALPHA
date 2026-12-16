@@ -100,6 +100,9 @@ try {
   const page = context.pages()[0] || (await context.newPage());
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.error('[Browser Console Error]', m.text());
+  });
 
   const remoteZipRequests = [];
   page.on('response', (res) => {
@@ -182,7 +185,19 @@ try {
   // 2. PHP multi-file + SQLite + HTML POST form
   await createNativeProject(page, 'php-multi-file', 'Smoke PHP SQLite', 'WASM Sandbox');
   const phpIframe = page.frameLocator('[data-testid="native-preview-iframe"]');
-  await phpIframe.locator('h1').waitFor({ state: 'visible', timeout: 45000 });
+  try {
+    await phpIframe.locator('h1').waitFor({ state: 'visible', timeout: 30000 });
+  } catch (err) {
+    const diag = await page.evaluate(() => ({
+      snap: window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.(),
+      hasIframe: Boolean(document.querySelector('[data-testid="native-preview-iframe"]')),
+      srcdocLen: document.querySelector('[data-testid="native-preview-iframe"]')?.getAttribute('srcdoc')?.length || 0,
+      srcdocHead: document.querySelector('[data-testid="native-preview-iframe"]')?.getAttribute('srcdoc')?.slice(0, 400),
+      errBox: document.querySelector('[data-testid="native-error-box"]')?.textContent,
+    }));
+    console.error('[Phase 19 E2E] PHP timeout diag:', JSON.stringify(diag, null, 2));
+    throw err;
+  }
   const phpHeading = await phpIframe.locator('h1').innerText();
   assert.ok(phpHeading.includes('Workspace Notes'), `Unexpected PHP heading: ${phpHeading}`);
   await phpIframe.locator('input[name="title"]').fill('Phase 19 Form Note');
