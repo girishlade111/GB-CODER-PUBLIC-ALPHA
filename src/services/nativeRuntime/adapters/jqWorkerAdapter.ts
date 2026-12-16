@@ -44,8 +44,7 @@ function buildJqWorkerScript(): string {
   const security = buildWorkerSecurityPreamble([JQ_CDN_PREFIX]);
   return `
 ${security}
-import { loadJq } from '${JQ_MODULE_URL}';
-
+let loadJqFn = null;
 let jq = null;
 let workspaceFiles = [];
 
@@ -54,7 +53,11 @@ self.onmessage = async (event) => {
   try {
     if (method === 'init') {
       self.postMessage({ kind: 'progress', label: 'Loading jq 1.8.2 WASM binary...' });
-      jq = await loadJq({ wasmURL: '${JQ_WASM_URL}' });
+      if (!loadJqFn) {
+        const mod = await import('${JQ_MODULE_URL}');
+        loadJqFn = mod.loadJq;
+      }
+      jq = await loadJqFn({ wasmURL: '${JQ_WASM_URL}' });
       workspaceFiles = (payload && payload.files) || [];
       self.postMessage({ kind: 'response', id, ok: true, result: { version: jq.version } });
       return;
@@ -124,7 +127,7 @@ self.onmessage = async (event) => {
 export class JqWorkerAdapter implements NativeRuntimeAdapter {
   public readonly id = 'jq' as const;
   public readonly capabilities = JQ_CAPABILITIES;
-  private client = new IsolatedWorkerClient(buildJqWorkerScript, true, [JQ_CDN_PREFIX]);
+  private client = new IsolatedWorkerClient(buildJqWorkerScript, false, [JQ_CDN_PREFIX]);
 
   public async init(
     files: ProjectFile[],
@@ -229,7 +232,7 @@ export class JqWorkerAdapter implements NativeRuntimeAdapter {
     onProgress?: (label: string) => void,
   ): Promise<void> {
     this.client.terminate();
-    this.client = new IsolatedWorkerClient(buildJqWorkerScript, true, [JQ_CDN_PREFIX]);
+    this.client = new IsolatedWorkerClient(buildJqWorkerScript, false, [JQ_CDN_PREFIX]);
     await this.init(files, onLog, onProgress);
   }
 

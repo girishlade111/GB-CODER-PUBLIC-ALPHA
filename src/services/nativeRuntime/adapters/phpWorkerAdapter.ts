@@ -85,20 +85,29 @@ function buildPhpOrWordPressWorkerScript(mode: 'php' | 'wordpress'): string {
 
   return `
 ${security}
-import { loadPHPRuntime, PHP, PHPRequestHandler, HttpCookieStore } from '${PHP_UNIVERSAL_URL}';
-${mode === 'wordpress' ? `import { bootWordPressAndRequestHandler } from '${WP_PLAYGROUND_URL}';` : ''}
-
 const MODE = ${JSON.stringify(mode)};
 const DOC_ROOT = MODE === 'wordpress' ? '/wordpress' : '/www';
 const SITE_URL = MODE === 'wordpress' ? 'http://playground.local' : 'http://php.local';
 
+let phpUniversalMod = null;
+let wpPlaygroundMod = null;
 let handler = null;
 let primaryPhp = null;
 let knownWorkspacePaths = [];
 
+async function ensurePhpModules() {
+  if (!phpUniversalMod) {
+    phpUniversalMod = await import('${PHP_UNIVERSAL_URL}');
+  }
+  if (MODE === 'wordpress' && !wpPlaygroundMod) {
+    wpPlaygroundMod = await import('${WP_PLAYGROUND_URL}');
+  }
+}
+
 async function createPhpRuntimeId() {
+  await ensurePhpModules();
   const loader = await import('${PHP_83_LOADER_URL}');
-  return loadPHPRuntime(loader, {
+  return phpUniversalMod.loadPHPRuntime(loader, {
     locateFile: (file) =>
       String(file).endsWith('.wasm') ? '${PHP_83_WASM_URL}' : '${PHP_83_PREFIX}asyncify/' + file,
   });
@@ -385,6 +394,7 @@ self.onmessage = async (event) => {
   const { id, method, payload } = event.data || {};
   try {
     if (method === 'init') {
+      await ensurePhpModules();
       const files = (payload && payload.files) || [];
       if (MODE === 'wordpress') {
         self.postMessage({ kind: 'progress', label: 'Downloading WordPress 6.7 & SQLite bundles...' });
@@ -401,7 +411,7 @@ self.onmessage = async (event) => {
         self.postMessage({ kind: 'progress', label: 'Booting PHP 8.3 & installing WordPress SQLite...' });
         const wpFile = new File([wpBuf], 'wp-6.7.tar.zst', { type: 'application/octet-stream' });
         const sqliteFile = new File([sqliteBuf], 'sqlite.zip', { type: 'application/zip' });
-        handler = await bootWordPressAndRequestHandler({
+        handler = await wpPlaygroundMod.bootWordPressAndRequestHandler({
           createPhpRuntime: createPhpRuntimeId,
           phpVersion: '8.3',
           siteUrl: SITE_URL,
@@ -489,7 +499,7 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
     this.capabilities = mode === 'wordpress' ? WORDPRESS_CAPABILITIES : PHP_CAPABILITIES;
     this.client = new IsolatedWorkerClient(
       () => buildPhpOrWordPressWorkerScript(mode),
-      true,
+      false,
       getPhpAllowedPrefixes(mode),
     );
   }
@@ -615,7 +625,7 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
     this.client.terminate();
     this.client = new IsolatedWorkerClient(
       () => buildPhpOrWordPressWorkerScript(this.id),
-      true,
+      false,
       getPhpAllowedPrefixes(this.id),
     );
     await this.init(files, onLog, onProgress);

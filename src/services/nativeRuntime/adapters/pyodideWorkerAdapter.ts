@@ -43,8 +43,7 @@ function buildPyodideWorkerScript(): string {
   const security = buildWorkerSecurityPreamble([PYODIDE_BASE_URL]);
   return `
 ${security}
-import { loadPyodide } from '${PYODIDE_BASE_URL}pyodide.mjs';
-
+let loadPyodideFn = null;
 let pyodide = null;
 let loadedPackages = new Set();
 let stdoutChunks = [];
@@ -116,7 +115,11 @@ self.onmessage = async (event) => {
   try {
     if (method === 'init') {
       self.postMessage({ kind: 'progress', label: 'Downloading Pyodide WASM runtime...' });
-      pyodide = await loadPyodide({
+      if (!loadPyodideFn) {
+        const mod = await import('${PYODIDE_BASE_URL}pyodide.mjs');
+        loadPyodideFn = mod.loadPyodide;
+      }
+      pyodide = await loadPyodideFn({
         indexURL: '${PYODIDE_BASE_URL}',
         stdout: (line) => pushChunk(stdoutChunks, line),
         stderr: (line) => pushChunk(stderrChunks, line),
@@ -214,7 +217,7 @@ _exit_code
 export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
   public readonly id = 'python' as const;
   public readonly capabilities = PYTHON_CAPABILITIES;
-  private client = new IsolatedWorkerClient(buildPyodideWorkerScript, true, [PYODIDE_BASE_URL]);
+  private client = new IsolatedWorkerClient(buildPyodideWorkerScript, false, [PYODIDE_BASE_URL]);
 
   public async init(
     files: ProjectFile[],
@@ -311,7 +314,7 @@ export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
     onProgress?: (label: string) => void,
   ): Promise<void> {
     this.client.terminate();
-    this.client = new IsolatedWorkerClient(buildPyodideWorkerScript, true, [PYODIDE_BASE_URL]);
+    this.client = new IsolatedWorkerClient(buildPyodideWorkerScript, false, [PYODIDE_BASE_URL]);
     await this.init(files, onLog, onProgress);
   }
 

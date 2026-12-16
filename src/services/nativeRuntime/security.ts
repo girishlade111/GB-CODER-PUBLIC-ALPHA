@@ -142,6 +142,7 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
       ['BroadcastChannel', __blockedApi__('BroadcastChannel')],
       ['SharedWorker', __blockedApi__('SharedWorker')],
       ['Worker', __blockedApi__('Worker')],
+      ['importScripts', __blockedApi__('importScripts')],
     ]) {
       try {
         Object.defineProperty(self, apiName, {
