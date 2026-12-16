@@ -435,14 +435,14 @@ self.onmessage = async (event) => {
       } else {
         self.postMessage({ kind: 'progress', label: 'Loading PHP 8.3 WebAssembly runtime...' });
         const runtimeId = await createPhpRuntimeId();
-        primaryPhp = new PHP(runtimeId);
+        primaryPhp = new phpUniversalMod.PHP(runtimeId);
         primaryPhp.mkdirTree('/www');
         writeWorkspaceFiles(primaryPhp, files);
-        handler = new PHPRequestHandler({
+        handler = new phpUniversalMod.PHPRequestHandler({
           phpFactory: () => primaryPhp,
           documentRoot: '/www',
           absoluteUrl: SITE_URL,
-          cookieStore: new HttpCookieStore(),
+          cookieStore: new phpUniversalMod.HttpCookieStore(),
         });
       }
       self.postMessage({ kind: 'response', id, ok: true, result: { ready: true } });
