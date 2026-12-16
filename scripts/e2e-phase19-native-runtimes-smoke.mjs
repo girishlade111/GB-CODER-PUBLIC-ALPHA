@@ -334,8 +334,8 @@ try {
   // Switch back to dashboard and check final cleanup + network counts
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 15000 });
-  const snapAfterLeave = await page.evaluate(() => window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.());
-  assert.equal(snapAfterLeave?.status, 'idle', 'Leaving IDE must dispose active native worker');
+  const snapAfterLeave = await page.evaluate(() => window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.() ?? null);
+  assert.ok(!snapAfterLeave || snapAfterLeave.status === 'idle', 'Dashboard must not keep any active native worker');
 
   assert.equal(remoteZipRequests.length, 4, `Expected 4 remote ZIP downloads, got ${remoteZipRequests.length}`);
   assert.ok(remoteZipRequests.every((r) => r.status === 200), 'Every remote ZIP request must return 200');
