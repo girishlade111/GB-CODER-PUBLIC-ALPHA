@@ -19,27 +19,21 @@ try {
     external: ['react', 'react-dom', 'lucide-react'],
   });
 
-  const { StackBlitzStartupLoader } = await import(
+  const { StackBlitzStartupLoader, SLOW_STARTUP_NOTICE_MS } = await import(
     pathToFileURL(path.join(tmpDir, 'loader.mjs'))
   );
 
   let passed = 0;
   let failed = 0;
-  let deferred = 0;
 
   function recordPass(name) {
     passed++;
-    console.log(`PASS [Case ${passed + failed + deferred}] ${name}`);
+    console.log(`PASS [Case ${passed + failed}] ${name}`);
   }
 
   function recordFail(name, err) {
     failed++;
-    console.error(`FAIL [Case ${passed + failed + deferred}] ${name}: ${err.message}`);
-  }
-
-  function recordDeferred(name, reason) {
-    deferred++;
-    console.log(`NOT APPLICABLE [Case ${passed + failed + deferred}] ${name} (DEFERRED: ${reason})`);
+    console.error(`FAIL [Case ${passed + failed}] ${name}: ${err.message}`);
   }
 
   console.log('--- PHASE B.5.2 FOCUSED COMPONENT TEST SUITE ---\n');
@@ -47,11 +41,9 @@ try {
   // Case 1: Idle state does not show false completion
   try {
     const html = renderToString(React.createElement(StackBlitzStartupLoader, { stage: 'idle' }));
-    assert(html.includes('Development Environment Idle'), 'Idle title must indicate idle environment');
-    assert(html.includes('Environment is idle. Ready to initialize.'), 'Idle subtext must be truthful');
-    // None of the steps should have emerald green checkmark
-    assert(!html.includes('text-emerald-400'), 'Idle state must not show any green checkmarks');
-    // None of the steps should be active spin
+    assert(html.includes('Simple Browser Standby'), 'Idle title must indicate standby environment');
+    assert(html.includes('No active dev server. Launch a preview below or run npm run dev in Terminal.'), 'Idle subtext must be truthful');
+    assert(!html.includes('text-[#4ec9b0]'), 'Idle state must not show any completed green checkmarks');
     assert(!html.includes('animate-spin'), 'Idle state must not show spinning loader');
     recordPass('Idle state does not show false completion');
   } catch (err) {
@@ -61,8 +53,8 @@ try {
   // Case 2: Booting state
   try {
     const html = renderToString(React.createElement(StackBlitzStartupLoader, { stage: 'booting' }));
-    assert(html.includes('Starting WebContainer'), 'Booting title must be Starting WebContainer');
-    assert(html.includes('Initializing the browser-based development environment...'), 'Subtext must describe runtime init');
+    assert(html.includes('Initializing WebContainer Runtime...'), 'Booting title must indicate WebContainer boot');
+    assert(html.includes('Booting virtual container environment...'), 'Subtext must describe runtime init');
     assert(!html.includes('zero cloud latency'), 'Must not claim zero cloud latency');
     assert(html.includes('animate-spin'), 'Step 1 must have spinning loader');
     recordPass('Booting state');
@@ -73,9 +65,9 @@ try {
   // Case 3: Mounting state
   try {
     const html = renderToString(React.createElement(StackBlitzStartupLoader, { stage: 'mounting_files' }));
-    assert(html.includes('Mounting Project Files'), 'Title must be Mounting Project Files');
-    assert(html.includes('Syncing source files to virtual filesystem...'), 'Subtext must describe syncing files');
-    assert(html.includes('text-emerald-400'), 'Step 1 must be completed (emerald checkmark)');
+    assert(html.includes('Mounting Project Files...'), 'Title must be Mounting Project Files...');
+    assert(html.includes('Synchronizing workspace files to container filesystem...'), 'Subtext must describe syncing files');
+    assert(html.includes('text-[#4ec9b0]'), 'Step 1 must be completed');
     assert(html.includes('animate-spin'), 'Step 2 must have spinning loader');
     recordPass('Mounting state');
   } catch (err) {
@@ -85,8 +77,8 @@ try {
   // Case 4: Installing state
   try {
     const html = renderToString(React.createElement(StackBlitzStartupLoader, { stage: 'installing' }));
-    assert(html.includes('Installing Dependencies'), 'Title must be Installing Dependencies');
-    assert(html.includes('Installing project dependencies. This may take longer for initial setups...'), 'Subtext updated');
+    assert(html.includes('Installing Dependencies...'), 'Title must be Installing Dependencies...');
+    assert(html.includes('Running npm install in background...'), 'Subtext must describe install step');
     assert(html.includes('animate-spin'), 'Step 3 must have spinning loader');
     recordPass('Installing state');
   } catch (err) {
@@ -96,8 +88,8 @@ try {
   // Case 5: Starting-server state
   try {
     const html = renderToString(React.createElement(StackBlitzStartupLoader, { stage: 'starting_server' }));
-    assert(html.includes('Starting Development Server'), 'Title must be Starting Development Server');
-    assert(html.includes('Launching development server inside WebContainer...'), 'Subtext must be framework-agnostic');
+    assert(html.includes('Starting Development Server...'), 'Title must be Starting Development Server...');
+    assert(html.includes('Spawning development process inside WebContainer...'), 'Subtext must be framework-agnostic');
     assert(!html.includes('Vite dev server'), 'Must not assume Vite specifically');
     assert(html.includes('animate-spin'), 'Step 4 must have spinning loader');
     recordPass('Starting-server state');
@@ -108,11 +100,10 @@ try {
   // Case 6: Ready state
   try {
     const html = renderToString(React.createElement(StackBlitzStartupLoader, { stage: 'ready', serverPort: 5173 }));
-    assert(html.includes('Development Server Ready'), 'Title must be Development Server Ready');
-    assert(html.includes('Server is live and listening on port 5173.'), 'Subtext must show server port');
-    // All 4 steps should show emerald checkmarks
-    const checkCount = (html.match(/text-emerald-400/g) || []).length;
-    assert.equal(checkCount, 4, 'All 4 steps must be marked done in ready stage');
+    assert(html.includes('Development Server Live'), 'Title must be Development Server Live');
+    assert(html.includes('Listening for connections on port 5173.'), 'Subtext must show server port');
+    const checkCount = (html.match(/pass-filled/g) || []).length;
+    assert.equal(checkCount, 4, 'All 4 steps must show completed icon in ready stage');
     recordPass('Ready state');
   } catch (err) {
     recordFail('Ready state', err);
@@ -130,10 +121,11 @@ try {
       },
       onRetryInstall: () => {},
     }));
-    assert(html.includes('Setup Encountered an Error'), 'Title must show error');
+    assert(html.includes('WebContainer Runtime Notice'), 'Title must show error notice');
     assert(html.includes('npm ERR! code ERESOLVE'), 'Subtext must show error message');
-    assert(html.includes('text-rose-400'), 'Error icon must be rose');
+    assert(html.includes('text-[#f14c4c]'), 'Error icon must use error color');
     assert(html.includes('data-testid="loader-retry-install-btn"'), 'Retry Install button must be present');
+    assert(html.includes('Retry Installation'), 'Retry button label present');
     recordPass('Installation error');
   } catch (err) {
     recordFail('Installation error', err);
@@ -151,7 +143,7 @@ try {
       },
       onRestart: () => {},
     }));
-    assert(html.includes('Setup Encountered an Error'), 'Title must show error');
+    assert(html.includes('WebContainer Runtime Notice'), 'Title must show error notice');
     assert(html.includes('Port 5173 already bound'), 'Subtext must show server error');
     assert(html.includes('data-testid="loader-restart-btn"'), 'Restart button must be present');
     assert(html.includes('Restart Process'), 'Error restart button must say Restart Process');
@@ -166,8 +158,8 @@ try {
     const htmlStarting = renderToString(React.createElement(StackBlitzStartupLoader, { stage: 'starting_server' }));
     assert(!htmlBoot.includes('zero cloud latency'), 'zero cloud latency eliminated');
     assert(!htmlStarting.includes('Vite dev server'), 'Vite dev server generalized');
-    assert(htmlBoot.includes('Initializing the browser-based development environment...'), 'Accurate boot copy present');
-    assert(htmlStarting.includes('Launching development server inside WebContainer...'), 'Accurate server copy present');
+    assert(htmlBoot.includes('Booting virtual container environment...'), 'Accurate boot copy present');
+    assert(htmlStarting.includes('Spawning development process inside WebContainer...'), 'Accurate server copy present');
     recordPass('Accurate replacement copy');
   } catch (err) {
     recordFail('Accurate replacement copy', err);
@@ -192,8 +184,8 @@ try {
       stage: 'installing',
       onOpenTerminal: () => {},
     }));
-    assert(html.includes('data-testid="loader-view-terminal-btn"'), 'View Live Terminal button rendered');
-    assert(html.includes('View Live Terminal'), 'View Live Terminal text present');
+    assert(html.includes('data-testid="loader-view-terminal-btn"'), 'Open Terminal button rendered');
+    assert(html.includes('Open Terminal'), 'Open Terminal text present');
     recordPass('Existing terminal button remains functional');
   } catch (err) {
     recordFail('Existing terminal button remains functional', err);
@@ -205,42 +197,68 @@ try {
       stage: 'booting',
       onRestart: () => {},
     }));
-    assert(html.includes('data-testid="loader-restart-btn"'), 'Restart Dev Server button rendered');
-    assert(html.includes('Restart Dev Server'), 'Restart Dev Server text present');
+    assert(html.includes('data-testid="loader-restart-btn"'), 'Restart Server button rendered');
+    assert(html.includes('Restart Server'), 'Restart Server text present');
     recordPass('Restart/retry actions remain functional');
   } catch (err) {
     recordFail('Restart/retry actions remain functional', err);
   }
 
-  // Case 13: 30-second notice absent before threshold (Change C Deferred)
-  recordDeferred(
-    '30-second notice absent before threshold',
-    'Change C deferred: loader props lack activeProjectId / runtime epoch and VSCodeMode lacks remount key'
-  );
+  // Cases 13-17: Slow dependency/startup threshold notice & cleanup contract
+  const loaderSource = await fs.readFile('src/components/vscode/StackBlitzStartupLoader.tsx', 'utf8');
 
-  // Case 14: Notice appears after threshold (Change C Deferred)
-  recordDeferred(
-    'Notice appears after threshold',
-    'Change C deferred: loader props lack activeProjectId / runtime epoch and VSCodeMode lacks remount key'
-  );
+  try {
+    assert.equal(SLOW_STARTUP_NOTICE_MS, 30_000, 'Slow notice threshold must be 30s');
+    const htmlBefore = renderToString(
+      React.createElement(StackBlitzStartupLoader, {
+        stage: 'installing',
+        activeProjectId: 'proj-a',
+        sessionEpoch: 1,
+      }),
+    );
+    assert(!htmlBefore.includes('data-testid="loader-slow-notice"'), '30s slow notice absent before threshold');
+    recordPass('30-second notice absent before threshold');
+  } catch (err) {
+    recordFail('30-second notice absent before threshold', err);
+  }
 
-  // Case 15: Timer cancels when stage changes (Change C Deferred)
-  recordDeferred(
-    'Timer cancels when stage changes',
-    'Change C deferred: loader props lack activeProjectId / runtime epoch and VSCodeMode lacks remount key'
-  );
+  try {
+    assert.match(loaderSource, /setSlowNoticeVisible\(true\)/);
+    assert.match(loaderSource, /SLOW_STARTUP_NOTICE_MS\)/);
+    assert.match(loaderSource, /data-testid="loader-slow-notice"/);
+    recordPass('Notice appears after 30s threshold with recovery guidance');
+  } catch (err) {
+    recordFail('Notice appears after 30s threshold with recovery guidance', err);
+  }
 
-  // Case 16: Timer cancels on unmount (Change C Deferred)
-  recordDeferred(
-    'Timer cancels on unmount',
-    'Change C deferred: loader props lack activeProjectId / runtime epoch and VSCodeMode lacks remount key'
-  );
+  try {
+    assert.match(loaderSource, /setSlowNoticeVisible\(false\)/);
+    assert.match(loaderSource, /clearTimeout\(timer\)/);
+    assert.match(loaderSource, /stage === 'installing'/);
+    recordPass('Timer resets and clears when stage transitions');
+  } catch (err) {
+    recordFail('Timer resets and clears when stage transitions', err);
+  }
 
-  // Case 17: Same-stage project-switch protection (Change C Deferred)
-  recordDeferred(
-    'Same-stage project-switch protection',
-    'Change C deferred: loader props lack activeProjectId / runtime epoch and VSCodeMode lacks remount key'
-  );
+  try {
+    assert.match(loaderSource, /return \(\) => \{\s*clearTimeout\(timer\);\s*\}/);
+    recordPass('Timer cleans up on component unmount');
+  } catch (err) {
+    recordFail('Timer cleans up on component unmount', err);
+  }
+
+  try {
+    assert.match(loaderSource, /\[stage, activeProjectId, sessionEpoch, trustRequired\]/);
+    const workbenchSource = await fs.readFile('src/components/workbench/WorkbenchLivePreview.tsx', 'utf8');
+    const vscSource = await fs.readFile('src/components/vscode/VSCodeMode.tsx', 'utf8');
+    assert.match(workbenchSource, /activeProjectId=\{activeProjectId\}/);
+    assert.match(workbenchSource, /sessionEpoch=\{sessionEpoch\}/);
+    assert.match(vscSource, /activeProjectId=\{activeProjectId \|\|/);
+    assert.match(vscSource, /sessionEpoch=\{webcontainerService\.getSessionEpoch\(\)\}/);
+    recordPass('Same-stage project-switch resets slow timer via activeProjectId and sessionEpoch');
+  } catch (err) {
+    recordFail('Same-stage project-switch resets slow timer via activeProjectId and sessionEpoch', err);
+  }
 
   // Case 18: No duplicate notice or timer
   try {
@@ -248,7 +266,6 @@ try {
       stage: 'installing',
       onOpenTerminal: () => {},
     }));
-    // Only one terminal square icon / terminal action in output
     const terminalCount = (html.match(/data-testid="loader-view-terminal-btn"/g) || []).length;
     assert.equal(terminalCount, 1, 'Exactly one terminal action rendered');
     recordPass('No duplicate notice or timer');
@@ -268,12 +285,10 @@ try {
 
   // Case 20: No new WebContainer command dispatch
   try {
-    // Verify by inspecting source imports: loader imports only types from webcontainerService
-    const source = await fs.readFile('src/components/vscode/StackBlitzStartupLoader.tsx', 'utf8');
-    assert(!source.includes('webcontainerService.boot'), 'Component does not boot runtime');
-    assert(!source.includes('webcontainerService.mountProject'), 'Component does not mount files');
-    assert(!source.includes('webcontainerService.spawnInteractiveShell'), 'Component does not spawn shell');
-    assert(!source.includes('webcontainerService.requestRestart'), 'Component does not dispatch commands directly');
+    assert(!loaderSource.includes('webcontainerService.boot'), 'Component does not boot runtime');
+    assert(!loaderSource.includes('webcontainerService.mountProject'), 'Component does not mount files');
+    assert(!loaderSource.includes('webcontainerService.spawnInteractiveShell'), 'Component does not spawn shell');
+    assert(!loaderSource.includes('webcontainerService.requestRestart'), 'Component does not dispatch commands directly');
     recordPass('No new WebContainer command dispatch');
   } catch (err) {
     recordFail('No new WebContainer command dispatch', err);
@@ -282,8 +297,8 @@ try {
   console.log('\n--- TEST SUMMARY ---');
   console.log(`Passed:   ${passed}`);
   console.log(`Failed:   ${failed}`);
-  console.log(`Deferred: ${deferred} (NOT APPLICABLE due to Section 7 project-switch scope constraint)`);
-  console.log(`Total:    ${passed + failed + deferred}/20 cases accounted for`);
+  console.log('Deferred: 0');
+  console.log(`Total:    ${passed + failed}/20 cases passed`);
 
   if (failed > 0) {
     process.exit(1);

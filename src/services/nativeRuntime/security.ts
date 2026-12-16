@@ -13,6 +13,21 @@ export interface SanitizedNativeFile {
   content: string;
 }
 
+/** Validates relative entrypoint path (rejects traversal, drive prefixes, leading slashes, null bytes). */
+export function sanitizeNativeEntryPath(rawPath: string, fallback = 'main.py'): string {
+  if (!rawPath || typeof rawPath !== 'string') return fallback;
+  const trimmed = rawPath.trim();
+  if (!trimmed || /^[a-zA-Z]:|^[/\\]/.test(trimmed) || trimmed.includes('\0')) {
+    throw new Error(`Invalid native runtime entry path: "${rawPath}"`);
+  }
+  const clean = trimmed.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+  const segments = clean.split('/').filter(Boolean);
+  if (segments.length === 0 || segments.some((seg) => seg === '..' || seg === '.')) {
+    throw new Error(`Unsafe path traversal rejected in native entry path: "${rawPath}"`);
+  }
+  return segments.join('/');
+}
+
 /** Validates relative workspace paths and enforces workspace size bounds. */
 export function sanitizeWorkspaceFiles(files: ProjectFile[]): SanitizedNativeFile[] {
   const safeFiles: SanitizedNativeFile[] = [];
@@ -73,8 +88,8 @@ export function clampNativeOutput(
 
 /**
  * Generates an inline Worker security preamble executed before any external WASM
- * runtime loads. Blocks host API access, cookies/storage APIs, WebSockets, XHR,
- * and arbitrary outbound URLs outside the pinned CDN prefix allowlist.
+ * runtime loads. Locks down network/storage/messaging globals non-configurably
+ * as defense-in-depth inside the browser-enforced opaque-origin sandboxed frame.
  */
 export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): string {
   const serializedPrefixes = JSON.stringify(allowedUrlPrefixes);
@@ -97,7 +112,7 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
       }
     };
     if (__origFetch__) {
-      self.fetch = (input, init) => {
+      const __safeFetch__ = (input, init) => {
         if (!__isAllowedUrl__(input)) {
           const target = typeof input === 'string'
             ? input
@@ -107,18 +122,67 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
         const safeInit = init ? { ...init, credentials: 'omit' } : { credentials: 'omit' };
         return __origFetch__(input, safeInit);
       };
+      try {
+        Object.defineProperty(self, 'fetch', {
+          configurable: false,
+          writable: false,
+          value: __safeFetch__,
+        });
+      } catch {
+        self.fetch = __safeFetch__;
+      }
     }
     const __blockedApi__ = (name) => function() {
       throw new Error('Sandbox security policy disables ' + name + ' inside native runtime worker.');
     };
-    try { self.XMLHttpRequest = __blockedApi__('XMLHttpRequest'); } catch {}
-    try { self.WebSocket = __blockedApi__('WebSocket'); } catch {}
-    try { self.EventSource = __blockedApi__('EventSource'); } catch {}
-    try {
-      Object.defineProperty(self, 'indexedDB', {
-        configurable: true,
-        get() { return undefined; }
-      });
-    } catch {}
+    for (const [apiName, fn] of [
+      ['XMLHttpRequest', __blockedApi__('XMLHttpRequest')],
+      ['WebSocket', __blockedApi__('WebSocket')],
+      ['EventSource', __blockedApi__('EventSource')],
+      ['BroadcastChannel', __blockedApi__('BroadcastChannel')],
+      ['SharedWorker', __blockedApi__('SharedWorker')],
+      ['Worker', __blockedApi__('Worker')],
+    ]) {
+      try {
+        Object.defineProperty(self, apiName, {
+          configurable: false,
+          writable: false,
+          value: fn,
+        });
+      } catch {
+        try { self[apiName] = fn; } catch {}
+      }
+    }
+    if (typeof self.navigator === 'object' && self.navigator) {
+      try {
+        Object.defineProperty(self.navigator, 'sendBeacon', {
+          configurable: false,
+          writable: false,
+          value: __blockedApi__('navigator.sendBeacon'),
+        });
+      } catch {}
+    }
+    for (const storageProp of ['indexedDB', 'caches']) {
+      try {
+        Object.defineProperty(self, storageProp, {
+          configurable: false,
+          get() { return undefined; }
+        });
+      } catch {}
+    }
   `;
+}
+
+/**
+ * Builds strict Content-Security-Policy for the opaque-origin sandboxed iframe
+ * that hosts the native WASM Web Worker. Enforced by the browser itself even if
+ * user code mutates or deletes JS globals inside the worker.
+ */
+export function buildSandboxIframeCsp(allowedUrlPrefixes: string[]): string {
+  const safePrefixes = allowedUrlPrefixes
+    .filter((prefix) => /^https:\/\/[a-z0-9.-]+/i.test(prefix))
+    .map((prefix) => prefix.replace(/['"\s;]/g, ''));
+  const scriptSrc = ["'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", 'blob:', ...safePrefixes].join(' ');
+  const connectSrc = [...safePrefixes, 'data:'].join(' ');
+  return `default-src 'none'; script-src ${scriptSrc}; connect-src ${connectSrc}; worker-src blob:;`;
 }

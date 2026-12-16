@@ -37,7 +37,9 @@ export interface RepositoryTrustDialogProps {
   runtimeSupport?: FrameworkRuntimeSupport;
   commandInfo: ProjectCommandInfo;
   lifecycleHooks: LifecycleHookInspection;
-  warnings?: Array<{ message: string }>;
+  warnings?: Array<{ code?: string; file?: string; message: string }>;
+  isIncomplete?: boolean;
+  missingFiles?: string[];
   mode?: 'import' | 'ide';
   isSubmitting?: boolean;
   onImportOnly: () => void;
@@ -64,6 +66,8 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
   commandInfo,
   lifecycleHooks,
   warnings = [],
+  isIncomplete = false,
+  missingFiles = [],
   mode = 'import',
   isSubmitting = false,
   onImportOnly,
@@ -72,6 +76,23 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
   if (!isOpen) return null;
 
   const badge = SUPPORT_BADGE[runtimeSupport] ?? SUPPORT_BADGE.unverified;
+  const derivedMissingFiles =
+    missingFiles.length > 0
+      ? missingFiles
+      : warnings
+          .filter(
+            (w) =>
+              w.code === 'PARTIAL_FILE_SKIPPED' ||
+              w.code === 'OVERSIZED_FILE' ||
+              w.code === 'GIT_LFS_POINTER' ||
+              w.code === 'SUBMODULE_SKIPPED',
+          )
+          .map((w) => w.file)
+          .filter((f): f is string => Boolean(f));
+  const incompleteImport =
+    isIncomplete ||
+    derivedMissingFiles.length > 0 ||
+    warnings.some((w) => w.code === 'TRUNCATED_TREE');
   const isWasmNativeRuntime =
     runtimeSupport !== 'unsupported' &&
     ['python', 'php', 'wordpress', 'jq'].includes(commandInfo.frameworkInfo?.primaryFramework ?? '');
@@ -117,7 +138,7 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <VscButton
-              variant={isUnsupportedRuntime ? 'primary' : 'secondary'}
+              variant={isUnsupportedRuntime || incompleteImport ? 'primary' : 'secondary'}
               size="sm"
               disabled={isSubmitting}
               onClick={onImportOnly}
@@ -127,7 +148,7 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
             </VscButton>
             {!isUnsupportedRuntime && (
               <VscButton
-                variant="primary"
+                variant={incompleteImport ? 'secondary' : 'primary'}
                 size="sm"
                 loading={isSubmitting}
                 disabled={isSubmitting}
@@ -265,6 +286,34 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
           </VscCard>
         )}
 
+        {incompleteImport && (
+          <VscCard
+            className="p-3 border-warning/50 bg-warning-subtle/30 space-y-1.5"
+            data-testid="trust-incomplete-import-warning"
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-warning">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>Incomplete Repository Import</span>
+            </div>
+            <p className="text-[11px] text-content-secondary leading-snug">
+              Some repository files were skipped or omitted during import. Execution stays disabled
+              by default and partial projects may fail to install or start cleanly.
+            </p>
+            {derivedMissingFiles.length > 0 && (
+              <ul className="max-h-24 overflow-y-auto space-y-0.5 font-mono text-[10.5px] text-content-primary">
+                {derivedMissingFiles.slice(0, 10).map((filePath) => (
+                  <li key={filePath}>- {filePath}</li>
+                ))}
+                {derivedMissingFiles.length > 10 && (
+                  <li className="text-content-muted">
+                    + {derivedMissingFiles.length - 10} more missing file(s)
+                  </li>
+                )}
+              </ul>
+            )}
+          </VscCard>
+        )}
+
         {/* Additional Extraction / Compatibility Warnings */}
         {warnings.length > 0 && (
           <VscCard className="p-3 bg-surface-base space-y-1.5" data-testid="trust-additional-warnings">
@@ -287,7 +336,7 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
           </VscCard>
         )}
 
-        {!lifecycleHooks.hasLifecycleHooks && !isUnsupportedRuntime && (
+        {!lifecycleHooks.hasLifecycleHooks && !isUnsupportedRuntime && !incompleteImport && (
           <div className="flex items-start gap-2 rounded-[4px] border border-stroke-subtle bg-surface-base p-2.5 text-[11px] text-content-secondary">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-success shrink-0" aria-hidden />
             <span>

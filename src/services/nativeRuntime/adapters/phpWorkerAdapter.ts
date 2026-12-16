@@ -69,14 +69,18 @@ export const WORDPRESS_CAPABILITIES: NativeRuntimeCapabilities = {
   ],
 };
 
-function buildPhpOrWordPressWorkerScript(mode: 'php' | 'wordpress'): string {
-  const allowedPrefixes = [
+function getPhpAllowedPrefixes(mode: 'php' | 'wordpress'): string[] {
+  return [
     'https://cdn.jsdelivr.net/npm/@php-wasm/',
     'https://cdn.jsdelivr.net/npm/@wp-playground/',
     'https://cdn.jsdelivr.net/npm/wasm-feature-detect@',
     PHP_83_PREFIX,
     ...(mode === 'wordpress' ? [WP_BUILDS_PREFIX] : []),
   ];
+}
+
+function buildPhpOrWordPressWorkerScript(mode: 'php' | 'wordpress'): string {
+  const allowedPrefixes = getPhpAllowedPrefixes(mode);
   const security = buildWorkerSecurityPreamble(allowedPrefixes);
 
   return `
@@ -483,7 +487,11 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
   constructor(mode: 'php' | 'wordpress') {
     this.id = mode;
     this.capabilities = mode === 'wordpress' ? WORDPRESS_CAPABILITIES : PHP_CAPABILITIES;
-    this.client = new IsolatedWorkerClient(() => buildPhpOrWordPressWorkerScript(mode), true);
+    this.client = new IsolatedWorkerClient(
+      () => buildPhpOrWordPressWorkerScript(mode),
+      true,
+      getPhpAllowedPrefixes(mode),
+    );
   }
 
   public async init(
@@ -605,7 +613,11 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
     onProgress?: (label: string) => void,
   ): Promise<void> {
     this.client.terminate();
-    this.client = new IsolatedWorkerClient(() => buildPhpOrWordPressWorkerScript(this.id), true);
+    this.client = new IsolatedWorkerClient(
+      () => buildPhpOrWordPressWorkerScript(this.id),
+      true,
+      getPhpAllowedPrefixes(this.id),
+    );
     await this.init(files, onLog, onProgress);
   }
 

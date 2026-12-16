@@ -1660,6 +1660,8 @@ export const GitHubRepoBrowserModal: React.FC<GitHubRepoBrowserModalProps> = ({
           commandInfo={pendingImportResult.commandInfo}
           lifecycleHooks={pendingImportResult.lifecycleHooks}
           warnings={pendingImportResult.warnings}
+          isIncomplete={pendingImportResult.isIncomplete}
+          missingFiles={pendingImportResult.missingFiles}
           mode="import"
           isSubmitting={isFinalizing}
           onImportOnly={() => void handleFinalizeTrustChoice('import_only')}

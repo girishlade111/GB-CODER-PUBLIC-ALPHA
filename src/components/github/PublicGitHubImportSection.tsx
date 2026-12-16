@@ -680,6 +680,8 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
           commandInfo={importResult.commandInfo}
           lifecycleHooks={importResult.lifecycleHooks}
           warnings={importResult.warnings}
+          isIncomplete={importResult.isIncomplete}
+          missingFiles={importResult.missingFiles}
           mode="import"
           isSubmitting={isSavingProject}
           onImportOnly={() => void finalizeProjectCreation('import_only')}

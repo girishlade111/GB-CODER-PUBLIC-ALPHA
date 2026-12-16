@@ -639,6 +639,8 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
           commandInfo={importResult.commandInfo}
           lifecycleHooks={importResult.lifecycleHooks}
           warnings={importResult.warnings}
+          isIncomplete={importResult.isIncomplete}
+          missingFiles={importResult.missingFiles}
           mode="import"
           isSubmitting={false}
           onImportOnly={() => void finalizeSelection('import_only')}

@@ -124,7 +124,7 @@ self.onmessage = async (event) => {
 export class JqWorkerAdapter implements NativeRuntimeAdapter {
   public readonly id = 'jq' as const;
   public readonly capabilities = JQ_CAPABILITIES;
-  private client = new IsolatedWorkerClient(buildJqWorkerScript, true);
+  private client = new IsolatedWorkerClient(buildJqWorkerScript, true, [JQ_CDN_PREFIX]);
 
   public async init(
     files: ProjectFile[],
@@ -229,7 +229,7 @@ export class JqWorkerAdapter implements NativeRuntimeAdapter {
     onProgress?: (label: string) => void,
   ): Promise<void> {
     this.client.terminate();
-    this.client = new IsolatedWorkerClient(buildJqWorkerScript, true);
+    this.client = new IsolatedWorkerClient(buildJqWorkerScript, true, [JQ_CDN_PREFIX]);
     await this.init(files, onLog, onProgress);
   }
 

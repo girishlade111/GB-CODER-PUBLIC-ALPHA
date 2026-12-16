@@ -4,6 +4,7 @@ import {
   clampNativeOutput,
   DEFAULT_NATIVE_EXECUTION_MS,
   MAX_NATIVE_OUTPUT_BYTES,
+  sanitizeNativeEntryPath,
   sanitizeWorkspaceFiles,
 } from '../security';
 import type {
@@ -142,7 +143,11 @@ self.onmessage = async (event) => {
       writeWorkspace(files);
       await ensureRequirements(files);
 
-      const entryFile = String((payload && payload.entryFile) || 'main.py').replace(/^\\/+/, '');
+      const rawEntry = String((payload && payload.entryFile) || 'main.py').trim();
+      if (!rawEntry || /^[a-zA-Z]:|^[/\\\\]/.test(rawEntry) || rawEntry.includes('..') || rawEntry.includes('\\0')) {
+        throw new Error('Unsafe entry path rejected: ' + rawEntry);
+      }
+      const entryFile = rawEntry.replace(/^(?:\\.\\/)+/, '');
       const fullEntry = '/workspace/' + entryFile;
       let exists = true;
       try {
@@ -209,7 +214,7 @@ _exit_code
 export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
   public readonly id = 'python' as const;
   public readonly capabilities = PYTHON_CAPABILITIES;
-  private client = new IsolatedWorkerClient(buildPyodideWorkerScript, true);
+  private client = new IsolatedWorkerClient(buildPyodideWorkerScript, true, [PYODIDE_BASE_URL]);
 
   public async init(
     files: ProjectFile[],
@@ -234,7 +239,21 @@ export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
     const safeFiles = sanitizeWorkspaceFiles(
       (request as NativeExecutionRequest & { _files?: ProjectFile[] })._files ?? [],
     );
-    const entryFile = request.entryFile || 'main.py';
+    let entryFile: string;
+    try {
+      entryFile = sanitizeNativeEntryPath(request.entryFile || 'main.py');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onLog({ level: 'error', message: msg });
+      return {
+        ok: false,
+        stdout: '',
+        stderr: msg,
+        exitCode: 1,
+        durationMs: 0,
+        error: msg,
+      };
+    }
     onLog({ level: 'info', message: `python ${entryFile}` });
 
     try {
@@ -292,7 +311,7 @@ export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
     onProgress?: (label: string) => void,
   ): Promise<void> {
     this.client.terminate();
-    this.client = new IsolatedWorkerClient(buildPyodideWorkerScript, true);
+    this.client = new IsolatedWorkerClient(buildPyodideWorkerScript, true, [PYODIDE_BASE_URL]);
     await this.init(files, onLog, onProgress);
   }
 
