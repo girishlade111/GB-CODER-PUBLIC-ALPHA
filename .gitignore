@@ -67,3 +67,14 @@ supabase/.temp/
 
 # Reliability diagnostics
 diagnostics/
+
+# Generated verification outputs & temporary scratch artifacts
+reports/
+scratch/
+.lmnr/
+scripts/.tmp-*
+build_output.txt
+investigate-e27.log
+project_files.zip
+preview_popout_test.png
+tghjkl.jpeg

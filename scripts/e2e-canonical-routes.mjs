@@ -375,6 +375,8 @@ try {
       // No pointer: legacy IDE stays a valid idle shell.
       await page.goto(`${BASE}/ide`, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.locator('[data-testid="vscode-mode"]').waitFor({ timeout: 90000 });
+      const expBtn15 = page.locator('button[aria-label="Explorer"]');
+      if ((await expBtn15.getAttribute('aria-pressed')) !== 'true') await expBtn15.click();
       await page.getByText('No files in this project.').waitFor({ timeout: 30000 });
       record('ROUTE-15', 'PASS', 'legacy editor/ide canonicalize or degrade gracefully');
     } catch (e) { failures.push(`ROUTE-15: ${e.message}`); record('ROUTE-15', 'FAIL', String(e.message).slice(0, 250)); }
@@ -391,9 +393,13 @@ try {
       await page.locator('[data-testid="new-project-name"]').fill('RT-Empty');
       await page.locator('[data-testid="new-project-create"]').click();
       await page.waitForURL(/\/app\/projects\/.+\/ide/, { timeout: 30000 });
+      const expBtn18a = page.locator('button[aria-label="Explorer"]');
+      if ((await expBtn18a.getAttribute('aria-pressed')) !== 'true') await expBtn18a.click();
       await page.getByText('No files in this project.').waitFor({ timeout: 30000 });
       const emptyUrl = page.url();
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
+      const expBtn18b = page.locator('button[aria-label="Explorer"]');
+      if ((await expBtn18b.getAttribute('aria-pressed')) !== 'true') await expBtn18b.click();
       await page.getByText('No files in this project.').waitFor({ timeout: 60000 });
       assert.equal(await page.locator('[data-testid="tree-file"]').count(), 0, 'still zero files');
       assert.equal(page.url(), emptyUrl, 'empty URL stable across reload');
@@ -461,7 +467,7 @@ try {
       let sawInstall = false;
       for (let i = 0; i < 5; i++) {
         await page.waitForTimeout(3000);
-        if (/Installing dependencies|npm install/.test(await termText(page))) { sawInstall = true; break; }
+        if (/\[GB Coder\] Running npm install|Installing dependencies/.test(await termText(page))) { sawInstall = true; break; }
       }
       assert.equal(sawInstall, false, 'manifest-less canonical URL stays idle');
       record('ROUTE-21', 'PASS', 'no npm startup without eligible loaded project');
@@ -472,7 +478,7 @@ try {
       let dispatched = false;
       for (let i = 0; i < 40; i++) {
         await page.waitForTimeout(3000);
-        if (/Installing dependencies|npm install/.test(await termText(page))) { dispatched = true; break; }
+        if (/\[GB Coder\] Running npm install|Installing dependencies/.test(await termText(page))) { dispatched = true; break; }
       }
       assert.ok(dispatched, 'explicit npm URL triggers startup with zero typing');
       record('ROUTE-22/23', 'PASS', 'loaded npm project starts; shell-readiness race stays fixed');

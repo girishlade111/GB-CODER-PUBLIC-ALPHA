@@ -2521,14 +2521,13 @@ class WebContainerManager {
   public hasNpmManifest(
     files: ProjectFile[],
     dependencies?: Record<string, string>,
-    projectType?: ProjectType,
+    _projectType?: ProjectType,
   ): boolean {
     const hasExplicit = (files || []).some((f) =>
       (f.path || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json',
     );
     if (hasExplicit) return true;
     if (dependencies && Object.keys(dependencies).length > 0) return true;
-    if (projectType === 'react' || projectType === 'vue') return true;
     return false;
   }
 
