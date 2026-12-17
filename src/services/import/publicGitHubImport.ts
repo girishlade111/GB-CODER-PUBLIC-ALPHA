@@ -1492,7 +1492,7 @@ async function fetchViaTreeAndRaw(
   const bumpSkip = (name: string) => skippedCounts.set(name, (skippedCounts.get(name) ?? 0) + 1);
 
   const subdir = repoInfo.subdirectory ? repoInfo.subdirectory.replace(/^\/+|\/+$/g, '') : '';
-  let treeUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/git/trees/${encodeURIComponent(repoInfo.commitSha)}?recursive=1`;
+  const treeUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/git/trees/${encodeURIComponent(repoInfo.commitSha)}?recursive=1`;
   let treeResp = await readGitHubJson<{ tree?: GitTreeItem[]; truncated?: boolean }>(
     treeUrl,
     fetchFn,

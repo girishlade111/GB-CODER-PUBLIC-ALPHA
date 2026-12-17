@@ -143,18 +143,20 @@ export function evaluatePreviewProvenance(
   const originRegistered = registered.has(parsed.origin);
   const isolatedHost = isKnownWebContainerHost(parsed.hostname);
 
-  // Fail closed: preview URL must match an active registered runtime origin.
-  if (!originRegistered) {
+  const isIsolatedRuntime = isolatedHost || loopback;
+
+  // Fail closed: preview URL must match an active registered runtime origin on a WebContainer or loopback host.
+  if (!originRegistered || !isIsolatedRuntime) {
     return {
       allowed: false,
       isIsolatedRuntime: false,
       requiresUnsandboxedServiceWorker: false,
       origin: parsed.origin,
-      reason: 'Preview URL does not match an active runtime server for the current project session.',
+      reason: !isIsolatedRuntime
+        ? 'Blocked untrusted preview host.'
+        : 'Preview URL does not match an active runtime server for the current project session.',
     };
   }
-
-  const isIsolatedRuntime = isolatedHost || loopback;
 
   return {
     allowed: true,
