@@ -1,5 +1,5 @@
 import React from 'react';
-import gbcoderLogo from '../assets/gbcoder-logo.png';
+const gbcoderLogo = `${import.meta.env.BASE_URL || '/app/'}apple-touch-icon.png`;
 
 interface LadeStackLogoProps {
   className?: string;

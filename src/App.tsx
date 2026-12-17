@@ -120,7 +120,7 @@ import type {
   NewProjectCreationTab,
   NewProjectSubmitPayload,
 } from './components/projects/NewProjectModal';
-import type { FrameworkStarterSpec } from './components/projects/dashboardTemplatesCatalog';
+import type { FrameworkStarterSpec } from './components/projects/dashboardTemplatesSummary';
 import type { CodeTemplate, RemoteLoadProgress, TemplatePayload } from './services/templates/unifiedTemplateRegistry';
 import {
   DEFAULT_STARTER_CSS,
@@ -161,23 +161,15 @@ const CommandPalette = lazyWithRecovery(() => import('./components/CommandPalett
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useAutoSave } from './hooks/useAutoSave';
 import { useSnapshots } from './hooks/useSnapshots';
-import SessionRecoveryModal from './components/SessionRecoveryModal';
-import SnapshotManagerModal from './components/SnapshotManagerModal';
+const SessionRecoveryModal = lazyWithRecovery(() => import('./components/SessionRecoveryModal'));
+const SnapshotManagerModal = lazyWithRecovery(() => import('./components/SnapshotManagerModal'));
 import { snapshotService, SnapshotProjectState } from './services/snapshotService';
 import { useProject } from './hooks/useProject';
 import { useSettings } from './hooks/useSettings';
 import { useProgressiveLoad } from './hooks/useProgressiveLoad';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { useFileWorkspace } from './hooks/useFileWorkspace';
-import {
-  buildStandaloneHtml,
-  createZipBlob,
-  downloadBlob,
-  formatBytes,
-  htmlFilename,
-  zipFilename,
-} from './services/projectArchiveService';
-import { ImportResult, applyImport } from './services/projectImportService';
+import type { ImportResult } from './services/projectImportService';
 import { clearShareHash, readShareLink } from './services/shareLinkService';
 import {
   MultiFileProject,
@@ -197,15 +189,18 @@ import {
   validateWorkspaceFolder,
   validateWorkspacePath,
 } from './utils/workspaceCoordination';
-import { externalLibraryService, ExternalLibrary } from './services/externalLibraryService';
-import { fetchPreviewByID } from './services/shareExportService';
-import {
-  UNRECOGNIZED_MESSAGE,
+import type { ExternalLibrary } from './services/externalLibraryService';
+import type {
   VoiceCommandDetail,
   VoiceExportTarget,
   VoiceModalTarget,
-  voiceCommandService,
 } from './services/voiceCommandService';
+
+const speakVoice = (message: string): void => {
+  void import('./services/voiceCommandService').then(({ voiceCommandService }) => {
+    voiceCommandService.speak(message);
+  });
+};
 /*
  * PreviewSharePage is intentionally NOT imported here. It is declared with
  * React.lazy below: the standalone share page is only reached via a /preview/:id
@@ -605,6 +600,7 @@ function App() {
 
     const loadSharedPreview = async (shortId: string, mode: 'preview' | 'fork') => {
       try {
+        const { fetchPreviewByID } = await import('./services/shareExportService');
         const sharedCode = await fetchPreviewByID(shortId);
 
         if (mode === 'preview') {
@@ -741,17 +737,21 @@ function App() {
   useEffect(() => {
     // Don't load libraries until Phase 3 is ready
     if (!isPhase3Ready) return;
+    let cancelled = false;
 
-    try {
-      if (!externalLibraryService) return;
+    void import('./services/externalLibraryService')
+      .then(({ externalLibraryService }) => {
+        if (cancelled) return;
+        setExternalLibraries(externalLibraryService.getLibraries());
+      })
+      .catch((error) => {
+        console.error('Error loading external libraries:', error);
+        if (!cancelled) setExternalLibraries([]);
+      });
 
-      const libraries = externalLibraryService.getLibraries();
-      setExternalLibraries(libraries);
-    } catch (error) {
-      console.error('Error loading external libraries:', error);
-      // Set empty array as fallback to prevent crashes
-      setExternalLibraries([]);
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [isPhase3Ready]);
 
 
@@ -767,6 +767,9 @@ function App() {
 
   const handleExportZip = useCallback(async () => {
     try {
+      const { createZipBlob, downloadBlob, formatBytes, zipFilename } = await import(
+        './services/projectArchiveService'
+      );
       const activeFiles = fullStackProject ?? fileProject;
       const blob = await createZipBlob(activeFiles, {
         projectName: activeProject?.name ?? project.currentProject?.name ?? 'gb-coder-project',
@@ -782,9 +785,11 @@ function App() {
 
   const handleImportResult = useCallback(
     (result: ImportResult) => {
-      const { project: merged, summary } = applyImport(fileProject, result);
-      setFileProject(merged);
-      toast.success(summary);
+      void import('./services/projectImportService').then(({ applyImport }) => {
+        const { project: merged, summary } = applyImport(fileProject, result);
+        setFileProject(merged);
+        toast.success(summary);
+      });
     },
     [fileProject],
   );
@@ -1112,7 +1117,7 @@ function App() {
 
   /** Applies a reviewed plan, honouring any override the user chose. */
   const handleConfirmImport = useCallback(
-    (input: DetectedKind | ImportConfirmationPayload) => {
+    async (input: DetectedKind | ImportConfirmationPayload) => {
       if (!importPlan) return;
 
       const kind: DetectedKind = typeof input === 'string' ? input : input.kind;
@@ -1164,6 +1169,7 @@ function App() {
           entry: current.entry ?? entry,
         };
       });
+      const { applyImport } = await import('./services/projectImportService');
       setFileProject((current) => {
         if (kind === 'fullstack') {
           return { projectType, files: incoming, entry };
@@ -2647,6 +2653,9 @@ function App() {
             return;
           }
           try {
+            const { buildStandaloneHtml, downloadBlob, htmlFilename } = await import(
+              './services/projectArchiveService'
+            );
             const standalone = buildStandaloneHtml(activeFiles, {
               projectName: activeProject?.name ?? project.currentProject?.name ?? 'GB Coder Project',
               externalLibraries,
@@ -2657,16 +2666,16 @@ function App() {
               'text/html;charset=utf-8',
             );
             toast.success('Exported standalone HTML.');
-            voiceCommandService.speak('Export complete');
+            speakVoice('Export complete');
           } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Export failed.');
-            voiceCommandService.speak('Export failed');
+            speakVoice('Export failed');
           }
           return;
         }
         case 'zip':
           await handleExportZip();
-          voiceCommandService.speak('Export complete');
+          speakVoice('Export complete');
           return;
         default:
           await handleExportZip();
@@ -2711,16 +2720,17 @@ function App() {
   /** Copies the runnable single-file bundle to the clipboard. */
   const runVoiceCopy = useCallback(async () => {
     try {
+      const { buildStandaloneHtml } = await import('./services/projectArchiveService');
       const standalone = buildStandaloneHtml(fullStackProject ?? fileProject, {
         projectName: activeProject?.name ?? project.currentProject?.name ?? 'GB Coder Project',
         externalLibraries,
       });
       await navigator.clipboard.writeText(standalone);
       toast.success('Copied the full page to the clipboard.');
-      voiceCommandService.speak('Copied');
+      speakVoice('Copied');
     } catch {
       toast.error('Clipboard access was blocked by the browser.');
-      voiceCommandService.speak('Copy failed');
+      speakVoice('Copy failed');
     }
   }, [fullStackProject, fileProject, externalLibraries, activeProject?.name, project.currentProject?.name]);
 
@@ -2731,7 +2741,7 @@ function App() {
       case 'run':
         await handleCommand('run');
         toast.success('Running code.');
-        voiceCommandService.speak('Running code');
+        speakVoice('Running code');
         return;
 
       case 'export':
@@ -2740,17 +2750,18 @@ function App() {
 
       case 'save_project':
         await handleExportZip();
-        voiceCommandService.speak('Project saved');
+        speakVoice('Project saved');
         return;
 
       case 'open_modal': {
         const opened = runVoiceOpen(param as VoiceModalTarget);
         if (!opened) {
+          const { UNRECOGNIZED_MESSAGE } = await import('./services/voiceCommandService');
           toast.error(UNRECOGNIZED_MESSAGE);
           return;
         }
         toast.success(`Opened ${opened}.`);
-        voiceCommandService.speak(`${opened} open`);
+        speakVoice(`${opened} open`);
         return;
       }
 
@@ -2769,13 +2780,15 @@ function App() {
 
       case 'sandbox_connect':
       case 'sandbox_stop':
-        toast('In-browser WebContainer is active.', { icon: '⚡' });
-        voiceCommandService.speak('WebContainer is active');
+        toast('In-browser WebContainer is active.');
+        speakVoice('WebContainer is active');
         return;
 
-      case 'unrecognized':
+      case 'unrecognized': {
+        const { UNRECOGNIZED_MESSAGE } = await import('./services/voiceCommandService');
         toast.error(UNRECOGNIZED_MESSAGE);
         return;
+      }
 
       default:
         return;
@@ -2800,24 +2813,31 @@ function App() {
 
   const voiceLanguageReconciled = useRef(false);
   useEffect(() => {
-    voiceCommandService.setVoiceFeedback(settings.voiceFeedback);
-    voiceCommandService.setContinuous(settings.voiceContinuous);
-
-    if (!voiceLanguageReconciled.current) {
-      voiceLanguageReconciled.current = true;
-      const restored = voiceCommandService.getState().language;
-      if (restored && restored !== settings.voiceLanguage) {
-        updateSettings({ voiceLanguage: restored });
-        return;
-      }
+    if (!showVoiceCommands && !voiceLanguageReconciled.current && !settings.voiceFeedback && !settings.voiceContinuous) {
+      return;
     }
+    let cancelled = false;
+    void import('./services/voiceCommandService').then(({ voiceCommandService }) => {
+      if (cancelled) return;
+      voiceCommandService.setCapabilities({ sandbox: false });
+      voiceCommandService.setVoiceFeedback(settings.voiceFeedback);
+      voiceCommandService.setContinuous(settings.voiceContinuous);
 
-    voiceCommandService.setLanguage(settings.voiceLanguage);
-  }, [settings.voiceFeedback, settings.voiceContinuous, settings.voiceLanguage, updateSettings]);
+      if (!voiceLanguageReconciled.current) {
+        voiceLanguageReconciled.current = true;
+        const restored = voiceCommandService.getState().language;
+        if (restored && restored !== settings.voiceLanguage) {
+          updateSettings({ voiceLanguage: restored });
+          return;
+        }
+      }
 
-  useEffect(() => {
-    voiceCommandService.setCapabilities({ sandbox: false });
-  }, []);
+      voiceCommandService.setLanguage(settings.voiceLanguage);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showVoiceCommands, settings.voiceFeedback, settings.voiceContinuous, settings.voiceLanguage, updateSettings]);
 
 
   /*
@@ -3400,56 +3420,62 @@ function App() {
           </Suspense>
         )}
 
-        <SnapshotManagerModal
-          isOpen={showSnapshotManager}
-          onClose={() => setShowSnapshotManager(false)}
-          onRestore={(snapshot) => {
-            if (window.confirm('Restore this snapshot? This will overwrite your current work.')) {
-              const restoredProject = snapshot.projectState.project;
-              setFileProject(restoredProject);
-              setFullStackProject(restoredProject);
-              setShowSnapshotManager(false);
-            }
-          }}
-          onPreview={(snapshot) => {
-            const currentFiles = snapshotProjectState.project.files.map((f) => ({ path: f.path, content: f.content }));
-            const snapFiles = snapshot.projectState.project.files.map((f) => ({ path: f.path, content: f.content }));
-            const allPaths = Array.from(new Set([...currentFiles.map((f) => f.path), ...snapFiles.map((f) => f.path)]));
-            const diffFiles: DiffFile[] = allPaths.map((path) => {
-              const cur = currentFiles.find((f) => f.path === path)?.content ?? '';
-              const snp = snapFiles.find((f) => f.path === path)?.content ?? '';
-              return { path, original: cur, suggested: snp };
-            });
-            setDiffData({
-              isOpen: true,
-              files: diffFiles,
-              onApplyAll: () => {
-                setFileProject(snapshot.projectState.project);
-                setFullStackProject(snapshot.projectState.project);
-                setDiffData(null);
-              },
-              onApplyFile: () => {},
-            });
-          }}
-        />
+        {showSnapshotManager && (
+          <Suspense fallback={null}>
+            <SnapshotManagerModal
+              isOpen={showSnapshotManager}
+              onClose={() => setShowSnapshotManager(false)}
+              onRestore={(snapshot) => {
+                if (window.confirm('Restore this snapshot? This will overwrite your current work.')) {
+                  const restoredProject = snapshot.projectState.project;
+                  setFileProject(restoredProject);
+                  setFullStackProject(restoredProject);
+                  setShowSnapshotManager(false);
+                }
+              }}
+              onPreview={(snapshot) => {
+                const currentFiles = snapshotProjectState.project.files.map((f) => ({ path: f.path, content: f.content }));
+                const snapFiles = snapshot.projectState.project.files.map((f) => ({ path: f.path, content: f.content }));
+                const allPaths = Array.from(new Set([...currentFiles.map((f) => f.path), ...snapFiles.map((f) => f.path)]));
+                const diffFiles: DiffFile[] = allPaths.map((path) => {
+                  const cur = currentFiles.find((f) => f.path === path)?.content ?? '';
+                  const snp = snapFiles.find((f) => f.path === path)?.content ?? '';
+                  return { path, original: cur, suggested: snp };
+                });
+                setDiffData({
+                  isOpen: true,
+                  files: diffFiles,
+                  onApplyAll: () => {
+                    setFileProject(snapshot.projectState.project);
+                    setFullStackProject(snapshot.projectState.project);
+                    setDiffData(null);
+                  },
+                  onApplyFile: () => {},
+                });
+              }}
+            />
+          </Suspense>
+        )}
 
         {sessionRecoveryData && (
-          <SessionRecoveryModal
-            lastSavedAt={sessionRecoveryData.lastModified}
-            onRestore={() => {
-              setFileProject(sessionRecoveryData.project);
-              setFullStackProject(sessionRecoveryData.project);
-              setSessionRecoveryData(null);
-              toast.success('Session restored');
-            }}
-            onStartFresh={() => {
-              const backedUp = snapshotService.backupAutoSave();
-              if (!backedUp) {
-                toast.error('Could not back up the unsaved session; it was kept in place.');
-              }
-              void handleFreshStart();
-            }}
-          />
+          <Suspense fallback={null}>
+            <SessionRecoveryModal
+              lastSavedAt={sessionRecoveryData.lastModified}
+              onRestore={() => {
+                setFileProject(sessionRecoveryData.project);
+                setFullStackProject(sessionRecoveryData.project);
+                setSessionRecoveryData(null);
+                toast.success('Session restored');
+              }}
+              onStartFresh={() => {
+                const backedUp = snapshotService.backupAutoSave();
+                if (!backedUp) {
+                  toast.error('Could not back up the unsaved session; it was kept in place.');
+                }
+                void handleFreshStart();
+              }}
+            />
+          </Suspense>
         )}
 
         <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
@@ -3743,11 +3769,10 @@ function App() {
                   type="button"
                   data-testid="legacy-recovery-export-json"
                   onClick={() => {
-                    downloadPortableStaticEditorBackup(
+                    void downloadPortableStaticEditorBackup(
                       legacyMigrationRecovery.record,
                       legacyMigrationRecovery.files,
-                    );
-                    toast.success('Exported Static Editor JSON backup.');
+                    ).then(() => toast.success('Exported Static Editor JSON backup.'));
                   }}
                   className="rounded-[4px] bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:bg-accent-hover"
                 >

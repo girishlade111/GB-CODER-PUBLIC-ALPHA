@@ -35,7 +35,7 @@ import {
   COLLECTION_ICON_LABELS,
   renderCollectionIcon,
 } from './collectionVisuals';
-import { FRAMEWORK_DISPLAY_LABEL, renderProjectTypeIcon } from './dashboardTemplatesCatalog';
+import { FRAMEWORK_DISPLAY_LABEL, renderProjectTypeIcon } from './dashboardTemplatesSummary';
 import { VscBadge, VscButton, VscDialog, VscEmptyState, VscInput } from '../ui/vscPrimitives';
 import { publicCollectionUrl } from '../../utils/appRoutes';
 

@@ -26,22 +26,8 @@ import {
   getProject,
   restoreProject,
 } from '../../services/projects/projectDatabase';
-import {
-  detectLegacyPlainProjects,
-  downloadLegacyProjectZip,
-  downloadPortableStaticEditorBackup,
-} from '../../services/projects/legacyProjectMigration';
-import {
-  listCloudProjects,
-  deleteCloudProject,
-  loadCloudProjectFiles,
-  uploadLocalProjectToCloud,
-  saveProjectToCloud,
-  getCloudProject,
-  CloudProjectRecord,
-} from '../../services/projects/cloudProjectService';
-import { createZipBlob, downloadBlob, zipFilename } from '../../services/projectArchiveService';
-import { MultiFileProject } from '../../types/files';
+import type { CloudProjectRecord } from '../../services/projects/cloudProjectService';
+import type { MultiFileProject } from '../../types/files';
 import toast from 'react-hot-toast';
 import { VscBadge, VscButton, VscCard, VscEmptyState, VscSelect } from '../ui/vscPrimitives';
 import { lazyWithRecovery } from '../../utils/loadChunk';
@@ -54,32 +40,26 @@ const GitHubCreateRepoModal = lazyWithRecovery(
   () => import('../github/GitHubCreateRepoModal'),
   'Create GitHub repository',
 );
-import {
-  consumeGitHubAppCallbackParams,
-  getGitHubAppStatus,
-} from '../../services/git/gitGitHubAppService';
 import DashboardShell from './DashboardShell';
 import { CloudProjectCardItem, LocalProjectCardItem } from './ProjectCardItem';
-import DashboardCollectionsView from './DashboardCollectionsView';
-import DashboardSettingsView from './DashboardSettingsView';
-import { ProjectCollectionsDialog } from './CollectionModals';
 import { useCollections } from '../../hooks/useCollections';
 import {
-  createCollection,
-  setProjectCollections,
-} from '../../services/collections/collectionDatabase';
-import {
-  FEATURED_WEBSITE_TEMPLATES,
+  FEATURED_WEBSITE_SHORTCUTS,
+  POPULAR_STARTER_SHORTCUTS,
   renderProjectTypeIcon,
   renderStarterIcon,
-  useStarterCatalog,
   type FrameworkStarterSpec,
-} from './dashboardTemplatesCatalog';
+} from './dashboardTemplatesSummary';
 import type { DashboardSection } from '../../utils/appRoutes';
 import type { CodeTemplate } from '../../services/templates/unifiedTemplateRegistry';
 
 const BackupRestoreModal = React.lazy(() => import('./BackupRestoreModal'));
 const DashboardTemplatesView = React.lazy(() => import('./DashboardTemplatesView'));
+const DashboardCollectionsView = React.lazy(() => import('./DashboardCollectionsView'));
+const DashboardSettingsView = React.lazy(() => import('./DashboardSettingsView'));
+const ProjectCollectionsDialog = React.lazy(() =>
+  import('./CollectionModals').then((m) => ({ default: m.ProjectCollectionsDialog })),
+);
 const DocumentationPage = React.lazy(() => import('../pages/DocumentationPage'));
 
 const VIEW_MODE_STORAGE_KEY = 'gbcoder_projects_view_mode';
@@ -220,22 +200,37 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
 
   // Consume GitHub App OAuth callback parameters cleanly without leaving tokens/state in URL
   useEffect(() => {
-    const callbackResult = consumeGitHubAppCallbackParams();
-    if (!callbackResult) return;
-    if (callbackResult.error) {
-      toast.error(`GitHub App authorization failed: ${callbackResult.error}`);
+    if (
+      typeof window === 'undefined' ||
+      !window.location.search ||
+      !/github_app|installation_id|setup_action/.test(window.location.search)
+    ) {
       return;
     }
-    if (callbackResult.connected) {
-      void getGitHubAppStatus().then((status) => {
-        if (status.isConnected) {
-          toast.success(
-            `GitHub App connected${callbackResult.githubUser ? ` (@${callbackResult.githubUser})` : ''}.`,
-          );
-          setShowGitHubBrowser(true);
+    let cancelled = false;
+    void import('../../services/git/gitGitHubAppService').then(
+      async ({ consumeGitHubAppCallbackParams, getGitHubAppStatus }) => {
+        if (cancelled) return;
+        const callbackResult = consumeGitHubAppCallbackParams();
+        if (!callbackResult) return;
+        if (callbackResult.error) {
+          toast.error(`GitHub App authorization failed: ${callbackResult.error}`);
+          return;
         }
-      });
-    }
+        if (callbackResult.connected) {
+          const status = await getGitHubAppStatus();
+          if (!cancelled && status.isConnected) {
+            toast.success(
+              `GitHub App connected${callbackResult.githubUser ? ` (@${callbackResult.githubUser})` : ''}.`,
+            );
+            setShowGitHubBrowser(true);
+          }
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Search, Filter, Sort & View preferences (persisted)
@@ -286,7 +281,10 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
   };
 
-  const legacyPlainProjects = useMemo(() => detectLegacyPlainProjects(projects), [projects]);
+  const legacyPlainProjects = useMemo(
+    () => projects.filter((r) => r.editorStyle === 'plain'),
+    [projects],
+  );
 
   // Inline rename state
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -313,6 +311,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     }
     setIsLoadingCloud(true);
     try {
+      const { listCloudProjects } = await import('../../services/projects/cloudProjectService');
       const list = await listCloudProjects();
       setCloudProjects(list);
     } catch (err) {
@@ -495,6 +494,9 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
         entry: project.entry,
         files,
       };
+      const { createZipBlob, downloadBlob, zipFilename } = await import(
+        '../../services/projectArchiveService'
+      );
       const blob = await createZipBlob(multiProject, { projectName: project.name });
       downloadBlob(blob, zipFilename(project.name));
       toast.success(`Exported "${project.name}.zip"`, { id: toastId });
@@ -515,7 +517,13 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     setSavingToCloudId(project.id);
     const toastId = toast.loading(`Saving "${project.name}" to private Supabase cloud...`);
     try {
-      const files = await readProjectFiles(project.id);
+      const [
+        files,
+        { getCloudProject, saveProjectToCloud, uploadLocalProjectToCloud },
+      ] = await Promise.all([
+        readProjectFiles(project.id),
+        import('../../services/projects/cloudProjectService'),
+      ]);
       const existingCloud =
         cloudProjects.find((cp) => cp.id === project.id) ||
         (await getCloudProject(project.id).catch(() => null));
@@ -558,6 +566,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     setOpeningCloudId(cloudProj.id);
     const toastId = toast.loading(`Downloading "${cloudProj.name}" from cloud storage...`);
     try {
+      const { loadCloudProjectFiles } = await import('../../services/projects/cloudProjectService');
       const { files, entry } = await loadCloudProjectFiles(cloudProj.storage_path);
       const existing = await getProject(cloudProj.id);
       let recordToOpen: ProjectRecord;
@@ -595,6 +604,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   const handleConfirmDeleteCloud = async (cloudProj: CloudProjectRecord) => {
     setIsDeletingCloud(true);
     try {
+      const { deleteCloudProject } = await import('../../services/projects/cloudProjectService');
       const ok = await deleteCloudProject(cloudProj.id, cloudProj.storage_path);
       if (ok) {
         toast.success(`Deleted "${cloudProj.name}" from Cloud.`);
@@ -612,6 +622,13 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     e.stopPropagation();
     const toastId = toast.loading(`Exporting "${cloudProj.name}" as ZIP...`);
     try {
+      const [
+        { loadCloudProjectFiles },
+        { createZipBlob, downloadBlob, zipFilename },
+      ] = await Promise.all([
+        import('../../services/projects/cloudProjectService'),
+        import('../../services/projectArchiveService'),
+      ]);
       const { files, entry } = await loadCloudProjectFiles(cloudProj.storage_path);
       const multiProject: MultiFileProject = {
         projectType: cloudProj.project_type || 'plain',
@@ -650,8 +667,11 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             onClick={() => {
               void (async () => {
                 const target = legacyPlainProjects[0];
-                const targetFiles = await readProjectFiles(target.id);
-                downloadPortableStaticEditorBackup(target, targetFiles);
+                const [targetFiles, { downloadPortableStaticEditorBackup }] = await Promise.all([
+                  readProjectFiles(target.id),
+                  import('../../services/projects/legacyProjectMigration'),
+                ]);
+                await downloadPortableStaticEditorBackup(target, targetFiles);
                 toast.success(`Exported portable JSON backup for "${target.name}".`);
               })();
             }}
@@ -665,7 +685,10 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             onClick={() => {
               void (async () => {
                 const target = legacyPlainProjects[0];
-                const targetFiles = await readProjectFiles(target.id);
+                const [targetFiles, { downloadLegacyProjectZip }] = await Promise.all([
+                  readProjectFiles(target.id),
+                  import('../../services/projects/legacyProjectMigration'),
+                ]);
                 await downloadLegacyProjectZip(target, targetFiles);
                 toast.success(`Exported ZIP for "${target.name}".`);
               })();
@@ -801,9 +824,8 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     </ul>
   );
 
-  const { starters: catalogStarters } = useStarterCatalog();
   const renderDashboardHome = () => {
-    const popularStarters = catalogStarters.filter((s) => s.categories.includes('Popular')).slice(0, 6);
+    const popularStarters = POPULAR_STARTER_SHORTCUTS;
 
     return (
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 space-y-6" data-testid="dashboard-home">
@@ -1075,7 +1097,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURED_WEBSITE_TEMPLATES.map((tpl) => (
+            {FEATURED_WEBSITE_SHORTCUTS.map((tpl) => (
               <VscCard
                 key={tpl.id}
                 interactive
@@ -1453,31 +1475,37 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
     >
       {currentSection === 'projects' && renderProjectsPage()}
       {currentSection === 'collections' && (
-        <DashboardCollectionsView
-          projects={projects}
-          cloudProjects={cloudProjects}
-          collections={collections}
-          membershipsByCollection={membershipsByCollection}
-          collectionsByProject={collectionsByProject}
-          isLoading={isCollectionsLoading}
-          loadError={collectionsLoadError}
-          activeCollectionId={currentCollectionId}
-          publicSlug={currentPublicSlug}
-          invalidCollectionRawId={invalidCollectionRawId}
-          isAuthenticated={Boolean(authUser)}
-          onSignIn={() => void signInWithGitHub('/app/collections')}
-          onSelectCollection={handleSelectCollection}
-          onBackToCollections={handleBackToCollections}
-          onOpenPublicCollection={handleOpenPublicCollection}
-          onOpenProjects={() => navigateSection('projects')}
-          onOpenProject={onOpen}
-          onDeleteProject={onDelete}
-          onCreateNewProject={() => onCreate()}
-          onManageProjectCollections={(proj) => setProjectForCollections(proj)}
-          onProjectsChanged={onProjectsChanged}
-          onRefreshCollections={refreshCollections}
-          onRefreshCloudProjects={refreshCloudProjects}
-        />
+        <Suspense
+          fallback={
+            <div className="p-8 text-center text-xs text-content-muted">Loading collections...</div>
+          }
+        >
+          <DashboardCollectionsView
+            projects={projects}
+            cloudProjects={cloudProjects}
+            collections={collections}
+            membershipsByCollection={membershipsByCollection}
+            collectionsByProject={collectionsByProject}
+            isLoading={isCollectionsLoading}
+            loadError={collectionsLoadError}
+            activeCollectionId={currentCollectionId}
+            publicSlug={currentPublicSlug}
+            invalidCollectionRawId={invalidCollectionRawId}
+            isAuthenticated={Boolean(authUser)}
+            onSignIn={() => void signInWithGitHub('/app/collections')}
+            onSelectCollection={handleSelectCollection}
+            onBackToCollections={handleBackToCollections}
+            onOpenPublicCollection={handleOpenPublicCollection}
+            onOpenProjects={() => navigateSection('projects')}
+            onOpenProject={onOpen}
+            onDeleteProject={onDelete}
+            onCreateNewProject={() => onCreate()}
+            onManageProjectCollections={(proj) => setProjectForCollections(proj)}
+            onProjectsChanged={onProjectsChanged}
+            onRefreshCollections={refreshCollections}
+            onRefreshCloudProjects={refreshCloudProjects}
+          />
+        </Suspense>
       )}
       {currentSection === 'templates' && (
         <Suspense
@@ -1499,17 +1527,23 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
         </Suspense>
       )}
       {currentSection === 'settings' && (
-        <DashboardSettingsView
-          projectCount={projects.length}
-          onOpenBackup={() => {
-            setBackupTab('backup');
-            setShowBackupModal(true);
-          }}
-          onOpenRestore={() => {
-            setBackupTab('restore');
-            setShowBackupModal(true);
-          }}
-        />
+        <Suspense
+          fallback={
+            <div className="p-8 text-center text-xs text-content-muted">Loading settings...</div>
+          }
+        >
+          <DashboardSettingsView
+            projectCount={projects.length}
+            onOpenBackup={() => {
+              setBackupTab('backup');
+              setShowBackupModal(true);
+            }}
+            onOpenRestore={() => {
+              setBackupTab('restore');
+              setShowBackupModal(true);
+            }}
+          />
+        </Suspense>
       )}
       {currentSection === 'docs' && (
         <Suspense
@@ -1543,39 +1577,45 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
       )}
 
       {/* Assign Project to Collections Modal */}
-      <ProjectCollectionsDialog
-        isOpen={Boolean(projectForCollections)}
-        project={projectForCollections}
-        collections={collections}
-        assignedCollectionIds={
-          projectForCollections
-            ? (collectionsByProject.get(projectForCollections.id) ?? []).map((c) => c.id)
-            : []
-        }
-        isSaving={isSavingProjectCollections}
-        onClose={() => setProjectForCollections(null)}
-        onQuickCreateCollection={async (colName) => {
-          const created = await createCollection({ name: colName });
-          if (created) await refreshCollections();
-          return created;
-        }}
-        onSaveAssignments={async (collectionIds) => {
-          if (!projectForCollections) return;
-          setIsSavingProjectCollections(true);
-          try {
-            const ok = await setProjectCollections(projectForCollections.id, collectionIds);
-            if (ok) {
-              toast.success(`Updated collections for "${projectForCollections.name}".`);
-              setProjectForCollections(null);
-              await refreshCollections();
-            } else {
-              toast.error('Failed to update project collections.');
+      {projectForCollections && (
+        <Suspense fallback={null}>
+          <ProjectCollectionsDialog
+            isOpen={Boolean(projectForCollections)}
+            project={projectForCollections}
+            collections={collections}
+            assignedCollectionIds={
+              projectForCollections
+                ? (collectionsByProject.get(projectForCollections.id) ?? []).map((c) => c.id)
+                : []
             }
-          } finally {
-            setIsSavingProjectCollections(false);
-          }
-        }}
-      />
+            isSaving={isSavingProjectCollections}
+            onClose={() => setProjectForCollections(null)}
+            onQuickCreateCollection={async (colName) => {
+              const { createCollection } = await import('../../services/collections/collectionDatabase');
+              const created = await createCollection({ name: colName });
+              if (created) await refreshCollections();
+              return created;
+            }}
+            onSaveAssignments={async (collectionIds) => {
+              if (!projectForCollections) return;
+              setIsSavingProjectCollections(true);
+              try {
+                const { setProjectCollections } = await import('../../services/collections/collectionDatabase');
+                const ok = await setProjectCollections(projectForCollections.id, collectionIds);
+                if (ok) {
+                  toast.success(`Updated collections for "${projectForCollections.name}".`);
+                  setProjectForCollections(null);
+                  await refreshCollections();
+                } else {
+                  toast.error('Failed to update project collections.');
+                }
+              } finally {
+                setIsSavingProjectCollections(false);
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* GitHub Repo Browser Modal */}
       {showGitHubBrowser && (

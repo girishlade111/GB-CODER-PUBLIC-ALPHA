@@ -21,20 +21,8 @@ import React, {
   useRef,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import {
-  getCurrentSession,
-  signInWithGitHub as authSignInWithGitHub,
-  signOutUser as authSignOutUser,
-  subscribeToAuthState,
-} from '../../services/auth/authService';
-import {
-  getOrCreateProfile,
-  repairProfile as apiRepairProfile,
-  updateProfile as apiUpdateProfile,
-  UserProfile,
-  UpdateProfileInput,
-} from '../../services/auth/profileService';
-import { isSupabaseConfigured, getSupabaseClient } from '../../services/auth/supabaseClient';
+import type { UserProfile, UpdateProfileInput } from '../../services/auth/profileService';
+import { isSupabaseConfigured } from '../../services/auth/supabaseConfig';
 import { hydrateThemeFromCloud, registerCloudThemeWriter } from '../../hooks/useTheme';
 const clearAccountBrowserCacheDeferred = () => {
   void import('../../services/import/githubBrowserService')
@@ -91,6 +79,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Initialize session and restore authentication
   useEffect(() => {
     let isCancelled = false;
+    let unsubscribe: (() => void) | null = null;
 
     if (!configured) {
       setStatus('guest');
@@ -99,6 +88,52 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const initAuth = async () => {
       try {
+        const { getCurrentSession, subscribeToAuthState } = await import(
+          '../../services/auth/authService'
+        );
+        if (isCancelled) return;
+
+        // Subscribe to auth state updates.
+        // CRITICAL: Callback is PURELY SYNCHRONOUS to prevent Supabase GoTrue lock deadlocks.
+        unsubscribe = subscribeToAuthState((event, newSession) => {
+          if (isCancelled) return;
+
+          if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+            if (newSession?.user) {
+              const prevId = userRef.current?.id;
+              if (prevId && prevId !== newSession.user.id) {
+                clearAccountBrowserCacheDeferred();
+              }
+              setSession(newSession);
+              setUser(newSession.user);
+              setStatus('authenticated');
+              setError(null);
+            } else {
+              clearAccountBrowserCacheDeferred();
+              profileRequestIdRef.current += 1;
+              setSession(null);
+              setUser(null);
+              setProfile(null);
+              setStatus('guest');
+            }
+          } else if (event === 'TOKEN_REFRESHED') {
+            if (newSession) {
+              setSession(newSession);
+              if (newSession.user) {
+                setUser(newSession.user);
+              }
+            }
+          } else if (event === 'SIGNED_OUT') {
+            clearAccountBrowserCacheDeferred();
+            profileRequestIdRef.current += 1;
+            setSession(null);
+            setUser(null);
+            setProfile(null);
+            setStatus('guest');
+            setError(null);
+          }
+        });
+
         const initialSession = await getCurrentSession();
         if (isCancelled) return;
 
@@ -119,50 +154,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     void initAuth();
 
-    // Subscribe to auth state updates.
-    // CRITICAL: Callback is PURELY SYNCHRONOUS to prevent Supabase GoTrue lock deadlocks.
-    const unsubscribe = subscribeToAuthState((event, newSession) => {
-      if (isCancelled) return;
-
-      if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
-        if (newSession?.user) {
-          const prevId = userRef.current?.id;
-          if (prevId && prevId !== newSession.user.id) {
-            clearAccountBrowserCacheDeferred();
-          }
-          setSession(newSession);
-          setUser(newSession.user);
-          setStatus('authenticated');
-          setError(null);
-        } else {
-          clearAccountBrowserCacheDeferred();
-          profileRequestIdRef.current += 1;
-          setSession(null);
-          setUser(null);
-          setProfile(null);
-          setStatus('guest');
-        }
-      } else if (event === 'TOKEN_REFRESHED') {
-        if (newSession) {
-          setSession(newSession);
-          if (newSession.user) {
-            setUser(newSession.user);
-          }
-        }
-      } else if (event === 'SIGNED_OUT') {
-        clearAccountBrowserCacheDeferred();
-        profileRequestIdRef.current += 1;
-        setSession(null);
-        setUser(null);
-        setProfile(null);
-        setStatus('guest');
-        setError(null);
-      }
-    });
-
     return () => {
       isCancelled = true;
-      unsubscribe();
+      unsubscribe?.();
     };
   }, [configured]);
 
@@ -183,6 +177,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const fetchProfile = async () => {
       try {
+        const { getOrCreateProfile } = await import('../../services/auth/profileService');
         const userProfile = await getOrCreateProfile(currentUser);
         if (!isCancelled && profileRequestIdRef.current === currentReqId) {
           setProfile(userProfile);
@@ -200,6 +195,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
 
     registerCloudThemeWriter(async (nextTheme) => {
+      const { getSupabaseClient } = await import('../../services/auth/supabaseClient');
       const client = getSupabaseClient();
       if (!client) return;
       await client.auth.updateUser({ data: { gb_coder_theme: nextTheme } });
@@ -223,6 +219,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
 
       setStatus('authenticating');
+      const { signInWithGitHub: authSignInWithGitHub } = await import(
+        '../../services/auth/authService'
+      );
       const result = await authSignInWithGitHub({ returnPath });
 
       if (result.error) {
@@ -246,6 +245,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setStatus('guest');
 
     try {
+      const { signOutUser: authSignOutUser } = await import('../../services/auth/authService');
       const result = await authSignOutUser();
       return result;
     } catch (err) {
@@ -260,6 +260,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (!currentUser) return;
     const currentReqId = ++profileRequestIdRef.current;
     try {
+      const { getOrCreateProfile } = await import('../../services/auth/profileService');
       const refreshed = await getOrCreateProfile(currentUser);
       if (profileRequestIdRef.current === currentReqId) {
         setProfile(refreshed);
@@ -274,6 +275,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (!currentUser) return;
     const currentReqId = ++profileRequestIdRef.current;
     try {
+      const { repairProfile: apiRepairProfile } = await import('../../services/auth/profileService');
       const repaired = await apiRepairProfile(currentUser);
       if (profileRequestIdRef.current === currentReqId) {
         setProfile(repaired);
@@ -289,6 +291,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return { profile: null, error: 'Cannot update profile: not signed in' };
       }
 
+      const { updateProfile: apiUpdateProfile } = await import('../../services/auth/profileService');
       const result = await apiUpdateProfile(user.id, updates);
       if (result.profile) {
         setProfile(result.profile);

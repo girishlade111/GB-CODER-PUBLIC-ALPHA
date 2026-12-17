@@ -551,8 +551,15 @@ async function readZipEntryBytesBounded(
     const chunks: Uint8Array[] = [];
     let total = 0;
     let settled = false;
-    const stream = entry.internalStream('uint8array');
-    stream.on('data', (chunk: Uint8Array) => {
+    const stream = (entry as unknown as {
+      internalStream: (type: 'uint8array') => {
+        on: (event: string, cb: (...args: unknown[]) => void) => unknown;
+        resume: () => void;
+        pause?: () => void;
+      };
+    }).internalStream('uint8array');
+    stream.on('data', (arg: unknown) => {
+      const chunk = arg as Uint8Array;
       if (settled) return;
       total += chunk.byteLength;
       if (total > remainingBudgetBytes) {

@@ -299,6 +299,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpeg,jpg}'],
+        globIgnores: ['**/gbcoder-logo*.png', '**/sitemap.xml'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -345,6 +346,9 @@ export default defineConfig({
               expiration: {
                 maxEntries: 100,
                 maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
               },
             },
           },
@@ -447,7 +451,7 @@ export default defineConfig({
              * Left unbucketed, Rollup derives the chunk from the dynamic import
              * boundary and keeps the shared helper somewhere neutral.
              */
-            if (id.includes('diff') || id.includes('react-diff-viewer')) {
+            if (id.includes('react-diff-viewer')) {
               return 'diff-tools';
             }
             if (id.includes('xterm')) {

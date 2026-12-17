@@ -20,7 +20,6 @@ import {
   ProjectType,
   languageForPath,
 } from '../../types/files';
-import { createZipBlob, downloadBlob, sanitizeProjectName } from '../projectArchiveService';
 import { Snapshot, snapshotService } from '../snapshotService';
 import {
   ProjectRecord,
@@ -494,10 +493,11 @@ export const buildPortableStaticEditorBackup = (
   };
 };
 
-export const downloadPortableStaticEditorBackup = (
+export const downloadPortableStaticEditorBackup = async (
   record: ProjectRecord,
   files: ProjectFile[],
-): void => {
+): Promise<void> => {
+  const { downloadBlob, sanitizeProjectName } = await import('../projectArchiveService');
   const payload = buildPortableStaticEditorBackup(record, files);
   const json = JSON.stringify(payload, null, 2);
   const baseName = sanitizeProjectName(record.name);
@@ -508,6 +508,7 @@ export const exportLegacyProjectZipBlob = async (
   record: ProjectRecord,
   files: ProjectFile[],
 ): Promise<Blob> => {
+  const { createZipBlob } = await import('../projectArchiveService');
   return createZipBlob(
     {
       projectType: record.projectType,
@@ -522,6 +523,7 @@ export const downloadLegacyProjectZip = async (
   record: ProjectRecord,
   files: ProjectFile[],
 ): Promise<void> => {
+  const { downloadBlob, sanitizeProjectName } = await import('../projectArchiveService');
   const blob = await exportLegacyProjectZipBlob(record, files);
   const baseName = sanitizeProjectName(record.name);
   downloadBlob(blob, `${baseName}-static.zip`);

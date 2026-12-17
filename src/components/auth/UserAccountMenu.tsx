@@ -11,7 +11,7 @@
  * - Accessibility: Keyboard navigation, click outside, ESC key dismiss, ARIA states.
  * - Design System: Zero emoji, pure Lucide icons, strict contrast, no external slop.
  */
-import React, { useState, useRef, useEffect } from 'react';
+import React, { Suspense, useState, useRef, useEffect } from 'react';
 import {
   Github,
   User,
@@ -282,10 +282,12 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
 
       {/* Profile Modal */}
       {showProfileModal && (
-        <UserProfileModal
-          isOpen={showProfileModal}
-          onClose={() => setShowProfileModal(false)}
-        />
+        <Suspense fallback={null}>
+          <UserProfileModal
+            isOpen={showProfileModal}
+            onClose={() => setShowProfileModal(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

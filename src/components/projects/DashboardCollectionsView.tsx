@@ -77,7 +77,7 @@ import {
   VscSelect,
 } from '../ui/vscPrimitives';
 import { LocalProjectCardItem } from './ProjectCardItem';
-import { FRAMEWORK_DISPLAY_LABEL, renderProjectTypeIcon } from './dashboardTemplatesCatalog';
+import { FRAMEWORK_DISPLAY_LABEL, renderProjectTypeIcon } from './dashboardTemplatesSummary';
 import {
   AddProjectsToCollectionDialog,
   CollectionEditorDialog,

@@ -22,7 +22,7 @@ import type { ProjectRecord } from '../../services/projects/projectDatabase';
 import type { CloudProjectRecord } from '../../services/projects/cloudProjectService';
 import { isLegacyPlainProject } from '../../services/projects/legacyProjectMigration';
 import { VscBadge, VscCard } from '../ui/vscPrimitives';
-import { FRAMEWORK_DISPLAY_LABEL, renderProjectTypeIcon } from './dashboardTemplatesCatalog';
+import { FRAMEWORK_DISPLAY_LABEL, renderProjectTypeIcon } from './dashboardTemplatesSummary';
 
 const formatRelativeTimestamp = (timestamp: number): string => {
   const elapsed = Date.now() - timestamp;
