@@ -542,9 +542,11 @@ export const readRateLimitStatus = async (
   token?: string,
 ): Promise<{ limit: number; remaining: number; resetAt: number } | null> => {
   try {
-    const response = await fetch(`${API_BASE}/rate_limit`, {
-      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` },
-    });
+    const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
+    if (token && token !== GITHUB_APP_TOKEN_SENTINEL) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const response = await fetch(`${API_BASE}/rate_limit`, { headers });
     if (!response.ok) return null;
     const body = (await response.json()) as { resources?: { core?: { limit: number; remaining: number; reset: number } } };
     const core = body.resources?.core;

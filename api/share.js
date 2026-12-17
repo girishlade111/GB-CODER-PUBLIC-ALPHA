@@ -11,15 +11,9 @@ const MAX_PAYLOAD_BYTES = 6 * 1024 * 1024
 module.exports = async (req, res) => {
   const { clientIp } = require('./_client-ip')
 
-  // CORS headers first.
-  //
-  // `*` is deliberate: a share link is meant to be creatable from anywhere, and
-  // nothing here reads authenticated state. The write is unauthenticated, which is
-  // why the rate limit below and the size caps further down are load-bearing
-  // rather than optional.
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+    const { applyCorsHeaders } = require('./_lib/cors.cjs')
+    applyCorsHeaders(req, res, { methods: 'POST, OPTIONS', headers: 'Content-Type' })
+    res.setHeader('Cache-Control', 'no-store')
   if (req.method === 'OPTIONS') { res.status(200).end(); return }
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
@@ -52,7 +46,14 @@ module.exports = async (req, res) => {
       body = JSON.parse(Buffer.concat(chunks).toString())
     }
 
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return res.status(400).json({ error: 'Invalid share payload.' })
+    }
+
     const { html = '', css = '', javascript = '' } = body
+    if (typeof html !== 'string' || typeof css !== 'string' || typeof javascript !== 'string') {
+      return res.status(400).json({ error: 'Share payload fields must be strings.' })
+    }
 
     // Validate: at least one panel must have content
     if (!html.trim() && !css.trim() && !javascript.trim()) {
@@ -96,11 +97,14 @@ module.exports = async (req, res) => {
     // which off Vercel let a caller mint a fresh bucket per request by varying it.
     const ip = clientIp(req)
     const rateLimitKey = `ratelimit:share:${ip}`
-    const currentCount = await redis.get(rateLimitKey)
-    
-    if (currentCount && parseInt(currentCount) >= 10) {
-      return res.status(429).json({ 
-        error: 'Too many shares. Try again in an hour.' 
+    const nextCount = await redis.incr(rateLimitKey)
+    if (nextCount === 1) {
+      await redis.expire(rateLimitKey, 3600)
+    }
+
+    if (nextCount > 10) {
+      return res.status(429).json({
+        error: 'Too many shares. Try again in an hour.',
       })
     }
 
@@ -110,9 +114,6 @@ module.exports = async (req, res) => {
       JSON.stringify({ html, css, javascript, createdAt: Date.now() }),
       { ex: 2592000 }
     )
-
-    // Increment rate limit counter
-    await redis.set(rateLimitKey, (parseInt(currentCount || '0') + 1).toString(), { ex: 3600 })
 
     return res.status(200).json({
       id: shortId,

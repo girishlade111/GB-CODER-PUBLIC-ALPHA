@@ -277,6 +277,28 @@ export class WorkspaceAdapter {
       };
     }
 
+    if (isRegex && trimmed.length > 200) {
+      return {
+        success: false,
+        error: 'Regular expression pattern exceeds 200 character safety limit.',
+        errorCode: 'INVALID_ARGUMENTS',
+      };
+    }
+
+    // Reject obvious nested quantifiers / catastrophic backtracking constructs (ReDoS guard)
+    if (
+      isRegex &&
+      (/\([^)]*[+*][^)]*\)\s*[+*{]/.test(trimmed) ||
+        /\([^)]*\|[^)]*\)\s*[+*{]/.test(trimmed) ||
+        /(\.\*|\.\+).*(\.\*|\.\+)/.test(trimmed))
+    ) {
+      return {
+        success: false,
+        error: 'Unsafe regular expression pattern rejected to prevent catastrophic backtracking.',
+        errorCode: 'INVALID_ARGUMENTS',
+      };
+    }
+
     let searchRegex: RegExp;
     try {
       searchRegex = isRegex ? new RegExp(trimmed, 'i') : new RegExp(trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');

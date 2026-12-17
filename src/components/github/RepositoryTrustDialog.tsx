@@ -139,9 +139,14 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
                 variant={incompleteImport ? 'secondary' : 'primary'}
                 size="sm"
                 loading={isSubmitting}
-                disabled={isSubmitting}
+                disabled={isSubmitting || incompleteImport}
                 onClick={onTrustAndRun}
                 icon={<Play className="h-3.5 w-3.5" aria-hidden />}
+                title={
+                  incompleteImport
+                    ? 'Execution is disabled for incomplete repository imports.'
+                    : undefined
+                }
                 data-testid="trust-dialog-trust-and-run"
               >
                 Trust &amp; Run

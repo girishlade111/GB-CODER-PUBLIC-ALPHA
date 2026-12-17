@@ -526,6 +526,7 @@ serve(async (req: Request) => {
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body || undefined,
+      redirect: 'manual',
       signal: AbortSignal.timeout(15000),
     });
 

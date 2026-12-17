@@ -376,7 +376,7 @@ export const NativeRuntimePreview: React.FC<NativeRuntimePreviewProps> = ({
             <iframe
               ref={iframeRef}
               title="Sandboxed native preview"
-              srcDoc={res.html}
+              srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; script-src 'unsafe-inline'; form-action 'none';">${res.html}`}
               sandbox="allow-scripts allow-forms"
               style={{
                 width:

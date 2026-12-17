@@ -119,8 +119,15 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
             : (input instanceof URL ? input.href : (input && input.url) || 'unknown');
           return Promise.reject(new Error('Sandbox network policy blocked outbound fetch to: ' + String(target).slice(0, 120)));
         }
-        const safeInit = init ? { ...init, credentials: 'omit' } : { credentials: 'omit' };
-        return __origFetch__(input, safeInit);
+        const safeInit = init
+          ? { ...init, credentials: 'omit', redirect: 'manual' }
+          : { credentials: 'omit', redirect: 'manual' };
+        return __origFetch__(input, safeInit).then((resp) => {
+          if (resp && (resp.type === 'opaqueredirect' || (resp.status >= 300 && resp.status < 400))) {
+            throw new Error('Sandbox network policy blocked outbound HTTP redirect.');
+          }
+          return resp;
+        });
       };
       try {
         Object.defineProperty(self, 'fetch', {

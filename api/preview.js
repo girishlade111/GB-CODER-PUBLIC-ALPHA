@@ -209,8 +209,10 @@ async function handlePublicGitHubArchive(req, res) {
   }
 }
 
+const { applyCorsHeaders } = require('./_lib/cors.cjs')
+
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*')
+  applyCorsHeaders(req, res, { methods: 'GET, OPTIONS', headers: 'Content-Type' })
 
   if (req.method === 'OPTIONS') { res.status(200).end(); return }
 
@@ -231,7 +233,7 @@ module.exports = async (req, res) => {
     })
 
     const { id } = req.query
-    if (!id || id.length !== 8) {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{8}$/.test(id)) {
       if (wantsStatusHtml(req)) return sendStatusPage(res, 400)
       return res.status(400).json({ error: 'Invalid preview ID' })
     }

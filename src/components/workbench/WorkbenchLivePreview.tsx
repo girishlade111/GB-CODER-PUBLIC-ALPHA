@@ -9,7 +9,7 @@ import {
   ProjectStartupStage,
   WebContainerRuntimeError,
 } from '../../services/webcontainer/webcontainerService';
-import { evaluatePreviewProvenance } from '../../services/webcontainer/previewProvenance';
+import { evaluatePreviewProvenance, getPreviewIframeAttributes } from '../../services/webcontainer/previewProvenance';
 import type { ProjectFile } from '../../types/files';
 import type {
   NativeExecutionRequest,
@@ -390,24 +390,23 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                   : ''
               }`}
             >
-              <iframe
-                key={previewProvenance?.requiresUnsandboxedServiceWorker ? 'wc-isolated' : 'sandboxed'}
-                ref={previewIframeRef}
-                src={safePreviewUrl}
-                title="Simple Browser preview"
-                onLoad={onIframeLoad}
-                onError={onIframeError}
-                className="min-h-0 flex-1 border-0 bg-white"
-                allow={previewProvenance?.isIsolatedRuntime ? 'cross-origin-isolated' : undefined}
-                sandbox={
-                  previewProvenance?.requiresUnsandboxedServiceWorker
-                    ? undefined
-                    : previewProvenance?.isIsolatedRuntime
-                    ? 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads'
-                    : 'allow-scripts allow-forms allow-modals allow-downloads'
-                }
-                data-testid="preview-iframe"
-              />
+              {(() => {
+                const iframeAttrs = getPreviewIframeAttributes(previewProvenance);
+                return (
+                  <iframe
+                    key={iframeAttrs.key}
+                    ref={previewIframeRef}
+                    src={safePreviewUrl}
+                    title="Simple Browser preview"
+                    onLoad={onIframeLoad}
+                    onError={onIframeError}
+                    className="min-h-0 flex-1 border-0 bg-white"
+                    allow={iframeAttrs.allow}
+                    sandbox={iframeAttrs.sandbox}
+                    data-testid="preview-iframe"
+                  />
+                );
+              })()}
             </div>
             {effectivePreviewError && (
               <div className="absolute top-2 inset-x-4 z-20 flex items-center justify-between gap-2 rounded-[2px] bg-[#252526] border border-[#f14c4c] px-3 py-1.5 text-xs text-[#f14c4c] shadow-lg">

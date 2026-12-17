@@ -36,7 +36,11 @@ import {
 } from '../../services/auth/profileService';
 import { isSupabaseConfigured, getSupabaseClient } from '../../services/auth/supabaseClient';
 import { hydrateThemeFromCloud, registerCloudThemeWriter } from '../../hooks/useTheme';
-import { clearAccountBrowserCache } from '../../services/import/githubBrowserService';
+const clearAccountBrowserCacheDeferred = () => {
+  void import('../../services/import/githubBrowserService')
+    .then(({ clearAccountBrowserCache }) => clearAccountBrowserCache())
+    .catch(() => {});
+};
 
 export type AuthStatus =
   | 'initializing'
@@ -122,11 +126,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
         if (newSession?.user) {
+          const prevId = userRef.current?.id;
+          if (prevId && prevId !== newSession.user.id) {
+            clearAccountBrowserCacheDeferred();
+          }
           setSession(newSession);
           setUser(newSession.user);
           setStatus('authenticated');
           setError(null);
         } else {
+          clearAccountBrowserCacheDeferred();
           profileRequestIdRef.current += 1;
           setSession(null);
           setUser(null);
@@ -141,7 +150,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           }
         }
       } else if (event === 'SIGNED_OUT') {
-        clearAccountBrowserCache();
+        clearAccountBrowserCacheDeferred();
         profileRequestIdRef.current += 1;
         setSession(null);
         setUser(null);
@@ -229,7 +238,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
     setError(null);
-    clearAccountBrowserCache();
+    clearAccountBrowserCacheDeferred();
     profileRequestIdRef.current += 1;
     setSession(null);
     setUser(null);

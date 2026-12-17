@@ -717,10 +717,10 @@ const MAX_BODY_LEN = 180_000;
 
 // ─── Handler ──────────────────────────────────────────────────────────────────
 
+const { applyCorsHeaders } = require('./_lib/cors.cjs');
+
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  applyCorsHeaders(req, res, { methods: 'POST, OPTIONS', headers: 'Content-Type' });
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();

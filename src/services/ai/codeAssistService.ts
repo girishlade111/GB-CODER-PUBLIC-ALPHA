@@ -63,23 +63,13 @@ class CodeAssistServiceBridge {
   public async submitPrompt(
     prompt: string,
     project: MultiFileProject,
-    onApplyFileUpdates?: (files: Array<{ path: string; content: string }>) => void,
+    _onApplyFileUpdates?: (files: Array<{ path: string; content: string }>) => void,
     activePath?: string | null
   ): Promise<void> {
     const effectiveId = (project as { id?: string }).id || 'default';
     assistAgentService.setProject(effectiveId);
+    // Proposed edits remain staged in assistAgentService for explicit user diff approval.
     await assistAgentService.submitPrompt(prompt, project, activePath);
-
-    // If caller requested automatic apply for legacy behavior
-    if (onApplyFileUpdates) {
-      const activeSession = assistAgentService.getActiveSession();
-      const lastMsg = activeSession.messages[activeSession.messages.length - 1];
-      if (lastMsg?.proposedEdits && lastMsg.proposedEdits.length > 0) {
-        onApplyFileUpdates(
-          lastMsg.proposedEdits.map((e) => ({ path: e.path, content: e.newContent }))
-        );
-      }
-    }
   }
 }
 

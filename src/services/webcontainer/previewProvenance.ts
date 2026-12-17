@@ -143,9 +143,8 @@ export function evaluatePreviewProvenance(
   const originRegistered = registered.has(parsed.origin);
   const isolatedHost = isKnownWebContainerHost(parsed.hostname);
 
-  // If registered origins are explicitly tracked and this URL is neither in the
-  // registered set nor a WebContainer origin, treat it as untrusted/unverified.
-  if (registered.size > 0 && !originRegistered) {
+  // Fail closed: preview URL must match an active registered runtime origin.
+  if (!originRegistered) {
     return {
       allowed: false,
       isIsolatedRuntime: false,
@@ -155,12 +154,39 @@ export function evaluatePreviewProvenance(
     };
   }
 
-  const isIsolatedRuntime = originRegistered && (isolatedHost || loopback);
+  const isIsolatedRuntime = isolatedHost || loopback;
 
   return {
     allowed: true,
     isIsolatedRuntime,
-    requiresUnsandboxedServiceWorker: originRegistered && isolatedHost,
+    requiresUnsandboxedServiceWorker: isolatedHost,
     origin: parsed.origin,
+  };
+}
+
+export function getPreviewIframeAttributes(provenance: PreviewProvenanceResult | null | undefined): {
+  allow?: string;
+  sandbox?: string;
+  key: string;
+} {
+  if (!provenance || !provenance.allowed) {
+    return {
+      key: 'blocked',
+      sandbox: 'allow-scripts',
+    };
+  }
+  if (provenance.requiresUnsandboxedServiceWorker) {
+    return {
+      key: 'wc-isolated',
+      allow: provenance.isIsolatedRuntime ? 'cross-origin-isolated' : undefined,
+      sandbox: undefined,
+    };
+  }
+  return {
+    key: 'sandboxed',
+    allow: provenance.isIsolatedRuntime ? 'cross-origin-isolated' : undefined,
+    sandbox: provenance.isIsolatedRuntime
+      ? 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads'
+      : 'allow-scripts allow-forms allow-modals allow-downloads',
   };
 }

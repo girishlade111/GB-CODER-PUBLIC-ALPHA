@@ -36,6 +36,10 @@ import {
   validateWorkspacePath,
 } from '../../utils/workspaceCoordination';
 import { useTheme } from '../../hooks/useTheme';
+import {
+  evaluatePreviewProvenance,
+  getPreviewIframeAttributes,
+} from '../../services/webcontainer/previewProvenance';
 import { MultiFileProject, ProjectFile } from '../../types/files';
 import { carriesFiles, collectTransfer } from '../../utils/dropTransfer';
 import {
@@ -574,15 +578,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      const session =
-        (options.sessionId ? terminalSessionManager.getSession(options.sessionId) : undefined) ??
-        (await terminalSessionManager.getOrCreateSession(container, {
-          title: 'Terminal 1',
-          projectId: targetProjectId,
-          epoch: webcontainerService.getSessionEpoch(),
-        }));
-      if (isCancelled()) return;
-
       const trustPolicy = evaluateProjectTrust(targetProjectId, files);
       if (!trustPolicy.canAutoInstall || !trustPolicy.canAutoStart) {
         webcontainerService.setStartupStage('runtime_ready');
@@ -591,6 +586,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
         return;
       }
+
+      const session =
+        (options.sessionId ? terminalSessionManager.getSession(options.sessionId) : undefined) ??
+        (await terminalSessionManager.getOrCreateSession(container, {
+          title: 'Terminal 1',
+          projectId: targetProjectId,
+          epoch: webcontainerService.getSessionEpoch(),
+        }));
+      if (isCancelled()) return;
 
       const hasPackageJson = webcontainerService.hasNpmManifest(
         files,
@@ -3048,25 +3052,50 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             </div>
           </header>
 
-          {activePreview?.url ? (
-            <iframe
-              ref={fullscreenIframeRef}
-              src={activePreview.url}
-              title="Fullscreen live preview"
-              onLoad={handleIframeLoad}
-              onError={handleIframeError}
-              className="h-full w-full border-0 bg-white"
-              allow="cross-origin-isolated"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
-              data-testid="fullscreen-preview-iframe"
-            />
-          ) : (
-            <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-[#858585]">
-              <div className="h-8 w-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin mb-4" />
-              <p className="text-sm font-semibold text-white">Starting development server...</p>
-              <p className="text-xs text-[#858585] mt-1">Live preview will appear as soon as the port opens.</p>
-            </div>
-          )}
+          {(() => {
+            const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+            const fullscreenProvenance = activePreview?.url
+              ? evaluatePreviewProvenance(
+                  activePreview.url,
+                  webcontainerService.getVerifiedPreviewOrigins(),
+                  hostOrigin,
+                )
+              : null;
+            if (activePreview?.url && fullscreenProvenance?.allowed) {
+              const iframeAttrs = getPreviewIframeAttributes(fullscreenProvenance);
+              return (
+                <iframe
+                  key={iframeAttrs.key}
+                  ref={fullscreenIframeRef}
+                  src={activePreview.url}
+                  title="Fullscreen live preview"
+                  onLoad={handleIframeLoad}
+                  onError={handleIframeError}
+                  className="h-full w-full border-0 bg-white"
+                  allow={iframeAttrs.allow}
+                  sandbox={iframeAttrs.sandbox}
+                  data-testid="fullscreen-preview-iframe"
+                />
+              );
+            }
+            if (activePreview?.url && fullscreenProvenance && !fullscreenProvenance.allowed) {
+              return (
+                <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-[#858585]">
+                  <p className="text-sm font-semibold text-white">Preview blocked by security policy</p>
+                  <p className="text-xs text-[#858585] mt-1">
+                    {fullscreenProvenance.reason || 'Unverified preview origin.'}
+                  </p>
+                </div>
+              );
+            }
+            return (
+              <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-[#858585]">
+                <div className="h-8 w-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin mb-4" />
+                <p className="text-sm font-semibold text-white">Starting development server...</p>
+                <p className="text-xs text-[#858585] mt-1">Live preview will appear as soon as the port opens.</p>
+              </div>
+            );
+          })()}
         </div>
       )}
 

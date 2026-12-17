@@ -2981,6 +2981,13 @@ class WebContainerManager {
     kill: () => void;
     disconnect: () => void;
   }> {
+    const trustCheck = runtimeTrustRegistry.canExecute(this.activeProjectId);
+    if (!trustCheck.allowed) {
+      throw new Error(
+        trustCheck.reason ||
+          'Execution blocked: approve "Trust & Run" before opening an interactive shell.',
+      );
+    }
     const generation = this.runtimeGeneration;
     // 1. If not forcing a restart, check if an existing shell is active and healthy
     if (!options.forceRestart && this.shellProcess && this.shellWriter) {

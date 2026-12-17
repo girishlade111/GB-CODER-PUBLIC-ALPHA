@@ -15,7 +15,11 @@ import {
   livePreviewChannel,
   LivePreviewPayload,
 } from '../../services/preview/livePreviewChannel';
-import { isSafePreviewUrl } from '../../services/webcontainer/previewProvenance';
+import {
+  isKnownWebContainerHost,
+  isLoopbackUrl,
+  isSafePreviewUrl,
+} from '../../services/webcontainer/previewProvenance';
 import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../../services/consoleBridge';
 
 type DeviceWidth = '100%' | '1440px' | '768px' | '375px';
@@ -28,13 +32,24 @@ export const LivePreviewPopoutPage: React.FC = () => {
       const urlParam = params.get('url');
       const portParam = params.get('port');
       if (urlParam) {
-        return {
-          type: 'dev_server',
-          url: urlParam,
-          port: portParam ? parseInt(portParam, 10) : 5173,
-          label: `Port ${portParam || 5173}`,
-          timestamp: Date.now(),
-        };
+        try {
+          const parsed = new URL(urlParam.trim());
+          const hostOrigin = window.location.origin;
+          if (
+            isSafePreviewUrl(urlParam, hostOrigin) &&
+            (isKnownWebContainerHost(parsed.hostname) || isLoopbackUrl(parsed))
+          ) {
+            return {
+              type: 'dev_server',
+              url: urlParam.trim(),
+              port: portParam ? parseInt(portParam, 10) : 5173,
+              label: `Port ${portParam || 5173}`,
+              timestamp: Date.now(),
+            };
+          }
+        } catch {
+          // Ignore malformed/untrusted query URL
+        }
       }
     }
     return livePreviewChannel.getCurrentState();

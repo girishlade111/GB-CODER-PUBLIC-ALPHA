@@ -213,14 +213,20 @@ class PreviewReloadService {
         // Ignored in runtimes where port2 starts automatically
       }
 
-      // Post message to the iframe
+      // Post message to the iframe using its verified origin
       try {
+        const targetOrigin = new URL(iframe.src).origin;
+        if (!targetOrigin || targetOrigin === 'null') {
+          cleanup();
+          resolve(false);
+          return;
+        }
         iframe.contentWindow.postMessage(
           {
             type: 'LOCALSERVICE_RELOAD_WINDOW',
             callback: port1,
           },
-          '*',
+          targetOrigin,
           [port1],
         );
       } catch {

@@ -588,28 +588,29 @@ serve(async (req: Request) => {
         });
       }
 
-      // Read token to revoke grant with GitHub
-      const { data: authRecord } = await serviceClient
+      // Read all tokens for user to revoke every active grant with GitHub
+      const { data: authRecords } = await serviceClient
         .from('github_app_authorizations')
         .select('*')
-        .eq('user_id', user.id)
-        .maybeSingle();
+        .eq('user_id', user.id);
 
-      if (authRecord && env.githubAppClientId && env.githubAppClientSecret) {
-        try {
-          const token = await decryptToken(authRecord.access_token_encrypted, env.githubAppEncryptionKey);
-          await fetch(`https://api.github.com/applications/${env.githubAppClientId}/grant`, {
-            method: 'DELETE',
-            headers: {
-              Accept: 'application/vnd.github.v3+json',
-              Authorization: `Basic ${btoa(`${env.githubAppClientId}:${env.githubAppClientSecret}`)}`,
-              'Content-Type': 'application/json',
-              'User-Agent': 'GB-Coder-App',
-            },
-            body: JSON.stringify({ access_token: token }),
-          });
-        } catch {
-          // Continue deletion even if remote revocation fails
+      if (authRecords && authRecords.length > 0 && env.githubAppClientId && env.githubAppClientSecret) {
+        for (const authRecord of authRecords) {
+          try {
+            const token = await decryptToken(authRecord.access_token_encrypted, env.githubAppEncryptionKey);
+            await fetch(`https://api.github.com/applications/${env.githubAppClientId}/grant`, {
+              method: 'DELETE',
+              headers: {
+                Accept: 'application/vnd.github.v3+json',
+                Authorization: `Basic ${btoa(`${env.githubAppClientId}:${env.githubAppClientSecret}`)}`,
+                'Content-Type': 'application/json',
+                'User-Agent': 'GB-Coder-App',
+              },
+              body: JSON.stringify({ access_token: token }),
+            });
+          } catch {
+            // Continue revoking remaining grants & deleting records
+          }
         }
       }
 
