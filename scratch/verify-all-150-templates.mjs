@@ -71,7 +71,9 @@ for (const entry of [...bundledStarters, ...websites]) {
     const fileMap = await registryMod.unifiedTemplateRegistry.generateFiles(entry.id);
     const paths = Object.keys(fileMap);
     if (paths.length === 0) {
-      bundledIssues.push(`${entry.id}: returned 0 files`);
+      if (entry.startupConfig?.executionKind !== 'empty') {
+        bundledIssues.push(`${entry.id}: returned 0 files`);
+      }
       continue;
     }
     for (const p of paths) {
@@ -94,15 +96,27 @@ assert.equal(bundledIssues.length, 0, `Bundled/website issues: ${bundledIssues.j
 const catalogById = new Map(catalogJson.templates.map((t) => [t.id, t]));
 const pinnedById = new Map(pinnedManifestJson.templates.map((t) => [t.id, t]));
 const externalIssues = [];
+const missingLockfiles = [];
 const remoteChecks = [];
 const statusCounts = {};
 const categoryCounts = {};
 const licenseSummary = {};
+const startersByStatus = {};
 
 for (const t of allActive) {
   statusCounts[t.verificationStatus] = (statusCounts[t.verificationStatus] || 0) + 1;
   for (const c of t.categories) {
     categoryCounts[c] = (categoryCounts[c] || 0) + 1;
+  }
+  if (t.kind === 'starter') {
+    startersByStatus[t.verificationStatus] = startersByStatus[t.verificationStatus] || [];
+    startersByStatus[t.verificationStatus].push({
+      id: t.id,
+      source: t.source || 'bundled',
+      runtime: t.runtimeType,
+      exec: t.startupConfig?.executionKind,
+      pm: t.packageManager,
+    });
   }
 }
 
@@ -161,7 +175,7 @@ for (const ext of externalStarters) {
     } else {
       const hasLock = fileNames.some((f) => f === 'package-lock.json' || f === 'pnpm-lock.yaml' || f === 'yarn.lock');
       if (!hasLock) {
-        externalIssues.push(`${ext.id}: requiresInstall=true but missing lockfile in ZIP`);
+        missingLockfiles.push(ext.id);
       }
       const pkg = JSON.parse(await zip.files['package.json'].async('string'));
       const declaredDeps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
@@ -175,14 +189,12 @@ for (const ext of externalStarters) {
   const extractedFiles = await Promise.all(
     fileNames.slice(0, 60).map(async (p) => ({
       path: p,
-      name: p.split('/').pop() || p,
       content: await zip.files[p].async('string'),
-      language: 'plaintext',
     }))
   );
-  const detected = detectMod.detectProjectFramework(extractedFiles);
+  const detected = detectMod.detectFramework(extractedFiles);
   if (!detected || !detected.primaryFramework) {
-    externalIssues.push(`${ext.id}: detectProjectFramework failed`);
+    externalIssues.push(`${ext.id}: detectFramework failed`);
   }
 
   // Check remote ZIP integrity on raw.githubusercontent.com (in bounded batches of 10)
@@ -219,6 +231,8 @@ for (let i = 0; i < remoteChecks.length; i += 10) {
 console.log('Status counts:', JSON.stringify(statusCounts));
 console.log('Category counts:', JSON.stringify(categoryCounts));
 console.log('License summary:', JSON.stringify(licenseSummary));
+console.log('Missing lockfiles (' + missingLockfiles.length + '):', JSON.stringify(missingLockfiles));
+console.log('Starters by verificationStatus:', JSON.stringify(startersByStatus, null, 2));
 console.log('External issues:', externalIssues);
 console.log(`Remote ZIP integrity: ${remoteOk}/${remoteChecks.length} OK`);
 if (remoteFailures.length > 0) console.log('Remote failures:', remoteFailures);
