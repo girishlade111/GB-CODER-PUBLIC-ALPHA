@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Sliders,
   Cloud,
+  AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FileTreeView, { FileTreeViewHandle } from './FileTreeView';
@@ -3403,6 +3404,38 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                   ...prev.bottomPanel,
                   visible: prev.bottomPanel.visible && prev.bottomPanel.activeViewId === 'terminal' ? false : true,
                   activeViewId: 'terminal',
+                },
+              }));
+            },
+          },
+          {
+            id: 'workbench.actions.view.problems',
+            title: 'View: Show Problems',
+            section: 'View',
+            icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
+            perform: () => {
+              setWorkbenchLayout((prev) => ({
+                ...prev,
+                bottomPanel: {
+                  ...prev.bottomPanel,
+                  visible: true,
+                  activeViewId: 'problems',
+                },
+              }));
+            },
+          },
+          {
+            id: 'workbench.action.output.toggleOutput',
+            title: 'View: Show Output',
+            section: 'View',
+            icon: <TerminalSquare className="w-4 h-4 text-slate-300" />,
+            perform: () => {
+              setWorkbenchLayout((prev) => ({
+                ...prev,
+                bottomPanel: {
+                  ...prev.bottomPanel,
+                  visible: true,
+                  activeViewId: 'output',
                 },
               }));
             },

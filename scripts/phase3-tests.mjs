@@ -651,15 +651,19 @@ describe('GB Coder Phase 3 — GitHub Repository Integration & Private Cloud Sto
 
     test('S08 — ProjectDashboard provides dual tabs: Local Projects and Private Cloud', () => {
       const code = readFileSync(join(cwd, 'src/components/projects/ProjectDashboard.tsx'), 'utf8');
+      const cardCode = readFileSync(join(cwd, 'src/components/projects/ProjectCardItem.tsx'), 'utf8');
       assert.ok(code.includes('data-testid="tab-local-projects"'), 'Must have local projects tab');
       assert.ok(code.includes('data-testid="tab-cloud-projects"'), 'Must have cloud projects tab');
-      assert.ok(code.includes('dashboard-save-cloud-btn-'), 'Must have Save to Cloud action on local cards');
-      assert.ok(code.includes('Open in IDE'), 'Must have Open in IDE action on cloud cards');
+      assert.ok(cardCode.includes('dashboard-save-cloud-btn-'), 'Must have Save to Cloud action on local cards');
+      assert.ok(cardCode.includes('Open in IDE'), 'Must have Open in IDE action on cloud cards');
     });
 
     test('S09 — Guest mode displays auth prompt for cloud projects without crashing', () => {
       const code = readFileSync(join(cwd, 'src/components/projects/ProjectDashboard.tsx'), 'utf8');
-      assert.ok(code.includes('data-testid="cloud-auth-prompt"'));
+      assert.ok(
+        code.includes('data-testid="cloud-auth-prompt"') || code.includes('testId="cloud-auth-prompt"'),
+        'Must render cloud-auth-prompt testId',
+      );
       assert.ok(code.includes('Sign in with your GitHub account'));
     });
   });
@@ -684,9 +688,9 @@ describe('GB Coder Phase 3 — GitHub Repository Integration & Private Cloud Sto
         'utf8',
       );
       assert.ok(code.includes('data-testid="github-repo-list"'));
-      assert.ok(code.includes("setFilterType('all')"));
-      assert.ok(code.includes("setFilterType('public')"));
-      assert.ok(code.includes("setFilterType('private')"));
+      assert.ok(code.includes("setVisibilityFilter('all')"));
+      assert.ok(code.includes("visibilityFilter === 'public'"));
+      assert.ok(code.includes("visibilityFilter === 'private'"));
     });
 
     test('G03 — GitHubRepoBrowserModal supports dynamic branch selection', () => {
@@ -695,19 +699,24 @@ describe('GB Coder Phase 3 — GitHub Repository Integration & Private Cloud Sto
         'utf8',
       );
       assert.ok(code.includes('id="github-branch-select"'));
-      assert.ok(code.includes('listBranches'));
-      assert.ok(code.includes('selectedBranch'));
+      assert.ok(code.includes('listRepositoryRefs'));
+      assert.ok(code.includes('selectedRef'));
     });
 
     test('G04 — GitHubRepoBrowserModal supports dual import destinations (Local vs Cloud)', () => {
-      const code = readFileSync(
+      const modalCode = readFileSync(
         join(cwd, 'src/components/github/GitHubRepoBrowserModal.tsx'),
         'utf8',
       );
-      assert.ok(code.includes("setImportDestination('local')"));
-      assert.ok(code.includes("setImportDestination('cloud')"));
-      assert.ok(code.includes('createCloudProject'));
-      assert.ok(code.includes('createProject'));
+      const importCode = readFileSync(
+        join(cwd, 'src/services/import/authenticatedGitHubImport.ts'),
+        'utf8',
+      );
+      assert.ok(modalCode.includes("setImportDestination('local')"));
+      assert.ok(modalCode.includes("setImportDestination('cloud')"));
+      assert.ok(modalCode.includes('importAuthenticatedGitHubRepository'));
+      assert.ok(importCode.includes('createCloudProject'));
+      assert.ok(importCode.includes('createProject'));
     });
 
     test('G05 — GitHubCreateRepoModal requires explicit user confirmation checkbox', () => {

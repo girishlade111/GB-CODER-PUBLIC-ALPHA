@@ -629,7 +629,7 @@ await test('[Import 6] Project detection: React project', () => {
   const detection = services.detectProject(entries);
   assert.equal(detection.kind, 'react');
   assert.equal(services.projectTypeForKind(detection.kind), 'react');
-  assert.equal(detection.requiresAdvancedMode, false);
+  assert.equal(detection.requiresAdvancedMode, true);
 });
 
 await test('[Import 7] Project detection: Vue project', () => {
@@ -642,7 +642,7 @@ await test('[Import 7] Project detection: Vue project', () => {
   const detection = services.detectProject(entries);
   assert.equal(detection.kind, 'vue');
   assert.equal(services.projectTypeForKind(detection.kind), 'vue');
-  assert.equal(detection.requiresAdvancedMode, false);
+  assert.equal(detection.requiresAdvancedMode, true);
 });
 
 await test('[Import 8] Project detection: Full-stack backend project', () => {

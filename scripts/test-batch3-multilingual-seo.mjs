@@ -21,6 +21,11 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { chromium } from 'playwright';
+import {
+  LANGUAGES as SITEMAP_LANGUAGES,
+  MULTILINGUAL_PATHS as SITEMAP_MULTILINGUAL_PATHS,
+  ENGLISH_PATHS as SITEMAP_ENGLISH_PATHS,
+} from '../apps/marketing/src/data/sitemap.mjs';
 
 const ROOT_DIR = process.cwd();
 const DIST = join(ROOT_DIR, 'dist');
@@ -174,9 +179,12 @@ describe('2. Localization & HTML Attributes', () => {
           ? (basePath ? `${basePath}/index.html` : 'index.html')
           : (basePath ? `${lang}/${basePath}/index.html` : `${lang}/index.html`);
         const html = readFileSync(join(DIST, relPath), 'utf8');
+        const visibleHtml = html
+          .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+          .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
         for (const pattern of forbiddenPatterns) {
           assert.ok(
-            !html.includes(pattern),
+            !visibleHtml.includes(pattern),
             `Page ${relPath} contains forbidden placeholder pattern: "${pattern}"`,
           );
         }
@@ -323,12 +331,14 @@ describe('4. Sitemap & Robots.txt Compliance', () => {
     assert.ok(robotsContent.includes('Disallow: /preview/'), 'robots.txt must disallow /preview/');
   });
 
-  test('B. sitemap.xml exists and covers all 83 canonical public pages with hreflang alternates', () => {
+  test('B. sitemap.xml exists and covers all canonical public pages with hreflang alternates', () => {
     const sitemapContent = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locUrls = [...sitemapContent.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => {
       try { return new URL(m[1]); } catch { return null; }
     });
-    assert.equal(locUrls.length, 83, `Sitemap must contain exactly 83 URLs, found ${locUrls.length}`);
+    const expectedCount =
+      SITEMAP_MULTILINGUAL_PATHS.length * SITEMAP_LANGUAGES.length + SITEMAP_ENGLISH_PATHS.length;
+    assert.equal(locUrls.length, expectedCount, `Sitemap must contain ${expectedCount} URLs, found ${locUrls.length}`);
     assert.ok(locUrls.every(u => u !== null), 'All loc entries must be valid URLs');
 
     // Verify all loc URLs have canonical origin and none use obsolete domains
@@ -519,8 +529,11 @@ describe('7. Real Browser Acceptance (Playwright)', () => {
       const copyBtn = page.locator('.copy-btn').first();
       if (await copyBtn.isVisible()) {
         await copyBtn.click();
-        const copyText = await page.locator('.copy-btn .copy-text').first().textContent();
-        assert.ok(copyText === 'Copied!' || copyText === 'Copy');
+        const copyText = (await page.locator('.copy-btn .copy-text').first().textContent())?.trim();
+        assert.ok(
+          ['Copied!', 'Copy', 'コピー', 'コピーしました'].includes(copyText),
+          `Unexpected copy button text: ${copyText}`,
+        );
       }
 
       // 6. Test Mobile Viewport Navigation

@@ -390,6 +390,7 @@ await test('[Command Palette] Action inventory contains all 12 required workbenc
 
 await test('[Preview Security & Ports] Truthful server info and sandbox security preserved', async () => {
   const vscodeModeSrc = await fs.readFile('src/components/vscode/VSCodeMode.tsx', 'utf8');
+  const previewSrc = await fs.readFile('src/components/workbench/WorkbenchLivePreview.tsx', 'utf8');
 
   // Verify hardcoded 5173 is removed from the active preview pill
   assert(
@@ -399,7 +400,7 @@ await test('[Preview Security & Ports] Truthful server info and sandbox security
 
   // Verify Back/Forward buttons document cross-origin sandbox isolation
   assert(
-    vscodeModeSrc.includes('Browser history navigation is disabled across container sandbox origin'),
+    previewSrc.includes('Browser history navigation is disabled across container sandbox origin'),
     'Back/Forward buttons must explain container sandbox isolation'
   );
 });

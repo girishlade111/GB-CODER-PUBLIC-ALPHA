@@ -120,7 +120,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
       <div className="flex h-[35px] shrink-0 items-center justify-between border-b border-[#2b2b2b] bg-[#181818] px-2 text-xs">
         {/* Navigation & Refresh */}
         <div className="flex items-center gap-0.5 shrink-0">
-          <Tooltip label="Back" side="bottom">
+          <Tooltip label="Browser history navigation is disabled across container sandbox origin" side="bottom">
             <button
               type="button"
               disabled
@@ -131,7 +131,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               <Codicon name="arrow-left" className="text-[14px]" />
             </button>
           </Tooltip>
-          <Tooltip label="Forward" side="bottom">
+          <Tooltip label="Browser history navigation is disabled across container sandbox origin" side="bottom">
             <button
               type="button"
               disabled
