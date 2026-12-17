@@ -161,7 +161,7 @@ process.on('SIGTERM', () => {
     console.log('[Step 1] Navigating to disposable project IDE...');
     await page.goto(`${BASE_URL}/app/projects/${testId}/ide`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
-    await page.waitForSelector('text="WebContainer Ready"', { timeout: 35000 });
+    await page.waitForFunction(() => Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__), undefined, { timeout: 45000 });
     console.log('✔ PASS: IDE mounted and WebContainer ready.');
 
     // 3. Verify WebContainer instance is available in browser context

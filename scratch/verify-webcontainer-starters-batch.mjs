@@ -32,7 +32,7 @@ function stopServer(proc) {
 
 async function waitForServer(url, timeoutMs = 25000) {
   const start = Date.now();
-  while (Date.now() < start < timeoutMs || Date.now() - start < timeoutMs) {
+  while (Date.now() - start < timeoutMs) {
     try {
       const r = await fetch(`${url}/api/health`);
       if (r.ok) return;
