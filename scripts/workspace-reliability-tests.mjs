@@ -471,7 +471,7 @@ describe('Phase 2.1A — behavior guards (G-tests: green, must stay green)', () 
     const existing = ['src/a.jsx'];
     assert.equal(validateFilePath('', 'react', existing).valid, false);
     assert.equal(validateFilePath('../../evil.js', 'react', existing).valid, false);
-    assert.equal(validateFilePath('notes.txt', 'react', existing).valid, false);
+    assert.equal(validateFilePath('archive.bin', 'react', existing).valid, false);
     assert.equal(validateFilePath('SRC/A.JSX', 'react', existing).valid, false);
     assert.equal(validateFilePath('src/a.jsx', 'react', existing, 'src/a.jsx').valid, true);
     assert.equal(validateFilePath('src/nested/deep/b.tsx', 'react', existing).valid, true);

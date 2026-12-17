@@ -98,7 +98,7 @@ describe('Phase 2.1C — workspace path validation', () => {
   test('C08: traversal, case collision and extensions rejected', () => {
     assert.equal(validateWorkspacePath('../../evil.js', 'react', existing).valid, false);
     assert.equal(validateWorkspacePath('SRC/A.JSX', 'react', existing).valid, false);
-    assert.equal(validateWorkspacePath('notes.txt', 'react', existing).valid, false);
+    assert.equal(validateWorkspacePath('archive.bin', 'react', existing).valid, false);
     const ok = validateWorkspacePath('src/./c.jsx', 'react', existing);
     assert.equal(ok.valid, true);
     assert.equal(ok.path, 'src/c.jsx');
