@@ -493,17 +493,38 @@ console.log(\`
       root['nativescript.config.js'],
   );
 
+  // Frameworks that manage their own Vite/dev config and HTML entry (Slidev, Astro,
+  // Next, Nuxt, VitePress, Docusaurus, Ladle, Quasar, SvelteKit, Angular, Remix, Remotion)
+  // must never receive a synthetic root index.html or vite.config.js (which would override
+  // their CLI port/plugins, e.g. forcing Slidev onto port 5174 strictPort instead of 3030).
+  const hasDedicatedMetaFramework = Boolean(
+    pkgDeps['@slidev/cli'] ||
+      pkgDeps['astro'] ||
+      pkgDeps['next'] ||
+      pkgDeps['nuxt'] ||
+      pkgDeps['vitepress'] ||
+      pkgDeps['@docusaurus/core'] ||
+      pkgDeps['@ladle/react'] ||
+      pkgDeps['@quasar/app-vite'] ||
+      pkgDeps['quasar'] ||
+      pkgDeps['@sveltejs/kit'] ||
+      pkgDeps['@angular/core'] ||
+      pkgDeps['@remix-run/dev'] ||
+      pkgDeps['remotion'],
+  );
+  const skipSyntheticViteScaffold = isNativeScriptProject || hasDedicatedMetaFramework;
+
   // Ensure framework Vite projects have index.html and vite.config.js entry points for Vite dev server
   const isReactProject =
-    !isNativeScriptProject &&
+    !skipSyntheticViteScaffold &&
     (projectType === 'react' ||
       files.some((f) => /\.(jsx|tsx)$/i.test(f.path) || f.content?.includes('react')));
   const isVueProject =
-    !isNativeScriptProject &&
+    !skipSyntheticViteScaffold &&
     (projectType === 'vue' ||
       files.some((f) => /\.vue$/i.test(f.path) || f.content?.includes('vue')));
 
-  if (!isNativeScriptProject && !root['index.html'] && files.length > 0) {
+  if (!skipSyntheticViteScaffold && !root['index.html'] && files.length > 0) {
     if (isReactProject) {
       const match = files.find((f) => /^(src\/)?(main|index)\.(jsx|tsx|js|ts)$/i.test(f.path.replace(/\\/g, '/').replace(/^\/+/, '')));
       let entryFile: string | null = null;
@@ -590,7 +611,7 @@ console.log(\`
     }
   }
 
-  if (!isNativeScriptProject && !root['vite.config.js'] && !root['vite.config.ts'] && files.length > 0) {
+  if (!skipSyntheticViteScaffold && !root['vite.config.js'] && !root['vite.config.ts'] && files.length > 0) {
     if (isReactProject) {
       const hasReactPlugin = Boolean(pkgDeps['@vitejs/plugin-react'] || pkgDeps['@vitejs/plugin-react-swc']);
       if (hasReactPlugin) {

@@ -189,6 +189,19 @@ export const CURATED_CATEGORIES: CuratedCategory[] = [
   },
 ];
 
+const MAX_NPM_CACHE_ENTRIES = 100;
+const NPM_FETCH_TIMEOUT_MS = 8_000;
+
+function setBoundedCache<T>(cache: Map<string, T>, key: string, value: T): void {
+  if (cache.has(key)) cache.delete(key);
+  while (cache.size >= MAX_NPM_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
+
 // In-memory cache for npm search queries
 const searchCache = new Map<string, NpmPackageSummary[]>();
 const downloadsCache = new Map<string, number>();
@@ -213,8 +226,16 @@ export async function searchNpmRegistry(
     trimmed,
   )}&size=${limit}`;
 
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) return [];
+    signal.addEventListener('abort', onAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), NPM_FETCH_TIMEOUT_MS);
+
   try {
-    const res = await fetch(endpoint, { signal });
+    const res = await fetch(endpoint, { signal: controller.signal });
     if (!res.ok) {
       throw new Error(`NPM registry responded with status ${res.status}`);
     }
@@ -243,12 +264,15 @@ export async function searchNpmRegistry(
       }),
     );
 
-    searchCache.set(cacheKey, results);
+    setBoundedCache(searchCache, cacheKey, results);
     return results;
   } catch (err: unknown) {
     if (signal?.aborted) return [];
     console.warn('[npmRegistryService] Search failed:', err);
     return [];
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -261,17 +285,23 @@ export async function fetchPackageWeeklyDownloads(name: string): Promise<number 
     return downloadsCache.get(cleanName)!;
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NPM_FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(`https://api.npmjs.org/downloads/point/last-week/${cleanName}`);
+    const res = await fetch(`https://api.npmjs.org/downloads/point/last-week/${encodeURIComponent(cleanName)}`, {
+      signal: controller.signal,
+    });
     if (!res.ok) return null;
     const data = await res.json();
     const downloads = typeof data.downloads === 'number' ? data.downloads : null;
     if (downloads !== null) {
-      downloadsCache.set(cleanName, downloads);
+      setBoundedCache(downloadsCache, cleanName, downloads);
     }
     return downloads;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

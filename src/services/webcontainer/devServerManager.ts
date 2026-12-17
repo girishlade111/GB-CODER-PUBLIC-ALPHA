@@ -87,6 +87,9 @@ export class DevServerManager {
         this.state.sessionEpoch === boundEpoch
       ) {
         this.clearStartupTimers();
+        if (this.devSessionId) {
+          terminalSessionManager.writeToSession(this.devSessionId, '\x03\r');
+        }
         console.warn('[DevServerManager] Startup timed out waiting for server-ready event.');
         this.updateState({
           status: 'error',
@@ -267,6 +270,9 @@ export class DevServerManager {
         this.state.sessionEpoch === boundEpoch
       ) {
         this.clearStartupTimers();
+        if (this.devSessionId) {
+          terminalSessionManager.writeToSession(this.devSessionId, '\x03\r');
+        }
         console.warn('[DevServerManager] Startup exceeded 150s maximum startup budget.');
         this.updateState({
           status: 'error',

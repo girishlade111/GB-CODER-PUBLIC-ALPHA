@@ -128,6 +128,7 @@ const inFlightArchiveDownloads = new Map<
     promise: Promise<{ bytes: Uint8Array; verifiedSha256: string; archiveSize: number }>;
     abortController: AbortController;
     waiters: number;
+    progressListeners: Set<(event: RemoteLoadProgress) => void>;
   }
 >();
 
@@ -616,6 +617,7 @@ export async function loadRemoteTemplatePayload(
 
   if (!entry) {
     const sharedAbort = new AbortController();
+    const progressListeners = new Set<(event: RemoteLoadProgress) => void>();
     const sharedPromise = downloadAndVerifyArchive({
       urls: downloadUrls,
       expectedSha256,
@@ -625,46 +627,106 @@ export async function loadRemoteTemplatePayload(
       fetchFn,
       trustedOrigins: trustedExtraOrigins,
       signal: sharedAbort.signal,
-      onProgress: options.onProgress,
+      onProgress: (ev) => {
+        for (const listener of progressListeners) {
+          try {
+            listener(ev);
+          } catch {
+            // Ignore subscriber errors
+          }
+        }
+      },
     }).finally(() => {
       inFlightArchiveDownloads.delete(dedupeKey);
     });
-    entry = { promise: sharedPromise, abortController: sharedAbort, waiters: 0 };
+    entry = {
+      promise: sharedPromise,
+      abortController: sharedAbort,
+      waiters: 0,
+      progressListeners,
+    };
     inFlightArchiveDownloads.set(dedupeKey, entry);
   }
 
   entry.waiters += 1;
+  if (options.onProgress) {
+    entry.progressListeners.add(options.onProgress);
+  }
 
-  if (options.signal) {
-    const currentEntry = entry;
-    const onCallerAbort = () => {
-      currentEntry.waiters = Math.max(0, currentEntry.waiters - 1);
-      if (currentEntry.waiters === 0) {
-        currentEntry.abortController.abort();
+  try {
+    if (options.signal) {
+      const currentEntry = entry;
+      let callerAborted = false;
+      const onCallerAbort = () => {
+        if (callerAborted) return;
+        callerAborted = true;
+        currentEntry.waiters = Math.max(0, currentEntry.waiters - 1);
+        if (currentEntry.waiters === 0) {
+          currentEntry.abortController.abort();
+        }
+      };
+      options.signal.addEventListener('abort', onCallerAbort, { once: true });
+      try {
+        downloadResult = await Promise.race([
+          entry.promise,
+          new Promise<never>((_, reject) => {
+            if (options.signal?.aborted) {
+              onCallerAbort();
+              reject(new RemoteTemplateError('Template download was cancelled.', 'CANCELLED'));
+              return;
+            }
+            options.signal?.addEventListener(
+              'abort',
+              () => reject(new RemoteTemplateError('Template download was cancelled.', 'CANCELLED')),
+              { once: true },
+            );
+          }),
+        ]);
+      } finally {
+        options.signal.removeEventListener('abort', onCallerAbort);
       }
-    };
-    options.signal.addEventListener('abort', onCallerAbort, { once: true });
-    try {
-      downloadResult = await Promise.race([
-        entry.promise,
-        new Promise<never>((_, reject) => {
-          if (options.signal?.aborted) {
-            onCallerAbort();
-            reject(new RemoteTemplateError('Template download was cancelled.', 'CANCELLED'));
-            return;
-          }
-          options.signal?.addEventListener(
-            'abort',
-            () => reject(new RemoteTemplateError('Template download was cancelled.', 'CANCELLED')),
-            { once: true },
-          );
-        }),
-      ]);
-    } finally {
-      options.signal.removeEventListener('abort', onCallerAbort);
+    } else {
+      downloadResult = await entry.promise;
     }
-  } else {
-    downloadResult = await entry.promise;
+  } catch (downloadErr) {
+    // If all CDNs failed due to network/HTTP error (even when navigator.onLine is true),
+    // try serving a previously verified cached archive before failing.
+    const isNetworkOrHttpFailure =
+      downloadErr instanceof RemoteTemplateError &&
+      downloadErr.code === 'HTTP_ERROR';
+    if (isNetworkOrHttpFailure) {
+      const cachedFallback = await findOfflineCachedArchiveByTemplateId(descriptor.id);
+      if (cachedFallback) {
+        const cachedHash = await computeSha256Hex(cachedFallback.bytes);
+        const matchesPinnedOrDeclared =
+          cachedHash === cachedFallback.sha256.toLowerCase() &&
+          (cachedHash === expectedSha256 ||
+            isPinnedOfficialArtifact({
+              id: descriptor.id,
+              version: cachedFallback.version,
+              sha256: cachedHash,
+              archiveSize: cachedFallback.bytes.byteLength,
+            }));
+        if (matchesPinnedOrDeclared) {
+          const extracted = await extractGitHubZipArchive(cachedFallback.bytes, { signal: options.signal });
+          const files = sanitizeExtractedFiles(extracted.files, descriptor.id);
+          return {
+            payload: { files: files.map((f) => ({ path: f.path, content: f.content })) },
+            files,
+            fromCache: true,
+            verifiedSha256: cachedHash,
+            version: cachedFallback.version,
+            archiveSize: cachedFallback.bytes.byteLength,
+          };
+        }
+      }
+    }
+    throw downloadErr;
+  } finally {
+    if (options.onProgress) {
+      entry.progressListeners.delete(options.onProgress);
+    }
+    entry.waiters = Math.max(0, entry.waiters - 1);
   }
 
   // 4. Extract ZIP safely before committing to cache & returning

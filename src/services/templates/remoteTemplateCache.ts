@@ -122,15 +122,18 @@ export async function getCachedTemplateArchive(
       const tx = db!.transaction(REMOTE_CACHE_STORE, 'readwrite');
       const store = tx.objectStore(REMOTE_CACHE_STORE);
       const req = store.get(cacheKey);
+      let loadedRecord: CachedTemplateArchiveRecord | undefined;
       req.onsuccess = () => {
         const res = req.result as CachedTemplateArchiveRecord | undefined;
+        loadedRecord = res;
         if (res) {
           res.lastAccessedAt = Date.now();
           store.put(res);
         }
-        resolve(res);
       };
       req.onerror = () => reject(req.error || new Error('Failed to read cached archive'));
+      tx.oncomplete = () => resolve(loadedRecord);
+      tx.onerror = () => reject(tx.error || new Error('Failed to commit cache access timestamp'));
     });
 
     if (!record || !(record.bytes instanceof ArrayBuffer)) {
@@ -240,7 +243,31 @@ export async function putCachedTemplateArchive(options: {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error || new Error('Failed to store template archive'));
     });
-  } catch {
+  } catch (err) {
+    // On QuotaExceededError, attempt one aggressive LRU prune of half the cache before degrading to memory
+    const isQuotaError =
+      err instanceof DOMException &&
+      (err.name === 'QuotaExceededError' || err.code === 22);
+    if (isQuotaError && db) {
+      try {
+        const all = await readAllDbRecords(db);
+        const oldestHalf = [...all]
+          .sort((a, b) => a.lastAccessedAt - b.lastAccessedAt)
+          .slice(0, Math.max(1, Math.ceil(all.length / 2)));
+        await new Promise<void>((resolve, reject) => {
+          const tx = db!.transaction(REMOTE_CACHE_STORE, 'readwrite');
+          const store = tx.objectStore(REMOTE_CACHE_STORE);
+          for (const item of oldestHalf) store.delete(item.cacheKey);
+          store.put(record);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error('Quota recovery write failed'));
+        });
+        return;
+      } catch {
+        // Fall through to memory fallback with warning
+      }
+    }
+    console.warn('[remoteTemplateCache] Persisting template archive to IndexedDB failed; using memory cache:', err);
     memoryFallbackCache.delete(record.cacheKey);
     evictMemoryIfNeeded(record.archiveSize);
     memoryFallbackCache.set(record.cacheKey, record);
