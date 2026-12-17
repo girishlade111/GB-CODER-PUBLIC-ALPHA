@@ -3441,6 +3441,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             },
           },
           {
+            id: 'workbench.action.focusActiveEditorGroup',
+            title: 'View: Focus Editor',
+            section: 'View',
+            icon: <FilePlus className="w-4 h-4 text-slate-300" />,
+            perform: () => {
+              editorRef.current?.focus();
+            },
+          },
+          {
             id: 'workbench.action.splitEditor',
             title: isSplitActive ? 'View: Close Split Editor' : 'View: Split Editor',
             section: 'View',
@@ -3457,6 +3466,22 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 if (other) openToSide(other);
               }
             },
+          },
+          {
+            id: 'workbench.action.preview.refresh',
+            title: 'Preview: Refresh Live Preview',
+            section: 'Preview',
+            icon: <RefreshCw className="w-4 h-4 text-cyan-400" />,
+            disabled: !activePreview?.url,
+            perform: () => void handleReloadPreview(),
+          },
+          {
+            id: 'workbench.action.preview.openInNewTab',
+            title: 'Preview: Open in New Tab',
+            section: 'Preview',
+            icon: <ExternalLink className="w-4 h-4 text-slate-300" />,
+            disabled: !activePreview?.url,
+            perform: () => handleOpenInNewTab(),
           },
           {
             id: 'workbench.action.preset.default',
