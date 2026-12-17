@@ -69,6 +69,7 @@ async function run() {
     // 1. Guest Dashboard Home (/app)
     await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="dashboard-home"]', { timeout: 30000 });
+    await page.waitForSelector('[data-testid="github-signin-btn"]', { timeout: 10000 });
 
     const homeChecks = await page.evaluate(() => ({
       hasTopbar: Boolean(document.querySelector('[data-testid="dashboard-topbar"]')),
