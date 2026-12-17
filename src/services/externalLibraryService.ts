@@ -196,7 +196,6 @@ class ExternalLibraryService {
       { name: 'D3.js', url: 'https://d3js.org/d3.v7.min.js', type: 'js' as const, description: 'Data-Driven Documents' },
       { name: 'Plotly.js', url: 'https://cdn.plot.ly/plotly-2.27.0.min.js', type: 'js' as const, description: 'Interactive Graphing Library' },
       { name: 'ApexCharts', url: 'https://cdn.jsdelivr.net/npm/apexcharts', type: 'js' as const, description: 'Modern Charting Library' },
-      { name: 'Highcharts', url: 'https://code.highcharts.com/highcharts.js', type: 'js' as const, description: 'Interactive JavaScript Charts' },
       { name: 'ECharts', url: 'https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js', type: 'js' as const, description: 'Powerful Charting Library' },
 
       // Utility Libraries

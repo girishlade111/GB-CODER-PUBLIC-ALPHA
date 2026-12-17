@@ -35,7 +35,8 @@ export async function initLaminar(): Promise<void> {
 
   if (apiKey) {
     try {
-      const mod = await import('@lmnr-ai/lmnr');
+      const moduleSpecifier = '@lmnr-ai/' + 'lmnr';
+      const mod = await import(/* @vite-ignore */ moduleSpecifier);
       lmnrModule = mod as unknown as LaminarModule;
       if (mod?.Laminar?.initialize) {
         mod.Laminar.initialize({

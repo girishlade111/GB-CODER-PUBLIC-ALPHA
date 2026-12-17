@@ -147,6 +147,19 @@ if (existsSync(rootSitemap)) {
   cpSync(rootSitemap, join(FINAL_DIST, 'sitemap.xml'));
 }
 
+// E. Preserve license and third-party notices in distributed builds
+const noticeCopies = [
+  ['LICENSE', join(FINAL_DIST, 'LICENSE')],
+  ['THIRD_PARTY_NOTICES.md', join(FINAL_DIST, 'THIRD_PARTY_NOTICES.md')],
+  [join('apps', 'marketing', 'THIRD_PARTY.md'), join(FINAL_DIST, 'THIRD_PARTY_MARKETING.md')],
+  ['LICENSE', join(FINAL_APP, 'LICENSE')],
+  ['THIRD_PARTY_NOTICES.md', join(FINAL_APP, 'THIRD_PARTY_NOTICES.md')],
+];
+for (const [srcRel, destPath] of noticeCopies) {
+  const srcPath = join(ROOT_DIR, srcRel);
+  if (existsSync(srcPath)) cpSync(srcPath, destPath);
+}
+
 // 5. Build Output Safety & Integrity Verification
 console.log('\n[5/6] Verifying build output integrity and security...');
 
@@ -258,6 +271,14 @@ for (const forbidden of forbiddenFiles) {
   }
 }
 pass('No environment or secret files leaked into dist/');
+
+// Check 7b: Required license and third-party notices preserved in distributed builds
+for (const noticeRel of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'app/LICENSE', 'app/THIRD_PARTY_NOTICES.md']) {
+  if (!existsSync(join(FINAL_DIST, noticeRel))) {
+    fail(`Missing required license/notice artifact in dist/: ${noticeRel}`);
+  }
+}
+pass('License and third-party attribution notices preserved in dist/ and dist/app/');
 
 // Check 8: Canonical public Astro pages (directory format)
 const publicPages = [
