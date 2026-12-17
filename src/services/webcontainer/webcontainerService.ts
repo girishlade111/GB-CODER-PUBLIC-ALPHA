@@ -689,6 +689,14 @@ export default defineConfig({
   return root;
 }
 
+function hasWebContainerCapabilities(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.crossOriginIsolated) &&
+    typeof SharedArrayBuffer !== 'undefined'
+  );
+}
+
 class WebContainerManager {
   private instance: WebContainer | null = null;
   private bootPromise: Promise<WebContainer> | null = null;
@@ -917,9 +925,9 @@ class WebContainerManager {
   });
 
   private state: WebContainerState = {
-    status: typeof window !== 'undefined' && window.crossOriginIsolated ? 'idle' : 'unsupported',
-    lifecycleState: typeof window !== 'undefined' && window.crossOriginIsolated ? 'idle' : 'unsupported',
-    isSupported: typeof window !== 'undefined' ? Boolean(window.crossOriginIsolated) : false,
+    status: hasWebContainerCapabilities() ? 'idle' : 'unsupported',
+    lifecycleState: hasWebContainerCapabilities() ? 'idle' : 'unsupported',
+    isSupported: hasWebContainerCapabilities(),
     serverUrl: null,
     serverPort: null,
     activeServers: [],
@@ -937,7 +945,7 @@ class WebContainerManager {
   constructor() {
     // Re-verify support in browser runtime
     if (typeof window !== 'undefined') {
-      const supported = Boolean(window.crossOriginIsolated);
+      const supported = hasWebContainerCapabilities();
       this.state.isSupported = supported;
       if (!supported) {
         this.state.status = 'unsupported';
@@ -1581,7 +1589,7 @@ class WebContainerManager {
   }
 
   public isSupported(): boolean {
-    return typeof window !== 'undefined' && Boolean(window.crossOriginIsolated);
+    return hasWebContainerCapabilities();
   }
 
   public cleanupServerListeners(targetContainer?: WebContainer): void {

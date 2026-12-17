@@ -69,7 +69,7 @@ describe('Phase 1 Real Browser Scenarios (Section 38)', () => {
     assert.ok(title.includes('GB Coder'), `Expected GB Coder title, got: ${title}`);
 
     const headline = await page.locator('h1').textContent();
-    assert.ok(headline.includes('Browser-First'), `Expected headline, got: ${headline}`);
+    assert.ok(headline.includes('Your next idea'), `Expected headline, got: ${headline}`);
 
     // 3. Click Start Coding CTA
     const startBtn = page.locator('#heroStartBtn');
@@ -79,9 +79,9 @@ describe('Phase 1 Real Browser Scenarios (Section 38)', () => {
       startBtn.click(),
     ]);
 
-    // 4. Verify React IDE loads
+    // 4. Verify React Projects Dashboard loads
     await page.waitForSelector('#root', { timeout: 10000 });
-    assert.equal(new URL(page.url()).pathname, '/app');
+    assert.equal(new URL(page.url()).pathname, '/app/projects');
 
     // 5. Verify no uncaught fatal JS errors
     const fatalErrors = jsErrors.filter((e) => !e.includes('ResizeObserver') && !e.includes('favicon'));

@@ -104,7 +104,7 @@ if (names.length === 0) {
     if (!existsSync(name)) {
       fail(`"${name}" does not exist — Vercel cannot apply a config to a missing function`);
     } else if (entry && typeof entry.maxDuration === 'number') {
-      const cap = entry.maxDuration > 60 ? ' (requires a Pro/Enterprise plan)' : '';
+      const cap = entry.maxDuration > 300 ? ' (exceeds 300s Hobby Fluid Compute cap; requires Pro/Enterprise)' : '';
       pass(`"${name}" exists, maxDuration=${entry.maxDuration}${cap}`);
     } else {
       pass(`"${name}" exists`);

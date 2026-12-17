@@ -23,7 +23,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import JSZip from 'jszip';
 import { chromium } from 'playwright';
@@ -88,7 +88,7 @@ describe('Phase 1.1 Complete Real-Browser Scenarios (Section 43)', () => {
     ]);
 
     await page.waitForSelector('#root', { timeout: 10000 });
-    assert.equal(new URL(page.url()).pathname, '/app');
+    assert.equal(new URL(page.url()).pathname, '/app/projects');
 
     const fatalErrors = errors.filter((e) => !e.includes('ResizeObserver') && !e.includes('favicon'));
     assert.equal(fatalErrors.length, 0, `Uncaught JS errors: ${fatalErrors.join(', ')}`);
@@ -368,11 +368,11 @@ describe('Phase 1.1 Complete Real-Browser Scenarios (Section 43)', () => {
 
     await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#root', { timeout: 10000 });
-    assert.equal(new URL(page.url()).pathname, '/app');
+    assert.equal(new URL(page.url()).pathname, '/app/projects');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#root', { timeout: 10000 });
-    assert.equal(new URL(page.url()).pathname, '/app');
+    assert.equal(new URL(page.url()).pathname, '/app/projects');
 
     await page.goto(`${BASE_URL}/app/ide`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#root', { timeout: 10000 });
@@ -600,14 +600,17 @@ describe('Section 51: Scenarios V01 - V20 (Routing & Security)', () => {
   });
 
   test('V16: Monaco workers load as JavaScript assets', () => {
-    const workerFile = 'dist/app/assets/editor.worker-Y5rvcwYJ.js';
-    assert.ok(existsSync(workerFile), 'editor.worker must exist');
-    const content = readFileSync(workerFile, 'utf8');
+    const assetDir = 'dist/app/assets';
+    const match = readdirSync(assetDir).find((f) => /^editor\.worker-.*\.js$/.test(f));
+    assert.ok(match, 'editor.worker asset must exist in dist/app/assets');
+    const content = readFileSync(`${assetDir}/${match}`, 'utf8');
     assert.ok(content.length > 1000, 'worker must contain valid code');
   });
 
   test('V17: WebAssembly resource loads as application/wasm', async () => {
-    const res = await fetchEndpoint('/app/assets/esbuild-CIppzZMW.wasm');
+    const wasmFile = readdirSync('dist/app/assets').find((f) => /^esbuild-.*\.wasm$/.test(f));
+    assert.ok(wasmFile, 'esbuild.wasm asset must exist in dist/app/assets');
+    const res = await fetchEndpoint(`/app/assets/${wasmFile}`);
     assert.equal(res.status, 200);
     assert.ok(res.headers['content-type'].includes('wasm'));
   });
