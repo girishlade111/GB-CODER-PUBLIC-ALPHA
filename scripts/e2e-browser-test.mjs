@@ -79,39 +79,18 @@ describe('Real browser runtime isolation (/ide)', () => {
 });
 
 describe('Advanced IDE Terminal Tab UI (/ide)', () => {
-  test('renders WebContainer and Local switcher pills', async () => {
+  test('renders terminal container, WebContainer status control, and new-terminal button', async () => {
     const page = await context.newPage();
     await page.goto(`${TARGET_URL}/ide`, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
     const wcButton = page.locator('button:has-text("WebContainer")').first();
     await wcButton.waitFor({ state: 'visible', timeout: 20000 });
+    assert.equal(await wcButton.isDisabled(), false, 'WebContainer control must not be disabled when crossOriginIsolated is true');
 
-    const localButton = page.locator('button:has-text("Local")').first();
-    await localButton.waitFor({ state: 'visible', timeout: 20000 });
-
-    const isDisabled = await wcButton.isDisabled();
-    assert.equal(isDisabled, false, 'WebContainer button must not be disabled when crossOriginIsolated is true');
-
-    await page.close();
-  });
-
-  test('switches between WebContainer and Local Simulated Shell', async () => {
-    const page = await context.newPage();
-    await page.goto(`${TARGET_URL}/ide`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-
-    const localButton = page.locator('button:has-text("Local")').first();
-    await localButton.waitFor({ state: 'visible', timeout: 20000 });
-    await localButton.click();
-
-    const localIndicator = page.locator('text=Local Simulated Shell').first();
-    await localIndicator.waitFor({ state: 'visible', timeout: 10000 });
-    const text = await localIndicator.textContent();
-    assert.ok(text.includes('Local Simulated Shell'));
-
-    const wcButton = page.locator('button:has-text("WebContainer")').first();
-    await wcButton.click();
-    const wcIndicator = page.locator('text=WebContainer').first();
-    await wcIndicator.waitFor({ state: 'visible', timeout: 10000 });
+    const termContainer = page.getByTestId('terminal-container');
+    await termContainer.waitFor({ state: 'visible', timeout: 20000 });
+    const newTermBtn = page.getByTestId('terminal-new-session-btn');
+    await newTermBtn.waitFor({ state: 'visible', timeout: 20000 });
 
     await page.close();
   });
