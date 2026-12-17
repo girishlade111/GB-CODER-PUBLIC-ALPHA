@@ -12,7 +12,7 @@ import type { UnifiedTemplateDescriptor } from './templateTypes';
  */
 
 export const PINNED_TEMPLATE_REPO = 'girishlade111/GB-CODER-TEMPLATES';
-export const PINNED_TEMPLATE_COMMIT_SHA = '35554492d2a232be522a11040412a88628686f2b';
+export const PINNED_TEMPLATE_COMMIT_SHA = '354b07cec247bdb42c4414b37ea2a8d9a98009f1';
 
 let runtimeCdnBaseUrlOverride: string | null = null;
 
@@ -113,7 +113,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/egg-js/1.0.0/egg-js.zip",
       "manifestPath": "templates/egg-js/1.0.0/manifest.json",
       "sha256": "491a6ab16560e8934d4897d85febf2423ffc49992a43d592b915696839c88578",
@@ -189,7 +189,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/express-starter/1.0.0/express-starter.zip",
       "manifestPath": "templates/express-starter/1.0.0/manifest.json",
       "sha256": "07c8788a16ce2b00a1d40dec0617477462668fec32c5852a606488e4baad2342",
@@ -268,7 +268,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/express-ts/1.0.0/express-ts.zip",
       "manifestPath": "templates/express-ts/1.0.0/manifest.json",
       "sha256": "98b0472c0b45204f12c7166869ccef0d32bd8ccce154596282c7801667c3448a",
@@ -348,7 +348,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/feathers-ts/1.0.0/feathers-ts.zip",
       "manifestPath": "templates/feathers-ts/1.0.0/manifest.json",
       "sha256": "711e545256cce6ea260396657405b067f8bfb65c9f00fd22ce56fe402cdc35ec",
@@ -425,7 +425,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/graphql-ts/1.0.0/graphql-ts.zip",
       "manifestPath": "templates/graphql-ts/1.0.0/manifest.json",
       "sha256": "5f12653e19f086ff66d1eec2db27ee63349d1db519f597093f42bca21ab39fb1",
@@ -501,7 +501,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/h3-ts/1.0.0/h3-ts.zip",
       "manifestPath": "templates/h3-ts/1.0.0/manifest.json",
       "sha256": "fe1cc68e1205ad3a5b5f313b0011f57465fa1688bcdaf63873b2a7214e371781",
@@ -574,7 +574,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/json-graphql-server/1.0.0/json-graphql-server.zip",
       "manifestPath": "templates/json-graphql-server/1.0.0/manifest.json",
       "sha256": "4fa14c41d97c7130c77a39eaba50a2b736f8b009d2bde4aeaac2c7eca2886f33",
@@ -645,7 +645,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/json-server/1.0.0/json-server.zip",
       "manifestPath": "templates/json-server/1.0.0/manifest.json",
       "sha256": "83b460f3c723c53fda52eb193ecb046e04886d2a6a01cb41c4c8192e16b486dd",
@@ -720,7 +720,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/koa-js/1.0.0/koa-js.zip",
       "manifestPath": "templates/koa-js/1.0.0/manifest.json",
       "sha256": "bbe9b54f202d864e2ef3eba9876d91e0166756392f160839c59fe5b71d592428",
@@ -802,7 +802,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nestjs-ts/1.0.0/nestjs-ts.zip",
       "manifestPath": "templates/nestjs-ts/1.0.0/manifest.json",
       "sha256": "238189b634bfc427d1ab60144f68c37dd41a6d256c3e8dd91be8e39ef0311a1f",
@@ -877,7 +877,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nitro-ts/1.0.0/nitro-ts.zip",
       "manifestPath": "templates/nitro-ts/1.0.0/manifest.json",
       "sha256": "7fa21a2d45e96091e49598c281293fcb282be3bc12288a59b0d83706cb8981c3",
@@ -966,7 +966,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/gsap-nextjs/1.0.0/gsap-nextjs.zip",
       "manifestPath": "templates/gsap-nextjs/1.0.0/manifest.json",
       "sha256": "b17890f08812c7237237a57290ddc1d68f835fe3fe946af7db41736498379ff8",
@@ -1048,7 +1048,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/gsap-nuxt/1.0.0/gsap-nuxt.zip",
       "manifestPath": "templates/gsap-nuxt/1.0.0/manifest.json",
       "sha256": "e4cd17284b99eecb1106d10993250b2f60eeea7fc40d77b5d7d3f1715eb21c6b",
@@ -1136,7 +1136,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/gsap-react/1.0.0/gsap-react.zip",
       "manifestPath": "templates/gsap-react/1.0.0/manifest.json",
       "sha256": "80545b3952831a46090e4d9ee9b64fc368e9c1f17f7eb1a6d323114f3da48ed0",
@@ -1219,7 +1219,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/gsap-svelte/1.0.0/gsap-svelte.zip",
       "manifestPath": "templates/gsap-svelte/1.0.0/manifest.json",
       "sha256": "06fdb55657f35c0e175125432d10e9442a950ecd9d908a832a88e0edeb4b8660",
@@ -1305,7 +1305,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/gsap-sveltekit/1.0.0/gsap-sveltekit.zip",
       "manifestPath": "templates/gsap-sveltekit/1.0.0/manifest.json",
       "sha256": "24b73ba40c22c11362f9218a3212592d5cc2215efb75da083596f44519fe1710",
@@ -1388,7 +1388,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/gsap-vue/1.0.0/gsap-vue.zip",
       "manifestPath": "templates/gsap-vue/1.0.0/manifest.json",
       "sha256": "d50ea2eca854cc9376e22869f3e14a61c97cbb65bf91922638402ad24d82babf",
@@ -1472,7 +1472,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/remotion-react-ts/1.0.0/remotion-react-ts.zip",
       "manifestPath": "templates/remotion-react-ts/1.0.0/manifest.json",
       "sha256": "90ad9377b2036483ea9a75f06a3137c76949967c29a22a4e65ae0c69f6f7119e",
@@ -1556,7 +1556,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/tresjs-vue/1.0.0/tresjs-vue.zip",
       "manifestPath": "templates/tresjs-vue/1.0.0/manifest.json",
       "sha256": "d0a1519b6d289f2c08457c76ad55e147894f31ba832c5e6b5d1e967a276f0a46",
@@ -1633,7 +1633,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/astro-blog/1.0.0/astro-blog.zip",
       "manifestPath": "templates/astro-blog/1.0.0/manifest.json",
       "sha256": "f4dc95d7b391ae903c728d59e7d2784250bd4d7323b53c01ca79ca2af614f425",
@@ -1707,7 +1707,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/astro-portfolio/1.0.0/astro-portfolio.zip",
       "manifestPath": "templates/astro-portfolio/1.0.0/manifest.json",
       "sha256": "4cc3ff09eaecb2423073d20ffc7f18437b7b70a219e04f3923a1db7010f2e221",
@@ -1780,7 +1780,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/astro-starlight/1.0.0/astro-starlight.zip",
       "manifestPath": "templates/astro-starlight/1.0.0/manifest.json",
       "sha256": "72f60ed5fc5a3b31bb7721f5446d016307e62c633591e6d926d148c657ab76c1",
@@ -1864,7 +1864,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/docusaurus-starter/1.0.0/docusaurus-starter.zip",
       "manifestPath": "templates/docusaurus-starter/1.0.0/manifest.json",
       "sha256": "49173ec2de81c7e40ceab541cc4afc296b11304138c216e19d49d9b66d1936b2",
@@ -1936,7 +1936,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/eleventy-starter/1.0.0/eleventy-starter.zip",
       "manifestPath": "templates/eleventy-starter/1.0.0/manifest.json",
       "sha256": "7d2e05cd52f380f2f59bf3bc939bf1a4632146e6e2e0d94f194a74c92b72da82",
@@ -2013,7 +2013,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/ladle-starter/1.0.0/ladle-starter.zip",
       "manifestPath": "templates/ladle-starter/1.0.0/manifest.json",
       "sha256": "c10c02acb49cde9f2312b2b1edebbce0ce19a450da8a768f07805ca5d0246f9c",
@@ -2087,7 +2087,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/slidev-starter/1.0.0/slidev-starter.zip",
       "manifestPath": "templates/slidev-starter/1.0.0/manifest.json",
       "sha256": "fc8c78b1e61aa31f87048485ee0a04ac6ba5b5567dbe8fdb8b9c2716e777d513",
@@ -2159,7 +2159,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/vitepress-starter/1.0.0/vitepress-starter.zip",
       "manifestPath": "templates/vitepress-starter/1.0.0/manifest.json",
       "sha256": "b76f4ca3630116586d3ea8b18995d03790a84524e87a95563e43e6301eacbd14",
@@ -2233,14 +2233,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/bootstrap5-js/1.0.0/bootstrap5-js.zip",
-      "manifestPath": "templates/bootstrap5-js/1.0.0/manifest.json",
-      "sha256": "40f46ca37ce200808a5e5380059e3f03842029d8d5d4c56823511fc306f391f9",
-      "archiveSize": 2269,
-      "uncompressedSize": 3228,
-      "fileCount": 5,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/bootstrap5-js/1.0.1/bootstrap5-js.zip",
+      "manifestPath": "templates/bootstrap5-js/1.0.1/manifest.json",
+      "sha256": "8fe37b67a10afd03d789b16926c568b357afdc25eea9ae83e147f9729c87caed",
+      "archiveSize": 8935,
+      "uncompressedSize": 36097,
+      "fileCount": 6,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2312,14 +2312,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/effector-ts/1.0.0/effector-ts.zip",
-      "manifestPath": "templates/effector-ts/1.0.0/manifest.json",
-      "sha256": "1393cd3f7577ef51c514503005a04eb195097c0139cef709734057d04406f3e7",
-      "archiveSize": 3277,
-      "uncompressedSize": 4292,
-      "fileCount": 9,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/effector-ts/1.0.1/effector-ts.zip",
+      "manifestPath": "templates/effector-ts/1.0.1/manifest.json",
+      "sha256": "7169db519f444267712ee51f426fed190f373f51be0d64cff8cb8717fc47186f",
+      "archiveSize": 16525,
+      "uncompressedSize": 65343,
+      "fileCount": 10,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2384,14 +2384,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: Ember CLI Broccoli builds can be heavy inside WebContainer.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/ember-js/1.0.0/ember-js.zip",
-      "manifestPath": "templates/ember-js/1.0.0/manifest.json",
-      "sha256": "669f4133f2390d755f2e554a95c2ede05896dbfabbf33cc4ba6aac1b131af563",
-      "archiveSize": 2512,
-      "uncompressedSize": 2524,
-      "fileCount": 8,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/ember-js/1.0.1/ember-js.zip",
+      "manifestPath": "templates/ember-js/1.0.1/manifest.json",
+      "sha256": "0ecfea3f0352fc28a19c1030fb3596eea74a0982267bc2abe3748747a23d829d",
+      "archiveSize": 151562,
+      "uncompressedSize": 717759,
+      "fileCount": 9,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2458,14 +2458,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: Ember CLI with ember-cli-babel TypeScript pipeline.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/ember-ts/1.0.0/ember-ts.zip",
-      "manifestPath": "templates/ember-ts/1.0.0/manifest.json",
-      "sha256": "35d5e972a9badc5e65aba44402e6cde9c25d475fc22e12101de4be820956a354",
-      "archiveSize": 2786,
-      "uncompressedSize": 2831,
-      "fileCount": 9,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/ember-ts/1.0.1/ember-ts.zip",
+      "manifestPath": "templates/ember-ts/1.0.1/manifest.json",
+      "sha256": "81d312f67c4d2cf975f22f8a8545ceccb1e596abde0f623e5a39a5d51a5142a4",
+      "archiveSize": 153009,
+      "uncompressedSize": 724292,
+      "fileCount": 10,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2530,14 +2530,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/lit-js/1.0.0/lit-js.zip",
-      "manifestPath": "templates/lit-js/1.0.0/manifest.json",
-      "sha256": "0d3d19df69f4c169a01e848acc368b0b3c91bdff6aab0f270bcd61e43c354d2b",
-      "archiveSize": 2339,
-      "uncompressedSize": 3281,
-      "fileCount": 5,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/lit-js/1.0.1/lit-js.zip",
+      "manifestPath": "templates/lit-js/1.0.1/manifest.json",
+      "sha256": "2fe016f4a1d1b6c0e952c97d5ac5c5fb4f1ac1cf469d25d2688693c4e82b9dc5",
+      "archiveSize": 9397,
+      "uncompressedSize": 37354,
+      "fileCount": 6,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2603,14 +2603,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/lit-ts/1.0.0/lit-ts.zip",
-      "manifestPath": "templates/lit-ts/1.0.0/manifest.json",
-      "sha256": "cba117aaee0f090c7acad5b85769bb392ce8e3784617a9f718b637debdefe387",
-      "archiveSize": 2624,
-      "uncompressedSize": 3575,
-      "fileCount": 6,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/lit-ts/1.0.1/lit-ts.zip",
+      "manifestPath": "templates/lit-ts/1.0.1/manifest.json",
+      "sha256": "87d3988a3d1013e9ecf5fffd7c91b1c64064114fbc6dfda84b2c3982b817d6a0",
+      "archiveSize": 9825,
+      "uncompressedSize": 38134,
+      "fileCount": 7,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2676,14 +2676,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/preact-js/1.0.0/preact-js.zip",
-      "manifestPath": "templates/preact-js/1.0.0/manifest.json",
-      "sha256": "72f857b3334259b9a6ebb9eae18bee723a7190f492a97a37f073d6c5e9ef23d6",
-      "archiveSize": 2732,
-      "uncompressedSize": 3201,
-      "fileCount": 8,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/preact-js/1.0.1/preact-js.zip",
+      "manifestPath": "templates/preact-js/1.0.1/manifest.json",
+      "sha256": "698caa465db9081e3834895de2fdf1f2739f15f4d6f0850ff09a7c6ecbfb3847",
+      "archiveSize": 17452,
+      "uncompressedSize": 70713,
+      "fileCount": 9,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2750,14 +2750,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Runs natively in WebContainer using @preact/preset-vite.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/preact-ts/1.0.0/preact-ts.zip",
-      "manifestPath": "templates/preact-ts/1.0.0/manifest.json",
-      "sha256": "56a6c44154f6afe1b38a935db0ba51ffc58afaa2a207adfc8a27d185d006063d",
-      "archiveSize": 3027,
-      "uncompressedSize": 3533,
-      "fileCount": 9,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/preact-ts/1.0.1/preact-ts.zip",
+      "manifestPath": "templates/preact-ts/1.0.1/manifest.json",
+      "sha256": "284d8d8d5295c9b9665a4b088ded552f3902f131db2e8e8ddde031a766e4ad7d",
+      "archiveSize": 17883,
+      "uncompressedSize": 71531,
+      "fileCount": 10,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2821,14 +2821,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: uses @builder.io/qwik CSR mode with Vite in WebContainer.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/qwik-js/1.0.0/qwik-js.zip",
-      "manifestPath": "templates/qwik-js/1.0.0/manifest.json",
-      "sha256": "67707e7ecc89263499074e503d1f6ac05a8c4d3790266989be80faa0c174ebd1",
-      "archiveSize": 2768,
-      "uncompressedSize": 3266,
-      "fileCount": 8,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/qwik-js/1.0.1/qwik-js.zip",
+      "manifestPath": "templates/qwik-js/1.0.1/manifest.json",
+      "sha256": "4b53c536ca5246f45e3d3e8542815f93adbe423545122295722d6899617f9736",
+      "archiveSize": 9681,
+      "uncompressedSize": 36849,
+      "fileCount": 9,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2893,14 +2893,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: uses @builder.io/qwik CSR mode with Vite in WebContainer.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/qwik-ts/1.0.0/qwik-ts.zip",
-      "manifestPath": "templates/qwik-ts/1.0.0/manifest.json",
-      "sha256": "0927cb525e9902f9cc4f99f2dcf7734e6e4b540b38f2a2dd064fc3f07e3a9dff",
-      "archiveSize": 3084,
-      "uncompressedSize": 3624,
-      "fileCount": 9,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/qwik-ts/1.0.1/qwik-ts.zip",
+      "manifestPath": "templates/qwik-ts/1.0.1/manifest.json",
+      "sha256": "489e96020575513ed2cf6a1b5ba9b1921b83fe63b6c81ebe74094721fe6644cc",
+      "archiveSize": 10140,
+      "uncompressedSize": 37693,
+      "fileCount": 10,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -2974,7 +2974,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/react-ts/1.0.0/react-ts.zip",
       "manifestPath": "templates/react-ts/1.0.0/manifest.json",
       "sha256": "7da1f0d5da6a23d045237651c1a10224cb0fc8433e696a97bc14346b0d5639a0",
@@ -3048,14 +3048,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/solid-js/1.0.0/solid-js.zip",
-      "manifestPath": "templates/solid-js/1.0.0/manifest.json",
-      "sha256": "e06e214b6b8436c78617eef0ed25056020095e9149aa6e047028c23e2ffebd1c",
-      "archiveSize": 2754,
-      "uncompressedSize": 3242,
-      "fileCount": 8,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/solid-js/1.0.1/solid-js.zip",
+      "manifestPath": "templates/solid-js/1.0.1/manifest.json",
+      "sha256": "5811885a612d0679668e447a007c17ffd666d165d53eb41868faf91584e34b90",
+      "archiveSize": 15999,
+      "uncompressedSize": 64180,
+      "fileCount": 9,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -3124,14 +3124,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/solid-ts/1.0.0/solid-ts.zip",
-      "manifestPath": "templates/solid-ts/1.0.0/manifest.json",
-      "sha256": "061e4ebaa27d6af6ef2862f0fdfde8a1b3932e8efacc16d0207c8d8f81bcdf5d",
-      "archiveSize": 3067,
-      "uncompressedSize": 3607,
-      "fileCount": 9,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/solid-ts/1.0.1/solid-ts.zip",
+      "manifestPath": "templates/solid-ts/1.0.1/manifest.json",
+      "sha256": "8b2d1faff86dc1db77130b3c47b4dcab1c4ce1bd84b1a356c96f9117314e6422",
+      "archiveSize": 16445,
+      "uncompressedSize": 65031,
+      "fileCount": 10,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -3198,14 +3198,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Compiled in browser WebContainer with @sveltejs/vite-plugin-svelte.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/svelte-js/1.0.0/svelte-js.zip",
-      "manifestPath": "templates/svelte-js/1.0.0/manifest.json",
-      "sha256": "1f6df6b7c29586d4ce9e31714915bc7384df0f2b5f9d46d0ef832ca91e672d5d",
-      "archiveSize": 2879,
-      "uncompressedSize": 3214,
-      "fileCount": 9,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/svelte-js/1.0.1/svelte-js.zip",
+      "manifestPath": "templates/svelte-js/1.0.1/manifest.json",
+      "sha256": "641252301fb020360a356fc7f39a601ebc25c1326dfec0ba8ccb23751c98a966",
+      "archiveSize": 12205,
+      "uncompressedSize": 46219,
+      "fileCount": 10,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -3271,14 +3271,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/svelte-ts/1.0.0/svelte-ts.zip",
-      "manifestPath": "templates/svelte-ts/1.0.0/manifest.json",
-      "sha256": "82aa9b7f529cb8ce0e4d505d857b4c7e040e853a2069d27b87c10b57bbb1f182",
-      "archiveSize": 3159,
-      "uncompressedSize": 3524,
-      "fileCount": 10,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/svelte-ts/1.0.1/svelte-ts.zip",
+      "manifestPath": "templates/svelte-ts/1.0.1/manifest.json",
+      "sha256": "b790c774941d55a09a5ab0736ca94fe1429b46f8ad0dfcf84cd100b3941344a2",
+      "archiveSize": 12619,
+      "uncompressedSize": 47015,
+      "fileCount": 11,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -3348,14 +3348,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/vue-ts/1.0.0/vue-ts.zip",
-      "manifestPath": "templates/vue-ts/1.0.0/manifest.json",
-      "sha256": "1cfa5fb27e324fa2fb7c5ee6a421ffa72e26aab9c6a68be69e3000f5936493c9",
-      "archiveSize": 3019,
-      "uncompressedSize": 3561,
-      "fileCount": 9,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/vue-ts/1.0.1/vue-ts.zip",
+      "manifestPath": "templates/vue-ts/1.0.1/manifest.json",
+      "sha256": "8bec2eb279ffa2eb77cbbb778f276d0592d913d54cbb7202a0cad9673f72db77",
+      "archiveSize": 11724,
+      "uncompressedSize": 44454,
+      "fileCount": 10,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -3419,7 +3419,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/astro-minimal/1.0.0/astro-minimal.zip",
       "manifestPath": "templates/astro-minimal/1.0.0/manifest.json",
       "sha256": "4ba6a14d9e3c110c4c5d0511e1de92ef2500add3c636ff80dc62b73209d879be",
@@ -3493,7 +3493,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/astro-starter/1.0.0/astro-starter.zip",
       "manifestPath": "templates/astro-starter/1.0.0/manifest.json",
       "sha256": "85f7fa05ac12d6c3ebaeed82a413b7d4c8055bd2f8c041e71c066920a7c916a7",
@@ -3574,7 +3574,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nextjs-genuine-starter/1.0.0/nextjs-genuine-starter.zip",
       "manifestPath": "templates/nextjs-genuine-starter/1.0.0/manifest.json",
       "sha256": "c47b3f395568dbe8ea2230d80e5cb665c50aa1d41f1fda9672e96f687913c24e",
@@ -3653,7 +3653,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nextjs-pages-router/1.0.0/nextjs-pages-router.zip",
       "manifestPath": "templates/nextjs-pages-router/1.0.0/manifest.json",
       "sha256": "c6f3325bcc9660c84031629900875447b5baf6a8bc3211eb24dd56b62176cdd6",
@@ -3724,7 +3724,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nuxt-2/1.0.0/nuxt-2.zip",
       "manifestPath": "templates/nuxt-2/1.0.0/manifest.json",
       "sha256": "6de368436afeaa6dc6efd3097a2d6b36f8fc72b00c8be6411e058cf9922a504e",
@@ -3800,7 +3800,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nuxt-3/1.0.0/nuxt-3.zip",
       "manifestPath": "templates/nuxt-3/1.0.0/manifest.json",
       "sha256": "70673f513e90a42c32c72fae49fa86a6985d7b5958736683e31e5adc51be9055",
@@ -3878,7 +3878,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/quasar-starter/1.0.0/quasar-starter.zip",
       "manifestPath": "templates/quasar-starter/1.0.0/manifest.json",
       "sha256": "0879a3dda808ad51750a00dd7348f8cfd087a7218f0597c6fd693b69ac47d6aa",
@@ -3961,7 +3961,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/remix-starter/1.0.0/remix-starter.zip",
       "manifestPath": "templates/remix-starter/1.0.0/manifest.json",
       "sha256": "170fce1b9f0fd0b01ddea6dee24b57aedc2d06dc4fd921d62c2c01f2fd7cd0e1",
@@ -4038,7 +4038,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/sveltekit-starter/1.0.0/sveltekit-starter.zip",
       "manifestPath": "templates/sveltekit-starter/1.0.0/manifest.json",
       "sha256": "f9345abbbf357b6c2a499169ae010d0f1903679bb07a07d39ec0a8fbf6a22e0e",
@@ -4114,7 +4114,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/webcontainer-api-starter/1.0.0/webcontainer-api-starter.zip",
       "manifestPath": "templates/webcontainer-api-starter/1.0.0/manifest.json",
       "sha256": "74740b3b51f8f92f642789053111393f73427e24f2a8a63ae750d78baae7e29b",
@@ -4207,7 +4207,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-angular/1.0.0/nativescript-angular.zip",
       "manifestPath": "templates/nativescript-angular/1.0.0/manifest.json",
       "sha256": "e0ddedeeaeeef9efcec99c034bda127da247110710489e9e4b5be61ada6cbc63",
@@ -4287,7 +4287,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-js/1.0.0/nativescript-js.zip",
       "manifestPath": "templates/nativescript-js/1.0.0/manifest.json",
       "sha256": "4accc76ede96dbe076f22fb602cd16b82728e0390a10f3a07ae77d9e7547fe78",
@@ -4371,7 +4371,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-react/1.0.0/nativescript-react.zip",
       "manifestPath": "templates/nativescript-react/1.0.0/manifest.json",
       "sha256": "a92f5003c5bc4e8b6668d82e4e814bdd9ec37dfdd0fc1fb220702618f0914c3d",
@@ -4457,7 +4457,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-svelte/1.0.0/nativescript-svelte.zip",
       "manifestPath": "templates/nativescript-svelte/1.0.0/manifest.json",
       "sha256": "62231afc721e6533ec054ab5a059d78b92b417c1b9feb9249d16c52907c77acd",
@@ -4538,7 +4538,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-ts/1.0.0/nativescript-ts.zip",
       "manifestPath": "templates/nativescript-ts/1.0.0/manifest.json",
       "sha256": "737e0bb069ba81123ac04c627d2ddcad8b39c533c7131fe1ea4a4123a662e131",
@@ -4631,7 +4631,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-visionos-angular/1.0.0/nativescript-visionos-angular.zip",
       "manifestPath": "templates/nativescript-visionos-angular/1.0.0/manifest.json",
       "sha256": "67165783efa23092a2255e0558fb7a0d29eb53b8db922e1398e7c60937a2f991",
@@ -4715,7 +4715,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-visionos-react/1.0.0/nativescript-visionos-react.zip",
       "manifestPath": "templates/nativescript-visionos-react/1.0.0/manifest.json",
       "sha256": "10592644159deacfb5bae479ca5400f7a303c6a76ddc0832226c157ac75b0733",
@@ -4808,7 +4808,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-visionos-solid/1.0.0/nativescript-visionos-solid.zip",
       "manifestPath": "templates/nativescript-visionos-solid/1.0.0/manifest.json",
       "sha256": "1fc49eed8b7e5510ea44ebbd67952348912fa22f9e793387533e5815cef66021",
@@ -4894,7 +4894,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-visionos-svelte/1.0.0/nativescript-visionos-svelte.zip",
       "manifestPath": "templates/nativescript-visionos-svelte/1.0.0/manifest.json",
       "sha256": "1179dec58569cc46480c8615ee79e91de66a2be7e3b3096b70816bcff904f9c8",
@@ -4977,7 +4977,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-visionos-ts/1.0.0/nativescript-visionos-ts.zip",
       "manifestPath": "templates/nativescript-visionos-ts/1.0.0/manifest.json",
       "sha256": "956551ac4f3668f53ac06876f35d1cb74576946d6231b54cb32f26f6ea5ddf13",
@@ -5060,7 +5060,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-visionos-vue/1.0.0/nativescript-visionos-vue.zip",
       "manifestPath": "templates/nativescript-visionos-vue/1.0.0/manifest.json",
       "sha256": "b104f3fc27c2c78dde130de6223d947c0bf7b00be9bf33a19e9b212ac975009c",
@@ -5142,7 +5142,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/nativescript-vue/1.0.0/nativescript-vue.zip",
       "manifestPath": "templates/nativescript-vue/1.0.0/manifest.json",
       "sha256": "2e01c26f5be20d8032f1e7abfc04d8f9d996555ef7db6203346cdf3948bfcb9c",
@@ -5211,7 +5211,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/jq-wasm-starter/1.0.0/jq-wasm-starter.zip",
       "manifestPath": "templates/jq-wasm-starter/1.0.0/manifest.json",
       "sha256": "1eaafd23bc1784f85128cbb626f545d8792fbe5e8d3c576f53cbe0da8322c537",
@@ -5280,7 +5280,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/php-multi-file/1.0.0/php-multi-file.zip",
       "manifestPath": "templates/php-multi-file/1.0.0/manifest.json",
       "sha256": "6d6227548530497b8765eb9d11bf4c2496571a41fec055920fe897a3446599e9",
@@ -5348,7 +5348,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/php-starter/1.0.0/php-starter.zip",
       "manifestPath": "templates/php-starter/1.0.0/manifest.json",
       "sha256": "bdcaa6aaccae63ea653c7489362fe3fdb014d9a1e45af7331331236ad34917fd",
@@ -5416,7 +5416,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/python-multi-file/1.0.0/python-multi-file.zip",
       "manifestPath": "templates/python-multi-file/1.0.0/manifest.json",
       "sha256": "86722dd9a6d484e5effe64b7b76eb97a2f0d193994a24a25aab5c8008a07fa22",
@@ -5484,7 +5484,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/python-starter/1.0.0/python-starter.zip",
       "manifestPath": "templates/python-starter/1.0.0/manifest.json",
       "sha256": "cc07fe656de9ee23c7fa2d676935fa5164f68fc0d02cad422c9dfc7a409e03b7",
@@ -5553,7 +5553,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/wordpress-playground/1.0.0/wordpress-playground.zip",
       "manifestPath": "templates/wordpress-playground/1.0.0/manifest.json",
       "sha256": "402c8e025302fdf5fab2eb3f002002f836cbfa7b4a46d7afbeb694346864e0fa",
@@ -5621,7 +5621,7 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "source": "remote",
     "remoteMetadata": {
       "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
       "archivePath": "templates/node-blank/1.0.0/node-blank.zip",
       "manifestPath": "templates/node-blank/1.0.0/manifest.json",
       "sha256": "bd10e226a4135f53022cecf8de531183878aaa44f6ab686ab59ac2ed13e76f24",
@@ -5690,14 +5690,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for nodemon HTTP web server in WebContainer; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/node-nodemon/1.0.0/node-nodemon.zip",
-      "manifestPath": "templates/node-nodemon/1.0.0/manifest.json",
-      "sha256": "c7af99f2877fb0370e676eb8f49ed1b9000b22eda1ea14aa97c145f6ee4680c5",
-      "archiveSize": 1810,
-      "uncompressedSize": 2334,
-      "fileCount": 4,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/node-nodemon/1.0.1/node-nodemon.zip",
+      "manifestPath": "templates/node-nodemon/1.0.1/manifest.json",
+      "sha256": "9b32b3954f1da493038d3fc11db609a08d104e15b3d52327c55e5e8def1f1588",
+      "archiveSize": 5570,
+      "uncompressedSize": 15250,
+      "fileCount": 5,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -5763,14 +5763,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/rxjs-starter/1.0.0/rxjs-starter.zip",
-      "manifestPath": "templates/rxjs-starter/1.0.0/manifest.json",
-      "sha256": "9db5ef6df7766a75f8724f9c38d85e72388619ecf069a4085430cccb915efb79",
-      "archiveSize": 2704,
-      "uncompressedSize": 3537,
-      "fileCount": 7,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/rxjs-starter/1.0.1/rxjs-starter.zip",
+      "manifestPath": "templates/rxjs-starter/1.0.1/manifest.json",
+      "sha256": "bdea67b23317137855307bd5da40981f6946ce90e38fce2703cb1c61f88b266f",
+      "archiveSize": 9467,
+      "uncompressedSize": 36436,
+      "fileCount": 8,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -5834,14 +5834,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/vanilla-js/1.0.0/vanilla-js.zip",
-      "manifestPath": "templates/vanilla-js/1.0.0/manifest.json",
-      "sha256": "1c34a9b3af1201acab5923e069848b6463eb1ddfbf42d41c636eeffbe3f347fb",
-      "archiveSize": 2334,
-      "uncompressedSize": 2936,
-      "fileCount": 6,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/vanilla-js/1.0.1/vanilla-js.zip",
+      "manifestPath": "templates/vanilla-js/1.0.1/manifest.json",
+      "sha256": "73049dcce8b154e9dea4a57f3f5455082be10c17f7432229261ff44c87a77726",
+      "archiveSize": 8733,
+      "uncompressedSize": 34691,
+      "fileCount": 7,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -5907,14 +5907,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Runs natively in WebContainer via Vite dev server.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/vanilla-ts/1.0.0/vanilla-ts.zip",
-      "manifestPath": "templates/vanilla-ts/1.0.0/manifest.json",
-      "sha256": "bb3239957de2db561cc02b05dd89f5653d3c738453c80deb825e47a8dd28129a",
-      "archiveSize": 2683,
-      "uncompressedSize": 3395,
-      "fileCount": 7,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/vanilla-ts/1.0.1/vanilla-ts.zip",
+      "manifestPath": "templates/vanilla-ts/1.0.1/manifest.json",
+      "sha256": "92b969cfb52cbf37bc5004c77b23bca57e5fb6e440f3bfa093e9924c6053c975",
+      "archiveSize": 9228,
+      "uncompressedSize": 35636,
+      "fileCount": 8,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -5977,14 +5977,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Test-runner starter without HTTP dev server. Run npm test in Terminal.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/vitest-starter/1.0.0/vitest-starter.zip",
-      "manifestPath": "templates/vitest-starter/1.0.0/manifest.json",
-      "sha256": "a338a957aba6300409429bf9ee6e68be21807bccc9af371998a04f22760dbe70",
-      "archiveSize": 1654,
-      "uncompressedSize": 1898,
-      "fileCount": 5,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/vitest-starter/1.0.1/vitest-starter.zip",
+      "manifestPath": "templates/vitest-starter/1.0.1/manifest.json",
+      "sha256": "c753944f468e319ab7235768f62168683f9af971e071506f4a3e234bf3ea08c2",
+      "archiveSize": 11819,
+      "uncompressedSize": 49070,
+      "fileCount": 6,
       "trustVerifiedByPinnedManifest": true
     }
   },
@@ -6052,14 +6052,14 @@ export const PINNED_REMOTE_TEMPLATES: readonly UnifiedTemplateDescriptor[] = [
     "runtimeNotes": "Experimental: configured for Vite/WebContainer execution; individual browser runtime verification pending.",
     "source": "remote",
     "remoteMetadata": {
-      "version": "1.0.0",
-      "commitSha": "35554492d2a232be522a11040412a88628686f2b",
-      "archivePath": "templates/webpack-starter/1.0.0/webpack-starter.zip",
-      "manifestPath": "templates/webpack-starter/1.0.0/manifest.json",
-      "sha256": "2f3fdf8d624549df20fc75796e8815c1a4542d767f43ed5f35205ec525521ad8",
-      "archiveSize": 2651,
-      "uncompressedSize": 3224,
-      "fileCount": 7,
+      "version": "1.0.1",
+      "commitSha": "354b07cec247bdb42c4414b37ea2a8d9a98009f1",
+      "archivePath": "templates/webpack-starter/1.0.1/webpack-starter.zip",
+      "manifestPath": "templates/webpack-starter/1.0.1/manifest.json",
+      "sha256": "f5a3ea55f0937c62559bacb1d4a2b9c410beb0db8b6a4043a95023424f571fe2",
+      "archiveSize": 43875,
+      "uncompressedSize": 178924,
+      "fileCount": 8,
       "trustVerifiedByPinnedManifest": true
     }
   }
