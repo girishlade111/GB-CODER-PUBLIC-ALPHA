@@ -159,7 +159,7 @@ try {
       const home = await httpGet('/');
       assert.equal(home.status, 200, 'homepage 200');
       assert.ok(home.body.includes('GB Coder'), 'branding');
-      const ctas = [...home.body.matchAll(/href="(\/app[^"]*)"/g)].map((m) => m[1]);
+      const ctas = [...home.body.matchAll(/href="(\/app(?:\/[^"]*)?)"/g)].map((m) => m[1]);
       assert.ok(ctas.length >= 2, 'app CTAs present');
       assert.ok(ctas.every((h) => h === '/app/projects' || h.startsWith('/app/projects#') || h.startsWith('/app/projects?')), `CTAs target /app/projects, got ${ctas.join(',')}`);
       record('ROUTE-01/17', 'PASS', `homepage 200, ${ctas.length} CTAs all -> /app/projects`);
@@ -260,9 +260,9 @@ try {
       ]);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('text=RT-Plain').first().click();
-      await page.waitForURL(/\/app\/projects\/rt-plain\/editor/, { timeout: 30000 });
+      await page.waitForURL(/\/app\/projects\/rt-plain\/ide/, { timeout: 30000 });
       await page.waitForFunction(() => document.body.innerText.includes('RTPLAIN'), undefined, { timeout: 60000, polling: 500 });
-      record('ROUTE-09', 'PASS', 'static open -> /app/projects/:id/editor');
+      record('ROUTE-09', 'PASS', 'static open -> /app/projects/:id/ide');
       await page.locator('[data-testid="nav-home"]').click();
       await page.locator('[data-testid="project-dashboard"]').waitFor({ timeout: 30000 });
       await page.locator('text=RT-IDE').first().click();
@@ -294,7 +294,7 @@ try {
       // Hard refresh on the nested route.
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.waitForFunction(() => document.body.innerText.includes('RTDEEP-V1'), undefined, { timeout: 60000, polling: 500 });
-      assert.ok(page.url().includes('/app/projects/rt-deep/editor'), 'URL still canonical after refresh');
+      assert.ok(page.url().includes('/app/projects/rt-deep/ide'), 'URL canonicalized to /ide after refresh');
       record('ROUTE-11', 'PASS', 'deep link + hard refresh preserve editor + selection');
       // Back to dashboard, forward back, then cross-project deep link.
       await page.locator('[data-testid="nav-home"]').click();
@@ -359,7 +359,7 @@ try {
       await page.evaluate(() => window.localStorage.setItem('gb-coder-active-project-id', 'rt-leg'));
       await page.goto(`${APP}/editor`, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.waitForFunction(() => document.body.innerText.includes('RTLEG'), undefined, { timeout: 60000, polling: 500 });
-      assert.ok(page.url().includes('/app/projects/rt-leg/editor'), `legacy canonicalized, got ${page.url()}`);
+      assert.ok(page.url().includes('/app/projects/rt-leg/ide'), `legacy canonicalized to /ide, got ${page.url()}`);
       // No pointer: legacy editor falls back to dashboard.
       await page.evaluate(() => window.localStorage.removeItem('gb-coder-active-project-id'));
       await page.goto(`${APP}/editor`, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -379,7 +379,6 @@ try {
     try {
       await page.goto(APP, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.locator('[data-testid="dashboard-new-project"]').click();
-      await page.locator('[data-testid="new-project-style-vscode"]').click();
       await page.locator('[data-testid="new-project-template-empty"]').click();
       await page.locator('[data-testid="new-project-name"]').fill('RT-Empty');
       await page.locator('[data-testid="new-project-create"]').click();
@@ -420,13 +419,13 @@ try {
       await page.waitForFunction(() => document.body.innerText.includes('Session Recovered'), undefined, { timeout: 30000, polling: 500 });
       await page.getByRole('button', { name: /restore session/i }).click();
       await page.waitForFunction(() => document.body.innerText.includes('RTA-DRAFT'), undefined, { timeout: 30000, polling: 500 });
-      assert.ok(page.url().includes('/app/projects/rt-a/editor'), 'restore keeps project A URL');
+      assert.ok(page.url().includes('/app/projects/rt-a/ide'), 'restore keeps project A canonical /ide URL');
       record('ROUTE-20', 'PASS', 'restore recovers project A under its own URL');
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.waitForFunction(() => document.body.innerText.includes('Session Recovered'), undefined, { timeout: 30000, polling: 500 });
       await page.getByRole('button', { name: /start fresh/i }).click();
       await page.waitForTimeout(3000);
-      assert.ok(/\/app\/projects\/.+\/editor/.test(page.url()), `fresh draft has canonical URL, got ${page.url()}`);
+      assert.ok(/\/app\/projects\/.+\/ide/.test(page.url()), `fresh draft has canonical /ide URL, got ${page.url()}`);
       assert.ok(!page.url().includes('rt-a'), 'draft is not associated with project A');
       const bFiles = await idbFiles(page, 'rt-b');
       assert.ok((bFiles['index.html'] || '').includes('RTB-ORIG'), 'project B untouched');
@@ -550,7 +549,7 @@ try {
       record('LEGAL-01', 'PASS', 'footer About -> canonical /about (Astro-owned)');
       // Back returns to the exact editor screen with the project intact.
       await page.goBack();
-      await page.waitForURL(/\/app\/projects\/rt-leg-a\/editor/, { timeout: 30000 });
+      await page.waitForURL(/\/app\/projects\/rt-leg-a\/ide/, { timeout: 30000 });
       await page.waitForFunction(() => document.body.innerText.includes('RTLEGA'), undefined, { timeout: 60000, polling: 500 });
       const aFiles = await idbFiles(page, 'rt-leg-a');
       assert.ok((aFiles['index.html'] || '').includes('RTLEGA'), 'project A intact after legal detour + Back');

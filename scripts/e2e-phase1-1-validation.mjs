@@ -368,9 +368,13 @@ describe('Phase 1.1 Complete Real-Browser Scenarios (Section 43)', () => {
 
     await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#root', { timeout: 10000 });
-    assert.equal(new URL(page.url()).pathname, '/app/projects');
+    assert.equal(new URL(page.url()).pathname, '/app');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#root', { timeout: 10000 });
+    assert.equal(new URL(page.url()).pathname, '/app');
+
+    await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#root', { timeout: 10000 });
     assert.equal(new URL(page.url()).pathname, '/app/projects');
 
