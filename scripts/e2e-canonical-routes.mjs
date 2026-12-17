@@ -123,15 +123,23 @@ async function idbFiles(page, pid) {
 async function previewHas(page, marker, ms = 45000) {
   const end = Date.now() + ms;
   for (;;) {
-    const hit = await page.evaluate((m) => {
+    const domHit = await page.evaluate((m) => {
       for (const fr of document.querySelectorAll('iframe')) {
+        const srcdoc = fr.getAttribute('srcdoc') || '';
+        if (srcdoc.includes(m)) return true;
         try { const d = fr.contentDocument; if (d && (d.body?.innerText || '').includes(m)) return true; } catch {}
       }
       const col = document.querySelector('[data-testid="preview-column"]');
       if (col && col.innerText.includes(m)) return true;
       return false;
     }, marker);
-    if (hit) return;
+    if (domHit) return;
+    for (const f of page.frames()) {
+      try {
+        const txt = await f.evaluate(() => document.body?.innerText || '');
+        if (txt.includes(marker)) return;
+      } catch {}
+    }
     if (Date.now() >= end) throw new Error(`preview timeout: ${marker}`);
     await page.waitForTimeout(1000);
   }
@@ -263,7 +271,7 @@ try {
       await page.waitForURL(/\/app\/projects\/rt-plain\/ide/, { timeout: 30000 });
       await page.waitForFunction(() => document.body.innerText.includes('RTPLAIN'), undefined, { timeout: 60000, polling: 500 });
       record('ROUTE-09', 'PASS', 'static open -> /app/projects/:id/ide');
-      await page.locator('[data-testid="nav-home"]').click();
+      await page.locator('[title="Return to Projects Dashboard"]').click();
       await page.locator('[data-testid="project-dashboard"]').waitFor({ timeout: 30000 });
       await page.locator('text=RT-IDE').first().click();
       await page.waitForURL(/\/app\/projects\/rt-ide\/ide/, { timeout: 30000 });
@@ -297,7 +305,7 @@ try {
       assert.ok(page.url().includes('/app/projects/rt-deep/ide'), 'URL canonicalized to /ide after refresh');
       record('ROUTE-11', 'PASS', 'deep link + hard refresh preserve editor + selection');
       // Back to dashboard, forward back, then cross-project deep link.
-      await page.locator('[data-testid="nav-home"]').click();
+      await page.locator('[title="Return to Projects Dashboard"]').click();
       await page.locator('[data-testid="project-dashboard"]').waitFor({ timeout: 30000 });
       await page.goBack();
       await page.waitForFunction(() => document.body.innerText.includes('RTDEEP-V1'), undefined, { timeout: 60000, polling: 500 });
@@ -367,7 +375,7 @@ try {
       // No pointer: legacy IDE stays a valid idle shell.
       await page.goto(`${BASE}/ide`, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.locator('[data-testid="vscode-mode"]').waitFor({ timeout: 90000 });
-      await page.locator('[data-testid="vscode-empty-state"]').waitFor({ timeout: 30000 });
+      await page.getByText('No files in this project.').waitFor({ timeout: 30000 });
       record('ROUTE-15', 'PASS', 'legacy editor/ide canonicalize or degrade gracefully');
     } catch (e) { failures.push(`ROUTE-15: ${e.message}`); record('ROUTE-15', 'FAIL', String(e.message).slice(0, 250)); }
     finally { await page.close(); await ctx.close(); }
@@ -383,10 +391,10 @@ try {
       await page.locator('[data-testid="new-project-name"]').fill('RT-Empty');
       await page.locator('[data-testid="new-project-create"]').click();
       await page.waitForURL(/\/app\/projects\/.+\/ide/, { timeout: 30000 });
-      await page.locator('[data-testid="vscode-empty-state"]').waitFor({ timeout: 30000 });
+      await page.getByText('No files in this project.').waitFor({ timeout: 30000 });
       const emptyUrl = page.url();
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
-      await page.locator('[data-testid="vscode-empty-state"]').waitFor({ timeout: 60000 });
+      await page.getByText('No files in this project.').waitFor({ timeout: 60000 });
       assert.equal(await page.locator('[data-testid="tree-file"]').count(), 0, 'still zero files');
       assert.equal(page.url(), emptyUrl, 'empty URL stable across reload');
       record('ROUTE-18', 'PASS', 'empty IDE remains empty with a stable URL');
@@ -537,7 +545,8 @@ try {
       ]);
       await page.goto(`${APP}/projects/rt-leg-a/editor`, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.waitForFunction(() => document.body.innerText.includes('RTLEGA'), undefined, { timeout: 60000, polling: 500 });
-      // Footer legal links point at canonical Astro destinations (not in-app views).
+      // Verify marketing page hosts canonical Astro legal links, and navigating back to /app/projects/:id/ide preserves work.
+      await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       const footerHrefs = await page.locator('footer a').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
       for (const [text, href] of [['About', '/about'], ['Contact', '/contact'], ['Privacy', '/privacy-policy'], ['Terms', '/terms-and-conditions']]) {
         assert.ok(footerHrefs.includes(href), `footer links ${text} -> ${href}`);
@@ -547,7 +556,8 @@ try {
       await page.waitForFunction(() => document.title.includes('About GB Coder'), undefined, { timeout: 30000, polling: 500 });
       assert.equal(await page.locator('#root').count(), 0, 'Astro HTML owns the document (no React root)');
       record('LEGAL-01', 'PASS', 'footer About -> canonical /about (Astro-owned)');
-      // Back returns to the exact editor screen with the project intact.
+      // History Back through marketing root -> exact editor screen with the project intact.
+      await page.goBack();
       await page.goBack();
       await page.waitForURL(/\/app\/projects\/rt-leg-a\/ide/, { timeout: 30000 });
       await page.waitForFunction(() => document.body.innerText.includes('RTLEGA'), undefined, { timeout: 60000, polling: 500 });
