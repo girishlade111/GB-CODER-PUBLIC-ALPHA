@@ -622,7 +622,7 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
       </div>
 
       {/* Reused Phase 09 Trust Dialog */}
-      {stage === 'awaiting-trust' && importResult && (
+      {(stage === 'awaiting-trust' || stage === 'saving') && importResult && (
         <RepositoryTrustDialog
           isOpen={true}
           onClose={handleCancelImport}
@@ -642,7 +642,7 @@ export const DirectGitHubImportPage: React.FC<DirectGitHubImportPageProps> = ({
           isIncomplete={importResult.isIncomplete}
           missingFiles={importResult.missingFiles}
           mode="import"
-          isSubmitting={false}
+          isSubmitting={stage === 'saving'}
           onImportOnly={() => void finalizeSelection('import_only')}
           onTrustAndRun={() => void finalizeSelection('trust_and_run')}
         />

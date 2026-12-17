@@ -197,16 +197,29 @@ export const importFromZip = async (archive: File | Blob): Promise<ImportResult>
   const { default: JSZip } = await import('jszip');
   const zip = await JSZip.loadAsync(archive);
 
-  const entries = Object.values(zip.files).filter((entry) => !entry.dir);
-  if (entries.length === 0) throw new Error('The archive is empty.');
-  if (entries.length > MAX_ARCHIVE_ENTRIES) {
+  const archiveEntries = Object.values(zip.files).filter((entry) => !entry.dir);
+  if (archiveEntries.length === 0) throw new Error('The archive is empty.');
+  if (archiveEntries.length > MAX_ARCHIVE_ENTRIES) {
     throw new Error(`Archive has too many files (max ${MAX_ARCHIVE_ENTRIES}).`);
   }
 
   const accepted: ProjectFile[] = [];
   const warnings: ImportWarning[] = [];
+  let totalDecompressedBytes = 0;
+  const maxDecompressedBytes = 50 * 1024 * 1024;
 
-  for (const entry of entries) {
+  for (const entry of archiveEntries) {
+    const rawName = (entry as unknown as { unsafeOriginalName?: string }).unsafeOriginalName || entry.name;
+    // eslint-disable-next-line no-control-regex
+    if (!rawName || /[\u0000-\u001f\u007f]/.test(rawName) || rawName.startsWith('/') || /^[a-zA-Z]:/.test(rawName) || rawName.replace(/\\/g, '/').split('/').some((seg) => seg === '..' || seg === '.')) {
+      warnings.push({ file: rawName, reason: 'Unsafe path traversal rejected' });
+      continue;
+    }
+    const unixMode = (entry as unknown as { unixPermissions?: number | null }).unixPermissions;
+    if (typeof unixMode === 'number' && (unixMode & 0o170000) === 0o120000) {
+      warnings.push({ file: rawName, reason: 'Symbolic link rejected' });
+      continue;
+    }
     const path = normalizePath(entry.name);
     const problem = validateEntry(path, 0);
     if (problem) {
@@ -214,11 +227,22 @@ export const importFromZip = async (archive: File | Blob): Promise<ImportResult>
       continue;
     }
 
-    const content = await entry.async('string');
-    if (content.length > MAX_FILE_BYTES) {
+    const metaSize = (entry as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize;
+    if (typeof metaSize === 'number' && metaSize > MAX_FILE_BYTES) {
       warnings.push({ file: path, reason: 'Too large' });
       continue;
     }
+
+    const bytes = await entry.async('uint8array');
+    totalDecompressedBytes += bytes.byteLength;
+    if (totalDecompressedBytes > maxDecompressedBytes) {
+      throw new Error('Archive decompression exceeded safety limit.');
+    }
+    if (bytes.byteLength > MAX_FILE_BYTES) {
+      warnings.push({ file: path, reason: 'Too large' });
+      continue;
+    }
+    const content = new TextDecoder('utf-8').decode(bytes);
     accepted.push({ path, content, language: languageForPath(path) });
   }
 
@@ -271,6 +295,96 @@ interface GistResponse {
   files?: Record<string, { filename?: string; content?: string; truncated?: boolean }>;
 }
 
+const isDisallowedFetchHost = (hostname: string): boolean => {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === 'localhost' ||
+    lower === '127.0.0.1' ||
+    lower === '0.0.0.0' ||
+    lower === '::1' ||
+    lower === '[::1]' ||
+    lower.endsWith('.local') ||
+    lower.endsWith('.internal') ||
+    /^10\./.test(lower) ||
+    /^192\.168\./.test(lower) ||
+    /^169\.254\./.test(lower) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(lower)
+  );
+};
+
+async function fetchUrlBounded(rawUrl: string, maxBytes: number): Promise<Response> {
+  let current = rawUrl;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    for (let hop = 0; hop <= 2; hop += 1) {
+      const parsed = new URL(current);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new Error('Only http(s) URLs are supported.');
+      }
+      if (parsed.username || parsed.password || isDisallowedFetchHost(parsed.hostname)) {
+        throw new Error('Blocked unsafe or internal URL host.');
+      }
+      const response = await fetch(current, {
+        redirect: 'manual',
+        credentials: 'omit',
+        signal: controller.signal,
+      });
+      if (response.type === 'opaqueredirect') {
+        throw new Error('Blocked opaque cross-origin redirect.');
+      }
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        if (!location || hop >= 2) {
+          throw new Error('Too many or invalid redirects while fetching URL.');
+        }
+        current = new URL(location, current).toString();
+        continue;
+      }
+      const contentLen = Number(response.headers.get('content-length') || 0);
+      if (contentLen > maxBytes) {
+        throw new Error(`Remote file exceeds ${Math.round(maxBytes / 1024 / 1024)} MB safety limit.`);
+      }
+      return response;
+    }
+    throw new Error('Too many redirects.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readTextResponseBounded(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    const text = await response.text();
+    if (byteLengthOf(text) > maxBytes) {
+      throw new Error(`Remote file exceeds ${Math.round(maxBytes / 1024 / 1024)} MB safety limit.`);
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`Remote file exceeds ${Math.round(maxBytes / 1024 / 1024)} MB safety limit.`);
+      }
+      chunks.push(value);
+    }
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    combined.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder('utf-8').decode(combined);
+}
+
 /**
  * Fetches a single file or a whole Gist.
  *
@@ -295,8 +409,12 @@ export const importFromUrl = async (rawInput: string): Promise<ImportResult> => 
 
   let response: Response;
   try {
-    response = await fetch(url, { redirect: 'follow' });
-  } catch {
+    response = await fetchUrlBounded(url, kind === 'gist' ? MAX_ARCHIVE_BYTES : MAX_FILE_BYTES);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('Blocked') || msg.includes('limit') || msg.includes('redirects') || msg.includes('http(s)')) {
+      throw err instanceof Error ? err : new Error(msg);
+    }
     throw new Error(
       'Could not fetch that URL. The server may not allow cross-origin requests (CORS).',
     );
@@ -312,7 +430,8 @@ export const importFromUrl = async (rawInput: string): Promise<ImportResult> => 
 
   // ── Gist: many files in one response ──
   if (kind === 'gist') {
-    const gist = (await response.json()) as GistResponse;
+    const rawJson = await readTextResponseBounded(response, MAX_ARCHIVE_BYTES);
+    const gist = JSON.parse(rawJson) as GistResponse;
     const gistFiles = Object.values(gist.files ?? {});
     if (gistFiles.length === 0) throw new Error('That Gist has no files.');
 
@@ -338,7 +457,7 @@ export const importFromUrl = async (rawInput: string): Promise<ImportResult> => 
   }
 
   // ── Single file ──
-  const content = await response.text();
+  const content = await readTextResponseBounded(response, MAX_FILE_BYTES);
   if (!content.trim()) throw new Error('That file is empty.');
 
   const name = filenameFromUrl(url) || guessFilenameFromContent(content);

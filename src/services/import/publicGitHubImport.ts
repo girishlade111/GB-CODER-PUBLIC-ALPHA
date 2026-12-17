@@ -479,6 +479,121 @@ export function parseRateLimitSeconds(response: Response): number | undefined {
   return undefined;
 }
 
+const DEFAULT_GITHUB_API_TIMEOUT_MS = 15_000;
+const DEFAULT_GITHUB_RAW_TIMEOUT_MS = 20_000;
+const DEFAULT_ARCHIVE_RELAY_TIMEOUT_MS = 30_000;
+
+async function fetchWithTimeout(
+  fetchFn: FetchLike,
+  url: string,
+  init: RequestInit,
+  callerSignal?: AbortSignal,
+  timeoutMs = DEFAULT_GITHUB_API_TIMEOUT_MS,
+): Promise<{ response: Response; timedOut: boolean }> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort();
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    const response = await fetchFn(url, { ...init, signal: controller.signal });
+    return { response, timedOut };
+  } catch (err) {
+    if (timedOut && !callerSignal?.aborted) {
+      throw Object.assign(new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`), {
+        name: 'TimeoutError',
+        isRequestTimeout: true,
+      });
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
+  }
+}
+
+async function readZipEntryBytesBounded(
+  entry: import('jszip').JSZipObject,
+  maxFileBytes: number,
+  remainingBudgetBytes: number,
+): Promise<Uint8Array> {
+  const hardLimit = Math.min(maxFileBytes, remainingBudgetBytes);
+  const internalStream = (entry as unknown as {
+    internalStream?: (type: 'uint8array') => {
+      on: (event: string, cb: (...args: unknown[]) => void) => unknown;
+      resume: () => void;
+      pause?: () => void;
+    };
+  }).internalStream;
+
+  if (typeof internalStream !== 'function') {
+    const buf = await entry.async('uint8array');
+    if (buf.byteLength > remainingBudgetBytes) {
+      throw new PublicGitHubImportError(
+        `Extracted repository exceeded ${(PUBLIC_GITHUB_MAX_EXTRACTED_BYTES / 1024 / 1024).toFixed(0)} MB safety limit (possible archive bomb).`,
+        { code: 'ARCHIVE_BOMB' },
+      );
+    }
+    return buf;
+  }
+
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let settled = false;
+    const stream = entry.internalStream('uint8array');
+    stream.on('data', (chunk: Uint8Array) => {
+      if (settled) return;
+      total += chunk.byteLength;
+      if (total > remainingBudgetBytes) {
+        settled = true;
+        try { stream.pause?.(); } catch { /* ignored */ }
+        reject(
+          new PublicGitHubImportError(
+            `Extracted repository exceeded ${(PUBLIC_GITHUB_MAX_EXTRACTED_BYTES / 1024 / 1024).toFixed(0)} MB safety limit (possible archive bomb).`,
+            { code: 'ARCHIVE_BOMB' },
+          ),
+        );
+        return;
+      }
+      if (total > hardLimit) {
+        settled = true;
+        try { stream.pause?.(); } catch { /* ignored */ }
+        reject(new Error('ENTRY_EXCEEDS_FILE_CAP'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    stream.on('error', (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err)));
+    });
+    stream.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        out.set(c, offset);
+        offset += c.byteLength;
+      }
+      resolve(out);
+    });
+    stream.resume();
+  });
+}
+
 async function readGitHubJson<T>(
   url: string,
   fetchFn: FetchLike,
@@ -487,21 +602,29 @@ async function readGitHubJson<T>(
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetchFn(url, {
-      method: 'GET',
-      cache: 'no-store',
-      signal,
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
+    const res = await fetchWithTimeout(
+      fetchFn,
+      url,
+      {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
       },
-    });
+      signal,
+      DEFAULT_GITHUB_API_TIMEOUT_MS,
+    );
+    response = res.response;
   } catch (err) {
-    if (signal?.aborted || isAbortError(err)) {
+    if (signal?.aborted || (!((err as { isRequestTimeout?: boolean })?.isRequestTimeout) && isAbortError(err))) {
       throw new PublicGitHubImportError('GitHub import was cancelled.', { code: 'CANCELLED' });
     }
     throw new PublicGitHubImportError(
-      'Network error reaching GitHub. Check your internet connection and try again.',
+      (err as { isRequestTimeout?: boolean })?.isRequestTimeout
+        ? `GitHub timed out while trying to ${context}. Try again or import a subdirectory.`
+        : 'Network error reaching GitHub. Check your internet connection and try again.',
       { code: 'NETWORK_ERROR', retryable: true },
     );
   }
@@ -616,15 +739,20 @@ async function tryResolveCommitSha(
 ): Promise<string | null> {
   const url = `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeRefSegments(ref)}`;
   try {
-    const res = await fetchFn(url, {
-      method: 'GET',
-      cache: 'no-store',
-      signal,
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
+    const { response: res } = await fetchWithTimeout(
+      fetchFn,
+      url,
+      {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
       },
-    });
+      signal,
+      DEFAULT_GITHUB_API_TIMEOUT_MS,
+    );
     if (res.status === 429 || (res.status === 403 && res.headers?.get?.('x-ratelimit-remaining') === '0')) {
       const retryAfterSeconds = parseRateLimitSeconds(res);
       throw new PublicGitHubImportError(
@@ -637,7 +765,7 @@ async function tryResolveCommitSha(
     return typeof data?.sha === 'string' ? data.sha : null;
   } catch (err) {
     if (err instanceof PublicGitHubImportError) throw err;
-    if (signal?.aborted || isAbortError(err)) {
+    if (signal?.aborted || (!((err as { isRequestTimeout?: boolean })?.isRequestTimeout) && isAbortError(err))) {
       throw new PublicGitHubImportError('GitHub import was cancelled.', { code: 'CANCELLED' });
     }
     throw new PublicGitHubImportError(
@@ -1161,7 +1289,29 @@ export async function extractGitHubZipArchive(
       );
     }
 
-    const bytes = await entry.async('uint8array');
+    let bytes: Uint8Array;
+    try {
+      const remainingBudget = PUBLIC_GITHUB_MAX_EXTRACTED_BYTES - extractedBytes;
+      if (remainingBudget <= 0) {
+        throw new PublicGitHubImportError(
+          `Extracted repository exceeded ${(PUBLIC_GITHUB_MAX_EXTRACTED_BYTES / 1024 / 1024).toFixed(0)} MB safety limit (possible archive bomb).`,
+          { code: 'ARCHIVE_BOMB' },
+        );
+      }
+      bytes = await readZipEntryBytesBounded(entry, PUBLIC_GITHUB_MAX_FILE_BYTES, remainingBudget);
+    } catch (err) {
+      if (err instanceof PublicGitHubImportError) throw err;
+      if (err instanceof Error && err.message === 'ENTRY_EXCEEDS_FILE_CAP') {
+        warnings.push({
+          code: 'OVERSIZED_FILE',
+          file: scopedPath,
+          message: `Skipped "${scopedPath}" (exceeds 2 MB per-file cap).`,
+        });
+        continue;
+      }
+      throw err;
+    }
+
     extractedBytes += bytes.byteLength;
     if (extractedBytes > PUBLIC_GITHUB_MAX_EXTRACTED_BYTES) {
       throw new PublicGitHubImportError(
@@ -1206,11 +1356,13 @@ export async function extractGitHubZipArchive(
     }
 
     files.push(file);
-    if (files.length % 25 === 0) {
+    if (files.length % 25 === 0 || i === fileEntries.length - 1) {
       options.onProgress?.({
         stage: 'extracting',
         message: `Extracted ${files.length} files...`,
+        percent: Math.round(((i + 1) / Math.max(1, fileEntries.length)) * 100),
         loadedFiles: files.length,
+        totalFiles: fileEntries.length,
       });
     }
   }
@@ -1248,13 +1400,19 @@ async function fetchArchiveViaRelay(
 
   let response: Response;
   try {
-    response = await fetchFn(url, {
-      method: 'GET',
-      cache: 'no-store',
+    const res = await fetchWithTimeout(
+      fetchFn,
+      url,
+      {
+        method: 'GET',
+        cache: 'no-store',
+      },
       signal,
-    });
+      DEFAULT_ARCHIVE_RELAY_TIMEOUT_MS,
+    );
+    response = res.response;
   } catch (err) {
-    if (signal?.aborted || isAbortError(err)) {
+    if (signal?.aborted || (!((err as { isRequestTimeout?: boolean })?.isRequestTimeout) && isAbortError(err))) {
       return {
         ok: false,
         fallbackToTree: false,
@@ -1326,13 +1484,65 @@ async function fetchViaTreeAndRaw(
   const skippedCounts = new Map<string, number>();
   const bumpSkip = (name: string) => skippedCounts.set(name, (skippedCounts.get(name) ?? 0) + 1);
 
-  const treeUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/git/trees/${encodeURIComponent(repoInfo.commitSha)}?recursive=1`;
-  const treeResp = await readGitHubJson<{ tree?: GitTreeItem[]; truncated?: boolean }>(
+  const subdir = repoInfo.subdirectory ? repoInfo.subdirectory.replace(/^\/+|\/+$/g, '') : '';
+  let treeUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/git/trees/${encodeURIComponent(repoInfo.commitSha)}?recursive=1`;
+  let treeResp = await readGitHubJson<{ tree?: GitTreeItem[]; truncated?: boolean }>(
     treeUrl,
     fetchFn,
     signal,
     'fetch repository file tree',
   );
+
+  let effectivePrefix = '';
+  let items = Array.isArray(treeResp.tree) ? treeResp.tree : [];
+
+  // Monorepo truncation recovery: if recursive root tree was truncated and a subdirectory
+  // is targeted, walk non-recursive subtrees down to `subdir` and query only that subtree.
+  if (treeResp.truncated && subdir) {
+    try {
+      let currentTreeSha = repoInfo.commitSha;
+      const segments = subdir.split('/').filter(Boolean);
+      let resolvedSubtreeSha: string | null = null;
+      for (let s = 0; s < segments.length; s += 1) {
+        const seg = segments[s];
+        const segTreeUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/git/trees/${encodeURIComponent(currentTreeSha)}`;
+        const segResp = await readGitHubJson<{ tree?: GitTreeItem[] }>(
+          segTreeUrl,
+          fetchFn,
+          signal,
+          `resolve monorepo directory "${seg}"`,
+        );
+        const match = (segResp.tree || []).find((entry) => entry.path === seg && entry.type === 'tree');
+        if (!match) {
+          resolvedSubtreeSha = null;
+          break;
+        }
+        currentTreeSha = match.sha;
+        if (s === segments.length - 1) {
+          resolvedSubtreeSha = match.sha;
+        }
+      }
+      if (resolvedSubtreeSha) {
+        const subTreeUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/git/trees/${encodeURIComponent(resolvedSubtreeSha)}?recursive=1`;
+        const subTreeResp = await readGitHubJson<{ tree?: GitTreeItem[]; truncated?: boolean }>(
+          subTreeUrl,
+          fetchFn,
+          signal,
+          'fetch monorepo subdirectory tree',
+        );
+        if (Array.isArray(subTreeResp.tree) && subTreeResp.tree.length > 0) {
+          treeResp = subTreeResp;
+          items = subTreeResp.tree;
+          effectivePrefix = `${subdir}/`;
+        }
+      }
+    } catch (err) {
+      if (err instanceof PublicGitHubImportError && (err.code === 'CANCELLED' || err.code === 'RATE_LIMITED')) {
+        throw err;
+      }
+      // Fall back to truncated root tree if subtree walk fails
+    }
+  }
 
   if (treeResp.truncated) {
     warnings.push({
@@ -1340,9 +1550,6 @@ async function fetchViaTreeAndRaw(
       message: 'GitHub truncated the repository tree listing due to repository size; some deeply nested files may be missing.',
     });
   }
-
-  const subdir = repoInfo.subdirectory ? repoInfo.subdirectory.replace(/^\/+|\/+$/g, '') : '';
-  const items = Array.isArray(treeResp.tree) ? treeResp.tree : [];
 
   const candidateBlobs: Array<{ repoPath: string; scopedPath: string; size?: number }> = [];
   const seenLower = new Set<string>();
@@ -1360,7 +1567,7 @@ async function fetchViaTreeAndRaw(
       continue;
     }
 
-    const cleanRepoPath = normalizePath(item.path);
+    const cleanRepoPath = normalizePath(`${effectivePrefix}${item.path}`);
 
     let scopedPath = cleanRepoPath;
     if (subdir) {
@@ -1449,17 +1656,42 @@ async function fetchViaTreeAndRaw(
       const encodedPath = target.repoPath.split('/').map((s) => encodeURIComponent(s)).join('/');
       const rawUrl = `${GITHUB_RAW_BASE}/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/${encodeURIComponent(repoInfo.commitSha)}/${encodedPath}`;
 
-      let res: Response;
-      try {
-        res = await fetchFn(rawUrl, { method: 'GET', cache: 'no-store', signal });
-      } catch (err) {
-        if (signal?.aborted || isAbortError(err)) {
-          throw new PublicGitHubImportError('GitHub import was cancelled.', { code: 'CANCELLED' });
+      let res: Response | null = null;
+      let lastFetchErr: unknown = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const fetched = await fetchWithTimeout(
+            fetchFn,
+            rawUrl,
+            { method: 'GET', cache: 'no-store' },
+            signal,
+            DEFAULT_GITHUB_RAW_TIMEOUT_MS,
+          );
+          res = fetched.response;
+          if (res.status < 500) break;
+        } catch (err) {
+          lastFetchErr = err;
+          if (signal?.aborted || (!((err as { isRequestTimeout?: boolean })?.isRequestTimeout) && isAbortError(err))) {
+            throw new PublicGitHubImportError('GitHub import was cancelled.', { code: 'CANCELLED' });
+          }
         }
-        throw new PublicGitHubImportError(
-          `Network error while downloading "${target.scopedPath}".`,
-          { code: 'NETWORK_ERROR', retryable: true },
-        );
+      }
+
+      if (!res) {
+        completed += 1;
+        warnings.push({
+          code: 'PARTIAL_FILE_SKIPPED',
+          file: target.scopedPath,
+          message: `Skipped "${target.scopedPath}" (${lastFetchErr instanceof Error ? lastFetchErr.message : 'network timeout'}).`,
+        });
+        onProgress?.({
+          stage: 'downloading',
+          message: `Downloading files (${completed}/${candidateBlobs.length})...`,
+          percent: Math.round((completed / Math.max(1, candidateBlobs.length)) * 100),
+          loadedFiles: completed,
+          totalFiles: candidateBlobs.length,
+        });
+        continue;
       }
 
       if (!res.ok) {
@@ -1470,10 +1702,20 @@ async function fetchViaTreeAndRaw(
             retryable: true,
           });
         }
-        throw new PublicGitHubImportError(
-          `Failed to download "${target.scopedPath}" (HTTP ${res.status}).`,
-          { code: 'UPSTREAM_ERROR', status: res.status, retryable: res.status >= 500 },
-        );
+        completed += 1;
+        warnings.push({
+          code: 'PARTIAL_FILE_SKIPPED',
+          file: target.scopedPath,
+          message: `Skipped "${target.scopedPath}" (HTTP ${res.status}).`,
+        });
+        onProgress?.({
+          stage: 'downloading',
+          message: `Downloading files (${completed}/${candidateBlobs.length})...`,
+          percent: Math.round((completed / Math.max(1, candidateBlobs.length)) * 100),
+          loadedFiles: completed,
+          totalFiles: candidateBlobs.length,
+        });
+        continue;
       }
 
       const buf = new Uint8Array(await res.arrayBuffer());
@@ -1485,10 +1727,18 @@ async function fetchViaTreeAndRaw(
         );
       }
       if (buf.byteLength > PUBLIC_GITHUB_MAX_FILE_BYTES) {
+        completed += 1;
         warnings.push({
           code: 'OVERSIZED_FILE',
           file: target.scopedPath,
           message: `Skipped "${target.scopedPath}" (${(buf.byteLength / 1024 / 1024).toFixed(1)} MB exceeds 2 MB cap).`,
+        });
+        onProgress?.({
+          stage: 'downloading',
+          message: `Downloading files (${completed}/${candidateBlobs.length})...`,
+          percent: Math.round((completed / Math.max(1, candidateBlobs.length)) * 100),
+          loadedFiles: completed,
+          totalFiles: candidateBlobs.length,
         });
         continue;
       }

@@ -87,17 +87,79 @@ export const isEnvFile = (path: string): boolean => {
 /** Safety cap on total decompressed content size (100 MB) to guard against zip bombs. */
 export const MAX_DECOMPRESSED_BYTES = 100 * 1024 * 1024;
 
+/** Hard cap on raw ZIP directory entries before filtering. */
+export const MAX_RAW_ZIP_ENTRIES = 10_000;
+
 /** True when a path attempts directory traversal or references root/drive paths. */
 export const isPathTraversal = (path: string): boolean => {
-  if (!path) return true;
+  if (!path || typeof path !== 'string') return true;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(path)) return true;
   const clean = path.replace(/\\/g, '/').trim();
-  // Reject absolute paths, windows drive letters, and parent segments
-  if (clean.startsWith('/') || /^[a-zA-Z]:/.test(clean)) return true;
+  if (!clean || clean.startsWith('/') || /^[a-zA-Z]:/.test(clean)) return true;
   for (const segment of clean.split('/')) {
-    if (segment === '..') return true;
+    if (segment === '..' || segment === '.') return true;
   }
   return false;
 };
+
+async function readZipEntryTextBounded(
+  entry: import('jszip').JSZipObject,
+  maxBytes: number,
+): Promise<string> {
+  const internalStream = (entry as unknown as {
+    internalStream?: (type: 'uint8array') => {
+      on: (event: string, cb: (...args: unknown[]) => void) => unknown;
+      resume: () => void;
+      pause?: () => void;
+    };
+  }).internalStream;
+
+  if (typeof internalStream !== 'function') {
+    const text = await entry.async('string');
+    if (new TextEncoder().encode(text).length > maxBytes) {
+      throw new Error('ZIP_ENTRY_TOO_LARGE');
+    }
+    return text;
+  }
+
+  const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let settled = false;
+    const stream = entry.internalStream('uint8array');
+    stream.on('data', (chunk: Uint8Array) => {
+      if (settled) return;
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        settled = true;
+        try { stream.pause?.(); } catch { /* ignored */ }
+        reject(new Error('ZIP_ENTRY_TOO_LARGE'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    stream.on('error', (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err)));
+    });
+    stream.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        out.set(c, offset);
+        offset += c.byteLength;
+      }
+      resolve(out);
+    });
+    stream.resume();
+  });
+
+  return new TextDecoder('utf-8').decode(bytes);
+}
 
 /** Extensions we can actually open in an editor panel. */
 const EDITABLE_EXTENSIONS = new Set([
@@ -242,6 +304,13 @@ const planFromZip = async (archive: File): Promise<ImportPlan> => {
   const { default: JSZip } = await import('jszip');
   const zip = await JSZip.loadAsync(archive);
 
+  const rawEntryKeys = Object.keys(zip.files);
+  if (rawEntryKeys.length > MAX_RAW_ZIP_ENTRIES) {
+    throw new Error(
+      `Archive contains ${rawEntryKeys.length} entries, exceeding the ${MAX_RAW_ZIP_ENTRIES} entry safety limit.`,
+    );
+  }
+
   const warnings: ImportWarning[] = [];
   const skippedGroups = new Map<string, number>();
   const manifest: string[] = [];
@@ -249,6 +318,14 @@ const planFromZip = async (archive: File): Promise<ImportPlan> => {
 
   zip.forEach((relativePath, entry) => {
     if (entry.dir) return;
+    const unixMode = (entry as unknown as { unixPermissions?: number | null }).unixPermissions;
+    if (typeof unixMode === 'number' && (unixMode & 0o170000) === 0o120000) {
+      warnings.push({
+        file: relativePath,
+        reason: 'Skipped: symbolic link rejected for workspace security.',
+      });
+      return;
+    }
     if (isPathTraversal(relativePath)) {
       warnings.push({
         file: relativePath,
@@ -305,10 +382,27 @@ const planFromZip = async (archive: File): Promise<ImportPlan> => {
       continue;
     }
 
+    const remainingBudget = MAX_DECOMPRESSED_BYTES - totalDecompressedBytes;
+    const entryBudget = Math.min(MAX_FILE_BYTES, remainingBudget);
+    if (entryBudget <= 0) {
+      throw new Error(
+        `Archive decompression exceeded ${MAX_DECOMPRESSED_BYTES / 1024 / 1024} MB safety limit. Aborting import for security.`,
+      );
+    }
+
     let content: string;
     try {
-      content = await entry.async('string');
-    } catch {
+      content = await readZipEntryTextBounded(entry, entryBudget);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'ZIP_ENTRY_TOO_LARGE') {
+        if (remainingBudget < MAX_FILE_BYTES) {
+          throw new Error(
+            `Archive decompression exceeded ${MAX_DECOMPRESSED_BYTES / 1024 / 1024} MB safety limit. Aborting import for security.`,
+          );
+        }
+        warnings.push({ file: normalizedPath, reason: 'Skipped: larger than 2 MB.' });
+        continue;
+      }
       warnings.push({ file: normalizedPath, reason: 'Could not be read.' });
       continue;
     }

@@ -477,7 +477,7 @@ console.log('\nSuite 5: Workspace Context & Path Security Boundary');
 
 await test('5.1 WorkspaceAdapter.normalizePath accepts leading ./ but strictly blocks parent directory traversal', () => {
   assert.equal(WorkspaceAdapter.normalizePath('./src/App.tsx'), 'src/App.tsx');
-  assert.equal(WorkspaceAdapter.normalizePath('/src/App.tsx'), 'src/App.tsx');
+  assert.equal(WorkspaceAdapter.normalizePath('/src/App.tsx'), null);
   assert.equal(WorkspaceAdapter.normalizePath('src/App.tsx'), 'src/App.tsx');
 
   assert.equal(WorkspaceAdapter.normalizePath('../secret.txt'), null);
