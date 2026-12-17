@@ -88,7 +88,12 @@ function localApiPlugin(): Plugin {
           return next();
         }
         if (
-          (reqPathOnly === '/github' || reqPathOnly.startsWith('/github/')) &&
+          (reqPathOnly === '/github' ||
+            reqPathOnly.startsWith('/github/') ||
+            reqPathOnly === '/ide' ||
+            reqPathOnly === '/ide/' ||
+            reqPathOnly === '/preview-popout' ||
+            reqPathOnly.startsWith('/preview/')) &&
           req.method === 'GET'
         ) {
           req.url = '/app/';

@@ -32,7 +32,7 @@
   /* ── Core Surfaces (vscode.dev Dark Modern) ── */
   --vscode-editor-background: #1f1f1f;
   --vscode-editor-foreground: #cccccc;
-  --vscode-editorLineNumber-foreground: #6e7681;
+  --vscode-editorLineNumber-foreground: #8b949e;
   --vscode-editorLineNumber-activeForeground: #cccccc;
   --vscode-editor-lineHighlightBackground: rgba(255, 255, 255, 0.04);
   --vscode-editor-selectionBackground: #264f78;
@@ -114,7 +114,7 @@
   --vscode-input-background: #222222;
   --vscode-input-border: #3c3c3c;
   --vscode-input-foreground: #cccccc;
-  --vscode-input-placeholderForeground: #767676;
+  --vscode-input-placeholderForeground: #8b949e;
   --vscode-button-background: #0078d4;
   --vscode-button-foreground: #ffffff;
   --vscode-button-hoverBackground: #026ec1;
@@ -153,7 +153,7 @@
 
   --vscode-editor-background: #fcfcfc;
   --vscode-editor-foreground: #1f1f1f;
-  --vscode-editorLineNumber-foreground: #767676;
+  --vscode-editorLineNumber-foreground: #595959;
   --vscode-editorLineNumber-activeForeground: #1f1f1f;
   --vscode-editor-lineHighlightBackground: #f4f4f4;
   --vscode-editor-selectionBackground: #add6ff;
@@ -226,7 +226,7 @@
   --vscode-input-background: #ffffff;
   --vscode-input-border: #cecece;
   --vscode-input-foreground: #1f1f1f;
-  --vscode-input-placeholderForeground: #767676;
+  --vscode-input-placeholderForeground: #595959;
   --vscode-button-background: #005fb8;
   --vscode-button-foreground: #ffffff;
   --vscode-button-hoverBackground: #004e98;

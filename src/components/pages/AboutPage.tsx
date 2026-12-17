@@ -175,14 +175,14 @@ const AboutPage: React.FC = () => {
             <p className={`text-xl sm:text-2xl max-w-3xl mx-auto mb-8 leading-relaxed ${
               isDark ? 'text-gray-400' : 'text-gray-600'
             }`}>
-              Write, preview, and enhance HTML, CSS, and JavaScript instantly.
+              Build, run, and preview static websites and full-stack Node.js projects inside a browser-first VS Code IDE.
               The modern way to build for the web.
             </p>
 
             {/* CTA Buttons */}
             <div className="flex flex-wrap justify-center gap-4">
               <button
-                onClick={() => window.location.href = '/'}
+                onClick={() => window.location.href = '/app'}
                 className={`inline-flex items-center gap-2 px-6 py-3 font-semibold rounded-lg transition-all duration-200 hover:scale-105 ${
                   isDark
                     ? 'bg-gray-700 text-white hover:bg-gray-600 border border-gray-600'
@@ -471,7 +471,7 @@ const AboutPage: React.FC = () => {
                 Start coding for free, no signup required.
               </p>
               <button
-                onClick={() => window.location.href = '/'}
+                onClick={() => window.location.href = '/app'}
                 className={`inline-flex items-center gap-2 px-8 py-4 font-semibold rounded-lg transition-all duration-200 hover:scale-105 ${
                   isDark
                     ? 'bg-gray-700 text-white hover:bg-gray-600 border border-gray-600'
@@ -495,7 +495,7 @@ const AboutPage: React.FC = () => {
             <p className={`text-sm ${
               isDark ? 'text-gray-500' : 'text-gray-600'
             }`}>
-              © 2024 GB Coder. Built with ❤️ by Girish Lade.
+              © 2026 GB Coder. Built by Girish Lade.
             </p>
             <div className="flex items-center gap-6">
               <a href="/privacy-policy" className={`text-sm hover:underline ${

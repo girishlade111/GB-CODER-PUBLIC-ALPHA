@@ -1,6 +1,4 @@
-# GB Coder - AI-Powered Code Playground
-
-![GB Coder Banner](tghjkl.jpeg)
+# GB Coder - Browser-First VS Code IDE & Code Studio
 
 <div align="center">
 
@@ -8,208 +6,144 @@
 ![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Gemini AI](https://img.shields.io/badge/Google_Gemini-AI-8E75B2?style=for-the-badge&logo=google&logoColor=white)
+![BYOK AI](https://img.shields.io/badge/Multi--Provider_BYOK-AI-8E75B2?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
 
 </div>
 
 <br />
 
-**GB Coder** is a state-of-the-art, AI-powered code playground designed to revolutionize how developers write, test, and learn code. Built with a modern tech stack, it integrates Google's Gemini AI to provide real-time suggestions, code explanations, and automated enhancements, all within a sleek, dark-matte user interface.
-
-> 📘 **Full Documentation**: Check out [DOCUMENTATION.md](DOCUMENTATION.md) for a detailed guide on all features and functionalities.
+**GB Coder** is a privacy-first, browser-based VS Code IDE and project workspace supporting static HTML/CSS/JS, full-stack Node.js via WebContainers, Slidev decks, and client-side WASM language runtimes (PHP/WordPress Playground, Python/Pyodide, C/C++, Java), powered by Monaco Editor, IndexedDB local-first storage, and Bring Your Own Key (BYOK) multi-provider AI.
 
 ---
 
-## 🌟 Key Features
+## Key Features
 
-*   💬 **AI Chat Assistant**: Context-aware AI conversations about your code powered by Google Gemini, capable of explaining code, fixing bugs, and generating snippets.
-*   📸 **Comprehensive Export & Share**: Generate screenshots, export as ZIP, create shareable URLs, and push directly to CodePen/JSFiddle.
-*   🎤 **Voice Commands**: Control the editor entirely hands-free using 10+ voice commands (Chrome/Edge Web Speech API).
-*   📐 **Code Templates Library**: Jumpstart projects instantly with 6 pre-built, production-ready templates (Navbars, Heroes, Forms, etc.).
-*   📊 **Real-time Code Statistics**: Gain deep insights into your code with dynamic metrics, pattern detection, and visual complexity charts.
-*   ✅ **Intelligent Code Validation**: Real-time code quality linting across HTML, CSS, and JS with 30+ rules yielding a live quality score.
-*   🎨 **Custom Code Injection**: Dynamically inject custom CSS or JS presets directly into the live preview pane.
-*   🌓 **Auto Theme Sync**: Deep integration with system-level theme preferences ensuring seamless Light/Dark mode transitions.
-*   💻 **Advanced Editor Environment**: Professional-grade editing using the VS Code engine (`@monaco-editor/react`) featuring syntax highlighting and IntelliSense.
-*   🍞 **Interactive Feedback**: Comprehensive Toast notifications confirming all major user actions dynamically.
+*   **Unified VS Code IDE**: Multi-file explorer, Monaco Editor (`@monaco-editor/react`) with TypeScript diagnostics, integrated `xterm.js` terminal, and sandboxed live preview.
+*   **Multi-Runtime Execution**: Static preview engine, WebContainer Node.js dev servers, and WASM sandboxes (`Python`, `PHP`, `C/C++`, `Java`).
+*   **150 Project Templates**: 8 bundled starter workspaces, 78 versioned remote starters (SHA-256 verified), and 64 website templates.
+*   **GitHub, ZIP & URL Import**: Direct GitHub route (`/github/owner/repo`), bounded streaming ZIP/repo extraction, explicit trust confirmation (`RepositoryTrustDialog`), and optional GitHub OAuth sync.
+*   **Multi-Provider BYOK AI**: Supports Google Gemini, OpenAI, Anthropic, OpenRouter, Inception, NVIDIA NIM, Groq, and custom OpenAI-compatible endpoints with client-encrypted keys and explicit diff approval.
+*   **Local-First Storage & Optional Cloud Sync**: Projects persist locally in IndexedDB with optional Supabase collections and sanitized public sharing.
+*   **VS Code Modern Themes**: Built-in VS Code Dark Modern and Light Modern design tokens.
+*   **Export & Sharing**: Snapshot restore, standard ZIP export, and CSP-sandboxed preview sharing.
 
 ---
 
-## 🏗️ System Architecture
+## System Architecture
 
 ```mermaid
 flowchart TB
-    User((User)) --> Client[GB Coder Web Client]
+    User((User)) --> Client["GB Coder Client (/app & /)"]
 
-    subgraph Frontend [React Frontend Environment]
-        UI[User Interface Components]
-        Editor[Monaco Code Editor]
-        Preview[Live HTML/CSS/JS Preview]
-        Console[Integrated Web Console]
-        
-        UI --> Editor
-        UI --> Preview
-        UI --> Console
+    subgraph Frontend [Astro Marketing + React VS Code IDE]
+        Marketing["Astro Marketing Site (/)"]
+        IDE["Monaco Editor + VS Code Workbench (/app)"]
+        Runtime[WebContainer & WASM Runtimes]
     end
 
-    Client --> Frontend
-
-    subgraph CoreServices [Core Application Services]
-        AIChat[💬 AI Chat Service]
-        Validation[✅ Validation Engine]
-        Stats[📊 Statistics Analyzer]
-        Templates[📐 Template Manager]
-        Voice[🎤 Voice Commander]
-        Export[📸 Export Engine]
-        Injection[🎨 Code Injector]
+    subgraph Serverless [Vercel API & Optional Supabase]
+        Proxy["BYOK AI & Preview Proxy APIs (/api/*)"]
+        Supabase[(Optional Auth & Collections)]
     end
 
-    Editor --> CoreServices
-    Preview <--> Injection
-
-    subgraph External [External APIs]
-        Gemini[Google Gemini API]
-    end
-    
-    subgraph Storage [Persistent Data]
-        BrowserStorage[(Browser LocalStorage)]
+    subgraph Storage [Local-First Persistence]
+        IndexedDB[(Browser IndexedDB)]
     end
 
-    AIChat <--> Gemini
-    CoreServices <--> BrowserStorage
+    IDE <--> Runtime
+    IDE <--> IndexedDB
+    IDE <--> Proxy
+    IDE -.-> Supabase
 ```
 
 ---
 
-## ⚙️ Configuration & Setup
+## Configuration & Setup
 
 ### **Prerequisites**
-*   **Node.js**: v16.0.0 or higher
-*   **npm** or **yarn**: Package manager
+*   **Node.js**: v20.0.0 or higher
+*   **npm**: v10 or higher
 
 ### **Installation Instructions**
 
 1.  **Clone the Repository**
     ```bash
-    git clone https://github.com/girishlade111/GB-Coder-Public-Beta.git
-    cd GB-Coder-Public-Beta
+    git clone https://github.com/girishlade111/GB-CODER-PUBLIC-ALPHA.git
+    cd GB-CODER-PUBLIC-ALPHA
     ```
 
 2.  **Install Dependencies**
     ```bash
     npm install
-    # or
-    yarn install
     ```
 
 ### **Environment Setup**
 
-Create a `.env` file in the root directory. You can use `.env.example` as a template.
+Create a `.env` file in the root directory from `.env.example`:
 
 ```bash
 cp .env.example .env
 ```
 
-**Required Variables:**
-
-| Variable | Description |
-| :--- | :--- |
-| `VITE_GEMINI_API_KEY` | **Required**. Your Google Gemini API Key. Get it from [Google AI Studio](https://aistudio.google.com/app/apikey). |
-
-**Optional Variables:**
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `VITE_ENABLE_AI_SUGGESTIONS` | `true` | Toggle AI features. |
-| `VITE_ENABLE_EXTERNAL_LIBRARIES` | `true` | Toggle library manager. |
-| `VITE_DEV_PORT` | `5173` | Custom development port. |
-
-> 💡 **Note**: For the AI Chat Assistant to work correctly, you must set the `VITE_GEMINI_API_KEY` in your `.env` file.
+All core IDE, template, and IndexedDB features work in privacy-first guest mode with zero server configuration. Configure BYOK provider keys directly in in-app Settings (encrypted locally in browser storage). See `.env.example` for optional serverless AI, Supabase, Redis, and Upstash configuration variables.
 
 ### **Running the Project**
 
-*   **Development Server** (with HMR):
+*   **Development Server** (with COOP/COEP headers):
     ```bash
     npm run dev
     ```
-    Visit `http://localhost:5173` to see the app.
+    Visit `http://localhost:5173/app/` to open the IDE.
 
-*   **Production Build**:
+*   **Production Build** (Marketing + `/app/` IDE):
     ```bash
     npm run build
     ```
 
 *   **Preview Production Build**:
     ```bash
-    npm run preview
+    npm run preview:combined
     ```
 
 ---
 
-## 📊 Project Stats
+## Technology Stack
 
-| Metric | Count / Detail | 
-| :--- | :--- | 
-| **UI Components** | ~57 feature components (`.tsx`) | 
-| **Logic & Services** | ~55 hooks, utilities, services (`.ts`) | 
-| **Core Dependencies** | 18 production libraries | 
-| **Dev Dependencies** | 17 build & tooling libraries | 
-| **Architecture** | Component-based UI with Hooks | 
-| **Styling** | Utility-first Tailwind CSS | 
-| **2026 Features** | 10 major newly integrated features | 
+*   **Frontend & Editor**: React 18, TypeScript 5.5, Vite 5.4, Tailwind CSS 3.4, Astro (`apps/marketing`), `@monaco-editor/react`, `lucide-react`, `xterm`
+*   **Runtimes**: `@webcontainer/api`, Pyodide, WordPress Playground, Wasmer/CheerpJ WASM adapters
+*   **AI & Storage**: Multi-provider BYOK (`api/ai.js`), IndexedDB, optional Supabase (`@supabase/supabase-js`), `jszip`
 
 ---
 
-## 🛠️ Technology Stack
-
-### **Frontend Core**
-*   **Framework**: [React 18](https://react.dev/) - Modern component-based UI.
-*   **Language**: [TypeScript 5.5](https://www.typescriptlang.org/) - Typed JS for enterprise safety.
-*   **Build Tool**: [Vite 5.4](https://vitejs.dev/) - Lightning-fast frontend tooling.
-*   **Styling**: [Tailwind CSS 3.4](https://tailwindcss.com/) - Rapid, flexible UI styling.
-
-### **Editor & Interactive UI**
-*   **Code Editor**: `@monaco-editor/react` - VS Code engine for the web.
-*   **Icons**: `lucide-react` - Beautiful, consistent iconography.
-*   **Animations**: CSS Transitions & Custom Keyframes.
-*   **Notifications**: `react-hot-toast` - Instant user feedback.
-
-### **AI & Advanced Capabilities**
-*   **AI Model**: `@google/generative-ai` - Gemini Pro for chat and intelligent code assistance.
-*   **Voice Recognition**: Web Speech API - Hands-free voice commands built into the browser.
-*   **Image Processing**: `html-to-image` - High-quality component screenshotting.
-*   **File Generation**: `jszip` - Dynamic ZIP file generation for project export.
-*   **Analytics & SEO**: `react-ga4`, `web-vitals` - Tracking usage and core web metrics.
-
----
-
-## 📂 Project Structure
+## Project Structure
 
 ```text
-GB-Coder-Public-Beta/
+GB-CODER-PUBLIC-ALPHA/
+├── api/                   # Vercel Serverless API routes (12-function budget)
+├── apps/
+│   └── marketing/         # Astro multi-locale marketing & legal site (/)
+├── public/                # Static icons, WebAssembly helpers, manifest
+├── scripts/               # Verification, bundle, deploy & regression tests
 ├── src/
-│   ├── components/        # React UI & Feature Components
-│   ├── hooks/             # Custom React Hooks (useAutoSave, useTheme, etc.)
-│   ├── services/          # Core Business logic & API interactions
-│   ├── types/             # TypeScript definitions and interfaces
-│   ├── utils/             # Helper functions & utility constants
-│   ├── App.tsx            # Main Application Component Shell
-│   └── main.tsx           # React Application Entry Point
-├── public/                # Static assets (images, icons, manifest)
-├── server/                # Backend API node services
-├── .env.example           # Environment variables template
-├── package.json           # Dependencies & NPM Scripts
-├── tailwind.config.js     # Tailwind CSS Theme Configuration
-├── tsconfig.json          # TypeScript Compiler Configuration
-└── vite.config.ts         # Vite Bundler Configuration
+│   ├── components/        # React UI, VS Code workbench, dashboard & modals
+│   ├── features/          # Auth & feature contexts
+│   ├── hooks/             # Custom React hooks
+│   ├── services/          # WebContainer, WASM runtimes, templates, import & AI
+│   ├── styles/            # VS Code Dark/Light Modern design tokens
+│   ├── types/             # TypeScript interfaces
+│   └── utils/             # Helpers & Monaco setup
+├── supabase/              # Edge Functions & database migrations
+├── package.json           # Dependencies & npm scripts
+├── vercel.json            # Routing, headers (COOP/COEP/CSP), function limits
+└── vite.config.ts         # Vite IDE bundler + PWA configuration
 ```
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
-Contributions are highly welcome! To contribute:
+Contributions are welcome. To contribute:
 
 1.  Fork the project.
 2.  Create your feature branch (`git checkout -b feature/AmazingFeature`).
@@ -219,13 +153,13 @@ Contributions are highly welcome! To contribute:
 
 ---
 
-## 📄 License
+## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ---
 
-## 📞 Contact & Credits
+## Contact & Credits
 
 **Created by:** Girish Lade
 *   **Instagram**: [@girish_lade_](https://www.instagram.com/girish_lade_/)

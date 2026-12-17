@@ -84,8 +84,8 @@
 
   --text-primary: #1f1f1f;
   --text-secondary: #3b3b3b;
-  --text-muted: #616161;
-  --text-faint: #767676;
+  --text-muted: #595959;
+  --text-faint: #595959;
   --text-on-dark: #ffffff;
   --text-on-dark-soft: #cccccc;
 
@@ -208,7 +208,7 @@ html:not([data-theme="light"]) {
   --text-primary: #cccccc;
   --text-secondary: #b3b3b3;
   --text-muted: #999999;
-  --text-faint: #6e7681;
+  --text-faint: #8b949e;
 
   --accent-fg: #ffffff;
   --accent-hover: #026ec1;

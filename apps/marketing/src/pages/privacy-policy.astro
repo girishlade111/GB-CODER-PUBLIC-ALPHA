@@ -11,7 +11,7 @@ import Site from '../layouts/Site.astro';
   isLegalPage={true}
 >
   <section class="page-hero">
-    <span class="legal-updated">Last updated: November 20, 2024</span>
+    <span class="legal-updated">Last updated: December 17, 2026</span>
     <h1>Privacy Policy</h1>
     <p>
       Welcome to GB Coder ("we," "our," or "us"). We respect your privacy and are
@@ -36,9 +36,9 @@ import Site from '../layouts/Site.astro';
     <div class="card">
       <h2>Information We Collect</h2>
       <h3>1. Information Stored Locally</h3>
-      <p>GB Coder stores the following data locally in your browser using LocalStorage:</p>
+      <p>GB Coder uses local-first persistence (IndexedDB and browser storage) for:</p>
       <ul>
-        <li><strong>Code Content:</strong> Your HTML, CSS, and JavaScript code</li>
+        <li><strong>Workspace Content:</strong> Multi-file HTML, CSS, JavaScript, React, Vue, Slidev, and native runtime project files</li>
         <li><strong>Code Snippets:</strong> Saved code snippets with names, descriptions, and tags</li>
         <li><strong>Code History:</strong> Undo/redo history for your code sessions</li>
         <li><strong>User Preferences:</strong> Theme settings (dark/light mode), auto-save preferences</li>
@@ -48,11 +48,9 @@ import Site from '../layouts/Site.astro';
         <strong>Important:</strong> This data is stored <strong>only on your device</strong>
         and is never transmitted to our servers or any third party.
       </p>
-      <h3>2. Google Gemini AI API</h3>
+      <h3>2. Bring Your Own Key (BYOK) AI Providers</h3>
       <p>
-        When you use AI features (code enhancement, suggestions, chat assistant), your code
-        is sent to Google's Gemini AI API for processing. This includes code snippets you
-        request AI assistance with and chat messages sent to the AI assistant.
+        When you use AI features (code enhancement, inline suggestions, chat agent), your prompt and relevant workspace context are routed through your selected provider (Google Gemini, OpenAI, Anthropic, OpenRouter, Inception, NVIDIA NIM, Groq, or custom OpenAI-compatible endpoints) using your own encrypted API key.
       </p>
       <p>
         This data is processed according to
@@ -90,7 +88,7 @@ import Site from '../layouts/Site.astro';
 
     <div class="card">
       <h2>Data Storage and Security</h2>
-      <p>All your code and preferences are stored locally in your browser's LocalStorage. This means:</p>
+      <p>Your projects and preferences are stored locally in IndexedDB and browser storage on your device (with optional authenticated cloud sync via Supabase if you sign in):</p>
       <ul>
         <li>Data persists only on your device</li>
         <li>Clearing browser data will delete your code and settings</li>
@@ -103,7 +101,7 @@ import Site from '../layouts/Site.astro';
       <h2>Your Rights and Choices</h2>
       <p>You have complete control over your data:</p>
       <ul>
-        <li><strong>Access:</strong> View all your data in browser DevTools (Application → LocalStorage)</li>
+        <li><strong>Access:</strong> Inspect your local project data in browser DevTools (Application, IndexedDB / LocalStorage)</li>
         <li><strong>Delete:</strong> Clear browser data or use browser settings to delete specific data</li>
         <li><strong>Export:</strong> Download your code as ZIP files using the export feature</li>
         <li><strong>Opt-out of AI:</strong> Simply don't use AI features; the editor works fully without them</li>
@@ -114,8 +112,8 @@ import Site from '../layouts/Site.astro';
       <h2>Third-Party Services</h2>
       <p>GB Coder integrates with the following third-party services:</p>
       <ul>
-        <li><strong>Google Gemini AI:</strong> For AI-powered code assistance (privacy policy:
-          <a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google Privacy</a>)</li>
+        <li><strong>BYOK AI Providers:</strong> User-configured AI providers (Google Gemini, OpenAI, Anthropic, OpenRouter, and others)</li>
+        <li><strong>Optional Cloud Auth:</strong> Supabase and GitHub OAuth if you choose to connect an account</li>
         <li><strong>CDN Providers:</strong> jsDelivr, unpkg, cdnjs for external libraries</li>
         <li><strong>Monaco Editor:</strong> Microsoft's open-source code editor component</li>
       </ul>
@@ -146,6 +144,6 @@ import Site from '../layouts/Site.astro';
         <li><strong>Creator:</strong> Girish Lade</li>
         <li><strong>Location:</strong> Mumbai, India</li>
       </ul>
-      <p>© 2024 GB Coder. All rights reserved.</p>
+      <p>© 2026 GB Coder. All rights reserved.</p>
     </div>
   </div>

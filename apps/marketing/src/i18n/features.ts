@@ -34,7 +34,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: 'Zero Build Overhead',
         title: 'Static HTML, CSS & JavaScript Prototyping',
-        summary: 'Instant three-panel layout for rapid front-end experimentation. Type HTML markup, style with CSS, and script with modern ES2024 JavaScript with zero build steps or bundling delays.',
+        summary: 'Instant multi-file workspace inside the unified VS Code IDE for rapid front-end experimentation. Type HTML markup, style with CSS, and script with modern ES2024 JavaScript with zero build delays.',
         bullets: [
           'Instant DOM rendering as you type with debounced evaluation',
           'Built-in virtual console capturing log, warn, error, and info calls',
@@ -144,7 +144,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: 'Sin Tiempos de Compilación',
         title: 'Prototipado Estático HTML, CSS y JavaScript',
-        summary: 'Diseño en tres paneles para pruebas rápidas de interfaz. Escribe marcado semántico, aplica estilos CSS y programa en JS moderno con visualización inmediata.',
+        summary: 'Espacio de trabajo multiarchivo en el IDE VS Code unificado para pruebas rápidas de interfaz. Escribe marcado semántico, aplica estilos CSS y programa en JS moderno con visualización inmediata.',
         bullets: [
           'Renderizado DOM reactivo mientras escribes con control de frecuencia',
           'Consola virtual integrada con captura de mensajes log, warn y error',
@@ -254,7 +254,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: 'Direct Resultaat',
         title: 'Statische HTML, CSS en JavaScript Prototyping',
-        summary: 'Drie overzichtelijke panelen voor snelle front-end tests. Typ HTML, style met CSS en script met modern JavaScript zonder build-wachttijden.',
+        summary: 'Multi-bestand werkruimte in de geïntegreerde VS Code IDE voor snelle front-end tests. Typ HTML, style met CSS en script met modern JavaScript zonder build-wachttijden.',
         bullets: [
           'Synchrone weergave tijdens het typen met slimme debounce',
           'Geïntegreerde virtuele console voor log-, warn- en foutmeldingen',
@@ -364,7 +364,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: 'Sans Compilation',
         title: 'Prototypage Statique HTML, CSS et JavaScript',
-        summary: 'Organisation intuitive en trois volets pour tester rapidement vos idées. Écrivez votre balisage, appliquez vos styles et codez en JavaScript moderne instantanément.',
+        summary: 'Espace de travail multi-fichiers dans l’IDE VS Code unifié pour tester rapidement vos idées. Écrivez votre balisage, appliquez vos styles et codez en JavaScript moderne instantanément.',
         bullets: [
           'Rendu DOM synchronisé lors de la frappe avec temporisation fluide',
           'Console virtuelle intégrée pour suivre log, warn, error et info',
@@ -474,7 +474,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: 'ビルド待ちゼロ',
         title: '静的HTML・CSS・JavaScriptプロトタイピング',
-        summary: '3ペイン分割エディターで素早くフロントエンドを検証。ビルドやバンドル作業を待つことなく、最新のES2024 JavaScriptやCSSスタイリングを即座に確認できます。',
+        summary: '統合されたVS Code IDE内のマルチファイルワークスペースで素早くフロントエンドを検証。ビルドやバンドル作業を待つことなく、最新のES2024 JavaScriptやCSSスタイリングを即座に確認できます。',
         bullets: [
           '入力に合わせて自動レンダリングされる同期DOMプレビュー',
           'log、warn、error、infoを捕捉する仮想コンソールを標準搭載',
@@ -584,7 +584,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: '빌드 지연 제로',
         title: '정적 HTML, CSS 및 JavaScript 프로토타이핑',
-        summary: '직관적인 3분할 레이아웃으로 프론트엔드를 신속하게 검증합니다. 빌드나 번들링 대기 없이 최신 ES2024 JavaScript와 CSS를 즉시 확인할 수 있습니다.',
+        summary: '통합 VS Code IDE의 다중 파일 워크스페이스로 프론트엔드를 신속하게 검증합니다. 빌드나 번들링 대기 없이 최신 ES2024 JavaScript와 CSS를 즉시 확인할 수 있습니다.',
         bullets: [
           '입력과 동시에 반영되는 디바운스 적용 실시간 DOM 렌더링',
           'log, warn, error 호출을 포착하는 내장 가상 콘솔',
@@ -694,7 +694,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: '零构建开销',
         title: '静态 HTML、CSS 与 JavaScript 快速原型设计',
-        summary: '直观的三栏布局，专为快速验证页面创意而生。支持编写规范的 HTML 语义标签、CSS 样式规则及现代 ES2024 JavaScript，无需等待构建或打包。',
+        summary: '集成于统一 VS Code IDE 的多文件工作区，专为快速验证页面创意而生。支持编写规范的 HTML 语义标签、CSS 样式规则及现代 ES2024 JavaScript，无需等待构建或打包。',
         bullets: [
           '边输边看，具备防抖优化的双向同步 DOM 实时渲染',
           '内置虚拟终端控制台，捕获 log、warn、error 及 info 消息',
@@ -804,7 +804,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: 'Без Ожидания Сборки',
         title: 'Статическое Прототипирование HTML, CSS и JS',
-        summary: 'Удобное разделение на три панели для быстрой проверки интерфейсных идей. Пишите HTML-разметку, стилизуйте с помощью CSS и программируйте на современном JS.',
+        summary: 'Многофайловое рабочее пространство в единой IDE VS Code для быстрой проверки интерфейсных идей. Пишите HTML-разметку, стилизуйте с помощью CSS и программируйте на современном JS.',
         bullets: [
           'Синхронный рендеринг DOM при вводе текста с оптимизацией частоты',
           'Встроенная виртуальная консоль с перехватом log, warn, error и info',
@@ -914,7 +914,7 @@ export const FEATURES_TRANSLATIONS: Record<string, FeaturesTranslations> = {
         id: 'static-prototyping',
         badge: 'Zero Compilação',
         title: 'Prototipagem Estática em HTML, CSS e JavaScript',
-        summary: 'Interface organizada em três painéis para testes rápidos de front-end. Escreva marcação semântica, crie estilos CSS e programe em JavaScript moderno sem espera.',
+        summary: 'Espaço de trabalho multi-arquivos na IDE VS Code unificada para testes rápidos de front-end. Escreva marcação semântica, crie estilos CSS e programe em JavaScript moderno sem espera.',
         bullets: [
           'Renderização DOM síncrona enquanto você digita com controle de frequência',
           'Console virtual embutido para capturar chamadas log, warn e error',

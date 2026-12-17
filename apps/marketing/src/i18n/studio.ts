@@ -38,7 +38,7 @@ export const STUDIO = {
     ],
     support: "Choose the right environment for your browser.",
     supportText:
-      "Use a recent Chromium browser for the advanced WebContainer IDE. Runtime availability depends on browser support and cross-origin isolation. The static editor is the lightweight alternative.",
+      "Use a recent Chromium browser for the advanced WebContainer IDE. Runtime availability depends on browser support and cross-origin isolation. Multi-file static workspaces remain available directly inside the IDE without COOP/COEP.",
     noSetup: "No signup required. Start in your browser.",
   },
   es: {
@@ -79,7 +79,7 @@ export const STUDIO = {
     ],
     support: "Elige el entorno para tu navegador.",
     supportText:
-      "Usa Chromium reciente para WebContainer. Depende de la compatibilidad y del aislamiento entre orígenes. El editor estático es la alternativa ligera.",
+      "Usa Chromium reciente para WebContainer. Depende de la compatibilidad y del aislamiento entre orígenes. Los espacios de trabajo estáticos siguen disponibles directamente en el IDE sin COOP/COEP.",
     noSetup: "Sin registro. Empieza en tu navegador.",
   },
   nl: {
@@ -120,7 +120,7 @@ export const STUDIO = {
     ],
     support: "Kies de omgeving voor je browser.",
     supportText:
-      "Gebruik recent Chromium voor WebContainer. Beschikbaarheid hangt af van browserondersteuning en cross-origin-isolatie. De statische editor is het lichte alternatief.",
+      "Gebruik recent Chromium voor WebContainer. Beschikbaarheid hangt af van browserondersteuning en cross-origin-isolatie. Statische projecten werken ook rechtstreeks in de IDE zonder COOP/COEP.",
     noSetup: "Geen registratie nodig. Begin in je browser.",
   },
   fr: {
@@ -165,7 +165,7 @@ export const STUDIO = {
     ],
     support: "Le bon environnement pour votre navigateur.",
     supportText:
-      "Utilisez Chromium récent pour WebContainer. La disponibilité dépend du navigateur et de l’isolation entre origines. L’éditeur statique est l’alternative légère.",
+      "Utilisez Chromium récent pour WebContainer. La disponibilité dépend du navigateur et de l’isolation entre origines. Les espaces statiques restent accessibles directement dans l’IDE sans COOP/COEP.",
     noSetup: "Sans inscription. Commencez dans votre navigateur.",
   },
   ja: {
@@ -201,7 +201,7 @@ export const STUDIO = {
     ],
     support: "ブラウザーに合う開発環境を。",
     supportText:
-      "WebContainerには最新のChromiumを推奨します。ブラウザー対応とクロスオリジン分離が必要です。静的エディターは軽量な選択肢です。",
+      "WebContainerには最新のChromiumを推奨します。ブラウザー対応とクロスオリジン分離が必要です。静的ワークスペースはCOOP/COEPなしでIDE内から直接利用できます。",
     noSetup: "登録不要。ブラウザーで始めよう。",
   },
   ko: {
@@ -237,7 +237,7 @@ export const STUDIO = {
     ],
     support: "브라우저에 맞는 환경을 선택하세요.",
     supportText:
-      "WebContainer에는 최신 Chromium을 권장합니다. 브라우저 지원 및 교차 출처 격리가 필요합니다. 정적 편집기는 가벼운 대안입니다.",
+      "WebContainer에는 최신 Chromium을 권장합니다. 브라우저 지원 및 교차 출처 격리가 필요합니다. 정적 워크스페이스는 COOP/COEP 없이도 IDE에서 바로 실행할 수 있습니다.",
     noSetup: "가입 없이 브라우저에서 시작하세요.",
   },
   zh: {
@@ -273,7 +273,7 @@ export const STUDIO = {
     ],
     support: "选择适合浏览器的环境。",
     supportText:
-      "建议使用新版 Chromium 运行 WebContainer。可用性取决于浏览器支持和跨源隔离。静态编辑器是轻量的替代方案。",
+      "建议使用新版 Chromium 运行 WebContainer。可用性取决于浏览器支持和跨源隔离。静态项目无需 COOP/COEP 即可直接在 IDE 中运行。",
     noSetup: "无需注册，在浏览器中开始。",
   },
   ru: {
@@ -363,7 +363,7 @@ export const STUDIO = {
     ],
     support: "Escolhe o ambiente para o navegador.",
     supportText:
-      "Usa Chromium recente para WebContainer. Depende do suporte do navegador e do isolamento entre origens. O editor estático é a alternativa leve.",
+      "Usa Chromium recente para WebContainer. Depende do suporte do navegador e do isolamento entre origens. Os workspaces estáticos continuam disponíveis diretamente na IDE sem COOP/COEP.",
     noSetup: "Sem registo. Começa no navegador.",
   },
 };

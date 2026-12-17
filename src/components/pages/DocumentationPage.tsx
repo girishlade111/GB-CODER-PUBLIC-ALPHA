@@ -101,24 +101,24 @@ const DocumentationPage: React.FC = () => {
                             <div className="space-y-6">
                                 <div>
                                     <h3 className={`text-xl font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>Quick Start</h3>
-                                    <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-4`}>GB Coder is a browser-based code playground that requires no installation. Simply open the app and start coding!</p>
+                                    <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-4`}>GB Coder is a browser-first VS Code IDE and project workspace that requires no installation. Open a template, GitHub repository, or blank project and start coding.</p>
                                     <ol className={`list-decimal list-inside space-y-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                        <li>Choose a language panel (HTML, CSS, or JavaScript)</li>
-                                        <li>Write your code in the Monaco editor</li>
-                                        <li>See live preview update automatically</li>
-                                        <li>Use AI features to enhance your code</li>
-                                        <li>Save your work - it auto-saves to local storage</li>
+                                        <li>Create or import a project from 150 templates (8 bundled, 78 remote, 64 website) or a GitHub URL</li>
+                                        <li>Edit files in the Monaco editor inside the unified VS Code workbench</li>
+                                        <li>Preview static sites or WebContainer Node.js dev servers live</li>
+                                        <li>Use multi-provider AI coding assistance with diff review</li>
+                                        <li>Keep your work locally in IndexedDB with optional encrypted cloud sync</li>
                                     </ol>
                                 </div>
 
                                 <div>
                                     <h3 className={`text-xl font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>Setup AI Features</h3>
-                                    <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-3`}>To use AI-powered features, you need a Google Gemini API key:</p>
+                                    <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-3`}>AI features use Bring Your Own Key (BYOK) across Google Gemini, OpenAI, Anthropic, OpenRouter, Inception, NVIDIA NIM, Groq, or custom OpenAI-compatible endpoints:</p>
                                     <ol className={`list-decimal list-inside space-y-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                        <li>Get your free API key from <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="underline hover:text-gray-300">Google AI Studio</a></li>
-                                        <li>Open Settings (gear icon) in the navigation bar</li>
-                                        <li>Enter your API key in the AI settings section</li>
-                                        <li>Start using AI suggestions, chat, and enhancements</li>
+                                        <li>Obtain an API key from your preferred provider (e.g. <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="underline hover:text-gray-300">Google AI Studio</a>)</li>
+                                        <li>Open Settings (gear icon) in the navigation bar or dashboard</li>
+                                        <li>Add your provider API key (encrypted locally before browser storage)</li>
+                                        <li>Use AI chat, agent edits with explicit diff approval, and inline completions</li>
                                     </ol>
                                 </div>
                             </div>
@@ -341,10 +341,10 @@ const DocumentationPage: React.FC = () => {
                                     <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-3`}>Professional-grade developer console:</p>
                                     <ul className="space-y-2">
                                         {[
-                                            { label: 'Console Tab', desc: 'Standard logging output' },
-                                            { label: 'Advanced Tab', desc: 'Command terminal interface' },
-                                            { label: 'Validator Tab', desc: 'HTML/CSS/JS validation' },
-                                            { label: 'Preview Tab', desc: 'Iframe console output' }
+                                            { label: 'Terminal Tab', desc: 'Interactive WebContainer jsh shell' },
+                                            { label: 'Output Tab', desc: 'Build and dev server diagnostics' },
+                                            { label: 'Problems Tab', desc: 'Live TypeScript and syntax diagnostics' },
+                                            { label: 'Live Preview', desc: 'Sandboxed preview iframe and popout window' }
                                         ].map((item, i) => (
                                             <li key={i} className={isDark ? 'text-gray-400' : 'text-gray-600'}>
                                                 <strong className={isDark ? 'text-gray-200' : 'text-gray-700'}>{item.label}:</strong> {item.desc}
@@ -410,7 +410,7 @@ const DocumentationPage: React.FC = () => {
                                             </li>
                                         ))}
                                         <li className={`flex items-center gap-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                            <ChevronRight className="w-4 h-4 text-gray-500" />Projects stored in local storage
+                                            <ChevronRight className="w-4 h-4 text-gray-500" />Projects stored locally in IndexedDB (optional Supabase sync)
                                         </li>
                                         <li className={`flex items-center gap-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
                                             <ChevronRight className="w-4 h-4 text-gray-500" />Includes code, libraries, settings
@@ -422,7 +422,7 @@ const DocumentationPage: React.FC = () => {
                                     <h3 className={`text-xl font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>Auto-Save</h3>
                                     <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-3`}>Your work is automatically saved:</p>
                                     <ul className="space-y-2">
-                                        {['Saves every 30 seconds', 'Manual save with Ctrl+S', 'Toggle auto-save in settings', 'Save indicator shows status', 'Per-project auto-save'].map((item, i) => (
+                                        {['Debounced auto-save to IndexedDB', 'Manual save with Ctrl+S', 'Toggle auto-save in settings', 'Save indicator shows status', 'Per-project state persistence'].map((item, i) => (
                                             <li key={i} className={`flex items-center gap-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
                                                 <ChevronRight className="w-4 h-4 text-gray-500" />
                                                 {item}
@@ -512,7 +512,7 @@ const DocumentationPage: React.FC = () => {
                                     <h3 className={`text-xl font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>File Upload</h3>
                                     <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-3`}>Import existing code:</p>
                                     <ul className="space-y-2">
-                                        {['Drag and drop files onto editor', 'Click "Upload" button to browse', 'Supports .html, .css, .js files', 'Upload multiple files at once', 'Auto-detects file type'].map((item, i) => (
+                                        {['Drag and drop files or folders onto explorer', 'Import ZIP archives or public/connected GitHub repos', 'Supports multi-file web, React, Vue, Slidev, and WASM projects', 'Browse 150 starters and website templates', 'Auto-detects project runtime and file types'].map((item, i) => (
                                             <li key={i} className={`flex items-center gap-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
                                                 <ChevronRight className="w-4 h-4 text-gray-500" />
                                                 {item}
@@ -563,15 +563,15 @@ const DocumentationPage: React.FC = () => {
                                     <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-3`}>Customize the appearance:</p>
                                     <ul className="space-y-2">
                                         {[
-                                            { label: 'Dark Themes', desc: 'Dark, Dark Blue, Dark Purple' },
-                                            { label: 'Light Themes', desc: 'Light, Light Blue, Light Purple' }
+                                            { label: 'Dark Theme', desc: 'VS Code Dark Modern' },
+                                            { label: 'Light Theme', desc: 'VS Code Light Modern' }
                                         ].map((item, i) => (
                                             <li key={i} className={isDark ? 'text-gray-400' : 'text-gray-600'}>
                                                 <strong className={isDark ? 'text-gray-200' : 'text-gray-700'}>{item.label}:</strong> {item.desc}
                                             </li>
                                         ))}
                                         <li className={`flex items-center gap-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                            <ChevronRight className="w-4 h-4 text-gray-500" />Matte black & white design
+                                            <ChevronRight className="w-4 h-4 text-gray-500" />VS Code Modern dark & light tokens
                                         </li>
                                         <li className={`flex items-center gap-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
                                             <ChevronRight className="w-4 h-4 text-gray-500" />Applies to entire UI

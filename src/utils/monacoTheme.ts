@@ -82,7 +82,7 @@ export const defineGbCoderTheme = (monaco: Monaco): void => {
     inherit: true,
     rules: [
       { token: '', foreground: '000000', background: 'fcfcfc' },
-      { token: 'comment', foreground: '767676', fontStyle: 'italic' },
+      { token: 'comment', foreground: '595959', fontStyle: 'italic' },
       { token: 'keyword', foreground: '000000', fontStyle: 'bold' },
       { token: 'string', foreground: 'b45309' },
       { token: 'number', foreground: '4338ca' },
@@ -100,7 +100,7 @@ export const defineGbCoderTheme = (monaco: Monaco): void => {
     colors: {
       'editor.background': '#fcfcfc',
       'editor.foreground': '#1f1f1f',
-      'editorLineNumber.foreground': '#767676',
+      'editorLineNumber.foreground': '#595959',
       'editorLineNumber.activeForeground': '#1f1f1f',
       'editor.lineHighlightBackground': '#f4f4f4',
       'editor.selectionBackground': '#add6ff',
@@ -130,7 +130,7 @@ export const defineGbCoderTheme = (monaco: Monaco): void => {
       'list.activeSelectionForeground': '#ffffff',
       'list.inactiveSelectionBackground': '#e4e6f1',
       'list.focusHighlightForeground': '#005fb8',
-      'editorGhostText.foreground': '#767676',
+      'editorGhostText.foreground': '#595959',
       'editorInlineSuggest.background': '#fcfcfc',
       'editorGhostText.beforeBackground': '#f3f3f3',
       'editorGutter.background': '#fcfcfc',
