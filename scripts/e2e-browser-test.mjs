@@ -44,9 +44,9 @@ describe('Live HTTP isolation headers', () => {
     assert.equal(res.headers.get('cross-origin-embedder-policy'), 'require-corp');
   });
 
-  test('serves COOP: same-origin and COEP: require-corp on /', async () => {
-    const res = await fetch(`${TARGET_URL}/`);
-    assert.equal(res.status, 200, `Expected 200 from ${TARGET_URL}/`);
+  test('serves COOP: same-origin and COEP: require-corp on /app', async () => {
+    const res = await fetch(`${TARGET_URL}/app`);
+    assert.equal(res.status, 200, `Expected 200 from ${TARGET_URL}/app`);
     assert.equal(res.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.equal(res.headers.get('cross-origin-embedder-policy'), 'require-corp');
   });
