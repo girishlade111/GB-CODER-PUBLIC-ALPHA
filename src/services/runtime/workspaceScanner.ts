@@ -332,7 +332,7 @@ function computeSupportMatrix(
     return {
       editorSupport: 'supported',
       compilationSupport: 'not-required',
-      runtimeSupport: hasNativeWarnings ? 'experimental' : 'experimental',
+      runtimeSupport: 'experimental',
     };
   }
   if (hasBrowserJs && !hasNonBrowserCompiled && !hasNativeWarnings) {

@@ -546,6 +546,10 @@ function parseBuildZig(path: string, rawContent?: string): ParsedManifest {
   const { text, truncated } = boundedContent(rawContent);
   m.truncated = truncated;
   m.packageManager = 'zig';
+  const exeMatch = /\.name\s*=\s*"([^"]+)"/.exec(text);
+  if (exeMatch && /addExecutable/i.test(text)) {
+    m.scripts[exeMatch[1]] = 'zig build';
+  }
   return m;
 }
 
