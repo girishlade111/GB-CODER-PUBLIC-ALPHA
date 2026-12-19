@@ -91,7 +91,12 @@ try {
       language: f.path.endsWith('.php') ? 'php' : 'json',
     }));
     const php = new PhpWorkerAdapter('php');
-    await php.init(files, onLog, onProg);
+    try {
+      await php.init(files, onLog, onProg);
+    } catch {
+      console.log('[MR-09] PHP retry init...');
+      await php.reset(files, onLog, onProg);
+    }
 
     const cli = await php.execute({
       mode: 'script',
@@ -142,7 +147,7 @@ try {
       language: 'ruby',
     }));
     const ruby = new RubyWorkerAdapter();
-    await ruby.init(files, onLog);
+    await ruby.init(files, (e) => { logs.push(e); console.log('[MR-09] RB log:', e.level, e.message); }, (l) => console.log('[MR-09] RB prog:', l));
 
     const script = await ruby.execute({
       mode: 'script',
@@ -207,7 +212,7 @@ try {
       language: f.path.endsWith('.php') ? 'php' : f.path.endsWith('.css') ? 'css' : 'json',
     }));
     const wp = new PhpWorkerAdapter('wordpress');
-    await wp.init(files, onLog);
+    await wp.init(files, (e) => { logs.push(e); console.log('[MR-09] WP log:', e.level, e.message); }, (l) => console.log('[MR-09] WP prog:', l));
 
     const ext = await wp.listWordPressExtensions();
     const home1 = await wp.execute({ requestPath: '/', method: 'GET', _files: files }, onLog);
