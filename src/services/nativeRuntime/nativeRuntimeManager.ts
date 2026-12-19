@@ -5,7 +5,9 @@ import {
   createUnsupportedRuntimeError,
 } from '../runtime/executionPolicy';
 import { type ProjectTrustLevel } from '../webcontainer/runtimeTrust';
+import type { PyodideWorkerAdapter, PythonPackageOperationResult } from './adapters/pyodideWorkerAdapter';
 import type {
+  NativeDataFrameSummary,
   NativeExecutionRequest,
   NativeExecutionResult,
   NativeLogEntry,
@@ -259,6 +261,51 @@ class NativeRuntimeManager {
         // Sync errors surface explicitly during next execute()
       }
     }
+  }
+
+  public async listPythonPackages(): Promise<string[]> {
+    if (this.snapshot.runtimeId !== 'python' || !this.adapter) return [];
+    const py = this.adapter as PyodideWorkerAdapter;
+    return typeof py.listPackages === 'function' ? py.listPackages() : [];
+  }
+
+  public async installPythonPackages(names: string[]): Promise<PythonPackageOperationResult> {
+    const projectId = this.snapshot.projectId;
+    if (this.snapshot.runtimeId !== 'python' || !projectId || !this.adapter) {
+      return {
+        installed: [],
+        alreadyLoaded: [],
+        rejected: [],
+        errors: [{ name: 'runtime', message: 'Python runtime is not initialized.' }],
+      };
+    }
+    const trustCheck = this.checkTrust(projectId, this.latestFiles, undefined, undefined, 'native-run');
+    if (!trustCheck.allowed) {
+      return {
+        installed: [],
+        alreadyLoaded: [],
+        rejected: [],
+        errors: [{ name: 'trust', message: trustCheck.reason || 'Untrusted repository cannot install packages.' }],
+      };
+    }
+    const py = this.adapter as PyodideWorkerAdapter;
+    return py.installPackages(names, this.emitLog, (label) => {
+      if (label) this.updateSnapshot({ stageLabel: label });
+    });
+  }
+
+  public async removePythonPackage(name: string): Promise<{ removed: string; packagesLoaded: string[]; note: string }> {
+    if (this.snapshot.runtimeId !== 'python' || !this.adapter) {
+      return { removed: name, packagesLoaded: [], note: 'Python runtime is not initialized.' };
+    }
+    const py = this.adapter as PyodideWorkerAdapter;
+    return py.removePackage(name);
+  }
+
+  public async inspectPythonDataset(path: string): Promise<NativeDataFrameSummary | null> {
+    if (this.snapshot.runtimeId !== 'python' || !this.adapter) return null;
+    const py = this.adapter as PyodideWorkerAdapter;
+    return py.inspectDataset(path);
   }
 
   public async execute(

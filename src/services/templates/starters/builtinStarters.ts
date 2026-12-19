@@ -630,6 +630,152 @@ Version-pinned Gatsby 5 starter without \`gatsby-plugin-sharp\`.
 Gatsby core uses native LMDB bindings that are unsupported or limited inside browser WebContainers. Use local Node.js for full Gatsby builds or Astro/Vite for browser-native SSG.
 `,
   },
+  'python-scientific-starter': {
+    'requirements.txt': [
+      'numpy==2.0.2',
+      'pandas==2.2.3',
+      'scipy==1.14.1',
+      'matplotlib==3.8.4',
+      'scikit-learn==1.6.1',
+      'sympy==1.13.3',
+      'networkx==3.4.2',
+      'pytest==8.1.1',
+    ].join('\n'),
+    'data/sample.csv': [
+      'x,y',
+      '1,2.1',
+      '2,4.0',
+      '3,6.2',
+      '4,7.9',
+      '5,10.1',
+    ].join('\n'),
+    'analysis.py': `import json
+import numpy as np
+import pandas as pd
+from scipy import stats
+from sklearn.linear_model import LinearRegression
+import sympy as sp
+import networkx as nx
+import matplotlib.pyplot as plt
+
+df = pd.read_csv('data/sample.csv')
+X = df[['x']].to_numpy()
+y = df['y'].to_numpy()
+
+model = LinearRegression().fit(X, y)
+slope = float(model.coef_[0])
+intercept = float(model.intercept_)
+r_value = float(stats.linregress(df['x'], df['y']).rvalue)
+
+sym_x = sp.Symbol('x')
+deriv = str(sp.diff(sym_x**3 + 2 * sym_x, sym_x))
+
+g = nx.Graph()
+g.add_edges_from([('a', 'b'), ('b', 'c'), ('c', 'd'), ('a', 'c')])
+shortest = nx.shortest_path(g, 'a', 'd')
+
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.scatter(df['x'], df['y'], label='Data')
+ax.plot(df['x'], model.predict(X), label='Fit')
+ax.set_title('Linear Regression (Pyodide)')
+ax.legend()
+
+summary = {
+    'rows': int(len(df)),
+    'mean_y': float(np.mean(y)),
+    'slope': round(slope, 4),
+    'intercept': round(intercept, 4),
+    'r_value': round(r_value, 4),
+    'sympy_deriv': deriv,
+    'shortest_path': shortest,
+}
+print(json.dumps(summary))
+`,
+    'test_analysis.py': `import pandas as pd
+import numpy as np
+
+def test_sample_csv_integrity():
+    df = pd.read_csv('data/sample.csv')
+    assert len(df) == 5
+    assert list(df.columns) == ['x', 'y']
+    assert float(np.mean(df['x'])) == 3.0
+`,
+  },
+  'python-pytest-starter': {
+    'pyproject.toml': `[project]
+name = "python-pytest-starter"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "pytest==8.1.1",
+]
+`,
+    'src/calc.py': `def add(a: int, b: int) -> int:
+    return a + b
+
+def factorial(n: int) -> int:
+    if n < 0:
+        raise ValueError("n must be non-negative")
+    return 1 if n <= 1 else n * factorial(n - 1)
+`,
+    'tests/test_calc.py': `import pytest
+from src.calc import add, factorial
+
+def test_add():
+    assert add(2, 3) == 5
+
+def test_factorial():
+    assert factorial(5) == 120
+
+def test_factorial_negative():
+    with pytest.raises(ValueError):
+        factorial(-1)
+`,
+  },
+  'python-wsgi-starter': {
+    'app.py': `import json
+
+def application(environ, start_response):
+    path = environ.get('PATH_INFO', '/')
+    method = environ.get('REQUEST_METHOD', 'GET')
+    if path == '/api/health':
+        body = json.dumps({'ok': True, 'mode': 'wsgi', 'method': method}).encode('utf-8')
+        start_response('200 OK', [('Content-Type', 'application/json')])
+        return [body]
+    html = f"""<!doctype html>
+<html><body><h1>Python WSGI Handler</h1><p>Path: {path} ({method})</p><p>Zero TCP sockets required inside Pyodide.</p></body></html>"""
+    start_response('200 OK', [('Content-Type', 'text/html; charset=utf-8')])
+    return [html.encode('utf-8')]
+`,
+    'README.md': `# Pure-Python WSGI Starter
+
+Runs natively in Pyodide 0.27.8 via in-process PEP 3333 request dispatch (zero sockets).
+
+Note: Flask/Django require PyPI access (blocked by sandbox CSP) and cannot bind raw TCP sockets (\`app.run()\` / \`runserver\`) inside WebAssembly.
+`,
+  },
+  'python-asgi-starter': {
+    'app.py': `import json
+
+async def app(scope, receive, send):
+    path = scope.get('path', '/')
+    method = scope.get('method', 'GET')
+    if path == '/api/health':
+        body = json.dumps({'ok': True, 'mode': 'asgi', 'method': method}).encode('utf-8')
+        await send({'type': 'http.response.start', 'status': 200, 'headers': [(b'content-type', b'application/json')]})
+        await send({'type': 'http.response.body', 'body': body})
+        return
+    html = f"<!doctype html><html><body><h1>Python ASGI Handler</h1><p>Path: {path} ({method})</p></body></html>".encode('utf-8')
+    await send({'type': 'http.response.start', 'status': 200, 'headers': [(b'content-type', b'text/html; charset=utf-8')]})
+    await send({'type': 'http.response.body', 'body': html})
+`,
+    'README.md': `# Pure-Python ASGI Starter
+
+Runs natively in Pyodide 0.27.8 via in-process ASGI 3.0 async dispatch (zero sockets).
+
+Note: FastAPI/Uvicorn require PyPI wheels (blocked by sandbox CSP) and cannot bind raw TCP sockets in browser WASM.
+`,
+  },
 };
 
 export function getBuiltinStarterPayload(templateId: string): TemplatePayload | null {

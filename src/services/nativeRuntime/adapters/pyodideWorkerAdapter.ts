@@ -605,11 +605,10 @@ _scope = {
     'server': ('pyodide.local', 80),
 }
 _sent = {'status': 200, 'headers': [], 'chunks': []}
-_recv_done = False
+_recv_state = {'done': False}
 async def _receive():
-    nonlocal _recv_done
-    if not _recv_done:
-        _recv_done = True
+    if not _recv_state['done']:
+        _recv_state['done'] = True
         return {'type': 'http.request', 'body': _req_bytes, 'more_body': False}
     return {'type': 'http.disconnect'}
 async def _send(message):

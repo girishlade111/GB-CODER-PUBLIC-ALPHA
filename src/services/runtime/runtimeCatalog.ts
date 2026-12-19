@@ -232,9 +232,16 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       },
       language: {
         languages: ['python'],
-        repl: false,
+        repl: true,
         scripting: true,
         dynamicImport: true,
+      },
+      framework: {
+        frameworks: ['wsgi-stdlib', 'asgi-stdlib', 'pytest', 'numpy', 'pandas', 'scipy', 'matplotlib', 'scikit-learn', 'sympy', 'networkx'],
+        devServer: false,
+        htmlPreview: true,
+        interactiveForms: false,
+        hmr: false,
       },
       tooling: {
         packages: true,
@@ -243,7 +250,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
         filesystem: true,
         networking: 'none',
         debugging: false,
-        testing: false,
+        testing: true,
       },
     }),
     browserRequirements: {
@@ -302,8 +309,10 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       },
     ],
     limitations: [
-      'Unsupported: native C extensions not compiled for Pyodide (e.g. torch, psycopg2, lxml native).',
-      'No raw TCP/UDP sockets, subprocesses, multiprocessing, or arbitrary outbound network access.',
+      'Unsupported: native C extensions not compiled for Pyodide (e.g. torch, tensorflow, psycopg2, mysqlclient, opencv-python, playwright, grpcio, uvloop).',
+      'External PyPI downloads are blocked by opaque-origin sandbox CSP; only pinned Pyodide 0.27.8 lockfile packages load automatically.',
+      'Flask, FastAPI, and Django are not in the Pyodide 0.27.8 lockfile; raw TCP/UDP server sockets (uvicorn, gunicorn, app.run, runserver) are unsupported.',
+      'Pure-Python WSGI/ASGI request-handler dispatch runs locally without sockets.',
     ],
     adapterKey: 'pyodide',
   },
