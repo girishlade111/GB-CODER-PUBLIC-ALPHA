@@ -1,4 +1,5 @@
 import { redactNativeOutput } from '../nativeRuntime/security';
+import type { ProjectGraph } from '../runtime/projectGraphBuilder';
 
 /**
  * MR-13 Task Orchestrator.
@@ -445,6 +446,29 @@ export class TaskOrchestrator {
       durationMs: Date.now() - t0,
     };
   }
+}
+
+/**
+ * Projects a deterministic MR-02 ProjectGraph into reusable TaskConfiguration entries.
+ * Execution behavior is supplied by the caller so this helper stays passive and testable.
+ */
+export function createTasksFromProjectGraph(
+  graph: ProjectGraph,
+  executor: (target: ProjectGraph['runTargets'][number], ctx: TaskRunContext) => Promise<{ ok: boolean; stdout?: string; stderr?: string; exitCode?: number }>,
+): TaskConfiguration[] {
+  const validKinds = new Set<TaskKind>(['run', 'build', 'test', 'debug']);
+  return graph.runTargets.map((t) => {
+    const kind: TaskKind = validKinds.has(t.kind as TaskKind) ? (t.kind as TaskKind) : 'run';
+    return {
+      id: t.id,
+      projectId: graph.workspace.projectId,
+      name: t.name,
+      kind,
+      runtimeId: t.candidateEngineIds[0] ?? 'unassigned',
+      dependsOn: [...(t.dependsOn ?? [])],
+      execute: (ctx) => executor(t, ctx),
+    };
+  });
 }
 
 export const defaultTaskOrchestrator = new TaskOrchestrator();

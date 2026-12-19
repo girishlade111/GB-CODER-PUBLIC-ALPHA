@@ -1,4 +1,5 @@
 import type {
+  BuildArtifact,
   CompilerAdapter,
   CompilerBuildRequest,
   CompilerBuildResult,
@@ -9,8 +10,11 @@ import {
   CLANG_LLVM_VERSION,
   CLANG_WASM_ASSETS_BASE_URL,
   CLANG_WASM_ESM_URL,
+  CLANG_WASM_TOOLCHAIN_ESM_URL,
   CLANG_WASM_VERSION,
+  inspectWasmAbi,
   parseCompilerDiagnostics,
+  sha256Hex,
 } from '../manifest';
 
 interface ClangCompilerHandle {
@@ -47,6 +51,43 @@ interface ClangWasmModule {
       onProgress?: (value: number) => void;
     },
   ): Promise<ClangCompilerHandle>;
+}
+
+interface ClangToolchainArtifact {
+  bytes: Uint8Array;
+  target?: string;
+  format?: string;
+  fileName?: string;
+}
+
+interface ClangToolchainHandle {
+  runtime: {
+    compileArtifact(
+      code: string,
+      options: { language: string; fileName: string; compileArgs?: string[] },
+    ): Promise<ClangToolchainArtifact>;
+  };
+  lock<T>(work: () => Promise<T>): Promise<T>;
+  captureCompilerOutput<T>(work: () => Promise<T>): Promise<{ result: T; raw: string; error: Error | null }>;
+  execute(
+    artifact: ClangToolchainArtifact,
+    options: {
+      args?: string[];
+      stdin?: Uint8Array | (() => Uint8Array | null) | string;
+      stdout?: (chunk: string) => void;
+      stderr?: (chunk: string) => void;
+    },
+  ): Promise<{ exitCode: number }>;
+  dispose(): void;
+}
+
+interface ClangToolchainModule {
+  CLANG_DRIVER_DEFAULT_ARGS: string[];
+  compilerDiagnostics(raw: string): string[];
+  createToolchain(options: {
+    baseUrl: string;
+    onProgress?: (value: number) => void;
+  }): Promise<ClangToolchainHandle>;
 }
 
 /**

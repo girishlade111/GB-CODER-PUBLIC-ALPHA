@@ -38,6 +38,7 @@ export const WABT_LICENSE = 'Apache-2.0';
 export const CLANG_WASM_VERSION = '0.3.0';
 export const CLANG_LLVM_VERSION = '22.1.8';
 export const CLANG_WASM_ESM_URL = `https://cdn.jsdelivr.net/npm/@live-codes/clang-wasm@${CLANG_WASM_VERSION}/+esm`;
+export const CLANG_WASM_TOOLCHAIN_ESM_URL = `https://cdn.jsdelivr.net/npm/@live-codes/clang-wasm@${CLANG_WASM_VERSION}/toolchain/+esm`;
 export const CLANG_WASM_ASSETS_BASE_URL = `https://cdn.jsdelivr.net/npm/@live-codes/clang-wasm@${CLANG_WASM_VERSION}/assets/`;
 export const CLANG_WASM_GLOBAL_BYTES = 302_798;
 export const CLANG_WASM_GLOBAL_SHA256 = 'e687b97e6b84dd3ac51979ee196e752b4fffa6f6b9c08a0083812124d763ef5a';

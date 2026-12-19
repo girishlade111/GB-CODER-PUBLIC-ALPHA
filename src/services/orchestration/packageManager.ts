@@ -203,6 +203,57 @@ export class UnifiedPackageManager {
     };
   }
 
+  public async update(
+    ecosystem: PackageEcosystemId,
+    name: string,
+    onProgress?: (label: string) => void,
+    installer?: (pkgName: string) => Promise<void>,
+  ): Promise<PackageOperationResult> {
+    const entry = this.checkCompatibility(ecosystem, name);
+    if (entry && (entry.status === 'blocked-csp' || entry.status === 'unsupported-native')) {
+      return {
+        ok: false,
+        ecosystem,
+        name,
+        action: 'update',
+        message: `Update blocked (${entry.status}): ${entry.notes}`,
+      };
+    }
+    if (!entry && (ecosystem === 'composer' || ecosystem === 'rubygems' || ecosystem === 'wasmer')) {
+      return {
+        ok: false,
+        ecosystem,
+        name,
+        action: 'update',
+        message: `External ${ecosystem} registry updates are blocked by sandbox CSP. Use vendored local packages.`,
+      };
+    }
+    const key = `${ecosystem}:${name}`;
+    onProgress?.(`Updating ${name} (${ecosystem})...`);
+    if (installer) {
+      await installer(name);
+    }
+    const version = entry?.pinnedVersion ?? 'pinned';
+    this.installed.set(key, { ecosystem, name, version });
+    return {
+      ok: true,
+      ecosystem,
+      name,
+      action: 'update',
+      version,
+      cached: false,
+      message: `Updated ${name} (${version}).`,
+    };
+  }
+
+  public getOfflineCacheInfo(): { count: number; ecosystems: Record<string, number> } {
+    const ecosystems: Record<string, number> = {};
+    for (const item of this.installed.values()) {
+      ecosystems[item.ecosystem] = (ecosystems[item.ecosystem] ?? 0) + 1;
+    }
+    return { count: this.installed.size, ecosystems };
+  }
+
   public remove(ecosystem: PackageEcosystemId, name: string): PackageOperationResult {
     const key = `${ecosystem}:${name}`;
     const existed = this.installed.delete(key);
