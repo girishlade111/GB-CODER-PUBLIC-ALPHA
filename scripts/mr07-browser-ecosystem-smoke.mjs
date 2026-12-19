@@ -167,7 +167,7 @@ try {
     const hasSourceMap = distEntries.some((n) => n.endsWith('.map'));
     const vitePreview = await container.spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], { cwd: 'fx-vite' });
     const viteReady = await waitForReady(vitePreview, '4173');
-    const viteFetch = await readAll(await container.spawn('node', ['-e', 'fetch("http://127.0.0.1:4173/").then(r=>r.text()).then(t=>console.log("VITE_HTML:"+t.slice(0,120)))']));
+    const viteFetch = await readAll(await container.spawn('node', ['-e', 'fetch("http://127.0.0.1:4173/").then(r=>r.text()).then(t=>console.log("VITE_HTML:"+t.slice(0,400)))']));
     vitePreview.kill();
     await vitePreview.exit.catch(() => {});
     results.viteTs = {
@@ -177,6 +177,7 @@ try {
       hasSourceMap,
       previewReady: viteReady.matched,
       previewHttpOk: viteFetch.out.includes('Vite TypeScript Starter'),
+      previewSample: viteFetch.out.trim().slice(0, 200),
     };
 
     // Fixture B: hono-starter (install, test, start, HTTP fetch + middleware header, stop)
