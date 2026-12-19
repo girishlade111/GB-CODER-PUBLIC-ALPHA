@@ -66,13 +66,13 @@ try {
   if (suite === 'orchestration') {
     const res = await page.evaluate(async () => {
       const orch = await import('/app/src/services/orchestration/index.ts');
-      const { SqliteDatabaseAdapter } = await import('/app/src/services/database/adapters/sqliteAdapter.ts');
+      const { SqliteWasmAdapter } = await import('/app/src/services/database/adapters/sqliteAdapter.ts');
       const { diagnosticsService } = await import('/app/src/services/diagnostics/diagnosticsService.ts');
 
       // 1. Real SQLite WASM DB + CrossRuntimeBridge local HTTP handler
-      const db = new SqliteDatabaseAdapter();
-      await db.open('mr13_orch_db', { persist: false });
-      await db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);');
+      const db = new SqliteWasmAdapter();
+      await db.open({ projectId: 'proj-mr13', databaseId: 'mr13_orch_db', databaseName: 'mr13_orch_db', preferPersistent: false });
+      await db.execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);');
 
       const bridge = new orch.CrossRuntimeBridge();
       bridge.registerService({
@@ -84,10 +84,10 @@ try {
         handler: async (req) => {
           if (req.method === 'POST' && req.path === '/items') {
             const payload = JSON.parse(req.body || '{}');
-            await db.exec('INSERT INTO items (name) VALUES (?);', [String(payload.name || 'item')]);
+            await db.execute('INSERT INTO items (name) VALUES (?);', { params: [String(payload.name || 'item')] });
             return { statusCode: 201, body: JSON.stringify({ created: payload.name }) };
           }
-          const q = await db.exec('SELECT id, name FROM items ORDER BY id;');
+          const q = await db.execute('SELECT id, name FROM items ORDER BY id;');
           return { statusCode: 200, body: JSON.stringify({ rows: q.rows }) };
         },
       });
@@ -253,34 +253,76 @@ try {
     assert.ok(res.artifactSize > 100);
   } else if (suite === 'prolog-dcg') {
     const res = await page.evaluate(async () => {
-      const mod = await import('https://cdn.jsdelivr.net/npm/swipl-wasm@8.3.1/dist/swipl/swipl-bundle.js');
-      const SWIPL = mod.default || mod;
-      const pl = await SWIPL({ arguments: ['-q'] });
-      const run = (q) => pl.prolog.query(q).once();
-      const version = run('current_prolog_flag(version, V).');
-      const hasDcgBasics = run('catch(use_module(library(dcg/basics)), E, fail).');
-      const exp = run('expand_term((sentence --> [hello], [world]), R).');
-      pl.prolog.call('assertz((sentence(A, B) :- A = [hello, world | B])).');
-      const directAssert = run('phrase(sentence, [hello, world]).');
-      let consultDcg = null;
-      try {
-        pl.FS.writeFile('/tmp/dcg_test.pl', 'greeting --> [hi], [there].\n');
-        pl.prolog.call('consult("/tmp/dcg_test.pl").');
-        consultDcg = {
-          arity: run('current_predicate(greeting/A).'),
-          clause: run('clause(greeting(A, B), Body).'),
-          direct: run('greeting([hi, there], []).'),
-          phrase: run('phrase(greeting, [hi, there]).'),
-        };
-      } catch (e) {
-        consultDcg = { error: String(e) };
-      }
+      const m = await import('/app/src/services/nativeRuntime/mr10Manifest.ts');
+      const [jsResp, wasmResp, dataResp] = await Promise.all([
+        fetch(m.SWIPL_WEB_JS_URL),
+        fetch(m.SWIPL_WASM_URL),
+        fetch(m.SWIPL_DATA_URL),
+      ]);
+      const [jsText, wasmBuf, dataBuf] = await Promise.all([jsResp.text(), wasmResp.arrayBuffer(), dataResp.arrayBuffer()]);
+      const factory = new Function(jsText + '\n;return SWIPL;')();
+      const dataBytes = new Uint8Array(dataBuf);
+      let dataBin = '';
+      for (let i = 0; i < dataBytes.length; i += 0x8000) dataBin += String.fromCharCode.apply(null, dataBytes.subarray(i, i + 0x8000));
+      const dataUrl = 'data:application/octet-stream;base64,' + btoa(dataBin);
+      const out = [];
+      const err = [];
+      const pl = await factory({
+        arguments: ['-q'],
+        wasmBinary: new Uint8Array(wasmBuf),
+        getPreloadedPackage: () => dataBuf,
+        locateFile: (file) => file.endsWith('.data') ? dataUrl : file.endsWith('.wasm') ? m.SWIPL_WASM_URL : m.SWIPL_CDN_PREFIX + 'dist/swipl/' + file,
+        print: (t) => out.push(String(t ?? '')),
+        printErr: (t) => err.push(String(t ?? '')),
+      });
+      const qAll = (g) => {
+        const q = pl.prolog.query(g);
+        const rows = [];
+        try {
+          for (let i = 0; i < 10; i++) {
+            const s = q.next();
+            if (!s || s.done) break;
+            rows.push(s.value);
+          }
+        } finally { q.close?.(); }
+        return rows;
+      };
+      const version = qAll('current_prolog_flag(version, V).');
+      const dcgLib = qAll('catch((use_module(library(dcg/basics)), R=ok), E, R=err(E)).');
+      const opCheck = qAll('current_op(P, T, -->).');
+      const exp = qAll('expand_term((greeting --> [hi], [there]), Expanded).');
+      const expWithDcg = qAll('dcg_translate_rule((greeting --> [hi], [there]), Trans).');
+      pl.FS.writeFile('/workspace_dcg.pl', 'greeting --> [hi], [there].\n');
+      pl.prolog.call("consult('/workspace_dcg.pl').");
+      const arity = qAll('current_predicate(greeting/A).');
+      const clause = qAll('clause(greeting(A, B), Body).');
+      const direct = qAll('greeting([hi, there], []).');
+      const directGen = qAll('greeting(L, []).');
+      const phraseMatch = qAll('phrase(greeting, [hi, there]).');
+      const phraseGen = qAll('phrase(greeting, L).');
+      const manual = pl.prolog.call('assertz((m_greet(A, B) :- A = [hi, there | B])).');
+      const manualPhrase = qAll('phrase(m_greet, L).');
+      // Try explicit expand_term assertion check
+      const listOut = [];
+      pl.prolog.call("assertz(user:(x_greet --> [yo], [bro])).");
+      const xClause = qAll('clause(x_greet(A, B), Body).');
       return {
-        version: version?.result?.V ?? version,
-        hasDcgBasics: hasDcgBasics?.success,
-        expandTerm: exp?.success ? String(exp.result?.R ?? JSON.stringify(exp)) : exp,
-        directAssert: directAssert?.success,
-        consultDcg,
+        version,
+        dcgLib,
+        opCheck,
+        exp: String(exp?.[0]?.Expanded ?? JSON.stringify(exp)),
+        expWithDcg: String(expWithDcg?.[0]?.Trans ?? JSON.stringify(expWithDcg)),
+        arity,
+        clause: clause.map((c) => String(c.Body)),
+        direct,
+        directGen,
+        phraseMatch,
+        phraseGen,
+        manual,
+        manualPhrase,
+        xClause,
+        stdout: out,
+        stderr: err,
       };
     });
     console.log('PROLOG_DCG_RESULT:', JSON.stringify(res, null, 2));
