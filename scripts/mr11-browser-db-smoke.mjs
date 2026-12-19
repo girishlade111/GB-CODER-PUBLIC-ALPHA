@@ -208,6 +208,7 @@ try {
       const dzPg = await createDrizzlePgProxy(pg);
       await dzPg.db.execute(dzPg.sql`INSERT INTO users (name) VALUES (${'DrizzlePg'})`);
       const dzPgRes = await dzPg.db.execute(dzPg.sql`SELECT id, name FROM users`);
+      const dzPgRows = Array.isArray(dzPgRes) ? dzPgRes : (dzPgRes && dzPgRes.rows) || [];
       const kyPg = await createKyselyLocalInstance(pg);
       await kyPg.db.insertInto('users').values({ name: 'KyselyPg' }).execute();
       const kyPgRows = await kyPg.db.selectFrom('users').selectAll().execute();
@@ -219,7 +220,7 @@ try {
         kySqVersion: kySq.version,
         kySqCount: kySqRows.length,
         dzPgVersion: dzPg.version,
-        dzPgRows: dzPgRes.rows,
+        dzPgRows,
         kyPgCount: kyPgRows.length,
       };
     });
