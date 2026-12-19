@@ -236,63 +236,82 @@ try {
       terminalRouter,
     });
 
-    const files = [
-      { path: 'package.json', content: JSON.stringify({ name: 'mix', scripts: { dev: 'node index.js' } }), language: 'json' },
-      { path: 'index.js', content: 'console.log("node")', language: 'javascript' },
-      { path: 'script.py', content: 'print("py")', language: 'python' },
-    ];
-    bridge.hydrateWorkspace('mix-proj', files);
-    const snap = bridge.scanAndResolve({
-      projectId: 'mix-proj',
-      files,
-      sourceKind: 'local',
-      trustLevel: 'trusted',
-    });
+    const prevIso = globalThis.crossOriginIsolated;
+    const prevWorker = globalThis.Worker;
+    const prevSecure = globalThis.isSecureContext;
+    globalThis.crossOriginIsolated = true;
+    globalThis.isSecureContext = true;
+    globalThis.Worker = class MockWorker {};
+    try {
+      const files = [
+        { path: 'package.json', content: JSON.stringify({ name: 'mix', scripts: { dev: 'node index.js' } }), language: 'json' },
+        { path: 'index.js', content: 'console.log("node")', language: 'javascript' },
+        { path: 'script.py', content: 'print("py")', language: 'python' },
+      ];
+      bridge.hydrateWorkspace('mix-proj', files);
+      const snap = bridge.scanAndResolve({
+        projectId: 'mix-proj',
+        files,
+        sourceKind: 'local',
+        trustLevel: 'trusted',
+      });
 
-    const allTargets = snap.groups.flatMap((g) => g.targets);
-    const nodeTarget = allTargets.find((t) => t.resolution.rankedCandidates.some((c) => c.engineId === 'webcontainer'));
-    const pyTarget = allTargets.find((t) => t.resolution.rankedCandidates.some((c) => c.engineId === 'pyodide'));
-    assert.ok(nodeTarget, 'Expected a Node target');
-    assert.ok(pyTarget, 'Expected a Python target');
+      const allTargets = snap.groups.flatMap((g) => g.targets);
+      const nodeTarget = allTargets.find((t) =>
+        t.resolution.rankedCandidates.some((c) => c.engineId === 'webcontainer'),
+      );
+      const pyTarget = allTargets.find((t) =>
+        t.resolution.rankedCandidates.some((c) => c.engineId === 'pyodide'),
+      );
+      assert.ok(nodeTarget, `Expected a Node target; saw: ${JSON.stringify(allTargets.map((t) => ({ id: t.target.id, ranked: t.resolution.rankedCandidates.map((c) => c.engineId), rejected: t.resolution.rejectionReasons })))}`);
+      assert.ok(pyTarget, 'Expected a Python target');
 
-    const nodeSession = await bridge.runTarget({
-      projectId: 'mix-proj',
-      targetId: nodeTarget.target.targetId,
-      files,
-      engineId: 'webcontainer',
-      experimentalConfirmed: true,
-      customMountProjection: {
-        syncWrite: async (rel, content) => {
-          nodeSynced.push(`${rel}=${content}`);
+      const nodeSession = await bridge.runTarget({
+        projectId: 'mix-proj',
+        targetId: nodeTarget.target.id,
+        files,
+        engineId: 'webcontainer',
+        experimentalConfirmed: true,
+        customMountProjection: {
+          syncWrite: async (rel, content) => {
+            nodeSynced.push(`${rel}=${content}`);
+          },
+          syncDelete: async () => {},
         },
-        syncDelete: async () => {},
-      },
-    });
-    const pySession = await bridge.runTarget({
-      projectId: 'mix-proj',
-      targetId: pyTarget.target.targetId,
-      files,
-      engineId: 'pyodide',
-      experimentalConfirmed: true,
-    });
+      });
+      const pySession = await bridge.runTarget({
+        projectId: 'mix-proj',
+        targetId: pyTarget.target.id,
+        files,
+        engineId: 'pyodide',
+        experimentalConfirmed: true,
+      });
 
-    // Write once via editor -> must automatically propagate to BOTH mounts (no manual mirroring)
-    const writeRes = await bridge.syncEditorWrite('mix-proj', 'shared/msg.json', '{"ok":true}');
-    assert.equal(writeRes.ok, true);
-    assert.ok(nodeSynced.includes('shared/msg.json={"ok":true}'));
-    assert.ok(pySynced.some((batch) => batch.includes('shared/msg.json={"ok":true}')));
+      // Write once via editor -> must automatically propagate to BOTH mounts (no manual mirroring)
+      const writeRes = await bridge.syncEditorWrite('mix-proj', 'shared/msg.json', '{"ok":true}');
+      assert.equal(writeRes.ok, true);
+      assert.ok(nodeSynced.includes('shared/msg.json={"ok":true}'));
+      assert.ok(pySynced.some((batch) => batch.includes('shared/msg.json={"ok":true}')));
 
-    // Stop Python independently -> Node session must remain active
-    await bridge.stopSession(pySession.sessionId);
-    assert.equal(pyStopped, true);
-    assert.equal(nodeStopped, false);
-    const afterStop = supervisor.getSession(nodeSession.sessionId);
-    assert.ok(afterStop && afterStop.state !== 'stopped');
+      // Stop Python independently -> Node session must remain active
+      await bridge.stopSession(pySession.sessionId);
+      assert.equal(pyStopped, true);
+      assert.equal(nodeStopped, false);
+      const afterStop = supervisor.getSession(nodeSession.sessionId);
+      assert.ok(afterStop && afterStop.state !== 'stopped');
 
-    // Stop all
-    await bridge.stopAll('mix-proj');
-    assert.equal(nodeStopped, true);
-    bridge.dispose();
+      // Stop all
+      await bridge.stopAll('mix-proj');
+      assert.equal(nodeStopped, true);
+      bridge.dispose();
+    } finally {
+      if (prevIso === undefined) delete globalThis.crossOriginIsolated;
+      else globalThis.crossOriginIsolated = prevIso;
+      if (prevSecure === undefined) delete globalThis.isSecureContext;
+      else globalThis.isSecureContext = prevSecure;
+      if (prevWorker === undefined) delete globalThis.Worker;
+      else globalThis.Worker = prevWorker;
+    }
   });
 
   // Test 4: Conflict detection and resolution prevent silent overwrites
