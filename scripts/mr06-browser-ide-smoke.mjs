@@ -68,11 +68,11 @@ try {
     console.error('[MR-06 Smoke PageError]', err.message);
   });
 
-  await page.goto(`${BASE_URL}/app/`, { waitUntil: 'commit', timeout: 60000 });
+  await page.goto(`${BASE_URL}/app/ide`, { waitUntil: 'commit', timeout: 60000 });
   await page.waitForLoadState('domcontentloaded', { timeout: 60000 });
 
-  // Wait for IDE shell to render if present; check Runtimes button if landed directly in workbench
-  await page.waitForTimeout(1500);
+  // Wait for IDE shell to render cleanly
+  await page.locator('[data-testid="activity-bar-runtimes"]').waitFor({ state: 'visible', timeout: 25000 });
 
   const envCheck = await page.evaluate(() => ({
     isSecureContext: window.isSecureContext,
