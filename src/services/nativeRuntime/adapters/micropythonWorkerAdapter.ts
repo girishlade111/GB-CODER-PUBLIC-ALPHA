@@ -122,18 +122,18 @@ self.onmessage = async (event) => {
       } finally {
         URL.revokeObjectURL(esmUrl);
       }
-      const wasmBlob = new Blob([wasmBuf], { type: 'application/wasm' });
-      const wasmUrl = URL.createObjectURL(wasmBlob);
-      try {
-        mp = await mod.loadMicroPython({
-          url: wasmUrl,
-          stdout: (line) => stdoutLines.push(String(line ?? '')),
-          stderr: (line) => stderrLines.push(String(line ?? '')),
-          linebuffer: true,
-        });
-      } finally {
-        URL.revokeObjectURL(wasmUrl);
+      const wasmBytes = new Uint8Array(wasmBuf);
+      let wasmBin = '';
+      for (let i = 0; i < wasmBytes.length; i += 0x8000) {
+        wasmBin += String.fromCharCode.apply(null, wasmBytes.subarray(i, i + 0x8000));
       }
+      const wasmDataUrl = 'data:application/wasm;base64,' + btoa(wasmBin);
+      mp = await mod.loadMicroPython({
+        url: wasmDataUrl,
+        stdout: (line) => stdoutLines.push(String(line ?? '')),
+        stderr: (line) => stderrLines.push(String(line ?? '')),
+        linebuffer: true,
+      });
       writeWorkspace((payload && payload.files) || []);
       const version = String(mp.version || '${MICROPYTHON_VERSION}');
       self.postMessage({ kind: 'response', id, ok: true, result: { version, sha256Verified: true } });
@@ -163,12 +163,36 @@ self.onmessage = async (event) => {
       let cellResult = undefined;
       try {
         const argvJson = JSON.stringify([entryFile, ...args]);
-        mp.runPython('import sys\\ntry:\\n sys.argv = ' + argvJson + '\\nexcept Exception:\\n pass');
+        mp.runPython(
+          'import sys\\n_gb_argv = ' + argvJson + '\\ntry:\\n sys.argv.clear()\\n sys.argv.extend(_gb_argv)\\nexcept Exception:\\n try:\\n  sys.argv = _gb_argv\\n except Exception:\\n  pass',
+        );
         if (mode === 'repl' || mode === 'cell') {
           const snippet = codeOverride ?? '';
-          const ret = await mp.runPythonAsync(snippet);
-          if (ret !== undefined && ret !== null) {
-            cellResult = String(ret);
+          const lines = snippet.split('\\n');
+          const last = lines[lines.length - 1].trim();
+          const isExpr = Boolean(
+            last &&
+            !/^(?:import|from|def|class|if|for|while|with|try|except|finally|print|del|return|raise|pass|break|continue)\\b/.test(last) &&
+            !/^[a-zA-Z_][a-zA-Z0-9_]*\\s*=(?!=)/.test(last),
+          );
+          if (isExpr && lines.length > 1) {
+            await mp.runPythonAsync(lines.slice(0, -1).join('\\n'));
+            const ev = await mp.runPythonAsync(last);
+            if (ev !== undefined && ev !== null) cellResult = String(ev);
+          } else {
+            const ret = await mp.runPythonAsync(snippet);
+            if (ret !== undefined && ret !== null) {
+              cellResult = String(ret);
+            } else if (isExpr) {
+              const ev = mp.runPython('__gb_ev = (' + last + ')\\nrepr(__gb_ev)');
+              if (ev !== undefined && ev !== null) cellResult = String(ev);
+            }
+          }
+          if (cellResult === undefined && isExpr) {
+            try {
+              const ev = mp.runPython('eval(' + JSON.stringify(last) + ')');
+              if (ev !== undefined && ev !== null) cellResult = String(ev);
+            } catch {}
           }
         } else {
           let source = codeOverride;

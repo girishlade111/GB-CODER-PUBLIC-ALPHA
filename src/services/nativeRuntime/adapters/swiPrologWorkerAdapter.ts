@@ -131,22 +131,24 @@ self.onmessage = async (event) => {
 
       const factory = new Function(jsText + '\\n;return SWIPL;')();
       const wasmBytes = new Uint8Array(wasmBuf);
-      const dataUrl = URL.createObjectURL(new Blob([dataBuf], { type: 'application/octet-stream' }));
-      try {
-        swipl = await factory({
-          arguments: ['-q'],
-          wasmBinary: wasmBytes,
-          locateFile: (file) => {
-            if (file.endsWith('.data')) return dataUrl;
-            if (file.endsWith('.wasm')) return '${SWIPL_WASM_URL}';
-            return '${SWIPL_CDN_PREFIX}dist/swipl/' + file;
-          },
-          print: (txt) => stdoutLines.push(String(txt ?? '')),
-          printErr: (txt) => stderrLines.push(String(txt ?? '')),
-        });
-      } finally {
-        URL.revokeObjectURL(dataUrl);
+      const dataBytes = new Uint8Array(dataBuf);
+      let dataBin = '';
+      for (let i = 0; i < dataBytes.length; i += 0x8000) {
+        dataBin += String.fromCharCode.apply(null, dataBytes.subarray(i, i + 0x8000));
       }
+      const dataUrl = 'data:application/octet-stream;base64,' + btoa(dataBin);
+      swipl = await factory({
+        arguments: ['-q'],
+        wasmBinary: wasmBytes,
+        getPreloadedPackage: () => dataBuf,
+        locateFile: (file) => {
+          if (file.endsWith('.data')) return dataUrl;
+          if (file.endsWith('.wasm')) return '${SWIPL_WASM_URL}';
+          return '${SWIPL_CDN_PREFIX}dist/swipl/' + file;
+        },
+        print: (txt) => stdoutLines.push(String(txt ?? '')),
+        printErr: (txt) => stderrLines.push(String(txt ?? '')),
+      });
       writeWorkspace((payload && payload.files) || []);
       self.postMessage({ kind: 'response', id, ok: true, result: { version: '${SWIPL_VERSION}', sha256Verified: true } });
       return;

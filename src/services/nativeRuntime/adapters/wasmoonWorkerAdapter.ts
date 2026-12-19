@@ -116,9 +116,13 @@ self.onmessage = async (event) => {
       if (actualSha !== '${WASMOON_WASM_SHA256}') {
         throw new Error('Wasmoon glue.wasm SHA-256 mismatch: ' + actualSha);
       }
-      const wasmBlob = new Blob([wasmBuf], { type: 'application/wasm' });
-      const wasmUrl = URL.createObjectURL(wasmBlob);
-      factory = new mod.LuaFactory(wasmUrl);
+      const wasmBytes = new Uint8Array(wasmBuf);
+      let wasmBin = '';
+      for (let i = 0; i < wasmBytes.length; i += 0x8000) {
+        wasmBin += String.fromCharCode.apply(null, wasmBytes.subarray(i, i + 0x8000));
+      }
+      const wasmDataUrl = 'data:application/wasm;base64,' + btoa(wasmBin);
+      factory = new mod.LuaFactory(wasmDataUrl);
       await createLuaEngine(payload && payload.hostInterop);
       await mountWorkspace((payload && payload.files) || []);
       self.postMessage({ kind: 'response', id, ok: true, result: { version: '${WASMOON_VERSION}', luaVersion: '${WASMOON_LUA_VERSION}', sha256Verified: true } });
