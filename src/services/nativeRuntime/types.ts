@@ -103,6 +103,7 @@ export interface WordPressSnapshot {
   siteTitle?: string;
   activeTheme?: string;
   activePlugins: string[];
+  dbPath?: string;
   sqliteBase64: string;
   byteLength: number;
   sha256: string;

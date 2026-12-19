@@ -12,6 +12,7 @@ import {
 } from '../phpWordPressRubyEcosystem';
 import {
   buildWorkerSecurityPreamble,
+  buildWorkerSha256Helper,
   clampNativeOutput,
   DEFAULT_NATIVE_EXECUTION_MS,
   MAX_NATIVE_OUTPUT_BYTES,
@@ -56,10 +57,21 @@ export const RUBY_CAPABILITIES: NativeRuntimeCapabilities = {
 
 function buildRubyWorkerScript(): string {
   const security = buildWorkerSecurityPreamble(RUBY_ALLOWED_PREFIXES);
+  const sha256Helper = buildWorkerSha256Helper();
   return `
 ${security}
+${sha256Helper}
 let vm = null;
 let knownWorkspacePaths = [];
+
+function toB64Utf8(s) {
+  const bytes = new TextEncoder().encode(String(s ?? ''));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
 
 function writeWorkspaceToRuby(files) {
   if (!vm) return;
@@ -68,20 +80,21 @@ function writeWorkspaceToRuby(files) {
     content: String(f.content ?? ''),
   })).filter((f) => f.path && !f.path.includes('..') && !f.path.includes('\\0'));
 
-  const prevJson = JSON.stringify(knownWorkspacePaths);
-  const nextJson = JSON.stringify(payload);
+  const prevB64 = toB64Utf8(JSON.stringify(knownWorkspacePaths));
+  const nextB64 = toB64Utf8(JSON.stringify(payload));
   vm.eval(\`
+    require 'base64'
     require 'json'
     require 'fileutils'
     FileUtils.mkdir_p('/workspace')
-    JSON.parse(\${JSON.stringify(prevJson)}).each do |old_rel|
+    JSON.parse(Base64.decode64('\${prevB64}')).each do |old_rel|
       full = File.join('/workspace', old_rel)
       File.delete(full) if File.file?(full)
     end
-    JSON.parse(\${JSON.stringify(nextJson)}).each do |entry|
+    JSON.parse(Base64.decode64('\${nextB64}')).each do |entry|
       full = File.join('/workspace', entry['path'])
       FileUtils.mkdir_p(File.dirname(full))
-      File.binwrite(full, entry['content'])
+      File.binwrite(full, entry['content'].b)
     end
     $LOAD_PATH.unshift('/workspace/lib') if File.directory?('/workspace/lib') && !$LOAD_PATH.include?('/workspace/lib')
     $LOAD_PATH.unshift('/workspace') unless $LOAD_PATH.include?('/workspace')
@@ -108,8 +121,7 @@ self.onmessage = async (event) => {
         throw new Error('ruby+stdlib.wasm byte size mismatch (' + buf.byteLength + ' != ${RUBY_STDLIB_WASM_BYTES})');
       }
       self.postMessage({ kind: 'progress', label: 'Verifying SHA-256 integrity of Ruby WASM...' });
-      const digest = await crypto.subtle.digest('SHA-256', buf);
-      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      const hex = await __gbSha256Hex__(buf);
       if (hex !== '${RUBY_STDLIB_WASM_SHA256}') {
         throw new Error('ruby+stdlib.wasm SHA-256 verification failed.');
       }
@@ -151,18 +163,19 @@ self.onmessage = async (event) => {
 
       let runnerRb = '';
       if (mode === 'repl' || mode === 'cell') {
-        const code = String((payload && payload.code) || '');
+        const codeB64 = toB64Utf8((payload && payload.code) || '');
+        const stdinB64 = toB64Utf8(stdinStr);
         runnerRb = \`
-require 'stringio'; require 'json'
+require 'base64'; require 'stringio'; require 'json'
 Dir.chdir(\${JSON.stringify(absCwd)}) if File.directory?(\${JSON.stringify(absCwd)})
 __gb_out = StringIO.new
 __gb_err = StringIO.new
 __gb_orig_out, __gb_orig_err, __gb_orig_in = $stdout, $stderr, $stdin
-$stdout, $stderr, $stdin = __gb_out, __gb_err, StringIO.new(\${JSON.stringify(stdinStr)})
+$stdout, $stderr, $stdin = __gb_out, __gb_err, StringIO.new(Base64.decode64('\${stdinB64}').force_encoding('UTF-8'))
 __gb_exit = 0
 __gb_expr = nil
 begin
-  __gb_val = eval(\${JSON.stringify(code)}, $__gb_binding__, '<cell>', 1)
+  __gb_val = eval(Base64.decode64('\${codeB64}').force_encoding('UTF-8'), $__gb_binding__, '<cell>', 1)
   __gb_expr = __gb_val.inspect
 rescue SystemExit => e
   __gb_exit = e.status
@@ -178,12 +191,12 @@ JSON.generate({ stdout: __gb_out.string, stderr: __gb_err.string, exitCode: __gb
         const rawEntry = String((payload && payload.entryFile) || 'app.rb').trim().replace(/^\\/+/, '');
         if (!rawEntry || rawEntry.includes('..') || rawEntry.includes('\\0')) throw new Error('Unsafe Rack entry path.');
         const absEntry = '/workspace/' + rawEntry;
-        const reqPath = String((payload && payload.requestPath) || '/');
+        const reqPathB64 = toB64Utf8((payload && payload.requestPath) || '/');
         const reqMethod = String((payload && payload.method) || 'GET').toUpperCase();
-        const reqBody = String((payload && payload.body) || '');
-        const reqCt = String((payload && payload.contentType) || '');
+        const reqBodyB64 = toB64Utf8((payload && payload.body) || '');
+        const reqCtB64 = toB64Utf8((payload && payload.contentType) || '');
         runnerRb = \`
-require 'stringio'; require 'json'; require 'uri'
+require 'base64'; require 'stringio'; require 'json'; require 'uri'
 Dir.chdir('/workspace')
 __gb_out = StringIO.new
 __gb_err = StringIO.new
@@ -194,7 +207,7 @@ __gb_mime = 'text/plain; charset=utf-8'
 __gb_body = ''
 __gb_path = '/'
 begin
-  u = URI.parse(\${JSON.stringify(reqPath)})
+  u = URI.parse(Base64.decode64('\${reqPathB64}').force_encoding('UTF-8'))
   __gb_path = u.path.to_s.empty? ? '/' : u.path
   load \${JSON.stringify(absEntry)}
   raise 'Rack entrypoint must define APP or app responding to #call' unless defined?(APP) && APP.respond_to?(:call)
@@ -204,8 +217,8 @@ begin
     'QUERY_STRING' => u.query.to_s,
     'SERVER_NAME' => 'ruby.local',
     'SERVER_PORT' => '80',
-    'rack.input' => StringIO.new(\${JSON.stringify(reqBody)}),
-    'CONTENT_TYPE' => \${JSON.stringify(reqCt)},
+    'rack.input' => StringIO.new(Base64.decode64('\${reqBodyB64}').force_encoding('UTF-8')),
+    'CONTENT_TYPE' => Base64.decode64('\${reqCtB64}').force_encoding('UTF-8'),
   }
   st, hdrs, body_enum = APP.call(env)
   __gb_status = st.to_i
@@ -225,15 +238,17 @@ JSON.generate({ stdout: __gb_out.string, stderr: __gb_err.string, statusCode: __
         const rawEntry = String((payload && payload.entryFile) || 'main.rb').trim().replace(/^\\/+/, '');
         if (!rawEntry || rawEntry.includes('..') || rawEntry.includes('\\0')) throw new Error('Unsafe Ruby script path.');
         const absEntry = '/workspace/' + rawEntry;
+        const stdinB64 = toB64Utf8(stdinStr);
+        const argsB64 = toB64Utf8(JSON.stringify(args));
         runnerRb = \`
-require 'stringio'; require 'json'
+require 'base64'; require 'stringio'; require 'json'
 Dir.chdir(\${JSON.stringify(absCwd)}) if File.directory?(\${JSON.stringify(absCwd)})
 __gb_out = StringIO.new
 __gb_err = StringIO.new
 __gb_orig_out, __gb_orig_err, __gb_orig_in = $stdout, $stderr, $stdin
 __gb_orig_argv = ARGV.dup
-$stdout, $stderr, $stdin = __gb_out, __gb_err, StringIO.new(\${JSON.stringify(stdinStr)})
-ARGV.replace(JSON.parse(\${JSON.stringify(JSON.stringify(args))}))
+$stdout, $stderr, $stdin = __gb_out, __gb_err, StringIO.new(Base64.decode64('\${stdinB64}').force_encoding('UTF-8'))
+ARGV.replace(JSON.parse(Base64.decode64('\${argsB64}')))
 __gb_exit = 0
 begin
   raise Errno::ENOENT, 'Ruby entrypoint not found: ' + \${JSON.stringify(rawEntry)} unless File.file?(\${JSON.stringify(absEntry)})

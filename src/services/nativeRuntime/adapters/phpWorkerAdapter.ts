@@ -1,6 +1,7 @@
 import type { ProjectFile } from '../../../types/files';
 import {
   buildWorkerSecurityPreamble,
+  buildWorkerSha256Helper,
   clampNativeOutput,
   DEFAULT_NATIVE_EXECUTION_MS,
   MAX_NATIVE_HTML_BYTES,
@@ -90,9 +91,11 @@ function getPhpAllowedPrefixes(mode: 'php' | 'wordpress'): string[] {
 function buildPhpOrWordPressWorkerScript(mode: 'php' | 'wordpress'): string {
   const allowedPrefixes = getPhpAllowedPrefixes(mode);
   const security = buildWorkerSecurityPreamble(allowedPrefixes);
+  const sha256Helper = buildWorkerSha256Helper();
 
   return `
 ${security}
+${sha256Helper}
 const MODE = ${JSON.stringify(mode)};
 const DOC_ROOT = MODE === 'wordpress' ? '/wordpress' : '/www';
 const SITE_URL = MODE === 'wordpress' ? 'http://playground.local' : 'http://php.local';
@@ -607,11 +610,20 @@ self.onmessage = async (event) => {
 
     if (method === 'wpExportSnapshot') {
       if (MODE !== 'wordpress' || !primaryPhp) throw new Error('WordPress runtime not initialized.');
-      const dbPath = '/wordpress/wp-content/database/.ht.sqlite';
+      const metaRes = await primaryPhp.run({
+        code: "<?php define('WP_USE_THEMES', false); require_once '/wordpress/wp-load.php'; $db = defined('FQDB') ? FQDB : ''; if (!$db || !file_exists($db)) { $cands = array_merge(glob('/wordpress/wp-content/database/*sqlite*') ?: [], glob('/wordpress/wp-content/database/.ht.*') ?: []); $db = $cands[0] ?? ''; } echo json_encode(['dbPath'=>$db,'siteTitle'=>get_option('blogname'),'activeTheme'=>get_stylesheet(),'activePlugins'=>get_option('active_plugins',[])]);",
+      });
+      let meta = {};
+      try { meta = JSON.parse(String(metaRes.text || '{}')); } catch {}
+      const dbPath = meta.dbPath && primaryPhp.fileExists(meta.dbPath)
+        ? meta.dbPath
+        : '/wordpress/wp-content/database/.ht.sqlite';
       if (!primaryPhp.fileExists(dbPath)) {
-        throw new Error('WordPress SQLite database not found at ' + dbPath);
+        throw new Error('WordPress SQLite database not found (resolved: ' + dbPath + ')');
       }
-      const bytes = primaryPhp.readFileAsBytes(dbPath);
+      const bytes = typeof primaryPhp.readFileAsBuffer === 'function'
+        ? primaryPhp.readFileAsBuffer(dbPath)
+        : primaryPhp.readFileAsBytes(dbPath);
       const maxBytes = 12 * 1024 * 1024;
       if (bytes.byteLength > maxBytes) {
         throw new Error('WordPress SQLite snapshot exceeds 12 MB export limit.');
@@ -622,13 +634,7 @@ self.onmessage = async (event) => {
         binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
       }
       const sqliteBase64 = btoa(binary);
-      const digest = await crypto.subtle.digest('SHA-256', bytes);
-      const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-      const metaRes = await primaryPhp.run({
-        code: "<?php define('WP_USE_THEMES', false); require_once '/wordpress/wp-load.php'; echo json_encode(['siteTitle'=>get_option('blogname'),'activeTheme'=>get_stylesheet(),'activePlugins'=>get_option('active_plugins',[])]);",
-      });
-      let meta = {};
-      try { meta = JSON.parse(String(metaRes.text || '{}')); } catch {}
+      const sha256 = await __gbSha256Hex__(bytes);
       self.postMessage({
         kind: 'response',
         id,
@@ -639,6 +645,7 @@ self.onmessage = async (event) => {
           siteTitle: meta.siteTitle || undefined,
           activeTheme: meta.activeTheme || undefined,
           activePlugins: Array.isArray(meta.activePlugins) ? meta.activePlugins : [],
+          dbPath,
           sqliteBase64,
           byteLength: bytes.byteLength,
           sha256,
@@ -659,13 +666,18 @@ self.onmessage = async (event) => {
       if (bytes.byteLength > 12 * 1024 * 1024) {
         throw new Error('WordPress snapshot exceeds 12 MB import limit.');
       }
-      const digest = await crypto.subtle.digest('SHA-256', bytes);
-      const actualSha = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      const actualSha = await __gbSha256Hex__(bytes);
       if (snap.sha256 && actualSha !== snap.sha256) {
         throw new Error('WordPress snapshot SHA-256 mismatch; import aborted.');
       }
+      const targetPath =
+        typeof snap.dbPath === 'string' &&
+        snap.dbPath.startsWith('/wordpress/wp-content/database/') &&
+        !snap.dbPath.includes('..')
+          ? snap.dbPath
+          : '/wordpress/wp-content/database/.ht.sqlite';
       primaryPhp.mkdirTree('/wordpress/wp-content/database');
-      primaryPhp.writeFile('/wordpress/wp-content/database/.ht.sqlite', bytes);
+      primaryPhp.writeFile(targetPath, bytes);
       self.postMessage({ kind: 'response', id, ok: true, result: { restored: true, byteLength: bytes.byteLength, sha256: actualSha } });
       return;
     }
