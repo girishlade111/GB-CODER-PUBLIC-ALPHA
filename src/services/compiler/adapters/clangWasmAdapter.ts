@@ -153,10 +153,21 @@ export class ClangWasmCompilerAdapter implements CompilerAdapter {
       if (request.optimize === 'speed') compileArgs.push('-O2');
       else if (request.optimize === 'size') compileArgs.push('-Os');
 
+      let runStd: string | null | undefined = undefined;
+      if (request.standard) {
+        if (handle.standards.includes(request.standard)) {
+          runStd = request.standard;
+        } else {
+          // Strict ISO standards (e.g. c++20, c17) go via compileArgs with std: null
+          runStd = null;
+          compileArgs.push(`-std=${request.standard}`);
+        }
+      }
+
       request.onProgress?.(`Compiling ${entry.path} with Clang ${CLANG_LLVM_VERSION}...`);
       const res = await handle.run(sourceWithHeaders, request.stdin ?? '', {
         fileName: entry.path.split('/').pop() || (lang === 'cpp' ? 'main.cpp' : 'main.c'),
-        std: request.standard,
+        ...(runStd !== undefined ? { std: runStd } : {}),
         args: request.args ?? [],
         compileArgs,
       });

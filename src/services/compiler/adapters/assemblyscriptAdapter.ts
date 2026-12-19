@@ -65,14 +65,18 @@ export class AssemblyScriptCompilerAdapter implements CompilerAdapter {
       const clean = normalizePath(f.path);
       if (clean && !clean.includes('..') && !clean.includes('\0')) {
         fileMap.set(clean, f.content);
+        if (clean.endsWith('.as')) {
+          fileMap.set(clean.replace(/\.as$/, '.ts'), f.content);
+        }
       }
     }
 
-    const entry = normalizePath(
+    const rawEntry = normalizePath(
       request.entryFile ||
         [...fileMap.keys()].find((p) => /\.(?:as|asc\.ts|ts)$/i.test(p)) ||
         'index.ts',
     );
+    const entry = rawEntry.endsWith('.as') ? rawEntry.replace(/\.as$/, '.ts') : rawEntry;
     if (!fileMap.has(entry)) {
       return {
         ok: false,
