@@ -33,6 +33,10 @@ interface WorkbenchTitleBarProps {
   isCloudSyncing?: boolean;
   cloudRevision?: number | null;
   onOpenShareBadge?: () => void;
+  onStartDevServer?: () => void;
+  onOpenRuntimes?: () => void;
+  onStopIdleRuntimes?: () => void;
+  onStopAllRuntimes?: () => void;
 }
 
 type MenuKey = 'File' | 'Edit' | 'Selection' | 'View' | 'Go' | 'Run' | 'Terminal' | 'Help';
@@ -55,6 +59,10 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
   isCloudSyncing,
   cloudRevision,
   onOpenShareBadge,
+  onStartDevServer,
+  onOpenRuntimes,
+  onStopIdleRuntimes,
+  onStopAllRuntimes,
 }) => {
   const [activeMenu, setActiveMenu] = useState<MenuKey | null>(null);
   const menuBarRef = useRef<HTMLDivElement>(null);
@@ -303,12 +311,48 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
                             type="button"
                             onClick={() => {
                               closeMenu();
-                              toast('Running development server...', { icon: '▶' });
+                              if (onStartDevServer) {
+                                onStartDevServer();
+                              } else {
+                                toast('Start Dev Server is unavailable in this workspace.');
+                              }
                             }}
                             className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
                           >
-                            <span>Start Dev Server</span>
+                            <span>Run Active Target</span>
                             <span className="text-[10px] opacity-60 font-mono">F5</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeMenu();
+                              onOpenRuntimes?.();
+                            }}
+                            className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                          >
+                            <span>Open Runtime Manager</span>
+                            <span className="text-[10px] opacity-60 font-mono">Ctrl+Shift+R</span>
+                          </button>
+                          <div className="my-1 border-t border-[var(--vscode-menu-separatorBackground,#3c3c3c)]" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeMenu();
+                              onStopIdleRuntimes?.();
+                            }}
+                            className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                          >
+                            <span>Stop Idle Runtimes</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeMenu();
+                              onStopAllRuntimes?.();
+                            }}
+                            className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                          >
+                            <span>Stop All Runtimes</span>
                           </button>
                         </>
                       )}

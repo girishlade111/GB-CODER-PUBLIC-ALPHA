@@ -10,6 +10,8 @@ interface WorkbenchActivityBarProps {
   onToggleTerminal: () => void;
   isTerminalOpen: boolean;
   dirtyCount?: number;
+  activeRuntimeCount?: number;
+  runtimeConflictCount?: number;
   isCodeAssistGenerating?: boolean;
   onOpenSettings: () => void;
   onOpenSnapshots?: () => void;
@@ -25,6 +27,8 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
   onToggleTerminal,
   isTerminalOpen,
   dirtyCount = 0,
+  activeRuntimeCount = 0,
+  runtimeConflictCount = 0,
   isCodeAssistGenerating = false,
   onOpenSettings,
   onOpenSnapshots,
@@ -174,6 +178,39 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
               <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
             )}
             <Codicon name="extensions" className="text-xl" />
+          </button>
+        </Tooltip>
+
+        {/* Runtimes Manager */}
+        <Tooltip label="Runtimes (Ctrl+Shift+R)" side="right">
+          <button
+            type="button"
+            onClick={() => onSelectView('runtimes')}
+            aria-label="Runtimes"
+            aria-pressed={isSidebarOpen && activeViewId === 'runtimes'}
+            data-testid="activity-bar-runtimes"
+            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+              isSidebarOpen && activeViewId === 'runtimes'
+                ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
+                : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
+            }`}
+          >
+            {isSidebarOpen && activeViewId === 'runtimes' && (
+              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+            )}
+            <Codicon name="server-process" className="text-xl" />
+            {(runtimeConflictCount > 0 || activeRuntimeCount > 0) && (
+              <span
+                data-testid="runtimes-badge"
+                className={`absolute top-2 right-2 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold text-white shadow-sm ${
+                  runtimeConflictCount > 0
+                    ? 'bg-[#d97706]'
+                    : 'bg-[var(--vscode-activityBarBadge-background,#0078d4)]'
+                }`}
+              >
+                {runtimeConflictCount > 0 ? runtimeConflictCount : activeRuntimeCount}
+              </span>
+            )}
           </button>
         </Tooltip>
       </div>

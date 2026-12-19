@@ -2,10 +2,14 @@ import React from 'react';
 import Codicon from '../ui/Codicon';
 import { LayoutPresetId } from '../../services/workbench/workbenchTypes';
 
+import type { RuntimeStatusSummary } from '../../services/runtime/ideRuntimeBridge';
+
 interface WorkbenchStatusBarProps {
   isTerminalOpen: boolean;
   onToggleTerminal: () => void;
   onOpenProblems: () => void;
+  onOpenRuntimes?: () => void;
+  runtimeSummary?: RuntimeStatusSummary;
   diagnostics: { errorCount: number; warningCount: number };
   activeLanguage?: string | null;
   cursor?: { line: number; column: number };
@@ -51,6 +55,8 @@ export const WorkbenchStatusBar: React.FC<WorkbenchStatusBarProps> = ({
   isTerminalOpen,
   onToggleTerminal,
   onOpenProblems,
+  onOpenRuntimes,
+  runtimeSummary,
   diagnostics,
   activeLanguage,
   cursor,
@@ -65,14 +71,24 @@ export const WorkbenchStatusBar: React.FC<WorkbenchStatusBarProps> = ({
     >
       {/* Left items: VS Code Remote Badge, Git branch, Problems, Terminal */}
       <div className="flex h-full items-center">
-        {/* Iconic VS Code Blue Remote Indicator */}
+        {/* Browser-Only Runtime Badge */}
         <button
           type="button"
-          className="flex h-full items-center gap-1 bg-[#0078d4] hover:bg-[#026ec1] px-2 sm:px-2.5 text-white font-medium transition-colors"
-          title="WebContainer Virtual Workspace"
+          onClick={onOpenRuntimes}
+          data-testid="status-bar-runtimes-badge"
+          className="flex h-full items-center gap-1 bg-[#0078d4] hover:bg-[#026ec1] px-2 sm:px-2.5 text-white font-medium transition-colors cursor-pointer"
+          title={
+            runtimeSummary && runtimeSummary.runningEngineIds.length > 0
+              ? `Active browser runtimes: ${runtimeSummary.runningEngineIds.join(', ')}`
+              : 'Browser-Only Runtime Manager'
+          }
         >
-          <Codicon name="remote" className="text-[12px]" />
-          <span className="hidden sm:inline text-[11px] font-medium tracking-tight">WebContainer</span>
+          <Codicon name="server-process" className="text-[12px]" />
+          <span className="hidden sm:inline text-[11px] font-medium tracking-tight">
+            {runtimeSummary && runtimeSummary.activeSessionCount > 0
+              ? `${runtimeSummary.activeSessionCount} Runtime${runtimeSummary.activeSessionCount === 1 ? '' : 's'}`
+              : 'Runtimes'}
+          </span>
         </button>
 
         {/* Source Control Branch */}
@@ -161,38 +177,58 @@ export const WorkbenchStatusBar: React.FC<WorkbenchStatusBarProps> = ({
           UTF-8
         </span>
 
-        {/* WebContainer Dev Server Status */}
-        <span
+        {/* Runtime & Dev Server Status */}
+        <button
+          type="button"
+          onClick={onOpenRuntimes}
           className="flex h-full items-center gap-1 hover:bg-white/10 px-2 text-[#cccccc] cursor-pointer transition-colors"
           title={
-            webcontainerState.startupStage === 'ready'
+            runtimeSummary && runtimeSummary.conflictCount > 0
+              ? `${runtimeSummary.conflictCount} filesystem sync conflict(s): click to resolve`
+              : webcontainerState.startupStage === 'ready'
               ? `Dev Server running on port ${webcontainerState.serverPort || 5173}`
               : webcontainerState.startupStage === 'error'
               ? `Runtime Error: ${webcontainerState.runtimeError?.message || 'Check terminal'}`
+              : runtimeSummary
+              ? `Runtimes: ${runtimeSummary.label}`
               : `WebContainer: ${webcontainerState.startupStage}`
           }
           data-testid="status-bar-runtime-status"
         >
           <span
             className={`h-1.5 w-1.5 rounded-full ${
-              webcontainerState.startupStage === 'ready'
-                ? 'bg-[#4ec9b0]'
-                : webcontainerState.startupStage === 'error'
+              runtimeSummary && runtimeSummary.conflictCount > 0
+                ? 'bg-[#cca700]'
+                : runtimeSummary?.hasErrors || webcontainerState.startupStage === 'error'
                 ? 'bg-[#f14c4c]'
-                : webcontainerState.startupStage === 'installing' ||
+                : runtimeSummary?.hasDownloading ||
+                  webcontainerState.startupStage === 'installing' ||
                   webcontainerState.startupStage === 'booting'
                 ? 'bg-[#0078d4] animate-pulse'
+                : (runtimeSummary && runtimeSummary.activeSessionCount > 0) ||
+                  webcontainerState.startupStage === 'ready'
+                ? 'bg-[#4ec9b0]'
                 : 'bg-[#6e7681]'
             }`}
           />
-          {webcontainerState.startupStage === 'ready' && `Port ${webcontainerState.serverPort || 5173}`}
-          {webcontainerState.startupStage === 'installing' && 'Installing...'}
-          {webcontainerState.startupStage === 'starting_server' && 'Starting Server...'}
-          {webcontainerState.startupStage === 'mounting_files' && 'Mounting Files...'}
-          {webcontainerState.startupStage === 'booting' && 'Booting Runtime...'}
-          {webcontainerState.startupStage === 'error' && 'Runtime Error'}
-          {webcontainerState.startupStage === 'idle' && 'Standby'}
-        </span>
+          {runtimeSummary && runtimeSummary.conflictCount > 0
+            ? runtimeSummary.label
+            : webcontainerState.startupStage === 'ready'
+            ? `Port ${webcontainerState.serverPort || 5173}`
+            : webcontainerState.startupStage === 'installing'
+            ? 'Installing...'
+            : webcontainerState.startupStage === 'starting_server'
+            ? 'Starting Server...'
+            : webcontainerState.startupStage === 'mounting_files'
+            ? 'Mounting Files...'
+            : webcontainerState.startupStage === 'booting'
+            ? 'Booting Runtime...'
+            : webcontainerState.startupStage === 'error'
+            ? 'Runtime Error'
+            : runtimeSummary
+            ? runtimeSummary.label
+            : 'Standby'}
+        </button>
 
         {/* Notifications Bell */}
         <button

@@ -15,6 +15,7 @@ import { WorkbenchStatusBar } from './WorkbenchStatusBar';
 import { WorkbenchEditorArea } from './WorkbenchEditorArea';
 import { CustomizeLayoutModal } from './CustomizeLayoutModal';
 import { createDefaultWorkbenchLayout } from '../../services/workbench/workbenchLayoutStore';
+import type { RuntimeStatusSummary } from '../../services/runtime/ideRuntimeBridge';
 import './workbenchTheme.css';
 
 interface WorkbenchShellProps {
@@ -51,6 +52,10 @@ interface WorkbenchShellProps {
   isCloudSyncing?: boolean;
   cloudRevision?: number | null;
   onOpenShareBadge?: () => void;
+  runtimeSummary?: RuntimeStatusSummary;
+  onStartDevServer?: () => void;
+  onStopIdleRuntimes?: () => void;
+  onStopAllRuntimes?: () => void;
 }
 
 export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
@@ -80,6 +85,10 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   isCloudSyncing,
   cloudRevision,
   onOpenShareBadge,
+  runtimeSummary,
+  onStartDevServer,
+  onStopIdleRuntimes,
+  onStopAllRuntimes,
 }) => {
   // Viewport width tracking for responsive behavior
   const [viewportWidth, setViewportWidth] = useState<number>(() => {
@@ -210,6 +219,13 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
     });
   };
 
+  const handleOpenRuntimes = () => {
+    onUpdateLayout((prev) => ({
+      ...prev,
+      primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'runtimes' },
+    }));
+  };
+
   // Available views per container
   const primaryViews = getViewsForContainer('primary_sidebar', layout.viewLocations);
   const secondaryViews = getViewsForContainer('secondary_sidebar', layout.viewLocations);
@@ -250,6 +266,10 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
           isCloudSyncing={isCloudSyncing}
           cloudRevision={cloudRevision}
           onOpenShareBadge={onOpenShareBadge}
+          onStartDevServer={onStartDevServer}
+          onOpenRuntimes={handleOpenRuntimes}
+          onStopIdleRuntimes={onStopIdleRuntimes}
+          onStopAllRuntimes={onStopAllRuntimes}
         />
       ) : (
         <div
@@ -285,6 +305,10 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               isCloudSyncing={isCloudSyncing}
               cloudRevision={cloudRevision}
               onOpenShareBadge={onOpenShareBadge}
+              onStartDevServer={onStartDevServer}
+              onOpenRuntimes={handleOpenRuntimes}
+              onStopIdleRuntimes={onStopIdleRuntimes}
+              onStopAllRuntimes={onStopAllRuntimes}
             />
           </div>
         </div>
@@ -337,6 +361,8 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
             onToggleTerminal={handleToggleBottomPanel}
             isTerminalOpen={layout.bottomPanel.visible}
             dirtyCount={dirtyCount}
+            activeRuntimeCount={runtimeSummary?.activeSessionCount ?? 0}
+            runtimeConflictCount={runtimeSummary?.conflictCount ?? 0}
             isCodeAssistGenerating={isCodeAssistGenerating}
             onOpenSettings={onOpenSettings}
             onOpenSnapshots={onOpenSnapshots}
@@ -489,6 +515,8 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
             bottomPanel: { ...prev.bottomPanel, visible: true, activeViewId: 'problems' },
           }));
         }}
+        onOpenRuntimes={handleOpenRuntimes}
+        runtimeSummary={runtimeSummary}
         diagnostics={diagnostics}
         activeLanguage={activeLanguage}
         cursor={cursor}
