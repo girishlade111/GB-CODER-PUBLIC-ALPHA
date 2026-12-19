@@ -241,12 +241,19 @@ export interface RuntimeLicenseInfo {
   notes?: string;
 }
 
+export interface HistoricalBrowserEvidence {
+  ref: string;
+  kind: 'browser-e2e' | 'smoke-test' | 'audit';
+  note: string;
+}
+
 export interface RuntimeEvidence {
   testedVersions: string[];
   testedBrowsers: string[];
   verificationMethod: 'source-inspection' | 'unit-test' | 'browser-e2e' | 'none';
   evidenceRefs: string[];
   lastVerifiedDate?: string;
+  historicalEvidence?: HistoricalBrowserEvidence[];
 }
 
 export interface RuntimeConstraint {

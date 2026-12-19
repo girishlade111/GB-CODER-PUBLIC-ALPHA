@@ -76,7 +76,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     category: 'container',
     version: '1.6.4',
     abi: 'webcontainer',
-    supportLevel: 'verified-partial',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
       engine: {
@@ -153,6 +153,23 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
         'src/services/webcontainer/webcontainerSupport.ts',
         'src/services/webcontainer/projectCommandDetection.ts',
       ],
+      historicalEvidence: [
+        {
+          ref: 'scripts/e2e-final-runtime-proof.mjs',
+          kind: 'browser-e2e',
+          note: 'Historical WebContainer runtime proof script; not re-executed in MR-00/MR-01/MR-02.',
+        },
+        {
+          ref: 'scripts/e2e-nextjs-real-runtime.mjs',
+          kind: 'browser-e2e',
+          note: 'Historical Next.js WebContainer browser verification script; not re-executed in MR-00/MR-01/MR-02.',
+        },
+        {
+          ref: 'scripts/e2e-astro-angular-runtime.mjs',
+          kind: 'browser-e2e',
+          note: 'Historical Astro/Angular WebContainer browser verification script; not re-executed in MR-00/MR-01/MR-02.',
+        },
+      ],
     },
     constraints: [
       {
@@ -179,7 +196,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     category: 'language-runtime',
     version: '0.27.8',
     abi: 'emscripten',
-    supportLevel: 'verified-partial',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
       engine: {
@@ -241,6 +258,18 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
         'src/services/nativeRuntime/workerClient.ts',
         'src/services/nativeRuntime/security.ts',
       ],
+      historicalEvidence: [
+        {
+          ref: 'scripts/e2e-phase19-native-runtimes-smoke.mjs',
+          kind: 'smoke-test',
+          note: 'Historical native runtime browser smoke test; not re-executed in MR-00/MR-01/MR-02.',
+        },
+        {
+          ref: 'scripts/e2e-phase20-isolation-smoke.mjs',
+          kind: 'smoke-test',
+          note: 'Historical native runtime isolation smoke test; not re-executed in MR-00/MR-01/MR-02.',
+        },
+      ],
     },
     constraints: [
       {
@@ -261,7 +290,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     category: 'language-runtime',
     version: '3.1.68',
     abi: 'emscripten',
-    supportLevel: 'verified-partial',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
       engine: {
@@ -337,6 +366,18 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       testedBrowsers: [],
       verificationMethod: 'source-inspection',
       evidenceRefs: ['src/services/nativeRuntime/adapters/phpWorkerAdapter.ts'],
+      historicalEvidence: [
+        {
+          ref: 'scripts/e2e-phase19-native-runtimes-smoke.mjs',
+          kind: 'smoke-test',
+          note: 'Historical native runtime browser smoke test; not re-executed in MR-00/MR-01/MR-02.',
+        },
+        {
+          ref: 'scripts/e2e-phase20-isolation-smoke.mjs',
+          kind: 'smoke-test',
+          note: 'Historical native runtime isolation smoke test; not re-executed in MR-00/MR-01/MR-02.',
+        },
+      ],
     },
     constraints: [],
     limitations: [
@@ -429,6 +470,18 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       testedBrowsers: [],
       verificationMethod: 'source-inspection',
       evidenceRefs: ['src/services/nativeRuntime/adapters/phpWorkerAdapter.ts'],
+      historicalEvidence: [
+        {
+          ref: 'scripts/e2e-phase19-native-runtimes-smoke.mjs',
+          kind: 'smoke-test',
+          note: 'Historical native runtime browser smoke test; not re-executed in MR-00/MR-01/MR-02.',
+        },
+        {
+          ref: 'scripts/e2e-phase20-isolation-smoke.mjs',
+          kind: 'smoke-test',
+          note: 'Historical native runtime isolation smoke test; not re-executed in MR-00/MR-01/MR-02.',
+        },
+      ],
     },
     constraints: [
       {
@@ -449,7 +502,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     category: 'data-tool',
     version: '3.0.0-jq-1.8.2',
     abi: 'emscripten',
-    supportLevel: 'verified-partial',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
       engine: {
@@ -507,6 +560,18 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       testedBrowsers: [],
       verificationMethod: 'source-inspection',
       evidenceRefs: ['src/services/nativeRuntime/adapters/jqWorkerAdapter.ts'],
+      historicalEvidence: [
+        {
+          ref: 'scripts/e2e-phase19-native-runtimes-smoke.mjs',
+          kind: 'smoke-test',
+          note: 'Historical native runtime browser smoke test; not re-executed in MR-00/MR-01/MR-02.',
+        },
+        {
+          ref: 'scripts/e2e-phase20-isolation-smoke.mjs',
+          kind: 'smoke-test',
+          note: 'Historical native runtime isolation smoke test; not re-executed in MR-00/MR-01/MR-02.',
+        },
+      ],
     },
     constraints: [],
     limitations: [

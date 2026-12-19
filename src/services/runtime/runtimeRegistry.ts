@@ -93,6 +93,9 @@ function cloneDescriptor(descriptor: RuntimeDescriptor): RuntimeDescriptor {
       testedVersions: [...descriptor.evidence.testedVersions],
       testedBrowsers: [...descriptor.evidence.testedBrowsers],
       evidenceRefs: [...descriptor.evidence.evidenceRefs],
+      ...(descriptor.evidence.historicalEvidence
+        ? { historicalEvidence: descriptor.evidence.historicalEvidence.map((h) => ({ ...h })) }
+        : {}),
     },
     constraints: descriptor.constraints.map((c) => ({ ...c })),
     limitations: [...descriptor.limitations],
@@ -162,7 +165,7 @@ export function validateRuntimeDescriptor(descriptor: RuntimeDescriptor): {
     }
   }
 
-  // Never permit classifying untested engines as verified.
+  // Never permit classifying untested or source-inspected-only engines as verified.
   if (descriptor.supportLevel === 'verified-full') {
     if (descriptor.evidence.verificationMethod !== 'browser-e2e') {
       errors.push('verified-full requires evidence.verificationMethod === "browser-e2e".');
@@ -179,8 +182,13 @@ export function validateRuntimeDescriptor(descriptor: RuntimeDescriptor): {
   }
 
   if (descriptor.supportLevel === 'verified-partial') {
-    if (descriptor.evidence.verificationMethod === 'none') {
-      errors.push('verified-partial requires verificationMethod other than "none".');
+    if (
+      descriptor.evidence.verificationMethod !== 'browser-e2e' &&
+      descriptor.evidence.verificationMethod !== 'unit-test'
+    ) {
+      errors.push(
+        'verified-partial requires browser-e2e or unit-test verification; source-inspection alone does not qualify as verified.',
+      );
     }
     if (descriptor.evidence.evidenceRefs.length === 0) {
       errors.push('verified-partial requires non-empty evidence.evidenceRefs.');
