@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const PORT = 4215;
-const BASE_URL = `http://localhost:${PORT}`;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
 const userDataDir = mkdtempSync(join(tmpdir(), 'gb-mr05-smoke-'));
 
 function stopProc(proc) {
@@ -46,7 +46,7 @@ async function waitForServer(url, timeoutMs = 25000) {
 
 const serverProc = spawn(
   process.execPath,
-  ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'],
+  ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
   { cwd: process.cwd(), stdio: 'ignore', env: { ...process.env } },
 );
 
@@ -59,7 +59,10 @@ try {
     args: ['--enable-features=SharedArrayBuffer', '--no-sandbox', '--disable-dev-shm-usage'],
   });
   const page = context.pages()[0] || (await context.newPage());
-  await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  page.setDefaultTimeout(90000);
+  page.on('pageerror', (err) => console.error('[MR-05 Smoke PageError]', err.message));
+  await page.goto(`${BASE_URL}/app/`, { waitUntil: 'commit', timeout: 60000 });
+  await page.waitForLoadState('domcontentloaded', { timeout: 60000 });
 
   const envCheck = await page.evaluate(() => ({
     isSecureContext: window.isSecureContext,
