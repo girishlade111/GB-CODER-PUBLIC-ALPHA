@@ -97,7 +97,7 @@ const HELLO_WASI_BASE64 = (() => {
     ...uleb(dataBytes.length),
     ...dataBytes,
   ]);
-  // code for _start: call fd_write(1, 0, 1, 8); call proc_exit(res)
+  // code for _start: call fd_write(1, 0, 1, 8); drop; call proc_exit(7)
   const body = [
     0, // local count
     0x41, 1, // i32.const 1 (stdout fd)
@@ -105,7 +105,9 @@ const HELLO_WASI_BASE64 = (() => {
     0x41, 1, // i32.const 1 (iovs len)
     0x41, 8, // i32.const 8 (nwritten ptr)
     0x10, 0, // call 0 (fd_write) -> pushes errno
-    0x10, 1, // call 1 (proc_exit(errno))
+    0x1a,    // drop
+    0x41, 7, // i32.const 7
+    0x10, 1, // call 1 (proc_exit(7))
     0x0b,    // end
   ];
   const codeSec = sec(10, [1, ...uleb(body.length), ...body]);
