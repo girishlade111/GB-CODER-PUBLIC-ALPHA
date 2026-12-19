@@ -527,3 +527,17 @@ export async function loadRubyBridge(descriptor: RuntimeDescriptor): Promise<Run
     return new RubyWorkerAdapter();
   });
 }
+
+export async function loadWasmerBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'wasmer', async () => {
+    const { WasmerWorkerAdapter } = await import('../../nativeRuntime/adapters/wasmerWorkerAdapter');
+    return new WasmerWorkerAdapter();
+  });
+}
+
+export async function loadMicroPythonBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'micropython', async () => {
+    const { MicroPythonWorkerAdapter } = await import('../../nativeRuntime/adapters/micropythonWorkerAdapter');
+    return new MicroPythonWorkerAdapter();
+  });
+}

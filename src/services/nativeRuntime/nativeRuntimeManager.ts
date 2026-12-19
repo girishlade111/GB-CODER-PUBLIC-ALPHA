@@ -92,6 +92,14 @@ async function createAdapterInstance(runtimeId: NativeRuntimeId): Promise<Native
       const { RubyWorkerAdapter } = await import('./adapters/rubyWorkerAdapter');
       return new RubyWorkerAdapter();
     }
+    case 'wasmer': {
+      const { WasmerWorkerAdapter } = await import('./adapters/wasmerWorkerAdapter');
+      return new WasmerWorkerAdapter();
+    }
+    case 'micropython': {
+      const { MicroPythonWorkerAdapter } = await import('./adapters/micropythonWorkerAdapter');
+      return new MicroPythonWorkerAdapter();
+    }
     default: {
       throw createUnsupportedRuntimeError(String(runtimeId));
     }

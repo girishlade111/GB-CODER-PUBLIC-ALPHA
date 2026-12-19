@@ -1,6 +1,19 @@
 import type { ProjectFile } from '../../types/files';
 
-export type NativeRuntimeId = 'python' | 'php' | 'wordpress' | 'jq' | 'ruby';
+export type NativeRuntimeId =
+  | 'python'
+  | 'php'
+  | 'wordpress'
+  | 'jq'
+  | 'ruby'
+  | 'wasmer'
+  | 'micropython'
+  | 'quickjs'
+  | 'wasmoon'
+  | 'fengari'
+  | 'webr'
+  | 'swi-prolog'
+  | 'dotnet';
 
 export type NativeRuntimeStatus =
   | 'idle'
@@ -36,7 +49,28 @@ export interface NativeExecutionRequest {
   args?: string[];
   stdin?: string;
   cwd?: string;
-  mode?: 'script' | 'repl' | 'cell' | 'pytest' | 'wsgi' | 'asgi' | 'rack';
+  mode?:
+    | 'script'
+    | 'repl'
+    | 'cell'
+    | 'pytest'
+    | 'wsgi'
+    | 'asgi'
+    | 'rack'
+    | 'module'
+    | 'query'
+    | 'pengine'
+    | 'package'
+    | 'blazor'
+    | 'assembly';
+  query?: string;
+  packageRef?: string;
+  wasmBase64?: string;
+  maxSolutions?: number;
+  memoryLimitBytes?: number;
+  interruptMs?: number;
+  hostInterop?: Record<string, unknown>;
+  packages?: string[];
   code?: string;
   pytestArgs?: string[];
   env?: Record<string, string>;
@@ -95,6 +129,8 @@ export interface NativeExecutionResult {
   pytestSummary?: NativePytestSummary;
   packagesLoaded?: string[];
   cellExpressionResult?: string;
+  solutions?: Array<Record<string, unknown>>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface WordPressSnapshot {

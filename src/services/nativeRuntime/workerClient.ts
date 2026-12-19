@@ -30,6 +30,7 @@ export class IsolatedWorkerClient {
     private readonly scriptBuilder: () => string,
     private readonly moduleWorker: boolean,
     private readonly allowedUrlPrefixes: string[] = ['https://cdn.jsdelivr.net/'],
+    private readonly sandboxMode: 'opaque-iframe' | 'dedicated-worker' = 'opaque-iframe',
   ) {}
 
   private handleBridgeMessage(
@@ -239,7 +240,7 @@ export class IsolatedWorkerClient {
   ): Promise<T> {
     const id = this.nextId++;
 
-    if (typeof document !== 'undefined' && document.body) {
+    if (this.sandboxMode !== 'dedicated-worker' && typeof document !== 'undefined' && document.body) {
       const port = await this.ensureOpaqueSandboxFrame(onLog, onProgress);
       return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(() => {

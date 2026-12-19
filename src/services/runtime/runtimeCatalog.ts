@@ -617,14 +617,14 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     id: 'wasmer-js',
     name: 'Wasmer JS SDK',
     category: 'wasm-vm',
-    version: 'unpinned',
+    version: '0.19.1',
     abi: 'wasi-preview1',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, multiFile: true, cancellation: true, stdin: true },
-      language: { languages: ['wasm', 'wasi'] },
-      tooling: { terminal: true, filesystem: true, networking: 'none' },
+      engine: { execution: true, persistentSession: true, multiFile: true, cancellation: true, stdin: true },
+      language: { languages: ['wasm', 'wasi', 'wasix'], scripting: false },
+      tooling: { packages: true, packageManagers: ['wasmer'], terminal: true, filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -632,36 +632,65 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: true,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium (COOP/COEP)', 'Firefox (COOP/COEP)'],
     },
     resourceCost: {
       initialDownloadTier: 'medium',
       memoryTier: 'high',
       coldStartTier: 'moderate',
+      estimatedDownloadMb: 5,
     },
     isolation: 'cross-origin-isolated-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
-    license: {
-      spdx: 'MIT OR Apache-2.0 (verify before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
-      upstreamSource: 'https://github.com/wasmerio/wasmer-js',
-      reviewDate: REVIEW_DATE,
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/@wasmer/sdk@0.19.1/dist/index.js',
+        'wasmer_sdk_js_bg.wasm (bytes: 4828234, sha256: 4935fe09e581c3c6d4da4e547125d828ba4bcfb7a9587da1b86f2f9e5ba1a9d4)',
+      ],
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
-    constraints: [],
-    limitations: ['Not integrated in MR-01; requires SDK version pinning, COOP/COEP testing, and license review.'],
+    license: {
+      spdx: 'LicenseRef-Wasmer-Modified-MIT',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'cdn-fetched',
+      upstreamSource: 'https://github.com/wasmerio/wasmer-sdk',
+      licenseUrl: 'https://cdn.jsdelivr.net/npm/@wasmer/sdk@0.19.1/LICENSE',
+      reviewDate: REVIEW_DATE,
+      notes: 'Modified MIT License: requires prominent "Wasmer" UI attribution for commercial products with >1M MAU or >$1M monthly revenue.',
+    },
+    evidence: {
+      testedVersions: ['0.19.1'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/wasmerWorkerAdapter.ts'],
+    },
+    constraints: [
+      {
+        code: 'COOP_COEP_REQUIRED',
+        severity: 'warning',
+        description: 'Requires SharedArrayBuffer and cross-origin isolation (COOP/COEP).',
+      },
+    ],
+    limitations: [
+      'Executes compiled WASI/WASIX .wasm modules only; native OS binaries are unsupported.',
+      'Sandbox networking is disabled (no outbound HTTP/TCP/DNS or remote registry fetches inside sandbox).',
+      'Commercial products >1M MAU or >$1M monthly revenue must display "Wasmer" attribution.',
+    ],
+    adapterKey: 'wasmer-js',
   },
   {
     id: 'micropython-wasm',
     name: 'MicroPython WASM',
     category: 'language-runtime',
-    version: 'unpinned',
+    version: '1.29.0-6',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, cancellation: true },
+      engine: { execution: true, persistentSession: true, multiFile: true, cancellation: true },
       language: { languages: ['python', 'micropython'], repl: true, scripting: true },
+      tooling: { filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -669,24 +698,49 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'small',
       memoryTier: 'low',
       coldStartTier: 'fast',
+      estimatedDownloadMb: 1,
     },
     isolation: 'opaque-iframe-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/@micropython/micropython-webassembly-pyscript@1.29.0-6/micropython.mjs (sha256: 26cc7a99064a16518ab9a695e848efb248bfce504aee56ae73b2af35f3dcbf8b)',
+        'micropython.wasm (bytes: 449553, sha256: d5913c9327072e71d3e7a2e9384ea326f7d784bcc2f50a01b602c52bd2bdcafd)',
+      ],
+    },
     license: {
-      spdx: 'MIT (verify before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
+      spdx: 'MIT',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://github.com/micropython/micropython',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
-    constraints: [],
-    limitations: ['Not integrated in MR-01; subset of CPython stdlib only.'],
+    evidence: {
+      testedVersions: ['1.29.0-6 (MicroPython 1.29.0)'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/micropythonWorkerAdapter.ts'],
+    },
+    constraints: [
+      {
+        code: 'MICROPYTHON_SUBSET_ONLY',
+        severity: 'warning',
+        description: 'Subset of CPython stdlib only; scientific packages (numpy/pandas/scipy/matplotlib) require Pyodide.',
+      },
+    ],
+    limitations: [
+      'Lightweight MicroPython stdlib subset; not CPython-compatible.',
+      'No pip/micropip installs, native C extensions, or outbound network access.',
+    ],
+    adapterKey: 'micropython-wasm',
   },
   {
     id: 'ruby-wasm',
@@ -1154,6 +1208,18 @@ export function createDefaultRuntimeRegistry(): UniversalRuntimeRegistry {
         registry.register(descriptor, async () => {
           const { loadRubyBridge } = await import('./adapters/existingAdapters');
           return loadRubyBridge(descriptor);
+        });
+        break;
+      case 'wasmer-js':
+        registry.register(descriptor, async () => {
+          const { loadWasmerBridge } = await import('./adapters/existingAdapters');
+          return loadWasmerBridge(descriptor);
+        });
+        break;
+      case 'micropython-wasm':
+        registry.register(descriptor, async () => {
+          const { loadMicroPythonBridge } = await import('./adapters/existingAdapters');
+          return loadMicroPythonBridge(descriptor);
         });
         break;
       default:
