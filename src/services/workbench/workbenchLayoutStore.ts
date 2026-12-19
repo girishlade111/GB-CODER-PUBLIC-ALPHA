@@ -27,6 +27,7 @@ export const DEFAULT_VIEW_LOCATIONS: Record<ViewId, ContainerId> = {
   search: 'primary_sidebar',
   'source-control': 'primary_sidebar',
   packages: 'primary_sidebar',
+  runtimes: 'primary_sidebar',
   preview: 'secondary_sidebar',
   terminal: 'bottom_panel',
   problems: 'bottom_panel',

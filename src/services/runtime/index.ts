@@ -14,3 +14,5 @@ export * from './runtimeInstaller';
 export * from './runtimeScheduler';
 export * from './runtimeSupervisor';
 export * from './canonicalFileSyncCoordinator';
+export * from './terminalRouter';
+export * from './ideRuntimeBridge';

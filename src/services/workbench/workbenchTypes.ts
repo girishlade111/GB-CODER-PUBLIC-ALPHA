@@ -17,6 +17,7 @@ export type ViewId =
   | 'code-assist'
   | 'packages'
   | 'source-control'
+  | 'runtimes'
   | 'preview'
   | 'terminal'
   | 'problems'

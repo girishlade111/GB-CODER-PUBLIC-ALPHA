@@ -36,6 +36,13 @@ export const WORKBENCH_VIEWS: Record<ViewId, ViewDefinition> = {
     allowedContainers: ['primary_sidebar', 'secondary_sidebar'],
     defaultContainer: 'primary_sidebar',
   },
+  runtimes: {
+    id: 'runtimes',
+    title: 'Runtimes',
+    iconName: 'ServerProcess',
+    allowedContainers: ['primary_sidebar', 'secondary_sidebar'],
+    defaultContainer: 'primary_sidebar',
+  },
   preview: {
     id: 'preview',
     title: 'Live Preview',
