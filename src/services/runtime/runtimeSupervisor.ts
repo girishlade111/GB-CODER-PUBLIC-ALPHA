@@ -774,6 +774,27 @@ export class RuntimeSupervisor {
     return rec ? rec.logs.map((l) => ({ ...l })) : [];
   }
 
+  public getFileSync(): CanonicalFileSyncCoordinator {
+    return this.fileSync;
+  }
+
+  public async syncSessionFiles(sessionId: string, files: ProjectFile[]): Promise<void> {
+    const rec = this.sessions.get(sessionId);
+    if (!rec || !rec.adapter) return;
+    await rec.adapter.syncFiles(toContractSession(rec), files);
+  }
+
+  public async stopAll(projectId?: string): Promise<void> {
+    const toStop: string[] = [];
+    for (const rec of this.sessions.values()) {
+      if (projectId && rec.public.projectId !== projectId) continue;
+      if (rec.public.state !== 'stopped') {
+        toStop.push(rec.public.sessionId);
+      }
+    }
+    await Promise.all(toStop.map((id) => this.stop(id)));
+  }
+
   public getDiagnostics(sessionId: string): Record<string, unknown> | null {
     const rec = this.sessions.get(sessionId);
     if (!rec) return null;

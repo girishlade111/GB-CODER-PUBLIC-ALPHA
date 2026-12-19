@@ -175,13 +175,23 @@ export class CanonicalFileSyncCoordinator {
   private readonly conflicts = new Map<string, FileSyncConflict>();
   private readonly listeners = new Set<(event: FileSyncEvent) => void>();
   private readonly inFlightQueue = new Set<Promise<void>>();
-  private readonly onPersistFile?: CanonicalFileSyncOptions['onPersistFile'];
-  private readonly onDeleteFile?: CanonicalFileSyncOptions['onDeleteFile'];
+  private onPersistFile?: CanonicalFileSyncOptions['onPersistFile'];
+  private onDeleteFile?: CanonicalFileSyncOptions['onDeleteFile'];
   private seq = 0;
 
   constructor(options: CanonicalFileSyncOptions = {}) {
     this.onPersistFile = options.onPersistFile;
     this.onDeleteFile = options.onDeleteFile;
+  }
+
+  public setPersistenceHooks(options: CanonicalFileSyncOptions): void {
+    this.onPersistFile = options.onPersistFile;
+    this.onDeleteFile = options.onDeleteFile;
+  }
+
+  public clearPersistenceHooks(): void {
+    this.onPersistFile = undefined;
+    this.onDeleteFile = undefined;
   }
 
   private getOrCreateProject(projectId: string): ProjectWorkspaceState {
