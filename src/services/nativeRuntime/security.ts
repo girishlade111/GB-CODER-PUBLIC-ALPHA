@@ -93,10 +93,11 @@ export function clampNativeOutput(
  */
 export function buildWorkerSecurityPreamble(
   allowedUrlPrefixes: string[],
-  options?: { allowBlobWorkers?: boolean },
+  options?: { allowBlobWorkers?: boolean; allowAllowedXhr?: boolean },
 ): string {
   const serializedPrefixes = JSON.stringify(allowedUrlPrefixes);
   const allowBlobWorkers = Boolean(options?.allowBlobWorkers);
+  const allowAllowedXhr = Boolean(options?.allowAllowedXhr);
   return `
     const __ALLOWED_PREFIXES__ = ${serializedPrefixes};
     const __origFetch__ = typeof self.fetch === 'function' ? self.fetch.bind(self) : null;
@@ -167,8 +168,26 @@ export function buildWorkerSecurityPreamble(
       if (!__origWorker__) throw new Error('Nested Worker unavailable.');
       return new __origWorker__(url, opts);
     }` : `__blockedApi__('Worker')`};
+    const __origXhr__ = typeof self.XMLHttpRequest === 'function' ? self.XMLHttpRequest : null;
+    const __safeXhr__ = ${allowAllowedXhr ? `function() {
+      if (!__origXhr__) throw new Error('XMLHttpRequest unavailable.');
+      const xhr = new __origXhr__();
+      const origOpen = xhr.open.bind(xhr);
+      xhr.open = function(method, url, ...rest) {
+        const m = String(method || 'GET').toUpperCase();
+        if (m !== 'GET' && m !== 'HEAD') {
+          throw new Error('Sandbox security policy blocks non-GET XMLHttpRequest method: ' + m);
+        }
+        if (!__isAllowedUrl__(url)) {
+          throw new Error('Sandbox network policy blocked XMLHttpRequest to: ' + String(url).slice(0, 120));
+        }
+        xhr.withCredentials = false;
+        return origOpen(method, url, ...rest);
+      };
+      return xhr;
+    }` : `__blockedApi__('XMLHttpRequest')`};
     for (const [apiName, fn] of [
-      ['XMLHttpRequest', __blockedApi__('XMLHttpRequest')],
+      ['XMLHttpRequest', __safeXhr__],
       ['WebSocket', __blockedApi__('WebSocket')],
       ['EventSource', __blockedApi__('EventSource')],
       ['BroadcastChannel', __blockedApi__('BroadcastChannel')],

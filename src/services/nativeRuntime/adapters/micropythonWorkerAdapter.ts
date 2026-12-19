@@ -177,23 +177,28 @@ self.onmessage = async (event) => {
           );
           if (isExpr && lines.length > 1) {
             await mp.runPythonAsync(lines.slice(0, -1).join('\\n'));
-            const ev = await mp.runPythonAsync(last);
-            if (ev !== undefined && ev !== null) cellResult = String(ev);
+            await mp.runPythonAsync(
+              'try:\\n _gb_r = eval(' + JSON.stringify(last) + ')\\n if _gb_r is not None:\\n  print("__GB_EXPR__:" + repr(_gb_r))\\nexcept Exception:\\n ' + last,
+            );
           } else {
             const ret = await mp.runPythonAsync(snippet);
             if (ret !== undefined && ret !== null) {
               cellResult = String(ret);
             } else if (isExpr) {
-              const ev = mp.runPython('__gb_ev = (' + last + ')\\nrepr(__gb_ev)');
-              if (ev !== undefined && ev !== null) cellResult = String(ev);
+              mp.runPython(
+                'try:\\n _gb_r = eval(' + JSON.stringify(last) + ')\\n if _gb_r is not None:\\n  print("__GB_EXPR__:" + repr(_gb_r))\\nexcept Exception:\\n pass',
+              );
             }
           }
-          if (cellResult === undefined && isExpr) {
-            try {
-              const ev = mp.runPython('eval(' + JSON.stringify(last) + ')');
-              if (ev !== undefined && ev !== null) cellResult = String(ev);
-            } catch {}
+          const filtered = [];
+          for (const line of stdoutLines) {
+            if (line.startsWith('__GB_EXPR__:')) {
+              cellResult = line.slice('__GB_EXPR__:'.length);
+            } else {
+              filtered.push(line);
+            }
           }
+          stdoutLines = filtered;
         } else {
           let source = codeOverride;
           if (source === null) {

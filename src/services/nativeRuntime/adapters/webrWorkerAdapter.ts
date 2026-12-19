@@ -59,7 +59,7 @@ export const WEBR_CAPABILITIES: NativeRuntimeCapabilities = {
 };
 
 function buildWebRWorkerScript(): string {
-  const security = buildWorkerSecurityPreamble(WEBR_ALLOWED_PREFIXES, { allowBlobWorkers: true });
+  const security = buildWorkerSecurityPreamble(WEBR_ALLOWED_PREFIXES, { allowBlobWorkers: true, allowAllowedXhr: true });
   const sha256Helper = buildWorkerSha256Helper();
   return `
 ${security}

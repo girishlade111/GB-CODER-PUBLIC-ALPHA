@@ -241,22 +241,21 @@ self.onmessage = async (event) => {
 
         // Drain async microtask / Promise jobs with bounded iteration guard
         let jobCount = 0;
-        while (runtime.hasPendingJob() && jobCount < 1024) {
+        if (runtime.hasPendingJob()) {
           if (Date.now() > deadline) {
             exitCode = 1;
             stderr.push('QuickJS execution interrupted: timeout exceeded while draining async jobs.');
-            break;
-          }
-          const jobRes = runtime.executePendingJob();
-          if (jobRes.error) {
-            exitCode = 1;
-            const errObj = ctx.dump(jobRes.error);
-            jobRes.error.dispose();
-            stderr.push(errObj && errObj.message ? String(errObj.message) : String(errObj));
           } else {
-            jobRes.value.dispose();
+            const jobRes = runtime.executePendingJobs(1024);
+            if (jobRes.error) {
+              exitCode = 1;
+              const errObj = ctx.dump(jobRes.error);
+              jobRes.error.dispose();
+              stderr.push(errObj && errObj.message ? String(errObj.message) : String(errObj));
+            } else {
+              jobCount = Number(jobRes.value || 0);
+            }
           }
-          jobCount += 1;
         }
 
         const durationMs = Math.round(performance.now() - t0);
