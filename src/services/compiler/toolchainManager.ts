@@ -1,4 +1,6 @@
 import { outputLogService } from '../logging/outputLogService';
+import { diagnosticsService } from '../diagnostics/diagnosticsService';
+import { mapCompilerDiagnosticsToProblems } from '../orchestration/debugAndTest';
 import type {
   AdvancedLanguageId,
   CompilerAdapter,
@@ -104,6 +106,10 @@ export class ToolchainManager {
     const adapter = await this.getAdapter(toolchainId);
     const result = await adapter.compileAndRun(request);
     this.lastDiagnostics = result.diagnostics;
+    diagnosticsService.setBuildDiagnostics(
+      mapCompilerDiagnosticsToProblems(result.diagnostics, request.projectId),
+      request.projectId,
+    );
 
     for (const d of result.diagnostics) {
       outputLogService.appendLog(

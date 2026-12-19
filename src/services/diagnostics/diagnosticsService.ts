@@ -27,6 +27,7 @@ type DiagnosticsListener = () => void;
 class DiagnosticsService {
   private editorDiagnostics: DiagnosticItem[] = [];
   private runtimeDiagnostics: DiagnosticItem[] = [];
+  private buildDiagnostics: DiagnosticItem[] = [];
   private currentProjectId: string | null = null;
   private listeners = new Set<DiagnosticsListener>();
   private cachedState: DiagnosticsState | null = null;
@@ -41,6 +42,7 @@ class DiagnosticsService {
       this.currentProjectId = id;
       this.editorDiagnostics = [];
       this.runtimeDiagnostics = [];
+      this.buildDiagnostics = [];
       this.cachedState = null;
       this.notify();
     }
@@ -131,11 +133,38 @@ class DiagnosticsService {
   }
 
   /**
+   * Publishes compiler / build diagnostics (MR-12/MR-13) into ProblemsPanel.
+   */
+  setBuildDiagnostics(
+    items: Array<{
+      id: string;
+      severity: DiagnosticSeverity;
+      message: string;
+      path?: string;
+      line?: number;
+      column?: number;
+      code?: string | number;
+    }>,
+    projectId?: string | null,
+  ): void {
+    if (projectId && this.currentProjectId && projectId !== this.currentProjectId) {
+      return;
+    }
+    this.buildDiagnostics = items.map((d) => ({
+      ...d,
+      source: 'build' as const,
+      projectId: projectId ?? this.currentProjectId ?? undefined,
+    }));
+    this.notify();
+  }
+
+  /**
    * Clears all diagnostics for the active project.
    */
   clearDiagnostics(): void {
     this.editorDiagnostics = [];
     this.runtimeDiagnostics = [];
+    this.buildDiagnostics = [];
     this.notify();
   }
 
@@ -147,7 +176,7 @@ class DiagnosticsService {
       return this.cachedState;
     }
 
-    const items = [...this.runtimeDiagnostics, ...this.editorDiagnostics];
+    const items = [...this.runtimeDiagnostics, ...this.buildDiagnostics, ...this.editorDiagnostics];
     let errorCount = 0;
     let warningCount = 0;
     let infoCount = 0;
