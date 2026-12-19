@@ -134,6 +134,17 @@ export function validateRuntimeDescriptor(descriptor: RuntimeDescriptor): {
   }
 
   // Reuse MR-00 licensing/provenance validator.
+  // Planned/unsupported engines do not yet have tested browser evidence, so pass
+  // declared browserRequirement target metadata until promotion.
+  const isUnintegrated =
+    descriptor.supportLevel === 'planned' || descriptor.supportLevel === 'unsupported';
+  const browserCompatibility = descriptor.browserRequirements?.minBrowsers?.length
+    ? descriptor.browserRequirements.minBrowsers
+    : descriptor.evidence?.testedBrowsers?.length
+      ? descriptor.evidence.testedBrowsers
+      : isUnintegrated
+        ? ['unverified-planned']
+        : [];
   const metaCheck = validateRuntimeRegistrationMetadata({
     runtimeId: descriptor.id,
     upstreamSource: descriptor.license?.upstreamSource,
@@ -141,9 +152,7 @@ export function validateRuntimeDescriptor(descriptor: RuntimeDescriptor): {
     licenseSpdx: descriptor.license?.spdx,
     commercialUseStatus: descriptor.license?.commercialUseStatus,
     redistributionStatus: descriptor.license?.redistributionStatus,
-    browserCompatibility: descriptor.browserRequirements?.minBrowsers?.length
-      ? descriptor.browserRequirements.minBrowsers
-      : descriptor.evidence?.testedBrowsers,
+    browserCompatibility,
     limitations: descriptor.limitations,
     integrityRequirement: descriptor.assetIntegrity?.pinningStrategy,
   });
