@@ -13,12 +13,16 @@ export type DetectedProjectKind = 'simple' | 'react' | 'vue' | 'fullstack';
 export type FrameworkId =
   | 'vanilla'
   | 'typescript'
+  | 'vite'
   | 'react'
   | 'react-vite'
   | 'vue'
   | 'vue-vite'
+  | 'preact'
+  | 'solid'
   | 'nextjs'
   | 'astro'
+  | 'gatsby'
   | 'angular'
   | 'svelte'
   | 'sveltekit'
@@ -41,6 +45,10 @@ export type FrameworkId =
   | 'wordpress'
   | 'jq'
   | 'express'
+  | 'fastify'
+  | 'nestjs'
+  | 'hono'
+  | 'koa'
   | 'node-cli'
   | 'unknown';
 
@@ -114,6 +122,8 @@ const BACKEND_DEPENDENCIES = [
   'express',
   'fastify',
   'koa',
+  'hono',
+  '@hono/node-server',
   'hapi',
   '@hapi/hapi',
   '@nestjs/core',
@@ -219,17 +229,21 @@ const hasExtension = (paths: string[], extensions: string[]): boolean =>
 export const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
   vanilla: 'Static HTML/CSS/JS',
   typescript: 'TypeScript',
+  vite: 'Vite',
   react: 'React',
   'react-vite': 'React + Vite',
   vue: 'Vue',
   'vue-vite': 'Vue + Vite',
+  preact: 'Preact',
+  solid: 'SolidJS',
   nextjs: 'Next.js',
   astro: 'Astro',
+  gatsby: 'Gatsby',
   angular: 'Angular',
   svelte: 'Svelte',
   sveltekit: 'SvelteKit',
   nuxt: 'Nuxt',
-  remix: 'Remix',
+  remix: 'Remix / React Router',
   quasar: 'Quasar',
   'webcontainer-api': 'WebContainer API',
   eleventy: 'Eleventy (11ty)',
@@ -247,6 +261,10 @@ export const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
   wordpress: 'WordPress Playground',
   jq: 'jq (WASM JSON Processor)',
   express: 'Express / Node.js',
+  fastify: 'Fastify',
+  nestjs: 'NestJS',
+  hono: 'Hono',
+  koa: 'Koa',
   'node-cli': 'Node.js CLI',
   unknown: 'Web Project',
 };
@@ -267,6 +285,14 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
     requiresBuildStep: true,
     recommendedEditor: 'vscode',
     defaultPort: 3000,
+  },
+  vite: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 5173,
   },
   react: {
     supportsSSR: false,
@@ -300,6 +326,22 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
     recommendedEditor: 'vscode',
     defaultPort: 5173,
   },
+  preact: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 5173,
+  },
+  solid: {
+    supportsSSR: false,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 5173,
+  },
   nextjs: {
     supportsSSR: true,
     supportsAPI: true,
@@ -315,6 +357,14 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
     requiresBuildStep: true,
     recommendedEditor: 'vscode',
     defaultPort: 4321,
+  },
+  gatsby: {
+    supportsSSR: true,
+    supportsAPI: false,
+    supportsHMR: true,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 8000,
   },
   angular: {
     supportsSSR: false,
@@ -492,6 +542,38 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
     recommendedEditor: 'vscode',
     defaultPort: 3000,
   },
+  fastify: {
+    supportsSSR: false,
+    supportsAPI: true,
+    supportsHMR: false,
+    requiresBuildStep: false,
+    recommendedEditor: 'vscode',
+    defaultPort: 3000,
+  },
+  nestjs: {
+    supportsSSR: false,
+    supportsAPI: true,
+    supportsHMR: false,
+    requiresBuildStep: true,
+    recommendedEditor: 'vscode',
+    defaultPort: 3000,
+  },
+  hono: {
+    supportsSSR: false,
+    supportsAPI: true,
+    supportsHMR: false,
+    requiresBuildStep: false,
+    recommendedEditor: 'vscode',
+    defaultPort: 3000,
+  },
+  koa: {
+    supportsSSR: false,
+    supportsAPI: true,
+    supportsHMR: false,
+    requiresBuildStep: false,
+    recommendedEditor: 'vscode',
+    defaultPort: 3000,
+  },
   'node-cli': {
     supportsSSR: false,
     supportsAPI: false,
@@ -607,6 +689,15 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const hasTsConfig = lowerPaths.includes('tsconfig.json');
   if (hasTsConfig) configFiles.push('tsconfig.json');
 
+  const hasGatsbyConfig = lowerPaths.some((p) => /^gatsby-config\.(js|ts|mjs|cjs)$/i.test(p));
+  if (hasGatsbyConfig) configFiles.push('gatsby-config');
+
+  const hasReactRouterConfig = lowerPaths.some((p) => /^react-router\.config\.(js|ts|mjs)$/i.test(p));
+  if (hasReactRouterConfig) configFiles.push('react-router.config');
+
+  const hasNestCliConfig = lowerPaths.includes('nest-cli.json');
+  if (hasNestCliConfig) configFiles.push('nest-cli.json');
+
   // Multi-manifest monorepo detection
   if (allPackageEntries.length > 1) {
     warnings.push(`Monorepo structure detected (${allPackageEntries.length} manifests). Root workspace prioritized.`);
@@ -676,9 +767,28 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const isNuxt = hasNuxtDep || hasNuxtConfig;
   const isNuxt2Legacy = isNuxt && /^(?:[\^~>=<\s]*2\.|2$)/.test(nuxtVersion.trim());
 
-  // REMIX
+  // REMIX / REACT ROUTER v7
   const hasRemixDep = depNames.some((d) => d.startsWith('@remix-run/'));
-  const isRemix = hasRemixDep;
+  const hasReactRouterFrameworkDep =
+    depNames.includes('@react-router/dev') ||
+    depNames.includes('@react-router/node') ||
+    depNames.includes('@react-router/serve');
+  const isRemix = hasRemixDep || hasReactRouterFrameworkDep || hasReactRouterConfig;
+
+  // GATSBY
+  const hasGatsbyDep = depNames.includes('gatsby');
+  const isGatsby = hasGatsbyDep || hasGatsbyConfig;
+
+  // PREACT
+  const hasPreactDep = depNames.includes('preact') || depNames.includes('@preact/preset-vite');
+  const isPreact = hasPreactDep && !isNativeScript;
+
+  // SOLIDJS
+  const hasSolidDep =
+    depNames.includes('solid-js') ||
+    depNames.includes('vite-plugin-solid') ||
+    depNames.includes('@solidjs/start');
+  const isSolid = hasSolidDep && !isNativeScript;
 
   // QUASAR
   const hasQuasarDep = depNames.includes('quasar') || depNames.includes('@quasar/app-vite');
@@ -717,6 +827,9 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     (hasViteConfig || hasReactPlugin || depNames.includes('vite')) &&
     !isNextJs &&
     !isRemix &&
+    !isGatsby &&
+    !isPreact &&
+    !isSolid &&
     !isDocusaurus &&
     !isLadle &&
     !isRemotion;
@@ -725,19 +838,59 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isReactVite &&
     !isNextJs &&
     !isRemix &&
+    !isGatsby &&
+    !isPreact &&
+    !isSolid &&
     !isDocusaurus &&
     !isLadle &&
     !isRemotion;
+
+  // STANDALONE VITE
+  const isStandaloneVite =
+    (depNames.includes('vite') || hasViteConfig) &&
+    !isNextJs &&
+    !isAstro &&
+    !isAngular &&
+    !isNuxt &&
+    !isRemix &&
+    !isGatsby &&
+    !isQuasar &&
+    !isDocusaurus &&
+    !isVitePress &&
+    !isSlidev &&
+    !isEleventy &&
+    !isLadle &&
+    !isTresJs &&
+    !isRemotion &&
+    !isSvelte &&
+    !isSvelteKit &&
+    !isVue &&
+    !isVueVite &&
+    !isReact &&
+    !isReactVite &&
+    !isPreact &&
+    !isSolid;
+
+  // NODE.JS BACKEND FRAMEWORKS
+  const isNestJs = depNames.includes('@nestjs/core') || depNames.includes('@nestjs/common') || hasNestCliConfig;
+  const isFastify = depNames.includes('fastify') && !isNestJs;
+  const isHono = (depNames.includes('hono') || depNames.includes('@hono/node-server')) && !isNestJs;
+  const isKoa = (depNames.includes('koa') || depNames.includes('@koa/router')) && !isNestJs && !isFastify && !isHono;
 
   // EXPRESS / NODE BACKEND
   const backendDepsFound = BACKEND_DEPENDENCIES.filter((d) => depNames.includes(d));
   const hasNonJsBackend = BACKEND_FILE_PATTERNS.some(({ pattern }) => paths.some((p) => pattern.test(p)));
   const isExpress =
     backendDepsFound.length > 0 &&
+    !isNestJs &&
+    !isFastify &&
+    !isHono &&
+    !isKoa &&
     !isNextJs &&
     !isAstro &&
     !isNuxt &&
     !isRemix &&
+    !isGatsby &&
     !isQuasar &&
     !isDocusaurus &&
     !isVitePress &&
@@ -747,7 +900,9 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isTresJs &&
     !isRemotion &&
     !isReactVite &&
-    !isVueVite;
+    !isVueVite &&
+    !isPreact &&
+    !isSolid;
 
   // TYPESCRIPT
   const isTypeScript =
@@ -756,11 +911,14 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isAngular &&
     !isReact &&
     !isReactVite &&
+    !isPreact &&
+    !isSolid &&
     !isVue &&
     !isVueVite &&
     !isSvelte &&
     !isSvelteKit &&
     !isAstro &&
+    !isGatsby &&
     !isNuxt &&
     !isRemix &&
     !isQuasar &&
@@ -771,6 +929,12 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isLadle &&
     !isTresJs &&
     !isRemotion &&
+    !isStandaloneVite &&
+    !isNestJs &&
+    !isFastify &&
+    !isHono &&
+    !isKoa &&
+    !isExpress &&
     !isWebContainerApi;
 
   // NODE CLI
@@ -779,6 +943,7 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     Boolean(rootPackageEntry) &&
     !isNextJs &&
     !isAstro &&
+    !isGatsby &&
     !isAngular &&
     !isNuxt &&
     !isRemix &&
@@ -793,8 +958,16 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     !isWebContainerApi &&
     !isReact &&
     !isReactVite &&
+    !isPreact &&
+    !isSolid &&
     !isVue &&
     !isVueVite &&
+    !isStandaloneVite &&
+    !isNestJs &&
+    !isFastify &&
+    !isHono &&
+    !isKoa &&
+    !isExpress &&
     !isTypeScript &&
     (hasBinField || depNames.length > 0);
 
@@ -1059,8 +1232,8 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     }
   } else if (isRemix) {
     primaryFramework = 'remix';
-    displayName = 'Remix';
-    technologies.push('remix', 'react', 'vite');
+    displayName = hasReactRouterFrameworkDep || hasReactRouterConfig ? 'React Router / Remix' : 'Remix';
+    technologies.push(hasReactRouterFrameworkDep || hasReactRouterConfig ? 'react-router' : 'remix', 'react', 'vite');
     if (hasTsConfig) technologies.push('typescript');
     confidence = 'high';
     runtimeSupport = 'experimental';
@@ -1068,9 +1241,33 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     requiresAdvancedMode = true;
 
     evidence.push({
-      label: 'Remix framework',
-      detail: '@remix-run/* dependencies with Vite SSR',
+      label: hasReactRouterFrameworkDep || hasReactRouterConfig ? 'React Router framework' : 'Remix framework',
+      detail: hasReactRouterFrameworkDep || hasReactRouterConfig
+        ? '@react-router/* framework mode with Vite SSR'
+        : '@remix-run/* dependencies with Vite SSR',
     });
+  } else if (isGatsby) {
+    primaryFramework = 'gatsby';
+    displayName = 'Gatsby';
+    technologies.push('gatsby', 'react');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts', '.tsx'])) technologies.push('typescript');
+    confidence = hasGatsbyDep || hasGatsbyConfig ? 'high' : 'medium';
+    const hasNativeGatsbyDeps = depNames.some((d) =>
+      ['sharp', 'lmdb', 'gatsby-plugin-sharp', 'gatsby-transformer-sharp'].includes(d),
+    );
+    runtimeSupport = hasNativeGatsbyDeps ? 'unsupported' : 'experimental';
+    projectType = 'react';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Gatsby framework',
+      detail: hasGatsbyConfig ? 'gatsby-config configuration' : `gatsby dependency (${dependencies['gatsby'] || 'detected'})`,
+    });
+    warnings.push(
+      hasNativeGatsbyDeps
+        ? 'Gatsby project uses native C++/binary dependencies (sharp/lmdb/gatsby-plugin-sharp) unsupported in browser WebContainer. Use plain SSG/React+Vite or run Gatsby locally.'
+        : 'Gatsby support in browser WebContainer is experimental and limited by LMDB/Sharp native addon constraints; static builds without sharp plugins work best.',
+    );
   } else if (isQuasar) {
     primaryFramework = 'quasar';
     displayName = 'Quasar';
@@ -1263,6 +1460,54 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
       label: 'React project',
       detail: 'react dependency with JSX components',
     });
+  } else if (isPreact) {
+    primaryFramework = 'preact';
+    displayName = 'Preact';
+    technologies.push('preact');
+    if (hasViteConfig || depNames.includes('vite') || depNames.includes('@preact/preset-vite')) technologies.push('vite');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.tsx'])) technologies.push('typescript');
+    confidence = hasPreactDep ? 'high' : 'medium';
+    runtimeSupport = 'experimental';
+    projectType = 'react';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Preact framework',
+      detail: depNames.includes('@preact/preset-vite') ? 'preact with @preact/preset-vite' : 'preact dependency',
+    });
+  } else if (isSolid) {
+    primaryFramework = 'solid';
+    displayName = 'SolidJS';
+    technologies.push('solid');
+    if (hasViteConfig || depNames.includes('vite') || depNames.includes('vite-plugin-solid')) technologies.push('vite');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.tsx'])) technologies.push('typescript');
+    confidence = hasSolidDep ? 'high' : 'medium';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'SolidJS framework',
+      detail: depNames.includes('@solidjs/start')
+        ? '@solidjs/start full-stack framework'
+        : depNames.includes('vite-plugin-solid')
+          ? 'solid-js with vite-plugin-solid'
+          : 'solid-js dependency',
+    });
+  } else if (isStandaloneVite) {
+    primaryFramework = 'vite';
+    displayName = 'Vite';
+    technologies.push('vite');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'verified';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Vite build tool',
+      detail: hasViteConfig ? 'vite.config configuration' : 'vite dependency',
+    });
   } else if (isWebContainerApi) {
     primaryFramework = 'webcontainer-api';
     displayName = 'WebContainer API';
@@ -1279,6 +1524,70 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     warnings.push(
       'Nested WebContainer.boot() inside an active WebContainer preview iframe is unsupported. Export and run on a top-level COOP/COEP host for nested container execution.',
     );
+  } else if (isNestJs) {
+    primaryFramework = 'nestjs';
+    displayName = 'NestJS';
+    technologies.push('nestjs', 'node', 'typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'NestJS backend framework',
+      detail: hasNestCliConfig ? 'nest-cli.json and @nestjs/* dependencies' : '@nestjs/core backend dependencies',
+    });
+    warnings.push(
+      'NestJS requires TypeScript decorator metadata (emitDecoratorMetadata + reflect-metadata). Prefer `npm run start:dev` or build with `tsc` inside WebContainer.',
+    );
+  } else if (isFastify) {
+    primaryFramework = 'fastify';
+    displayName = 'Fastify';
+    technologies.push('fastify', 'node');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Fastify backend framework',
+      detail: `fastify dependency (${dependencies['fastify'] || 'detected'})`,
+    });
+  } else if (isHono) {
+    primaryFramework = 'hono';
+    displayName = 'Hono';
+    technologies.push('hono', 'node');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    const hasNodeAdapter = depNames.includes('@hono/node-server');
+    evidence.push({
+      label: 'Hono backend framework',
+      detail: hasNodeAdapter ? 'hono with @hono/node-server adapter' : 'hono dependency',
+    });
+    if (!hasNodeAdapter) {
+      warnings.push(
+        'Hono detected without @hono/node-server. Browser WebContainer runs Node.js HTTP servers; install @hono/node-server to serve Hono routes locally instead of edge-only Workers exports.',
+      );
+    }
+  } else if (isKoa) {
+    primaryFramework = 'koa';
+    displayName = 'Koa';
+    technologies.push('koa', 'node');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Koa backend framework',
+      detail: `koa dependency (${dependencies['koa'] || 'detected'})`,
+    });
   } else if (isExpress) {
     primaryFramework = 'express';
     displayName = 'Express / Node.js';
@@ -1515,6 +1824,7 @@ export const detectProject = (entries: ManifestEntry[]): DetectionResult => {
     fw.primaryFramework === 'nextjs' ||
     fw.primaryFramework === 'astro' ||
     fw.primaryFramework === 'astro-starlight' ||
+    fw.primaryFramework === 'gatsby' ||
     fw.primaryFramework === 'angular' ||
     fw.primaryFramework === 'sveltekit' ||
     fw.primaryFramework === 'nuxt' ||
@@ -1531,6 +1841,10 @@ export const detectProject = (entries: ManifestEntry[]): DetectionResult => {
     fw.primaryFramework === 'jq' ||
     fw.primaryFramework === 'webcontainer-api' ||
     fw.primaryFramework === 'express' ||
+    fw.primaryFramework === 'fastify' ||
+    fw.primaryFramework === 'nestjs' ||
+    fw.primaryFramework === 'hono' ||
+    fw.primaryFramework === 'koa' ||
     fw.runtimeSupport === 'unsupported'
   ) {
     kind = 'fullstack';
@@ -1543,6 +1857,7 @@ export const detectProject = (entries: ManifestEntry[]): DetectionResult => {
   } else if (
     fw.primaryFramework === 'react' ||
     fw.primaryFramework === 'react-vite' ||
+    fw.primaryFramework === 'preact' ||
     fw.primaryFramework === 'remotion'
   ) {
     kind = 'react';
