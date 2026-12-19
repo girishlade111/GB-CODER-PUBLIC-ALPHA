@@ -382,6 +382,7 @@ try {
           rec.error = inst.out.slice(-400);
           rec.durationMs = Math.round(performance.now() - t0);
           records.push(rec);
+          console.log(`[MR14-FW] InstallFail ${fx.id}: exit=${inst.exitCode} timedOut=${inst.timedOut} (${rec.durationMs}ms)`);
           continue;
         }
 
