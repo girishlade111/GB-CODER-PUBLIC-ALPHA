@@ -279,7 +279,7 @@ _gb_artifacts = []
 try:
     import base64 as _b64a, mimetypes as _mt, os as _osa
     for _rel in \${exportPathsJson}:
-        _clean = str(_rel).lstrip('/').replace('\\\\', '/')
+        _clean = str(_rel).lstrip('/').replace(chr(92), '/')
         if not _clean or '..' in _clean.split('/'):
             continue
         _full = '/workspace/' + _clean
