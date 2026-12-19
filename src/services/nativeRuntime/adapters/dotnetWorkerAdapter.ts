@@ -46,7 +46,6 @@ export const DOTNET_WASM_CAPABILITIES: NativeRuntimeCapabilities = {
 export class DotNetWasmAdapter implements NativeRuntimeAdapter {
   public readonly id = 'dotnet' as const;
   public readonly capabilities = DOTNET_WASM_CAPABILITIES;
-  private initialized = false;
   private currentFiles: ProjectFile[] = [];
   private aborted = false;
 
@@ -62,7 +61,6 @@ export class DotNetWasmAdapter implements NativeRuntimeAdapter {
     for (const d of inspection.diagnostics) {
       onLog({ level: inspection.supportsDirectExecution ? 'info' : 'warn', message: d });
     }
-    this.initialized = true;
   }
 
   public async syncFiles(files: ProjectFile[]): Promise<void> {
@@ -231,7 +229,6 @@ export class DotNetWasmAdapter implements NativeRuntimeAdapter {
 
   public dispose(): void {
     this.aborted = true;
-    this.initialized = false;
     this.currentFiles = [];
   }
 }

@@ -16,7 +16,6 @@ import {
   buildWorkerSecurityPreamble,
   buildWorkerSha256Helper,
   clampNativeOutput,
-  DEFAULT_NATIVE_EXECUTION_MS,
   MAX_NATIVE_OUTPUT_BYTES,
   sanitizeNativeEntryPath,
   sanitizeWorkspaceFiles,

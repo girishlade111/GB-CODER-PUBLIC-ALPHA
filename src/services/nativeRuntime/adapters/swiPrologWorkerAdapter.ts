@@ -175,6 +175,8 @@ self.onmessage = async (event) => {
       let exitCode = 0;
 
       try {
+        // Ensure standard list/DCG support is available if bundled
+        try { await swipl.prolog.call('use_module(library(lists)).'); } catch {}
         // Consult workspace .pl files requested or entryFile
         const toConsult = [];
         if (payload && payload.entryFile) {
@@ -196,7 +198,7 @@ self.onmessage = async (event) => {
           await swipl.prolog.call("consult('" + srcPath + "').");
         }
 
-        const goal = String((payload && payload.query) || '').trim();
+        const goal = String((payload && payload.query) || '').trim().replace(/\\.+$/, '');
         if (goal) {
           const q = swipl.prolog.query(goal);
           let count = 0;

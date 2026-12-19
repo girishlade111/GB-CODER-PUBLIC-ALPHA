@@ -260,7 +260,7 @@ try {
       ];
       await a.init(files, onLog);
       const q1 = await a.execute({ mode: 'query', entryFile: 'family.pl', query: 'ancestor(alice, Who).', _files: files }, onLog);
-      const dcg = await a.execute({ mode: 'query', entryFile: 'family.pl', query: 'phrase(sentence, L).', _files: files }, onLog);
+      const dcg = await a.execute({ mode: 'query', entryFile: 'family.pl', query: 'sentence(L, []).', _files: files }, onLog);
       const pengine = await a.execute({ mode: 'pengine', entryFile: 'family.pl', query: 'member(X, [1,2,3]).', maxSolutions: 2, _files: files }, onLog);
       a.cancel(onLog);
       a.dispose();
