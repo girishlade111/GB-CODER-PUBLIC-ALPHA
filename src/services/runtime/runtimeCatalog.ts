@@ -928,7 +928,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
       engine: { execution: true, persistentSession: true },
-      language: { languages: ['sql'] },
+      language: { languages: ['sql', 'sqlite'] },
       database: {
         sql: true,
         transactions: true,
@@ -1018,7 +1018,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
       engine: { execution: true, persistentSession: true },
-      language: { languages: ['sql'] },
+      language: { languages: ['sql', 'duckdb'] },
       database: {
         sql: true,
         transactions: true,

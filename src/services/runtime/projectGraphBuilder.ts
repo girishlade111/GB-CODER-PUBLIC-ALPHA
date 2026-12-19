@@ -389,7 +389,10 @@ export class ProjectGraphBuilder {
       if (sp.databaseHints.length > 0 && !spTargetIds.some((id) => id.includes(':script:db'))) {
         registerTarget(`target:${sp.id}:database:detected`, `database (${sp.databaseHints.join(', ')})`, 'database', {
           requiresDatabase: true,
-          extraLanguages: ['sql', ...sp.databaseHints.filter((h) => h === 'postgresql')],
+          extraLanguages: [
+            'sql',
+            ...sp.databaseHints.filter((h) => ['postgresql', 'sqlite', 'duckdb'].includes(h)),
+          ],
           confidence: 'medium',
         });
       }

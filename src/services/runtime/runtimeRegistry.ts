@@ -182,13 +182,16 @@ export function validateRuntimeDescriptor(descriptor: RuntimeDescriptor): {
   }
 
   if (descriptor.supportLevel === 'verified-partial') {
-    if (
-      descriptor.evidence.verificationMethod !== 'browser-e2e' &&
-      descriptor.evidence.verificationMethod !== 'unit-test'
-    ) {
+    if (descriptor.evidence.verificationMethod !== 'browser-e2e') {
       errors.push(
-        'verified-partial requires browser-e2e or unit-test verification; source-inspection alone does not qualify as verified.',
+        'verified-partial requires browser-e2e verification; source-inspection or unit-test alone cannot certify real browser execution.',
       );
+    }
+    if (descriptor.evidence.testedVersions.length === 0) {
+      errors.push('verified-partial requires non-empty evidence.testedVersions.');
+    }
+    if (descriptor.evidence.testedBrowsers.length === 0) {
+      errors.push('verified-partial requires non-empty evidence.testedBrowsers.');
     }
     if (descriptor.evidence.evidenceRefs.length === 0) {
       errors.push('verified-partial requires non-empty evidence.evidenceRefs.');
