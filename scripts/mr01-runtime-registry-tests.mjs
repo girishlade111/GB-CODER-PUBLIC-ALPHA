@@ -264,7 +264,7 @@ describe('MR-01 — Universal Runtime Registry & Adapter Contracts', () => {
       .queryCapabilities((caps) => caps.database.sql)
       .map((d) => d.id)
       .sort();
-    assert.deepEqual(sqlIds, ['duckdb-wasm', 'php-wasm', 'pglite', 'sqlite-wasm', 'wordpress-playground']);
+    assert.deepEqual(sqlIds, ['duckdb-wasm', 'pglite', 'php-wasm', 'sqlite-wasm', 'wordpress-playground']);
 
     // Mutating returned descriptor must not affect registry state.
     const fetched = defaultRuntimeRegistry.get('pyodide');
