@@ -830,7 +830,7 @@ spl_autoload_register([\\App\\Router::class, 'autoload']);
 session_start();
 
 $db = new \\App\\Database();
-$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$path = parse_url($_SERVER['HTTP_X_GB_ORIGINAL_URI'] ?? $_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if ($path === '/api/health') {

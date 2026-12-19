@@ -67,6 +67,15 @@ try {
     console.error('[MR-09 Smoke PageError]', err.message);
   });
 
+  page.on('console', (msg) => {
+    const txt = msg.text();
+    if (txt.includes('[MR-09]') || msg.type() === 'error' || msg.type() === 'warning') {
+      console.log(`[PAGE:${msg.type()}]`, txt.slice(0, 300));
+    }
+  });
+  page.on('requestfailed', (req) => {
+    console.log('[REQFAIL]', req.url().slice(0, 120), req.failure()?.errorText);
+  });
   await page.goto(`${BASE_URL}/app/`, { waitUntil: 'commit', timeout: 60000 });
   await page.waitForLoadState('domcontentloaded', { timeout: 60000 });
 
@@ -75,13 +84,14 @@ try {
     const { PhpWorkerAdapter } = await import('/app/src/services/nativeRuntime/adapters/phpWorkerAdapter.ts');
     const starters = await import('/app/src/services/templates/starters/builtinStarters.ts');
     const logs = [];
-    const onLog = (e) => logs.push(e);
+    const onLog = (e) => { logs.push(e); console.log('[MR-09] PHP log:', e.level, e.message); };
+    const onProg = (l) => console.log('[MR-09] PHP prog:', l);
     const files = starters.getBuiltinStarterPayload('php-mvc-starter').files.map((f) => ({
       ...f,
       language: f.path.endsWith('.php') ? 'php' : 'json',
     }));
     const php = new PhpWorkerAdapter('php');
-    await php.init(files, onLog);
+    await php.init(files, onLog, onProg);
 
     const cli = await php.execute({
       mode: 'script',

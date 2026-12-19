@@ -1001,7 +1001,7 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
 
   // NATIVE LANGUAGES / WASM SANDBOXES (WORDPRESS, PHP, PYTHON, JQ)
   const hasContainerConfig = lowerPaths.some((p) =>
-    /(^|\/)(dockerfile|docker-compose\.ya?ml|go\.mod|cargo\.toml|gemfile|pom\.xml|build\.gradle)$/i.test(p),
+    /(^|\/)(dockerfile|docker-compose\.ya?ml|go\.mod|cargo\.toml|pom\.xml|build\.gradle)$/i.test(p),
   );
   const isWordPress =
     !hasContainerConfig &&

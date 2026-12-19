@@ -366,12 +366,27 @@ async function handleRequestWithRedirects(req) {
     if (method === 'POST') {
       requestHeaders['content-type'] = req.contentType || 'application/x-www-form-urlencoded';
     }
-    const resp = await handler.request({
+    let resp = await handler.request({
       url: SITE_URL + path,
       method,
       headers: requestHeaders,
       body: method === 'POST' ? body : undefined,
     });
+    if (
+      MODE === 'php' &&
+      resp.httpStatusCode === 404 &&
+      !path.startsWith('/index.php') &&
+      primaryPhp.fileExists('/www/index.php')
+    ) {
+      const qIdx = path.indexOf('?');
+      const qs = qIdx >= 0 ? path.slice(qIdx) : '';
+      resp = await handler.request({
+        url: SITE_URL + '/index.php' + qs,
+        method,
+        headers: { ...requestHeaders, 'x-gb-original-uri': path },
+        body: method === 'POST' ? body : undefined,
+      });
+    }
     const locHeader = resp.headers && (resp.headers.location || resp.headers.Location);
     const location = Array.isArray(locHeader) ? locHeader[0] : locHeader;
     if (resp.httpStatusCode >= 300 && resp.httpStatusCode < 400 && location) {
@@ -699,7 +714,7 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
     onProgress?: (label: string) => void,
   ): Promise<void> {
     const initTimeout =
-      this.id === 'wordpress' ? WORDPRESS_BOOT_TIMEOUT_MS : 45_000;
+      this.id === 'wordpress' ? WORDPRESS_BOOT_TIMEOUT_MS : 90_000;
     onLog({
       level: 'info',
       message:

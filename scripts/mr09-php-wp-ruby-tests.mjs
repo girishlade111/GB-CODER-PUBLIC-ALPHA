@@ -63,7 +63,7 @@ try {
         content: JSON.stringify({
           name: 'demo/app',
           require: { php: '^8.3', 'slim/slim': '^4.0', 'ext-pcntl': '*', 'ext-redis': '*' },
-          autoload: { 'psr-4': { 'App\\\\': 'src/' } },
+          autoload: { 'psr-4': { 'App\\': 'src/' } },
         }),
       },
     ]);
