@@ -36,16 +36,22 @@ export interface ProjectCommandInfo {
   scripts: Record<string, string>;
   devCommand: string | null;
   buildCommand: string | null;
+  testCommand: string | null;
+  typecheckCommand: string | null;
   installCommand: string;
   installArgs: string[];
   isStaticProject: boolean;
+  isWorkspace: boolean;
+  workspaceGlobs: string[];
+  envFiles: string[];
   hasLockfile: boolean;
   detectedLockfile: string | null;
   hasConflictingLockfiles: boolean;
   conflicts: string[];
   lockfiles: string[];
   scriptCommand: (scriptName: string) => string;
-  supportedActions: Array<'install' | 'dev' | 'build' | 'test'>;
+  workspaceCommand: (workspacePkg: string, scriptName: string) => string;
+  supportedActions: Array<'install' | 'dev' | 'build' | 'test' | 'typecheck'>;
   frameworkInfo?: FrameworkDetectionResult;
 }
 
@@ -238,6 +244,10 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
   let devCommand: string | null = null;
   if (scripts['dev']) {
     devCommand = packageManager === 'npm' ? 'npm run dev' : `${packageManager} dev`;
+  } else if (scripts['start:dev']) {
+    devCommand = packageManager === 'npm' ? 'npm run start:dev' : `${packageManager} start:dev`;
+  } else if (scripts['develop']) {
+    devCommand = packageManager === 'npm' ? 'npm run develop' : `${packageManager} develop`;
   } else if (scripts['start']) {
     devCommand = packageManager === 'npm' ? 'npm start' : `${packageManager} start`;
   } else if (scripts['serve']) {
@@ -246,11 +256,58 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
     devCommand = packageManager === 'npm' ? 'npm run preview' : `${packageManager} preview`;
   }
 
-  // 4. Resolve build command
+  // 4. Resolve build, test, and typecheck commands
   let buildCommand: string | null = null;
   if (scripts['build']) {
     buildCommand = packageManager === 'npm' ? 'npm run build' : `${packageManager} build`;
   }
+
+  let testCommand: string | null = null;
+  if (scripts['test']) {
+    testCommand = packageManager === 'npm' ? 'npm test' : `${packageManager} test`;
+  }
+
+  const hasTsConfigFile = filePaths.includes('tsconfig.json');
+  let typecheckCommand: string | null = null;
+  if (scripts['typecheck']) {
+    typecheckCommand = packageManager === 'npm' ? 'npm run typecheck' : `${packageManager} typecheck`;
+  } else if (scripts['type-check']) {
+    typecheckCommand = packageManager === 'npm' ? 'npm run type-check' : `${packageManager} type-check`;
+  } else if (hasTsConfigFile && packageJson) {
+    const deps = {
+      ...((packageJson.dependencies as Record<string, string> | undefined) ?? {}),
+      ...((packageJson.devDependencies as Record<string, string> | undefined) ?? {}),
+    };
+    if ('typescript' in deps) {
+      typecheckCommand = 'npx tsc --noEmit';
+    }
+  }
+
+  // 4b. Detect workspaces & env files (filenames only; never expose secret contents)
+  const workspaceGlobs: string[] = [];
+  if (Array.isArray(packageJson?.workspaces)) {
+    for (const entry of packageJson.workspaces) {
+      if (typeof entry === 'string' && entry.trim()) workspaceGlobs.push(entry.trim());
+    }
+  } else if (
+    packageJson?.workspaces &&
+    typeof packageJson.workspaces === 'object' &&
+    Array.isArray((packageJson.workspaces as { packages?: unknown }).packages)
+  ) {
+    for (const entry of (packageJson.workspaces as { packages: unknown[] }).packages) {
+      if (typeof entry === 'string' && entry.trim()) workspaceGlobs.push(entry.trim());
+    }
+  }
+  const hasWorkspaceConfigFile =
+    filePaths.includes('pnpm-workspace.yaml') ||
+    filePaths.includes('pnpm-workspace.yml') ||
+    filePaths.includes('turbo.json') ||
+    filePaths.includes('nx.json') ||
+    filePaths.includes('lerna.json');
+  const isWorkspace = workspaceGlobs.length > 0 || hasWorkspaceConfigFile;
+  const envFiles = files
+    .map((f) => (f.path || '').replace(/^\/+/, ''))
+    .filter((p) => /(?:^|\/)\.env(?:\.[^/]+)?$/i.test(p));
 
   // 5. Resolve install command & arguments
   const installArgs = getPackageManagerInstallArgs(packageManager, packageManagerVersion);
@@ -298,7 +355,7 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
     }
   }
 
-  // 7. Helper for arbitrary script command
+  // 7. Helpers for arbitrary script & workspace commands
   const scriptCommand = (scriptName: string): string => {
     if (packageManager === 'npm') {
       return ['start', 'test', 'stop', 'restart'].includes(scriptName)
@@ -308,11 +365,24 @@ export function detectProjectCommands(files: ProjectFile[]): ProjectCommandInfo 
     return `${packageManager} ${scriptName}`;
   };
 
+  const workspaceCommand = (workspacePkg: string, scriptName: string): string => {
+    const safePkg = workspacePkg.trim();
+    const safeScript = scriptName.trim();
+    if (packageManager === 'pnpm') {
+      return `pnpm --filter ${safePkg} ${safeScript}`;
+    }
+    if (packageManager === 'yarn') {
+      return `yarn workspace ${safePkg} ${safeScript}`;
+    }
+    return `npm run ${safeScript} -w ${safePkg}`;
+  };
+
   // 8. Supported actions and execution classification
-  const supportedActions: Array<'install' | 'dev' | 'build' | 'test'> = ['install'];
+  const supportedActions: Array<'install' | 'dev' | 'build' | 'test' | 'typecheck'> = ['install'];
   if (devCommand) supportedActions.push('dev');
   if (buildCommand) supportedActions.push('build');
-  if (scripts['test']) supportedActions.push('test');
+  if (testCommand) supportedActions.push('test');
+  if (typecheckCommand) supportedActions.push('typecheck');
 
   const allDeps = {
     ...((packageJson?.dependencies as Record<string, string> | undefined) ?? {}),

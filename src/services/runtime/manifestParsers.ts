@@ -74,10 +74,15 @@ const NODE_NATIVE_DEPS = new Set([
   'node-pty',
   'better-sqlite3',
   'sharp',
+  'lmdb',
   'sqlite3',
   'canvas',
   'fsevents',
   'bcrypt',
+  'argon2',
+  're2',
+  'node-sass',
+  '@grpc/grpc-js',
   'playwright',
   'puppeteer',
   'electron',
@@ -247,6 +252,33 @@ export function parsePackageJsonManifest(path: string, rawContent?: string): Par
   if (allDeps.some((d) => d === 'typescript' || d.startsWith('@types/'))) {
     m.languages.push('typescript');
   }
+  const JS_FRAMEWORK_HINTS: Array<[string, string]> = [
+    ['react', 'react'],
+    ['vue', 'vue'],
+    ['@angular/core', 'angular'],
+    ['svelte', 'svelte'],
+    ['solid-js', 'solid'],
+    ['@solidjs/start', 'solid'],
+    ['preact', 'preact'],
+    ['next', 'nextjs'],
+    ['nuxt', 'nuxt'],
+    ['@sveltejs/kit', 'sveltekit'],
+    ['@remix-run/react', 'remix'],
+    ['@react-router/dev', 'remix'],
+    ['astro', 'astro'],
+    ['gatsby', 'gatsby'],
+    ['vite', 'vite'],
+    ['express', 'express'],
+    ['fastify', 'fastify'],
+    ['@nestjs/core', 'nestjs'],
+    ['hono', 'hono'],
+    ['koa', 'koa'],
+  ];
+  const hintSet = new Set<string>();
+  for (const [dep, hint] of JS_FRAMEWORK_HINTS) {
+    if (allDeps.includes(dep)) hintSet.add(hint);
+  }
+  m.frameworkHints = Array.from(hintSet).sort();
   m.databaseHints = detectDatabaseHints(allDeps);
 
   for (const dep of allDeps) {
