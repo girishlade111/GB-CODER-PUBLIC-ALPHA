@@ -361,8 +361,10 @@ describe('MR-03 — Deterministic Runtime Resolver & Selection', () => {
       environment: FULL_ENV,
       preferences: new RuntimePreferencesStore(),
     });
-    const webDev = res.targets.find((t) => t.subprojectId === 'sub:apps/web' && t.name === 'dev');
-    const pyMain = res.targets.find((t) => t.subprojectId === 'sub:services/api' && t.name === 'services/api/main.py');
+    const webDev = res.targets.find((t) => t.subprojectId === 'sub:apps/web' && t.targetName === 'dev');
+    const pyMain = res.targets.find((t) => t.subprojectId === 'sub:services/api' && t.targetName === 'services/api/main.py');
+    assert.ok(webDev, `Expected webDev target, got: ${JSON.stringify(res.targets.map((t) => ({ sub: t.subprojectId, name: t.targetName })))}`);
+    assert.ok(pyMain, `Expected pyMain target, got: ${JSON.stringify(res.targets.map((t) => ({ sub: t.subprojectId, name: t.targetName })))}`);
 
     assert.equal(webDev.selectedEngineId, 'webcontainer');
     assert.equal(webDev.status, 'confirmation-required');
