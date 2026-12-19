@@ -13,14 +13,13 @@ export const MR10_REVIEW_DATE = '2026-12-19' as const;
 // ---------------------------------------------------------------------------
 // 1. Wasmer JS SDK (@wasmer/sdk)
 // ---------------------------------------------------------------------------
-export const WASMER_SDK_VERSION = '0.19.1';
+export const WASMER_SDK_VERSION = '0.8.0';
 export const WASMER_CDN_PREFIX = `https://cdn.jsdelivr.net/npm/@wasmer/sdk@${WASMER_SDK_VERSION}/`;
-export const WASMER_ESM_URL = `${WASMER_CDN_PREFIX}dist/index.js`;
-export const WASMER_WORKER_URL = `${WASMER_CDN_PREFIX}dist/browser-worker.js`;
-export const WASMER_WASM_URL = `${WASMER_CDN_PREFIX}pkg/wasmer_sdk_js_bg.wasm`;
-export const WASMER_WASM_BYTES = 4_828_234;
-export const WASMER_WASM_SHA256 = '4935fe09e581c3c6d4da4e547125d828ba4bcfb7a9587da1b86f2f9e5ba1a9d4';
-export const WASMER_LICENSE_SPDX = 'LicenseRef-Wasmer-Modified-MIT';
+export const WASMER_ESM_URL = `${WASMER_CDN_PREFIX}dist/index.mjs`;
+export const WASMER_WASM_URL = `${WASMER_CDN_PREFIX}dist/wasmer_js_bg.wasm`;
+export const WASMER_WASM_BYTES = 5_698_342;
+export const WASMER_WASM_SHA256 = 'e6a68badcff806ed82bcd8de033058fda6835583c51a115c2d9213839791d61b';
+export const WASMER_LICENSE_SPDX = 'MIT';
 
 // ---------------------------------------------------------------------------
 // 2. MicroPython WASM (@micropython/micropython-webassembly-pyscript)
@@ -66,16 +65,14 @@ export const WASMOON_WASM_BYTES = 271_581;
 export const WASMOON_WASM_SHA256 = '95f3f19ddb740125883bc41d5ec670cd0828e7b58c8bdad385323cbff497b55c';
 
 // ---------------------------------------------------------------------------
-// 5. Fengari (Lua 5.3 pure-JS)
+// 5. Fengari (Lua 5.3 pure-JS, official browser UMD bundle fengari-web)
 // ---------------------------------------------------------------------------
-export const FENGARI_VERSION = '0.1.5';
+export const FENGARI_VERSION = '0.1.4';
 export const FENGARI_LUA_VERSION = '5.3';
-export const FENGARI_CDN_PREFIX = `https://cdn.jsdelivr.net/npm/fengari@${FENGARI_VERSION}/`;
-export const FENGARI_ESM_URL = `${FENGARI_CDN_PREFIX}+esm`;
-export const FENGARI_SRC_BYTES = 1_351;
-export const FENGARI_SRC_SHA256 = '1c3c2fc82fdb843dfb085b28811a3818de63cb616b649f296ab72edb3097b568';
-export const FENGARI_MIN_BYTES = 1_510;
-export const FENGARI_MIN_SHA256 = 'ac12cf41c10a7ef8ca85bd71ad85e6466ba25062f360826419ca499cc02558f9';
+export const FENGARI_CDN_PREFIX = `https://cdn.jsdelivr.net/npm/fengari-web@${FENGARI_VERSION}/`;
+export const FENGARI_UMD_URL = `${FENGARI_CDN_PREFIX}dist/fengari-web.js`;
+export const FENGARI_UMD_BYTES = 219_632;
+export const FENGARI_UMD_SHA256 = 'fbea0ee4b2e38840f96b03eb7ee162ae391127df26fccd000a2b8756535c8186';
 
 // ---------------------------------------------------------------------------
 // 6. webR (R compiled to WASM)

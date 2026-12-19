@@ -100,6 +100,30 @@ async function createAdapterInstance(runtimeId: NativeRuntimeId): Promise<Native
       const { MicroPythonWorkerAdapter } = await import('./adapters/micropythonWorkerAdapter');
       return new MicroPythonWorkerAdapter();
     }
+    case 'quickjs': {
+      const { QuickJsWorkerAdapter } = await import('./adapters/quickjsWorkerAdapter');
+      return new QuickJsWorkerAdapter();
+    }
+    case 'wasmoon': {
+      const { WasmoonWorkerAdapter } = await import('./adapters/wasmoonWorkerAdapter');
+      return new WasmoonWorkerAdapter();
+    }
+    case 'fengari': {
+      const { FengariWorkerAdapter } = await import('./adapters/fengariWorkerAdapter');
+      return new FengariWorkerAdapter();
+    }
+    case 'webr': {
+      const { WebRWorkerAdapter } = await import('./adapters/webrWorkerAdapter');
+      return new WebRWorkerAdapter();
+    }
+    case 'swi-prolog': {
+      const { SwiPrologWorkerAdapter } = await import('./adapters/swiPrologWorkerAdapter');
+      return new SwiPrologWorkerAdapter();
+    }
+    case 'dotnet': {
+      const { DotNetWasmAdapter } = await import('./adapters/dotnetWorkerAdapter');
+      return new DotNetWasmAdapter();
+    }
     default: {
       throw createUnsupportedRuntimeError(String(runtimeId));
     }

@@ -8,7 +8,6 @@ import {
   WASMER_WASM_BYTES,
   WASMER_WASM_SHA256,
   WASMER_WASM_URL,
-  WASMER_WORKER_URL,
 } from '../mr10Manifest';
 import {
   buildWorkerSecurityPreamble,
@@ -37,30 +36,28 @@ export const WASMER_CAPABILITIES: NativeRuntimeCapabilities = {
   supportsTerminalOutput: true,
   supportsHtmlPreview: false,
   supportsInteractiveForms: false,
-  supportsPackages: true,
+  supportsPackages: false,
   supportsCancellation: true,
   supportsMultiFile: true,
   experimental: true,
   maxExecutionMs: DEFAULT_NATIVE_EXECUTION_MS,
   maxOutputBytes: MAX_NATIVE_OUTPUT_BYTES,
   limitations: [
-    'Runs WASI/WASIX WebAssembly modules in a cross-origin-isolated Web Worker via @wasmer/sdk@0.19.1.',
+    `Runs WASI/WASIX WebAssembly modules in a cross-origin-isolated Web Worker via @wasmer/sdk@${WASMER_SDK_VERSION} (MIT, SHA-256 verified).`,
     'Requires HTTPS secure context, COOP/COEP headers, and SharedArrayBuffer.',
-    'Sandbox network mode is strictly disabled (no outbound TCP/DNS/HTTP egress or remote execution fallback).',
-    'Unsupported: native OS executables (ELF/Mach-O/PE), host syscalls, and unpinned external registry pulls unless explicitly allowed.',
-    'License: Modified MIT — commercial products with >1M MAU or >$1M monthly revenue must display "Wasmer" prominently.',
+    'External registry package pulls and outbound sockets are blocked by worker sandbox network policy (no remote execution fallback).',
+    'Unsupported: native OS executables (ELF/Mach-O/PE) and uncompiled source scripts.',
   ],
 };
 
 function buildWasmerWorkerScript(): string {
-  const security = buildWorkerSecurityPreamble(WASMER_ALLOWED_PREFIXES);
+  const security = buildWorkerSecurityPreamble(WASMER_ALLOWED_PREFIXES, { allowBlobWorkers: true });
   const sha256Helper = buildWorkerSha256Helper();
   return `
 ${security}
 ${sha256Helper}
-let wasmer = null;
-let sandbox = null;
-let knownWorkspacePaths = [];
+let sdk = null;
+let workspaceFiles = [];
 
 function decodeBase64(b64) {
   const bin = atob(String(b64 || ''));
@@ -69,32 +66,20 @@ function decodeBase64(b64) {
   return bytes;
 }
 
-async function ensureParentDirs(fs, fullPath) {
-  const parts = fullPath.split('/').filter(Boolean);
-  let cur = '';
-  for (let i = 0; i < parts.length - 1; i++) {
-    cur += '/' + parts[i];
-    try { await fs.mkdir(cur, { recursive: true }); } catch {}
-  }
-}
-
-async function syncWorkspaceFs(files) {
-  if (!sandbox) return;
-  const fs = sandbox.fs;
-  try { await fs.mkdir('/workspace', { recursive: true }); } catch {}
-  const nextPaths = [];
-  for (const oldRel of knownWorkspacePaths) {
-    try { await fs.remove('/workspace/' + oldRel, { recursive: true }); } catch {}
-  }
+async function buildDirectory(files) {
+  const dir = new sdk.Directory();
   for (const f of (files || [])) {
     const rel = String(f.path || '').replace(/^\\/+/, '');
     if (!rel || rel.includes('..') || rel.includes('\\0')) continue;
-    const full = '/workspace/' + rel;
-    await ensureParentDirs(fs, full);
-    await fs.writeText(full, String(f.content ?? ''));
-    nextPaths.push(rel);
+    const parts = rel.split('/').filter(Boolean);
+    let cur = '';
+    for (let i = 0; i < parts.length - 1; i++) {
+      cur = cur ? cur + '/' + parts[i] : parts[i];
+      try { await dir.createDir(cur); } catch {}
+    }
+    await dir.writeFile(rel, String(f.content ?? ''));
   }
-  knownWorkspacePaths = nextPaths;
+  return dir;
 }
 
 self.onmessage = async (event) => {
@@ -106,7 +91,7 @@ self.onmessage = async (event) => {
         import('${WASMER_ESM_URL}'),
         fetch('${WASMER_WASM_URL}'),
       ]);
-      if (!wasmResp.ok) throw new Error('Failed to fetch wasmer_sdk_js_bg.wasm: HTTP ' + wasmResp.status);
+      if (!wasmResp.ok) throw new Error('Failed to fetch wasmer_js_bg.wasm: HTTP ' + wasmResp.status);
       const wasmBuf = await wasmResp.arrayBuffer();
       if (wasmBuf.byteLength !== ${WASMER_WASM_BYTES}) {
         throw new Error('Wasmer WASM byte length mismatch: expected ${WASMER_WASM_BYTES}, got ' + wasmBuf.byteLength);
@@ -116,111 +101,81 @@ self.onmessage = async (event) => {
         throw new Error('Wasmer WASM SHA-256 verification failed: got ' + actualSha);
       }
       self.postMessage({ kind: 'progress', label: 'Initializing Wasmer WASI/WASIX runtime...' });
-      wasmer = await mod.Wasmer.create({
-        wasm: new Uint8Array(wasmBuf),
-        workerUrl: '${WASMER_WORKER_URL}',
-        cache: 'memory',
-        parallelism: 2,
-        outputBytes: ${MAX_NATIVE_OUTPUT_BYTES},
-      });
-      sandbox = await wasmer.sandboxes.create({
-        network: { mode: 'disabled' },
-        env: { HOME: '/workspace', PWD: '/workspace' },
-      });
-      await syncWorkspaceFs((payload && payload.files) || []);
+      await mod.init({ module: new Uint8Array(wasmBuf) });
+      sdk = mod;
+      workspaceFiles = (payload && payload.files) || [];
       self.postMessage({ kind: 'response', id, ok: true, result: { version: '${WASMER_SDK_VERSION}', sha256Verified: true } });
       return;
     }
 
     if (method === 'syncFiles') {
-      await syncWorkspaceFs((payload && payload.files) || []);
-      self.postMessage({ kind: 'response', id, ok: true, result: { synced: true, count: knownWorkspacePaths.length } });
+      workspaceFiles = (payload && payload.files) || [];
+      self.postMessage({ kind: 'response', id, ok: true, result: { synced: true, count: workspaceFiles.length } });
       return;
     }
 
     if (method === 'execute') {
-      if (!wasmer || !sandbox) throw new Error('Wasmer runtime is not initialized.');
+      if (!sdk) throw new Error('Wasmer runtime is not initialized.');
       const t0 = performance.now();
       if (payload && Array.isArray(payload.files)) {
-        await syncWorkspaceFs(payload.files);
+        workspaceFiles = payload.files;
       }
       const args = Array.isArray(payload && payload.args) ? payload.args.map(String) : [];
-      const stdin = typeof (payload && payload.stdin) === 'string' ? payload.stdin : undefined;
+      const stdinText = typeof (payload && payload.stdin) === 'string' ? payload.stdin : undefined;
       const cwd = (payload && typeof payload.cwd === 'string' && payload.cwd.startsWith('/')) ? payload.cwd : '/workspace';
-      const timeoutMs = Number((payload && payload.timeoutMs) || ${DEFAULT_NATIVE_EXECUTION_MS});
 
-      let pkg = null;
+      if (payload && payload.packageRef) {
+        throw new Error('External Wasmer registry downloads are blocked by sandbox network policy. Load a local .wasm module binary instead.');
+      }
+
+      let wasmBytes = null;
       if (payload && payload.wasmBase64) {
-        const bytes = decodeBase64(payload.wasmBase64);
-        pkg = await wasmer.packages.load(bytes);
-      } else if (payload && payload.packageRef) {
-        throw new Error('External Wasmer registry downloads are blocked by opaque sandbox network policy. Load a local .wasm module binary instead.');
+        wasmBytes = decodeBase64(payload.wasmBase64);
       } else if (payload && payload.entryFile) {
         const rel = String(payload.entryFile).replace(/^\\/+/, '');
         if (!rel.toLowerCase().endsWith('.wasm')) {
           throw new Error('Wasmer executes compiled WASI/WASIX .wasm modules only. Native OS executables and source scripts are unsupported.');
         }
-        const bytes = await sandbox.fs.readFile('/workspace/' + rel);
-        pkg = await wasmer.packages.load(bytes);
+        const entry = workspaceFiles.find((f) => String(f.path || '').replace(/^\\/+/, '') === rel);
+        if (!entry) {
+          throw new Error('WASM module not found in workspace: ' + rel);
+        }
+        wasmBytes = new TextEncoder().encode(entry.content);
       } else {
         throw new Error('No WASI/WASIX .wasm module provided to Wasmer runtime.');
       }
 
-      await sandbox.installPackage(pkg);
-      const cmd = sandbox.command(pkg, args, {
+      const dir = await buildDirectory(workspaceFiles);
+      const module = await WebAssembly.compile(wasmBytes);
+      const instance = await sdk.runWasix(module, {
+        args,
         cwd,
-        env: (payload && payload.env) || {},
+        env: { HOME: '/workspace', PWD: '/workspace', ...((payload && payload.env) || {}) },
+        mount: { '/workspace': dir },
       });
-      const proc = await cmd.spawn({
-        stdin: stdin !== undefined ? 'pipe' : 'closed',
-        stdout: 'pipe',
-        stderr: 'pipe',
-        timeoutMs,
-        outputBytes: ${MAX_NATIVE_OUTPUT_BYTES},
-      });
-      if (stdin !== undefined && proc.stdin) {
-        await proc.stdin.write(stdin);
-        await proc.stdin.close();
+
+      if (stdinText !== undefined && instance.stdin) {
+        try {
+          const writer = instance.stdin.getWriter();
+          await writer.write(new TextEncoder().encode(stdinText));
+          await writer.close();
+        } catch {}
       }
-      const decoder = new TextDecoder();
-      const readAll = async (stream) => {
-        if (!stream) return '';
-        let acc = '';
-        for await (const chunk of stream) {
-          acc += decoder.decode(chunk, { stream: true });
-        }
-        return acc + decoder.decode();
-      };
-      const [pipedOut, pipedErr, out] = await Promise.all([
-        readAll(proc.stdout),
-        readAll(proc.stderr),
-        proc.wait({ check: false }),
-      ]);
-      const stdoutText = pipedOut || out.stdout.text();
-      const stderrText = pipedErr || out.stderr.text();
+
+      const out = await instance.wait();
       const durationMs = Math.round(performance.now() - t0);
       self.postMessage({
         kind: 'response',
         id,
         ok: true,
         result: {
-          stdout: stdoutText,
-          stderr: stderrText,
-          exitCode: Number(out.exitCode ?? (out.ok ? 0 : 1)),
-          reason: String(out.reason || 'exited'),
-          truncated: Boolean(out.stdout.truncated || out.stderr.truncated),
+          stdout: new TextDecoder().decode(out.stdoutBytes || new Uint8Array()),
+          stderr: new TextDecoder().decode(out.stderrBytes || new Uint8Array()),
+          exitCode: Number(out.code ?? (out.ok ? 0 : 1)),
+          reason: out.ok ? 'exited' : 'error',
           durationMs,
         },
       });
-      return;
-    }
-
-    if (method === 'dispose') {
-      try { if (sandbox) await sandbox.close(); } catch {}
-      try { if (wasmer) await wasmer.close(); } catch {}
-      sandbox = null;
-      wasmer = null;
-      self.postMessage({ kind: 'response', id, ok: true, result: { disposed: true } });
       return;
     }
 
@@ -245,8 +200,6 @@ export class WasmerWorkerAdapter implements NativeRuntimeAdapter {
 
   private ensureWorker(): IsolatedWorkerClient {
     if (!this.worker) {
-      // @wasmer/sdk requires SharedArrayBuffer / crossOriginIsolated for WASIX threads,
-      // so we run it in a dedicated worker under COOP/COEP with our strict security preamble.
       this.worker = new IsolatedWorkerClient(
         buildWasmerWorkerScript,
         true,
@@ -266,23 +219,21 @@ export class WasmerWorkerAdapter implements NativeRuntimeAdapter {
     if (typeof SharedArrayBuffer === 'undefined') {
       throw new Error('Wasmer JS SDK requires SharedArrayBuffer and cross-origin isolation (COOP/COEP).');
     }
-    const safeFiles = sanitizeWorkspaceFiles(files);
-    onLog({ level: 'info', message: `Initializing Wasmer JS SDK ${WASMER_SDK_VERSION} (SHA-256 verified)...` });
+    onLog({ level: 'info', message: `Initializing Wasmer JS SDK ${WASMER_SDK_VERSION} (MIT, SHA-256 verified)...` });
     await this.ensureWorker().call(
       'init',
-      { files: safeFiles },
+      { files: sanitizeWorkspaceFiles(files) },
       90_000,
       onLog,
       onProgress,
     );
     this.initialized = true;
-    onLog({ level: 'success', message: `Wasmer JS SDK ${WASMER_SDK_VERSION} ready (network disabled).` });
+    onLog({ level: 'success', message: `Wasmer JS SDK ${WASMER_SDK_VERSION} ready.` });
   }
 
   public async syncFiles(files: ProjectFile[]): Promise<void> {
     if (!this.initialized || !this.worker?.isAlive()) return;
-    const safeFiles = sanitizeWorkspaceFiles(files);
-    await this.worker.call('syncFiles', { files: safeFiles }, 20_000);
+    await this.worker.call('syncFiles', { files: sanitizeWorkspaceFiles(files) }, 20_000);
   }
 
   public async execute(
@@ -311,7 +262,6 @@ export class WasmerWorkerAdapter implements NativeRuntimeAdapter {
         stderr: string;
         exitCode: number;
         reason?: string;
-        truncated?: boolean;
         durationMs: number;
       }>(
         'execute',
@@ -324,7 +274,6 @@ export class WasmerWorkerAdapter implements NativeRuntimeAdapter {
           stdin: request.stdin,
           cwd: request.cwd,
           env: request.env,
-          timeoutMs: this.capabilities.maxExecutionMs,
         },
         this.capabilities.maxExecutionMs + 5_000,
         onLog,
@@ -341,7 +290,7 @@ export class WasmerWorkerAdapter implements NativeRuntimeAdapter {
         stderr: stderr.text,
         exitCode: res.exitCode,
         durationMs: res.durationMs,
-        truncated: Boolean(res.truncated || stdout.truncated || stderr.truncated),
+        truncated: stdout.truncated || stderr.truncated,
         error: ok ? undefined : (stderr.text || `Process exited with code ${res.exitCode}`),
         metadata: { reason: res.reason ?? 'exited', sdkVersion: WASMER_SDK_VERSION },
       };

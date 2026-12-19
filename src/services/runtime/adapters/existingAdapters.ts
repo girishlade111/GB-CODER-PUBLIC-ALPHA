@@ -541,3 +541,45 @@ export async function loadMicroPythonBridge(descriptor: RuntimeDescriptor): Prom
     return new MicroPythonWorkerAdapter();
   });
 }
+
+export async function loadQuickJsBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'quickjs', async () => {
+    const { QuickJsWorkerAdapter } = await import('../../nativeRuntime/adapters/quickjsWorkerAdapter');
+    return new QuickJsWorkerAdapter();
+  });
+}
+
+export async function loadWasmoonBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'wasmoon', async () => {
+    const { WasmoonWorkerAdapter } = await import('../../nativeRuntime/adapters/wasmoonWorkerAdapter');
+    return new WasmoonWorkerAdapter();
+  });
+}
+
+export async function loadFengariBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'fengari', async () => {
+    const { FengariWorkerAdapter } = await import('../../nativeRuntime/adapters/fengariWorkerAdapter');
+    return new FengariWorkerAdapter();
+  });
+}
+
+export async function loadWebRBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'webr', async () => {
+    const { WebRWorkerAdapter } = await import('../../nativeRuntime/adapters/webrWorkerAdapter');
+    return new WebRWorkerAdapter();
+  });
+}
+
+export async function loadSwiPrologBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'swi-prolog', async () => {
+    const { SwiPrologWorkerAdapter } = await import('../../nativeRuntime/adapters/swiPrologWorkerAdapter');
+    return new SwiPrologWorkerAdapter();
+  });
+}
+
+export async function loadDotNetBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'dotnet', async () => {
+    const { DotNetWasmAdapter } = await import('../../nativeRuntime/adapters/dotnetWorkerAdapter');
+    return new DotNetWasmAdapter();
+  });
+}

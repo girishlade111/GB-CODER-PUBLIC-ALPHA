@@ -91,8 +91,12 @@ export function clampNativeOutput(
  * runtime loads. Locks down network/storage/messaging globals non-configurably
  * as defense-in-depth inside the browser-enforced opaque-origin sandboxed frame.
  */
-export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): string {
+export function buildWorkerSecurityPreamble(
+  allowedUrlPrefixes: string[],
+  options?: { allowBlobWorkers?: boolean },
+): string {
   const serializedPrefixes = JSON.stringify(allowedUrlPrefixes);
+  const allowBlobWorkers = Boolean(options?.allowBlobWorkers);
   return `
     const __ALLOWED_PREFIXES__ = ${serializedPrefixes};
     const __origFetch__ = typeof self.fetch === 'function' ? self.fetch.bind(self) : null;
@@ -154,13 +158,22 @@ export function buildWorkerSecurityPreamble(allowedUrlPrefixes: string[]): strin
     const __blockedApi__ = (name) => function() {
       throw new Error('Sandbox security policy disables ' + name + ' inside native runtime worker.');
     };
+    const __origWorker__ = typeof self.Worker === 'function' ? self.Worker : null;
+    const __safeWorker__ = ${allowBlobWorkers ? `function(url, opts) {
+      const s = String(url || '');
+      if (!s.startsWith('blob:') && !__isAllowedUrl__(s)) {
+        throw new Error('Sandbox security policy blocked nested Worker to: ' + s.slice(0, 120));
+      }
+      if (!__origWorker__) throw new Error('Nested Worker unavailable.');
+      return new __origWorker__(url, opts);
+    }` : `__blockedApi__('Worker')`};
     for (const [apiName, fn] of [
       ['XMLHttpRequest', __blockedApi__('XMLHttpRequest')],
       ['WebSocket', __blockedApi__('WebSocket')],
       ['EventSource', __blockedApi__('EventSource')],
       ['BroadcastChannel', __blockedApi__('BroadcastChannel')],
       ['SharedWorker', __blockedApi__('SharedWorker')],
-      ['Worker', __blockedApi__('Worker')],
+      ['Worker', __safeWorker__],
       ['importScripts', __safeImportScripts__],
     ]) {
       try {

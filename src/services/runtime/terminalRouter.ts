@@ -71,7 +71,17 @@ const MAX_HISTORY_ITEMS = 100;
 
 export function inferTerminalModeForEngine(engineId: string): TerminalExecutionMode {
   if (engineId === 'webcontainer') return 'pty';
-  if (engineId === 'pyodide') return 'repl';
+  if (
+    engineId === 'pyodide' ||
+    engineId === 'micropython-wasm' ||
+    engineId === 'quickjs-wasm' ||
+    engineId === 'wasmoon' ||
+    engineId === 'fengari' ||
+    engineId === 'webr' ||
+    engineId === 'swi-prolog-wasm'
+  ) {
+    return 'repl';
+  }
   return 'line-oriented';
 }
 
