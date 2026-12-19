@@ -253,71 +253,38 @@ try {
     assert.ok(res.artifactSize > 100);
   } else if (suite === 'prolog-dcg') {
     const res = await page.evaluate(async () => {
-      const m = await import('/app/src/services/nativeRuntime/mr10Manifest.ts');
-      const [jsResp, wasmResp, dataResp] = await Promise.all([
-        fetch(m.SWIPL_WEB_JS_URL),
-        fetch(m.SWIPL_WASM_URL),
-        fetch(m.SWIPL_DATA_URL),
-      ]);
-      const [jsText, wasmBuf, dataBuf] = await Promise.all([jsResp.text(), wasmResp.arrayBuffer(), dataResp.arrayBuffer()]);
-      const factory = new Function(jsText + '\n;return SWIPL;')();
-      const dataBytes = new Uint8Array(dataBuf);
-      let dataBin = '';
-      for (let i = 0; i < dataBytes.length; i += 0x8000) dataBin += String.fromCharCode.apply(null, dataBytes.subarray(i, i + 0x8000));
-      const dataUrl = 'data:application/octet-stream;base64,' + btoa(dataBin);
-      const out = [];
-      const err = [];
-      const pl = await factory({
-        arguments: ['-q'],
-        wasmBinary: new Uint8Array(wasmBuf),
-        getPreloadedPackage: () => dataBuf,
-        locateFile: (file) => file.endsWith('.data') ? dataUrl : file.endsWith('.wasm') ? m.SWIPL_WASM_URL : m.SWIPL_CDN_PREFIX + 'dist/swipl/' + file,
-        print: (t) => out.push(String(t ?? '')),
-        printErr: (t) => err.push(String(t ?? '')),
-      });
-      const qOnce = (g) => {
-        try { return pl.prolog.query(g).once(); } catch (e) { return { err: String(e) }; }
-      };
-      const math = qOnce('X is 1+1');
-      const flag = qOnce('current_prolog_flag(version, V)');
-      const opCheck = qOnce('current_op(P, T, (-->))');
-      pl.FS.writeFile('/workspace_dcg.pl', 'greeting --> [hi], [there].\n');
-      const consultOk = pl.prolog.call("consult('/workspace_dcg.pl')");
-      const arity = qOnce('current_predicate(greeting/A)');
-      const direct = qOnce('greeting([hi, there], [])');
-      const directGen = qOnce('greeting(L, [])');
-      const phraseMatch = qOnce('phrase(greeting, [hi, there])');
-      const callDirect = pl.prolog.call('greeting([hi, there], [])');
-      const callPhrase = pl.prolog.call('phrase(greeting, [hi, there])');
-      const manual = pl.prolog.call('assertz((m_greet(A, B) :- A = [hi, there | B]))');
-      const callManual = pl.prolog.call('m_greet([hi, there], [])');
-      const rawStep = (() => {
-        const q = pl.prolog.query('X is 1+1');
-        const r = q.next();
-        q.close?.();
-        return r;
-      })();
-      const prologKeys = Object.keys(pl.prolog);
+      const { SwiPrologWorkerAdapter } = await import('/app/src/services/nativeRuntime/adapters/swiPrologWorkerAdapter.ts');
+      const a = new SwiPrologWorkerAdapter();
+      const logs = [];
+      const r1 = await a.execute({
+        _files: [{ path: 'grammar.pl', content: 'greeting --> [hi], [there].\nparent(alice, bob).\nparent(bob, carol).\n' }],
+        entryFile: 'grammar.pl',
+        query: 'greeting(L, []).',
+      }, (l) => logs.push(l));
+      const r2 = await a.execute({
+        query: 'phrase(greeting, [hi, there]).',
+      }, (l) => logs.push(l));
+      const r3 = await a.execute({
+        query: 'parent(X, Y).',
+      }, (l) => logs.push(l));
+      const r4 = await a.execute({
+        query: 'greeting([nope], []).',
+      }, (l) => logs.push(l));
+      await a.dispose();
       return {
-        prologKeys,
-        rawStep,
-        math,
-        flag,
-        opCheck,
-        consultOk,
-        arity,
-        direct,
-        directGen,
-        phraseMatch,
-        callDirect,
-        callPhrase,
-        manual,
-        callManual,
-        stdout: out,
-        stderr: err,
+        dcgGen: { ok: r1.ok, stdout: r1.stdout, solutions: r1.solutions },
+        dcgPhrase: { ok: r2.ok, stdout: r2.stdout, solutions: r2.solutions },
+        backtrack: { ok: r3.ok, count: r3.solutions?.length ?? 0, solutions: r3.solutions },
+        failCheck: { ok: r4.ok, stdout: r4.stdout, solutions: r4.solutions },
       };
     });
-    console.log('PROLOG_DCG_RESULT:', JSON.stringify(res, null, 2));
+    console.log('PROLOG_DCG_ADAPTER_RESULT:', JSON.stringify(res, null, 2));
+    assert.equal(res.dcgGen.ok, true);
+    assert.deepEqual(res.dcgGen.solutions?.[0]?.L, ['hi', 'there']);
+    assert.equal(res.dcgPhrase.ok, true);
+    assert.equal(res.dcgPhrase.solutions?.length, 1);
+    assert.equal(res.backtrack.count, 2);
+    assert.equal(res.failCheck.solutions?.length ?? 0, 0);
   } else if (suite === 'webr-pkgs') {
     const res = await page.evaluate(async () => {
       const { WebR } = await import('https://webr.r-wasm.org/v0.6.1/webr.mjs');
