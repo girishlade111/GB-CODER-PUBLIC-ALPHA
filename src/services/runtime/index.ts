@@ -16,3 +16,4 @@ export * from './runtimeSupervisor';
 export * from './canonicalFileSyncCoordinator';
 export * from './terminalRouter';
 export * from './ideRuntimeBridge';
+export * from './compatibilityMatrix';

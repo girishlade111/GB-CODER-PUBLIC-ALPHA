@@ -7,6 +7,8 @@ import type {
 import type { FileSyncConflict } from '../../services/runtime/canonicalFileSyncCoordinator';
 import type { TerminalEntry } from '../../services/runtime/terminalRouter';
 import { EcosystemPackagesPanel } from './EcosystemPackagesPanel';
+import { OrchestrationPanel } from './OrchestrationPanel';
+import type { ProjectFile } from '../../types/files';
 
 const PREF_ADVANCED_KEY = 'gb-coder-runtime-ui-advanced-v1';
 
@@ -36,6 +38,8 @@ export interface RuntimeManagerPanelProps {
   activeTerminalSessionId?: string | null;
   onSendTerminalInput?: (sessionId: string, input: string) => void;
   onInterruptTerminal?: (sessionId: string) => void;
+  projectFiles?: ProjectFile[];
+  onRunTestsInTerminal?: (command: string) => void;
 }
 
 interface ListboxOption {
@@ -214,6 +218,8 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
   activeTerminalSessionId,
   onSendTerminalInput,
   onInterruptTerminal,
+  projectFiles = [],
+  onRunTestsInTerminal,
 }) => {
   const [showAdvanced, setShowAdvanced] = useState<boolean>(readInitialAdvancedPref);
   const [expandedLogsTargetId, setExpandedLogsTargetId] = useState<string | null>(null);
@@ -920,6 +926,14 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
             )}
           </div>
         )}
+
+        <OrchestrationPanel
+          projectId={snapshot.projectId}
+          files={projectFiles}
+          snapshot={snapshot}
+          onRunTarget={(targetId, opts) => onRunTarget(targetId, opts)}
+          onRunTestsInTerminal={onRunTestsInTerminal}
+        />
 
         <EcosystemPackagesPanel />
       </div>

@@ -959,6 +959,128 @@ end
 run APP
 `,
   },
+  // MR-10 Native Runtimes
+  'micropython-starter': {
+    'main.py': `# runtime: micropython
+import sys
+import ujson
+
+data = {"runtime": "micropython", "version": sys.version, "sum": sum(range(1, 11))}
+print("MICROPYTHON_OK:", ujson.dumps(data))
+`,
+    'micropython.json': JSON.stringify({ runtime: 'micropython', version: '1.29.0-6' }, null, 2),
+    'README.md': `# MicroPython WASM Starter\n\nPinned runtime: @micropython/micropython-webassembly-pyscript@1.29.0-6.\n\nExpected output:\nMICROPYTHON_OK: {"runtime": "micropython", ..., "sum": 55}\n`,
+  },
+  'quickjs-starter': {
+    'main.js': `// QuickJS WASM (0.32.0) isolated ES2023 sandbox
+const nums = [10, 20, 12];
+const total = nums.reduce((a, b) => a + b, 0);
+console.log(JSON.stringify({ runtime: "quickjs-wasm", version: "0.32.0", total }));
+`,
+    'README.md': `# QuickJS WASM Starter\n\nPinned runtime: quickjs-emscripten-core@0.32.0.\n\nExpected output:\n{"runtime":"quickjs-wasm","version":"0.32.0","total":42}\n`,
+  },
+  'lua-wasmoon-starter': {
+    'main.lua': `-- Wasmoon (Lua 5.4 WASM, 1.16.0)
+local total = 0
+for i = 1, 10 do
+  total = total + i
+end
+print("LUA54_OK:" .. _VERSION .. ":sum=" .. tostring(total))
+`,
+    'README.md': `# Lua 5.4 (Wasmoon) Starter\n\nPinned runtime: wasmoon@1.16.0 (Lua 5.4).\n\nExpected output:\nLUA54_OK:Lua 5.4:sum=55\n`,
+  },
+  'fengari-lua-starter': {
+    'main.lua': `-- Fengari (Lua 5.3 pure JS, 0.1.4)
+local items = { "alpha", "beta", "gamma" }
+print("LUA53_OK:" .. _VERSION .. ":" .. table.concat(items, ","))
+`,
+    'README.md': `# Lua 5.3 (Fengari) Starter\n\nPinned runtime: fengari-web@0.1.4 (Lua 5.3 pure-JS).\n\nExpected output:\nLUA53_OK:Lua 5.3:alpha,beta,gamma\n`,
+  },
+  'webr-stats-starter': {
+    'main.R': `# webR 0.6.1 (R compiled to WASM)
+values <- c(10, 20, 30, 40, 50)
+cat(sprintf("WEBR_OK:mean=%.1f:sd=%.2f\\n", mean(values), sd(values)))
+`,
+    'README.md': `# R (webR) Statistical Starter\n\nPinned runtime: webR v0.6.1 (repo.r-wasm.org curated packages: ggplot2, dplyr, tidyr, readr).\n\nExpected output:\nWEBR_OK:mean=30.0:sd=15.81\n`,
+  },
+  'swi-prolog-starter': {
+    'main.pl': `% SWI-Prolog WASM (swipl-wasm 8.3.1)
+parent(alice, bob).
+parent(bob, carol).
+grandparent(X, Z) :- parent(X, Y), parent(Y, Z).
+
+:- initialization(main).
+main :-
+    grandparent(alice, Who),
+    format("PROLOG_OK:grandparent=~w~n", [Who]),
+    halt.
+`,
+    'README.md': `# SWI-Prolog WASM Starter\n\nPinned runtime: swipl-wasm@8.3.1.\n\nExpected output:\nPROLOG_OK:grandparent=carol\n`,
+  },
+  'wasi-precompiled-starter': {
+    'README.md': `# Precompiled WASI Preview 1 Module Guide\n\nExecute precompiled wasm32-wasi / wasm32-wasip1 binaries via @wasmer/sdk@0.8.0.\n\nNote: Rust, Go, TinyGo, Zig, and Swift source compilation is unsupported client-side.\nBuild your .wasm binary locally (for example: cargo build --target wasm32-wasip1 --release), then upload and run it in Runtime Manager.\n`,
+  },
+  // MR-11 Embedded Browser Databases
+  'sqlite-wasm-starter': {
+    'schema.sql': `-- SQLite WASM 3.55.0-build1 (Apache-2.0 AND Blessing)
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO tasks (title, done) VALUES
+  ('Inspect schema', 1),
+  ('Run parameterized query', 0);
+SELECT id, title, done FROM tasks ORDER BY id;
+`,
+    'README.md': `# SQLite WASM Starter\n\nPinned engine: @sqlite.org/sqlite-wasm@3.55.0-build1.\nOpen the Database sidebar panel, create a SQLite database, and run schema.sql.\n\nExpected output: 2 rows returned from tasks table.\n`,
+  },
+  'pglite-starter': {
+    'schema.sql': `-- PGlite 0.6.3 (PostgreSQL WASM, Apache-2.0 AND PostgreSQL)
+CREATE TABLE IF NOT EXISTS notes (
+  id SERIAL PRIMARY KEY,
+  meta JSONB NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO notes (meta) VALUES ('{"tag":"local","ok":true}'::jsonb) RETURNING id, meta;
+SELECT id, meta->>'tag' AS tag FROM notes WHERE meta->>'ok' = 'true';
+`,
+    'README.md': `# PGlite (PostgreSQL WASM) Starter\n\nPinned engine: @electric-sql/pglite@0.6.3.\nOpen the Database sidebar panel, create a PGlite database, and run schema.sql.\n\nExpected output: 1 row with tag = 'local'.\n`,
+  },
+  'duckdb-parquet-starter': {
+    'analytics.sql': `-- DuckDB-WASM 1.32.0 (MIT)
+CREATE TABLE sales AS
+SELECT * FROM (VALUES
+  ('North', 1200),
+  ('South', 950),
+  ('North', 800),
+  ('West', 1500)
+) AS t(region, revenue);
+SELECT region, SUM(revenue) AS total_revenue
+FROM sales
+GROUP BY region
+ORDER BY total_revenue DESC;
+`,
+    'README.md': `# DuckDB-WASM Analytics Starter\n\nPinned engine: @duckdb/duckdb-wasm@1.32.0.\nOpen the Database sidebar panel, create a DuckDB-WASM database, and run analytics.sql.\n\nExpected output: North=2000, West=1500, South=950.\n`,
+  },
+  // MR-12 Browser-Side Compilers
+  'assemblyscript-wasm-starter': {
+    'assembly/math.as': `export function add(a: i32, b: i32): i32 {\n  return a + b;\n}\n`,
+    'assembly/index.as': `import { add } from "./math";\n\nexport function compute(x: i32): i32 {\n  return add(x, 21);\n}\n`,
+    'README.md': `# AssemblyScript WASM Starter\n\nPinned compiler: assemblyscript@0.28.21 (Apache-2.0).\nOpen Runtime Manager -> Workflows & Tooling -> Compiler and click Compile & Run.\n\nExpected output: valid .wasm and .wat artifacts exporting add and compute.\n`,
+  },
+  'wat-wabt-starter': {
+    'main.wat': `(module\n  (func (export "add") (param i32 i32) (result i32)\n    local.get 0\n    local.get 1\n    i32.add))\n`,
+    'README.md': `# WebAssembly Text (WAT) Starter\n\nPinned compiler: wabt@1.0.39 (Apache-2.0).\nOpen Runtime Manager -> Workflows & Tooling -> Compiler and click Compile & Run.\n\nExpected output: valid .wasm binary exporting add(i32, i32) -> i32.\n`,
+  },
+  'clang-c-wasi-starter': {
+    'main.c': `#include <stdio.h>\n\nint main(void) {\n  printf("Hello from browser Clang C!\\n");\n  return 0;\n}\n`,
+    'README.md': `# C (Clang 22 WASI) Starter\n\nPinned compiler: @live-codes/clang-wasm@0.3.0 (LLVM/Clang 22.1.8, MIT).\nNote: ~29 MB lazy download on first compile.\n\nExpected output:\nHello from browser Clang C!\n`,
+  },
+  'clang-cpp-wasi-starter': {
+    'main.cpp': `#include <iostream>\n#include <vector>\n\nint main() {\n  std::vector<int> xs{10, 20, 12};\n  int sum = 0;\n  for (int x : xs) sum += x;\n  std::cout << "CPP_SUM=" << sum << std::endl;\n  return 0;\n}\n`,
+    'README.md': `# C++20 (Clang 22 WASI) Starter\n\nPinned compiler: @live-codes/clang-wasm@0.3.0 (LLVM/Clang 22.1.8, MIT).\nNote: ~29 MB lazy download on first compile.\n\nExpected output:\nCPP_SUM=42\n`,
+  },
 };
 
 export function getBuiltinStarterPayload(templateId: string): TemplatePayload | null {

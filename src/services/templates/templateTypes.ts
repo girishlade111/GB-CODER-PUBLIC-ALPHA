@@ -105,7 +105,20 @@ export type TemplateFramework =
   | 'node-server'
   | 'vitest'
   | 'webpack'
-  | 'rxjs';
+  | 'rxjs'
+  | 'micropython'
+  | 'quickjs'
+  | 'lua'
+  | 'webr'
+  | 'prolog'
+  | 'wasi'
+  | 'sqlite'
+  | 'pglite'
+  | 'duckdb'
+  | 'assemblyscript'
+  | 'wat'
+  | 'c'
+  | 'cpp';
 
 export type TemplateSupportStatus =
   | 'ready'

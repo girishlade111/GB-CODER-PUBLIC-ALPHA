@@ -10,6 +10,7 @@ import {
   WebContainerRuntimeError,
 } from '../../services/webcontainer/webcontainerService';
 import { evaluatePreviewProvenance, getPreviewIframeAttributes } from '../../services/webcontainer/previewProvenance';
+import { defaultPreviewRouter } from '../../services/orchestration/previewRouter';
 import type { ProjectFile } from '../../types/files';
 import type {
   NativeExecutionRequest,
@@ -98,6 +99,56 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
     () => devServerManager.getState(),
   );
   const activePorts = devServerState.ports.filter((p) => p.active);
+  const activePortsKey = activePorts.map((p) => `${p.port}:${p.url || ''}`).join('|');
+  const [previewRouterTick, setPreviewRouterTick] = React.useState(0);
+  React.useEffect(
+    () => defaultPreviewRouter.subscribe(() => setPreviewRouterTick((t) => t + 1)),
+    [],
+  );
+  const previewRouterRoutes = React.useMemo(() => {
+    void previewRouterTick;
+    return activeProjectId ? defaultPreviewRouter.listByProject(activeProjectId) : [];
+  }, [activeProjectId, previewRouterTick]);
+  const activeRoutedPreview = React.useMemo(() => {
+    void previewRouterTick;
+    return activeProjectId ? defaultPreviewRouter.getActive(activeProjectId) : null;
+  }, [activeProjectId, previewRouterTick]);
+  const hasMultiRuntimeRoutes = new Set(previewRouterRoutes.map((r) => r.runtimeId)).size > 1;
+  React.useEffect(() => {
+    if (!activeProjectId) return;
+    for (const p of activePorts) {
+      if (p.url) {
+        try {
+          defaultPreviewRouter.register({
+            id: `${activeProjectId}:wc:${p.port}`,
+            projectId: activeProjectId,
+            label: `:${p.port}`,
+            runtimeId: 'webcontainer',
+            kind: 'dev-server',
+            url: p.url,
+            activePath: '/',
+            status: 'ready',
+            lastUpdatedAt: Date.now(),
+          });
+        } catch {
+          // Reject non-local preview URLs per PreviewRouter policy
+        }
+      }
+    }
+    if (nativeRuntimeActive && nativeRuntimeState?.runtimeId) {
+      defaultPreviewRouter.register({
+        id: `${activeProjectId}:native:${nativeRuntimeState.runtimeId}`,
+        projectId: activeProjectId,
+        label: nativeRuntimeState.capabilities?.label || nativeRuntimeState.runtimeId,
+        runtimeId: nativeRuntimeState.runtimeId,
+        kind: nativeRuntimeState.lastResult?.html ? 'virtual-http' : 'static-bundle',
+        activePath: nativeRuntimeState.currentPath || '/',
+        status: nativeRuntimeState.status === 'error' ? 'error' : 'ready',
+        lastUpdatedAt: Date.now(),
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProjectId, activePortsKey, nativeRuntimeActive, nativeRuntimeState?.runtimeId, nativeRuntimeState?.currentPath, nativeRuntimeState?.status, nativeRuntimeState?.capabilities?.label, Boolean(nativeRuntimeState?.lastResult?.html)]);
   const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
   const previewProvenance = activePreview?.url
     ? evaluatePreviewProvenance(
@@ -210,6 +261,44 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             </span>
           )}
         </div>
+
+        {/* Multi-Runtime Preview Router Selector */}
+        {hasMultiRuntimeRoutes && activeProjectId && (
+          <div
+            role="tablist"
+            aria-label="Active runtime previews"
+            data-testid="preview-router-selector"
+            className="flex items-center rounded border border-[#2b2b2b] bg-[#1f1f1f] p-0.5 text-[10px] font-mono shrink-0 mx-1"
+          >
+            {previewRouterRoutes.map((route) => {
+              const isSelected = activeRoutedPreview?.id === route.id;
+              return (
+                <button
+                  key={route.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  data-testid={`preview-route-btn-${route.runtimeId}`}
+                  onClick={() => {
+                    defaultPreviewRouter.selectActive(activeProjectId, route.id);
+                    if (route.kind === 'dev-server' && route.label.startsWith(':')) {
+                      const portNum = Number(route.label.slice(1));
+                      if (Number.isFinite(portNum)) devServerManager.selectPort(portNum);
+                    }
+                  }}
+                  className={`px-1.5 py-0.5 rounded-[2px] transition-colors ${
+                    isSelected
+                      ? 'bg-[#0078d4] text-white font-medium'
+                      : 'text-[#999999] hover:text-[#cccccc] hover:bg-white/5'
+                  }`}
+                  title={`Switch preview to ${route.label} (${route.runtimeId})`}
+                >
+                  {route.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Multi-Port Selector */}
         {activePorts.length > 1 && (

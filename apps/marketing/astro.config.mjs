@@ -1,4 +1,4 @@
-import { defineConfig } from "astro/config";
+import { defineConfig, passthroughImageService } from "astro/config";
 import react from "@astrojs/react";
 import { fileURLToPath } from 'node:url';
 
@@ -28,6 +28,7 @@ export default defineConfig({
   site: "https://code.ladestack.in",
   integrations: [react(), statusRoutes],
   devToolbar: { enabled: false },
+  image: { service: passthroughImageService() },
   output: "static",
   build: {
     // Directory format emits about/index.html style output so canonical

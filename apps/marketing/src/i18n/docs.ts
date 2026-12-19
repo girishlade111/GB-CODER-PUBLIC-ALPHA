@@ -211,6 +211,25 @@ node -v`,
           },
         ],
       },
+      {
+        id: 'runtime-matrix',
+        title: '10. Runtime Matrix, Databases & Browser Compilers',
+        description: 'Honest browser-only capability tiers across 17 runtime/database engines, 50 frameworks, and 23 language toolchains.',
+        subsections: [
+          {
+            title: 'Lazy-Loaded Language Runtimes',
+            content: 'Opening the IDE or Terminal tab boots zero runtimes automatically. Runtimes start strictly on explicit Run intent inside isolated Web Workers: WebContainer (JS/TS/Node), Pyodide 0.27.8 (Python), MicroPython 1.29.0-6, PHP 8.3 WASM, WordPress 6.7 Playground, Ruby 3.4 WASM, QuickJS 0.32.0, Wasmoon (Lua 5.4), Fengari (Lua 5.3), webR 0.6.1 (R), SWI-Prolog 8.3.1, jq-web 0.6.3, and Wasmer 0.8.0 for precompiled WASI Preview 1 modules.',
+          },
+          {
+            title: 'Embedded Databases & Client-Side Compilers',
+            content: 'Database Studio runs SQLite WASM (3.55.0-build1), PGlite (0.6.3), and DuckDB-WASM (1.32.0) locally with destructive-SQL confirmation gates. Browser-side source compilation covers AssemblyScript (0.28.21), WAT via WABT (1.0.39), and C/C++20 via Clang/LLVM 22.1.8. Rust, Go, TinyGo, Zig, Swift, Kotlin, Dart, and .NET accept precompiled artifacts only; Java, Objective-C, COBOL, and Fortran source compilation are unsupported. Interactive step debugging is unavailable on browser WASM runtimes.',
+          },
+          {
+            title: 'Security & Package Policy',
+            content: 'Sandbox CSP blocks outbound Packagist, RubyGems, and external Wasmer registry installs; vendor pure-PHP or pure-Ruby libraries locally. Native C/C++/Rust Node addons (sharp, lmdb, better-sqlite3), Next.js Turbopack, and raw TCP socket servers (Flask app.run, FastAPI uvicorn, Puma) are unsupported in-browser. Commercial SaaS deployments using WebContainers require a StackBlitz commercial license.',
+          },
+        ],
+      },
     ],
     ctaHeading: 'Ready to Put These Features Into Practice?',
     ctaSub: 'Open the Projects Dashboard and create your first workspace in seconds.',

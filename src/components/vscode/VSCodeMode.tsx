@@ -2876,6 +2876,17 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onInterruptTerminal={(sessionId) => {
                 void defaultTerminalRouter.interrupt(sessionId);
               }}
+              projectFiles={project.files}
+              onRunTestsInTerminal={(cmd) => {
+                setWorkbenchLayout((prev) => ({
+                  ...prev,
+                  bottomPanel: { ...prev.bottomPanel, visible: true, activeViewId: 'terminal' },
+                }));
+                const targetSession = activeTerminalSessionId || defaultTerminalRouter.listSessions()[0]?.sessionId;
+                if (targetSession) {
+                  void defaultTerminalRouter.sendInput(targetSession, `${cmd}\r`);
+                }
+              }}
             />
           );
 

@@ -12,6 +12,8 @@ const DocumentationPage: React.FC = () => {
         { id: 'editor', title: 'Editor Features', icon: <Code2 className="w-5 h-5" /> },
         { id: 'ai', title: 'AI Features', icon: <Brain className="w-5 h-5" /> },
         { id: 'preview', title: 'Preview & Console', icon: <Eye className="w-5 h-5" /> },
+        { id: 'runtimes', title: 'Runtimes & Workflows', icon: <Terminal className="w-5 h-5" /> },
+        { id: 'databases-compilers', title: 'Databases & Compilers', icon: <Wrench className="w-5 h-5" /> },
         { id: 'projects', title: 'Project Management', icon: <FileText className="w-5 h-5" /> },
         { id: 'direct-github', title: 'Open in GB Coder Badges', icon: <Star className="w-5 h-5" /> },
         { id: 'files', title: 'File Management', icon: <Upload className="w-5 h-5" /> },
@@ -103,7 +105,7 @@ const DocumentationPage: React.FC = () => {
                                     <h3 className={`text-xl font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>Quick Start</h3>
                                     <p className={`${isDark ? 'text-gray-400' : 'text-gray-600'} mb-4`}>GB Coder is a browser-first VS Code IDE and project workspace that requires no installation. Open a template, GitHub repository, or blank project and start coding.</p>
                                     <ol className={`list-decimal list-inside space-y-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                        <li>Create or import a project from 150 templates (8 bundled, 78 remote, 64 website) or a GitHub URL</li>
+                                        <li>Create or import a project from bundled starters (34 local starters including JS/TS, Python, PHP, WordPress, Ruby, MicroPython, QuickJS, Lua, R, Prolog, SQLite, PGlite, DuckDB, AssemblyScript, WAT, C, C++), 78 pinned remote templates, or a GitHub URL</li>
                                         <li>Edit files in the Monaco editor inside the unified VS Code workbench</li>
                                         <li>Preview static sites or WebContainer Node.js dev servers live</li>
                                         <li>Use multi-provider AI coding assistance with diff review</li>
@@ -675,6 +677,63 @@ const DocumentationPage: React.FC = () => {
                                             </li>
                                         ))}
                                     </ul>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Runtimes & Multi-Runtime Workflows */}
+                        <section id="runtimes" className={`${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border rounded-lg p-8`}>
+                            <h2 className={`font-display text-3xl font-medium mb-6 flex items-center gap-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                                <Terminal className="w-8 h-8 text-gray-400" />
+                                Runtimes, Orchestration &amp; Debugging
+                            </h2>
+                            <div className="space-y-4">
+                                <p className={isDark ? 'text-gray-400' : 'text-gray-600'}>
+                                    GB Coder runs supported languages strictly in your browser using WebAssembly, isolated Web Workers, and optional StackBlitz WebContainers. Zero code executes on hidden remote servers.
+                                </p>
+                                <ul className="space-y-2">
+                                    {[
+                                        'Lazy boot guarantee: opening the IDE or Terminal tab boots zero runtimes until you explicitly click Run.',
+                                        'Runtime Manager: scan workspaces passively, override engines (e.g., Pyodide vs MicroPython, Wasmoon vs Fengari), stop idle sessions, and clear cached assets.',
+                                        'Task Orchestrator (Run All / Stop All): runs workspace targets in deterministic topological waves with cycle detection and partial failure isolation.',
+                                        'TerminalRouter: isolated per-runtime terminal sessions with command history and explicit interrupt control.',
+                                        'Ecosystem Packages Panel: curated Pyodide 0.27.8 and webR 0.6.1 packages; Packagist, RubyGems, and external Wasmer registry downloads are blocked by sandbox CSP.',
+                                        'PreviewRouter: switches between concurrent active previews (WebContainer dev server and native virtual HTTP handlers) strictly on local or verified WebContainer origins.',
+                                        'Test Runner &amp; Debug honesty: passively discovers Vitest/Jest/Pytest/Minitest tests; interactive step debugging is explicitly disabled because browser WASM runtimes provide diagnostics and logs only.',
+                                    ].map((item, i) => (
+                                        <li key={i} className={`flex items-start gap-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                                            <ChevronRight className="w-4 h-4 text-gray-500 mt-1 shrink-0" />
+                                            <span>{item}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </section>
+
+                        {/* Databases & Compilers */}
+                        <section id="databases-compilers" className={`${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border rounded-lg p-8`}>
+                            <h2 className={`font-display text-3xl font-medium mb-6 flex items-center gap-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                                <Wrench className="w-8 h-8 text-gray-400" />
+                                Embedded Databases &amp; Browser Compilers
+                            </h2>
+                            <div className="space-y-4">
+                                <div>
+                                    <h3 className={`text-xl font-semibold mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>Database Studio (MR-11)</h3>
+                                    <p className={isDark ? 'text-gray-400' : 'text-gray-600'}>
+                                        SQLite WASM (3.55.0-build1), PGlite PostgreSQL (0.6.3), and DuckDB-WASM (1.32.0) run locally in the browser with schema browsing, SQL formatting, destructive-query confirmation, CSV/JSON/Parquet/SQLite import, and snapshots.
+                                    </p>
+                                </div>
+                                <div>
+                                    <h3 className={`text-xl font-semibold mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>Browser-Side Compilers (MR-12)</h3>
+                                    <p className={isDark ? 'text-gray-400' : 'text-gray-600'}>
+                                        Verified in-browser source compilation supports AssemblyScript (0.28.21), WAT via WABT (1.0.39), and C/C++20 via Clang/LLVM 22.1.8 (@live-codes/clang-wasm 0.3.0). Rust, Go, TinyGo, Zig, Swift, Kotlin, Dart, and .NET support precompiled artifacts only. Java, Objective-C, COBOL, and Fortran source compilation are unsupported.
+                                    </p>
+                                </div>
+                                <div>
+                                    <h3 className={`text-xl font-semibold mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>Troubleshooting</h3>
+                                    <p className={isDark ? 'text-gray-400' : 'text-gray-600'}>
+                                        Ensure COOP (same-origin) and COEP (require-corp) headers are enabled for SharedArrayBuffer. Avoid native Node addons (sharp, lmdb, better-sqlite3), Next.js Turbopack, and raw TCP socket servers (Flask app.run, FastAPI uvicorn, Puma).
+                                    </p>
                                 </div>
                             </div>
                         </section>
