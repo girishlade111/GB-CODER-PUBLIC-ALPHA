@@ -325,11 +325,11 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
   const renderTargetCard = (vm: RuntimeTargetViewModel) => {
     const { target, subproject, resolution, descriptor, session, disabledReasons } = vm;
     const isRunning = session && (session.state === 'running' || session.state === 'ready' || session.state === 'idle');
-    const isBusy = isBusyTargetId === target.targetId;
+    const isBusy = isBusyTargetId === target.id;
     const needsExperimentalConfirm =
       resolution.status === 'confirmation-required' ||
       descriptor?.supportLevel === 'experimental';
-    const isConfirmed = Boolean(experimentalConfirmedIds[target.targetId]);
+    const isConfirmed = Boolean(experimentalConfirmedIds[target.id]);
     const isRunBlockedByConfirm = needsExperimentalConfirm && !isConfirmed && !isRunning;
 
     const options: ListboxOption[] = [
@@ -354,8 +354,8 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
 
     return (
       <article
-        key={target.targetId}
-        data-testid={`runtime-target-${target.targetId}`}
+        key={target.id}
+        data-testid={`runtime-target-${target.id}`}
         className="rounded-[4px] border border-[var(--vscode-widget-border,#2b2b2b)] bg-[var(--vscode-sideBarSectionHeader-background,rgba(255,255,255,0.03))] p-2.5 flex flex-col gap-2"
       >
         <div className="flex items-start justify-between gap-2">
@@ -373,7 +373,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
                 }`}
               />
               <h4 className="text-[12px] font-semibold text-[var(--vscode-foreground,#e0e0e0)] truncate">
-                {target.targetName}
+                {target.name}
               </h4>
             </div>
             <div className="mt-0.5 text-[10px] text-[var(--vscode-descriptionForeground,#9a9a9a)] truncate">
@@ -393,9 +393,14 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
           <span className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[var(--vscode-descriptionForeground,#b0b0b0)]">
             cache: {vm.cached ? 'cached' : 'cold'}
           </span>
-          {vm.estimatedMemoryMb !== null && (
+          {vm.memoryTier && (
             <span className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[var(--vscode-descriptionForeground,#b0b0b0)]">
-              mem: ~{vm.estimatedMemoryMb}MB (est.)
+              mem: {vm.memoryTier} (est.)
+            </span>
+          )}
+          {vm.estimatedDownloadMb !== null && (
+            <span className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[var(--vscode-descriptionForeground,#b0b0b0)]">
+              dl: ~{vm.estimatedDownloadMb}MB (est.)
             </span>
           )}
           {session?.startupMs !== null && session?.startupMs !== undefined && (
@@ -405,7 +410,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
           )}
           {descriptor && (
             <span className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[var(--vscode-descriptionForeground,#b0b0b0)]">
-              license: {descriptor.license.commercialUse}
+              license: {descriptor.license.commercialUseStatus}
             </span>
           )}
         </div>
@@ -422,7 +427,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
             <span>{resolution.trustReason ?? 'Trust approval required before running.'}</span>
             <button
               type="button"
-              data-testid={`runtime-approve-trust-${target.targetId}`}
+              data-testid={`runtime-approve-trust-${target.id}`}
               onClick={onApproveTrust}
               className="self-start rounded-[3px] bg-[var(--vscode-button-background,#0078d4)] px-2 py-0.5 text-[10px] text-white hover:bg-[var(--vscode-button-hoverBackground,#026ec1)] cursor-pointer"
             >
@@ -431,7 +436,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
           </div>
         )}
 
-        {descriptor?.license.commercialUse === 'review-required' && (
+        {descriptor?.license.commercialUseStatus === 'review-required' && (
           <div className="rounded border border-[#cca700]/50 bg-[#cca700]/10 p-1.5 text-[10px] text-[#f5d67b]">
             License review required for commercial redistribution ({descriptor.license.spdx}).
           </div>
@@ -442,11 +447,11 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
             <input
               type="checkbox"
               checked={isConfirmed}
-              data-testid={`runtime-confirm-exp-${target.targetId}`}
+              data-testid={`runtime-confirm-exp-${target.id}`}
               onChange={(e) =>
                 setExperimentalConfirmedIds((prev) => ({
                   ...prev,
-                  [target.targetId]: e.target.checked,
+                  [target.id]: e.target.checked,
                 }))
               }
               className="mt-0.5"
@@ -470,9 +475,9 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               disabledReasons.run ??
               (isRunBlockedByConfirm ? 'Confirm experimental runtime checkbox first.' : 'Run in browser')
             }
-            data-testid={`runtime-run-${target.targetId}`}
+            data-testid={`runtime-run-${target.id}`}
             onClick={() =>
-              onRunTarget(target.targetId, {
+              onRunTarget(target.id, {
                 engineId: selectedValue || undefined,
                 experimentalConfirmed: isConfirmed || !needsExperimentalConfirm,
               })
@@ -487,8 +492,8 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
             type="button"
             disabled={Boolean(disabledReasons.stop)}
             title={disabledReasons.stop ?? 'Stop this runtime session'}
-            data-testid={`runtime-stop-${target.targetId}`}
-            onClick={() => onStopTarget(target.targetId)}
+            data-testid={`runtime-stop-${target.id}`}
+            onClick={() => onStopTarget(target.id)}
             className="flex items-center gap-1 rounded-[3px] border border-[var(--vscode-button-border,#3c3c3c)] bg-[var(--vscode-button-secondaryBackground,#3a3d41)] px-2 py-1 text-[11px] text-white hover:bg-[var(--vscode-button-secondaryHoverBackground,#45494e)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <Codicon name="debug-stop" className="text-[11px]" />
@@ -499,7 +504,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
             type="button"
             disabled={Boolean(disabledReasons.restart) || !session}
             title={disabledReasons.restart ?? 'Restart this runtime session'}
-            data-testid={`runtime-restart-${target.targetId}`}
+            data-testid={`runtime-restart-${target.id}`}
             onClick={() => session && onRestartSession(session.sessionId)}
             className="flex items-center gap-1 rounded-[3px] border border-[var(--vscode-button-border,#3c3c3c)] bg-transparent px-2 py-1 text-[11px] text-[var(--vscode-foreground,#cccccc)] hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
@@ -511,7 +516,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
             type="button"
             disabled={Boolean(disabledReasons.interrupt) || !session}
             title={disabledReasons.interrupt ?? 'Interrupt active execution'}
-            data-testid={`runtime-interrupt-${target.targetId}`}
+            data-testid={`runtime-interrupt-${target.id}`}
             onClick={() => session && onInterruptSession(session.sessionId)}
             className="flex items-center gap-1 rounded-[3px] border border-[var(--vscode-button-border,#3c3c3c)] bg-transparent px-2 py-1 text-[11px] text-[var(--vscode-foreground,#cccccc)] hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
@@ -529,14 +534,14 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
                   Select or Switch Runtime
                 </span>
                 <RuntimePickerListbox
-                  label={`Select runtime for ${target.targetName}`}
+                  label={`Select runtime for ${target.name}`}
                   value={selectedValue}
                   options={options}
-                  testId={`runtime-picker-${target.targetId}`}
+                  testId={`runtime-picker-${target.id}`}
                   onChange={(engineId) =>
                     onSelectOverride({
-                      subprojectId: subproject.subprojectId,
-                      targetId: target.targetId,
+                      subprojectId: subproject.id,
+                      targetId: target.id,
                       engineId,
                     })
                   }
@@ -548,7 +553,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  setExpandedConfigTargetId((prev) => (prev === target.targetId ? null : target.targetId))
+                  setExpandedConfigTargetId((prev) => (prev === target.id ? null : target.id))
                 }
                 className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[10px] text-[var(--vscode-foreground,#cccccc)] hover:bg-white/10 cursor-pointer"
               >
@@ -557,7 +562,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  setExpandedLogsTargetId((prev) => (prev === target.targetId ? null : target.targetId))
+                  setExpandedLogsTargetId((prev) => (prev === target.id ? null : target.id))
                 }
                 className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[10px] text-[var(--vscode-foreground,#cccccc)] hover:bg-white/10 cursor-pointer"
               >
@@ -566,7 +571,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  setExpandedCompatTargetId((prev) => (prev === target.targetId ? null : target.targetId))
+                  setExpandedCompatTargetId((prev) => (prev === target.id ? null : target.id))
                 }
                 className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[10px] text-[var(--vscode-foreground,#cccccc)] hover:bg-white/10 cursor-pointer"
               >
@@ -583,7 +588,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               </button>
             </div>
 
-            {expandedConfigTargetId === target.targetId && (
+            {expandedConfigTargetId === target.id && (
               <div className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] bg-[var(--vscode-editor-background,#1e1e1e)] p-2 text-[10px] flex flex-col gap-1.5">
                 <div>
                   Applied preference:{' '}
@@ -600,8 +605,8 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
                   type="button"
                   onClick={() =>
                     onResetPreference({
-                      subprojectId: subproject.subprojectId,
-                      targetId: target.targetId,
+                      subprojectId: subproject.id,
+                      targetId: target.id,
                     })
                   }
                   className="self-start rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-2 py-0.5 text-[10px] hover:bg-white/10 cursor-pointer"
@@ -611,7 +616,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               </div>
             )}
 
-            {expandedCompatTargetId === target.targetId && (
+            {expandedCompatTargetId === target.id && (
               <div className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] bg-[var(--vscode-editor-background,#1e1e1e)] p-2 text-[10px] flex flex-col gap-1">
                 <div className="font-medium">Selection Rationale & Limitations</div>
                 {resolution.requiredUserAction && <div>Action: {resolution.requiredUserAction}</div>}
@@ -629,7 +634,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               </div>
             )}
 
-            {expandedLogsTargetId === target.targetId && (
+            {expandedLogsTargetId === target.id && (
               <div className="max-h-36 overflow-y-auto rounded border border-[var(--vscode-widget-border,#3c3c3c)] bg-[var(--vscode-editor-background,#1e1e1e)] p-1.5 font-mono text-[10px]">
                 {vm.logs.length === 0 ? (
                   <div className="opacity-60">No session logs recorded yet.</div>
@@ -784,7 +789,7 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
 
         {/* Workspace -> Subproject -> RunTarget groups */}
         {snapshot.groups.map((group) => (
-          <div key={group.subproject.subprojectId} className="flex flex-col gap-1.5">
+          <div key={group.subproject.id} className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2 px-0.5">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--vscode-descriptionForeground,#b0b0b0)] truncate">
                 {group.subproject.name} ({group.subproject.rootPath || '/'})

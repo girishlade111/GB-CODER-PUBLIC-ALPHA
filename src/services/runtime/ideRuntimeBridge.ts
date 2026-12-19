@@ -83,7 +83,8 @@ export interface RuntimeTargetViewModel {
   session: ManagedRuntimeSession | null;
   terminal: TerminalSessionSnapshot | null;
   cached: boolean;
-  estimatedMemoryMb: number | null;
+  memoryTier: string | null;
+  estimatedDownloadMb: number | null;
   memoryIsEstimate: true;
   logs: SupervisorLogEntry[];
   disabledReasons: {
@@ -162,29 +163,26 @@ export interface RunTargetInput {
   executeLine?: (line: string, signal: AbortSignal) => Promise<{ ok: boolean; exitCode?: number; error?: string }>;
 }
 
-function toRunTarget(node: GraphRunTargetNode): RunTarget {
-  const kind: RunTarget['kind'] =
-    node.kind === 'dev-server'
-      ? 'dev-server'
-      : node.kind === 'build'
-        ? 'build'
-        : node.kind === 'test'
-          ? 'test'
-          : node.kind === 'database'
-            ? 'query'
-            : node.kind === 'static-preview'
-              ? 'preview'
-              : 'script';
+function toRunTarget(projectId: string, runtimeId: string, node: GraphRunTargetNode): RunTarget {
   return {
-    id: node.targetId,
-    name: node.targetName,
-    kind,
+    projectId,
+    runtimeId,
     cwd: node.cwd || undefined,
     entryFile: node.entryFile ?? undefined,
     command: node.command ?? undefined,
-    language: node.requiredCapabilities.languages[0] ?? 'unknown',
-    framework: node.requiredCapabilities.framework ?? undefined,
   };
+}
+
+function inferProjectFileLanguage(path: string): ProjectFile['language'] {
+  const lower = path.toLowerCase();
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
+  if (lower.endsWith('.css')) return 'css';
+  if (lower.endsWith('.tsx')) return 'tsx';
+  if (lower.endsWith('.jsx')) return 'jsx';
+  if (lower.endsWith('.ts') || lower.endsWith('.mts') || lower.endsWith('.cts')) return 'typescript';
+  if (lower.endsWith('.vue')) return 'vue';
+  if (lower.endsWith('.json')) return 'json';
+  return 'javascript';
 }
 
 function toProjectFiles(
@@ -193,7 +191,8 @@ function toProjectFiles(
   return entries.map((e) => ({
     path: e.path,
     content: e.content,
-    language: 'plaintext',
+    language: inferProjectFileLanguage(e.path),
+    encoding: e.encoding,
   }));
 }
 
@@ -347,7 +346,7 @@ export class IdeRuntimeBridge {
     });
     const graph = ProjectGraphBuilder.build(scan, this.registry);
     const cachedEngineIds = new Set<string>();
-    for (const desc of this.registry.list()) {
+    for (const desc of this.registry.getAll()) {
       if (this.cache.hasCachedVersion(desc.id, desc.version)) {
         cachedEngineIds.add(desc.id);
       }
@@ -384,7 +383,7 @@ export class IdeRuntimeBridge {
       return this.scanAndResolve({ projectId, files, trustLevel });
     }
     const cachedEngineIds = new Set<string>();
-    for (const desc of this.registry.list()) {
+    for (const desc of this.registry.getAll()) {
       if (this.cache.hasCachedVersion(desc.id, desc.version)) {
         cachedEngineIds.add(desc.id);
       }
@@ -429,13 +428,13 @@ export class IdeRuntimeBridge {
       }
 
       for (const sub of graph.subprojects) {
-        const subTargets = graph.runTargets.filter((t) => t.subprojectId === sub.subprojectId);
+        const subTargets = graph.runTargets.filter((t) => t.subprojectId === sub.id);
         const viewModels: RuntimeTargetViewModel[] = [];
 
         for (const target of subTargets) {
-          const targetRes = resByTarget.get(target.targetId);
+          const targetRes = resByTarget.get(target.id);
           if (!targetRes) continue;
-          const session = sessionByTarget.get(target.targetId) ?? null;
+          const session = sessionByTarget.get(target.id) ?? null;
           const activeEngineId = session?.engineId ?? targetRes.selectedEngineId ?? targetRes.rankedCandidates[0]?.engineId ?? null;
           const descriptor = activeEngineId ? this.registry.get(activeEngineId) ?? null : null;
           const cached = descriptor ? this.cache.hasCachedVersion(descriptor.id, descriptor.version) : false;
@@ -450,7 +449,8 @@ export class IdeRuntimeBridge {
             session,
             terminal,
             cached,
-            estimatedMemoryMb: descriptor?.resources.estimatedMemoryMb ?? null,
+            memoryTier: descriptor?.resourceCost.memoryTier ?? null,
+            estimatedDownloadMb: descriptor?.resourceCost.estimatedDownloadMb ?? null,
             memoryIsEstimate: true,
             logs: session ? this.supervisor.getLogs(session.sessionId) : [],
             disabledReasons,
@@ -494,7 +494,7 @@ export class IdeRuntimeBridge {
       reasons.run = 'Engine is planned only and has no executable browser adapter yet.';
     } else if (!descriptor) {
       reasons.run = res.requiredUserAction ?? 'Select a compatible runtime first.';
-    } else if (descriptor.license.commercialUse === 'restricted') {
+    } else if (descriptor.license.commercialUseStatus === 'restricted') {
       reasons.run = `License restriction blocks automatic use of ${descriptor.name}.`;
     }
 
@@ -505,7 +505,7 @@ export class IdeRuntimeBridge {
     }
     if (!isActive || (session.state !== 'running' && session.state !== 'initializing' && session.state !== 'downloading')) {
       reasons.interrupt = 'No active execution to interrupt.';
-    } else if (descriptor && !descriptor.capabilities.execution.cancellable) {
+    } else if (descriptor && !descriptor.capabilities.engine.cancellation) {
       reasons.interrupt = `${descriptor.name} does not support mid-run interruption.`;
     }
     if (!descriptor || !cached) {
@@ -550,7 +550,7 @@ export class IdeRuntimeBridge {
   public async runTarget(input: RunTargetInput): Promise<ManagedRuntimeSession> {
     const graph = this.lastGraphByProject.get(input.projectId);
     const resolution = this.lastResolutionByProject.get(input.projectId);
-    const targetNode = graph?.runTargets.find((t) => t.targetId === input.targetId);
+    const targetNode = graph?.runTargets.find((t) => t.id === input.targetId);
     const targetRes = resolution?.targets.find((t) => t.targetId === input.targetId);
 
     const engineId =
@@ -626,18 +626,22 @@ export class IdeRuntimeBridge {
       sessionId: session.sessionId,
       projectId: session.projectId,
       engineId: descriptor.id,
-      label: `${descriptor.name} (${targetNode?.targetName ?? input.targetId})`,
+      label: `${descriptor.name} (${targetNode?.name ?? input.targetId})`,
       mode,
       supportsStdin: mode === 'pty' || mode === 'repl',
-      supportsInterrupt: descriptor.capabilities.execution.cancellable,
+      supportsInterrupt: descriptor.capabilities.engine.cancellation,
       sendInput: input.sendInput,
       executeLine: input.executeLine,
       interrupt: (reason) => this.supervisor.interrupt(session.sessionId, reason),
     });
 
     // Execute script/command if target specifies a non-server command or entry file
-    if (targetNode && targetNode.kind !== 'dev-server' && targetNode.kind !== 'static-preview') {
-      await this.supervisor.execute(session.sessionId, toRunTarget(targetNode), input.files);
+    if (targetNode && targetNode.kind !== 'dev-server' && targetNode.kind !== 'preview') {
+      await this.supervisor.execute(
+        session.sessionId,
+        toRunTarget(input.projectId, descriptor.id, targetNode),
+        input.files,
+      );
     }
 
     this.notify();
@@ -763,7 +767,10 @@ export class IdeRuntimeBridge {
 
   public approveProjectTrust(projectId: string, files: ProjectFile[]): IdeWorkspaceSnapshot {
     const configHash = computeExecutionConfigHash(files);
-    runtimeTrustRegistry.grantTrust(projectId, configHash, { autoRun: false });
+    runtimeTrustRegistry.setTrust(projectId, 'trusted', {
+      executionConfigHash: configHash,
+      userConsented: true,
+    });
     return this.refreshResolution(projectId, files, 'trusted');
   }
 

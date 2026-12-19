@@ -2195,16 +2195,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     defaultIdeRuntimeBridge.attachPersistenceHooks({
       onPersistFile: async (pid, entry) => {
         if (!pid || pid !== effectiveProjectId) return;
-        const nextFiles = project.files.some((f) => f.path === entry.path)
+        const nextFiles: ProjectFile[] = project.files.some((f) => f.path === entry.path)
           ? project.files.map((f) => (f.path === entry.path ? { ...f, content: entry.content } : f))
-          : [...project.files, { path: entry.path, content: entry.content, language: 'plaintext' }];
-        await saveProjectFiles(pid, nextFiles, project.dependencies).catch(() => {});
+          : [...project.files, { path: entry.path, content: entry.content, language: 'javascript' }];
+        await saveProjectFiles(pid, nextFiles).catch(() => {});
         onChangeFile(entry.path, entry.content);
       },
       onDeleteFile: async (pid, path) => {
         if (!pid || pid !== effectiveProjectId) return;
         const nextFiles = project.files.filter((f) => f.path !== path);
-        await saveProjectFiles(pid, nextFiles, project.dependencies).catch(() => {});
+        await saveProjectFiles(pid, nextFiles).catch(() => {});
       },
     });
     defaultIdeRuntimeBridge.registerDirtyBufferFlusher(effectiveProjectId, async () => {
@@ -2218,9 +2218,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       projectId: effectiveProjectId,
       files: project.files,
       sourceKind: importSource ? 'github' : 'local',
-      trustLevel: propTrustLevel,
+      trustLevel,
     });
-  }, [effectiveProjectId, project.files, importSource, propTrustLevel]);
+  }, [effectiveProjectId, project.files, importSource, trustLevel]);
 
   const runtimeSnapshot = useMemo(
     () => defaultIdeRuntimeBridge.getSnapshot(effectiveProjectId),
@@ -2236,14 +2236,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         projectId: effectiveProjectId,
         files: project.files,
         sourceKind: importSource ? 'github' : 'local',
-        trustLevel: propTrustLevel,
+        trustLevel,
       });
     } catch (err) {
       setRuntimePanelError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsRuntimeScanning(false);
     }
-  }, [effectiveProjectId, project.files, importSource, propTrustLevel]);
+  }, [effectiveProjectId, project.files, importSource, trustLevel]);
 
   const handleRunRuntimeTarget = useCallback(
     async (targetId: string, options?: { engineId?: string; experimentalConfirmed?: boolean }) => {
@@ -2272,7 +2272,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           targetId,
           files: project.files,
           engineId: chosenEngine,
-          trustLevel: propTrustLevel,
+          trustLevel,
           importSource: importSource
             ? { repoFullName: importSource.repoFullName, commitSha: importSource.commitSha }
             : undefined,
@@ -2294,7 +2294,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     [
       effectiveProjectId,
       project.files,
-      propTrustLevel,
+      trustLevel,
       importSource,
       runtimeSnapshot.resolution,
       handleStartDevServer,
@@ -2815,7 +2815,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                   targetId,
                   engineId,
                   files: project.files,
-                  trustLevel: propTrustLevel,
+                  trustLevel,
                 });
               }}
               onResetPreference={({ subprojectId, targetId }) => {
@@ -2824,7 +2824,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                   subprojectId,
                   targetId,
                   files: project.files,
-                  trustLevel: propTrustLevel,
+                  trustLevel,
                 });
               }}
               onApproveTrust={() => {
@@ -3150,7 +3150,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       busyRuntimeTargetId,
       runtimePanelError,
       activeTerminalSessionId,
-      propTrustLevel,
+      trustLevel,
       importSource,
       handleScanWorkspaceRuntimes,
       handleRunRuntimeTarget,
