@@ -67,6 +67,7 @@ export function redactNativeOutput(text: string): string {
   }
   return out
     .replace(/AIza[0-9A-Za-z-_]{35}/g, '[REDACTED_API_KEY]')
+    .replace(/\bsk-[0-9A-Za-z_-]{20,}\b/g, '[REDACTED_API_KEY]')
     .replace(/\b(?:gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})\b/g, '[REDACTED_GH_TOKEN]')
     .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/g, 'Bearer [REDACTED_TOKEN]');
 }

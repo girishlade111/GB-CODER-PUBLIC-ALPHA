@@ -101,8 +101,29 @@ export class ClangWasmCompilerAdapter implements CompilerAdapter {
   public readonly version = `${CLANG_WASM_VERSION} (LLVM ${CLANG_LLVM_VERSION})`;
   public readonly supportedLanguages = ['c', 'cpp', 'objc'] as const;
   private mod: ClangWasmModule | null = null;
+  private toolchainMod: ClangToolchainModule | null = null;
+  private toolchainHandle: ClangToolchainHandle | null = null;
   private handles = new Map<string, ClangCompilerHandle>();
   private cancelled = false;
+
+  private async ensureToolchain(
+    onProgress?: (label: string) => void,
+  ): Promise<ClangToolchainHandle> {
+    if (this.toolchainHandle) return this.toolchainHandle;
+    if (!this.toolchainMod) {
+      onProgress?.(`Loading LLVM/Clang ${CLANG_LLVM_VERSION} WASM toolchain...`);
+      this.toolchainMod = (await import(/* @vite-ignore */ CLANG_WASM_TOOLCHAIN_ESM_URL)) as ClangToolchainModule;
+    }
+    this.toolchainHandle = await this.toolchainMod.createToolchain({
+      baseUrl: CLANG_WASM_ASSETS_BASE_URL,
+      onProgress: (p) => {
+        if (typeof p === 'number') {
+          onProgress?.(`Downloading Clang ${CLANG_LLVM_VERSION} assets (${Math.round(p * 100)}%)...`);
+        }
+      },
+    });
+    return this.toolchainHandle;
+  }
 
   private async ensureHandle(
     lang: 'c' | 'cpp' | 'objc',
@@ -173,6 +194,135 @@ export class ClangWasmCompilerAdapter implements CompilerAdapter {
     }
 
     try {
+      const sourceWithHeaders = this.inlineLocalHeaders(entry.content, request.files);
+      const fileName = entry.path.split('/').pop() || (lang === 'cpp' ? 'main.cpp' : 'main.c');
+      const compileArgs: string[] = [...(request.flags ?? [])];
+      if (request.optimize === 'speed') compileArgs.push('-O2');
+      else if (request.optimize === 'size') compileArgs.push('-Os');
+
+      // C and C++ go through createToolchain so we can export real .wasm BuildArtifact bytes + ABI inspection
+      if (lang === 'c' || lang === 'cpp') {
+        const toolchain = await this.ensureToolchain(request.onProgress);
+        if (this.cancelled) {
+          return {
+            ok: false,
+            toolchainId: this.id,
+            language: request.language,
+            compileMs: Math.round(performance.now() - t0),
+            diagnostics: [],
+            artifacts: [],
+            stdout: '',
+            stderr: 'Compilation cancelled.',
+            cancelled: true,
+            error: 'Cancelled',
+          };
+        }
+        if (request.standard) {
+          compileArgs.push(`-std=${request.standard}`);
+        } else {
+          compileArgs.push(lang === 'cpp' ? '-std=gnu++23' : '-std=gnu23');
+        }
+        request.onProgress?.(`Compiling ${entry.path} with Clang ${CLANG_LLVM_VERSION}...`);
+        const tCompile = performance.now();
+        const compilerLanguage = lang === 'cpp' ? 'CPP' : 'C';
+        const defaultArgs = this.toolchainMod?.CLANG_DRIVER_DEFAULT_ARGS ?? [];
+        const compiled = await toolchain.lock(() =>
+          toolchain.captureCompilerOutput(() =>
+            toolchain.runtime.compileArtifact(sourceWithHeaders, {
+              language: compilerLanguage,
+              fileName,
+              compileArgs: [...defaultArgs, ...compileArgs],
+            }),
+          ),
+        );
+        const compileMs = Math.round(performance.now() - tCompile);
+        const diagLines = this.toolchainMod?.compilerDiagnostics(compiled.raw) ?? [];
+        const diagText = diagLines.join('\n');
+        const diagnostics: CompilerDiagnostic[] = parseCompilerDiagnostics(diagText, this.id, entry.path);
+
+        if (compiled.error || !compiled.result?.bytes) {
+          if (diagnostics.length === 0) {
+            diagnostics.push({
+              file: entry.path,
+              line: 1,
+              column: 1,
+              severity: 'error',
+              message: diagText.trim() || String(compiled.error?.message ?? compiled.error ?? 'Clang compilation failed.'),
+              source: this.id,
+            });
+          }
+          return {
+            ok: false,
+            toolchainId: this.id,
+            language: request.language,
+            compileMs,
+            diagnostics,
+            artifacts: [],
+            stdout: '',
+            stderr: diagText || String(compiled.error?.message ?? ''),
+            error: diagText || String(compiled.error?.message ?? 'Clang compilation failed.'),
+          };
+        }
+
+        const rawBytes = compiled.result.bytes instanceof Uint8Array
+          ? compiled.result.bytes
+          : new Uint8Array(compiled.result.bytes);
+        const wasmPath = fileName.replace(/\.(?:c|cpp|cc|cxx)$/i, '') + '.wasm';
+        const [sha256, abi] = await Promise.all([sha256Hex(rawBytes), inspectWasmAbi(rawBytes)]);
+        const artifact: BuildArtifact = {
+          path: wasmPath,
+          mimeType: 'application/wasm',
+          format: abi.isWasiPreview1 ? 'wasi-wasm' : 'wasm',
+          bytes: rawBytes,
+          sizeBytes: rawBytes.byteLength,
+          sha256,
+          abi,
+        };
+
+        let execution: CompilerExecutionOutput | undefined;
+        if (request.executeAfterCompile !== false) {
+          const outChunks: string[] = [];
+          const errChunks: string[] = [];
+          const stdinBytes = request.stdin ? new TextEncoder().encode(request.stdin) : null;
+          let sentStdin = false;
+          const tRun = performance.now();
+          const execRes = await toolchain.execute(compiled.result, {
+            args: request.args ?? [],
+            stdin: () => {
+              if (!stdinBytes || sentStdin) return null;
+              sentStdin = true;
+              return stdinBytes;
+            },
+            stdout: (chunk) => { outChunks.push(chunk); },
+            stderr: (chunk) => { errChunks.push(chunk); },
+          });
+          const runMs = Math.round(performance.now() - tRun);
+          const cleanAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+          execution = {
+            ran: true,
+            ok: execRes.exitCode === 0,
+            stdout: cleanAnsi(outChunks.join('')),
+            stderr: cleanAnsi(errChunks.join('')),
+            exitCode: execRes.exitCode,
+            durationMs: runMs,
+            executorId: 'clang-wasm-wasi-preview1',
+          };
+        }
+
+        return {
+          ok: execution ? execution.ok : true,
+          toolchainId: this.id,
+          language: request.language,
+          compileMs,
+          diagnostics,
+          artifacts: [artifact],
+          execution,
+          stdout: execution?.stdout ?? '',
+          stderr: execution?.stderr ?? diagText,
+        };
+      }
+
+      // Objective-C uses createCompiler (handles libobjc2 + runtime setup)
       const handle = await this.ensureHandle(lang, request.onProgress);
       if (this.cancelled) {
         return {
@@ -189,11 +339,6 @@ export class ClangWasmCompilerAdapter implements CompilerAdapter {
         };
       }
 
-      const sourceWithHeaders = this.inlineLocalHeaders(entry.content, request.files);
-      const compileArgs: string[] = [...(request.flags ?? [])];
-      if (request.optimize === 'speed') compileArgs.push('-O2');
-      else if (request.optimize === 'size') compileArgs.push('-Os');
-
       let runStd: string | null | undefined = undefined;
       if (request.standard) {
         if (handle.standards.includes(request.standard)) {
@@ -207,7 +352,7 @@ export class ClangWasmCompilerAdapter implements CompilerAdapter {
 
       request.onProgress?.(`Compiling ${entry.path} with Clang ${CLANG_LLVM_VERSION}...`);
       const res = await handle.run(sourceWithHeaders, request.stdin ?? '', {
-        fileName: entry.path.split('/').pop() || (lang === 'cpp' ? 'main.cpp' : 'main.c'),
+        fileName,
         ...(runStd !== undefined ? { std: runStd } : {}),
         args: request.args ?? [],
         compileArgs,
@@ -275,6 +420,10 @@ export class ClangWasmCompilerAdapter implements CompilerAdapter {
 
   public dispose(): void {
     this.cancelled = true;
+    if (this.toolchainHandle) {
+      try { this.toolchainHandle.dispose(); } catch {}
+      this.toolchainHandle = null;
+    }
     for (const h of this.handles.values()) {
       try { h.dispose(); } catch {}
     }

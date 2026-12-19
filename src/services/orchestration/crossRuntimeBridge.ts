@@ -232,8 +232,9 @@ export class CrossRuntimeBridge {
     const timeoutMs = Math.min(request.timeoutMs ?? DEFAULT_BRIDGE_TIMEOUT_MS, 60_000);
     const timer = setTimeout(() => ac.abort(`Bridge timeout after ${timeoutMs}ms`), timeoutMs);
     if (request.signal) {
-      if (request.signal.aborted) ac.abort(request.signal.reason);
-      else request.signal.addEventListener('abort', () => ac.abort(request.signal.reason), { once: true });
+      const outerSignal = request.signal;
+      if (outerSignal.aborted) ac.abort(outerSignal.reason);
+      else outerSignal.addEventListener('abort', () => ac.abort(outerSignal.reason), { once: true });
     }
 
     try {

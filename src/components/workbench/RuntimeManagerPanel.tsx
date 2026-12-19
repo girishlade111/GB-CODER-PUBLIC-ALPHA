@@ -6,6 +6,7 @@ import type {
 } from '../../services/runtime/ideRuntimeBridge';
 import type { FileSyncConflict } from '../../services/runtime/canonicalFileSyncCoordinator';
 import type { TerminalEntry } from '../../services/runtime/terminalRouter';
+import { EcosystemPackagesPanel } from './EcosystemPackagesPanel';
 
 const PREF_ADVANCED_KEY = 'gb-coder-runtime-ui-advanced-v1';
 
@@ -919,6 +920,8 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
             )}
           </div>
         )}
+
+        <EcosystemPackagesPanel />
       </div>
     </section>
   );
