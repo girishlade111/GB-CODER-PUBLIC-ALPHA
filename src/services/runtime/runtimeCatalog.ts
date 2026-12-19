@@ -1,0 +1,1038 @@
+import { EXECUTION_MODE } from './executionPolicy';
+import type { RuntimeCapabilities, RuntimeDescriptor } from './contracts';
+import { UniversalRuntimeRegistry } from './runtimeRegistry';
+
+const REVIEW_DATE = '2026-12-19';
+
+function emptyCapabilities(overrides?: {
+  engine?: Partial<RuntimeCapabilities['engine']>;
+  language?: Partial<RuntimeCapabilities['language']>;
+  framework?: Partial<RuntimeCapabilities['framework']>;
+  compiler?: Partial<RuntimeCapabilities['compiler']>;
+  database?: Partial<RuntimeCapabilities['database']>;
+  tooling?: Partial<RuntimeCapabilities['tooling']>;
+}): RuntimeCapabilities {
+  return {
+    engine: {
+      execution: false,
+      persistentSession: false,
+      multiFile: false,
+      cancellation: false,
+      snapshotState: false,
+      stdin: false,
+      ...overrides?.engine,
+    },
+    language: {
+      languages: [],
+      repl: false,
+      scripting: false,
+      dynamicImport: false,
+      ...overrides?.language,
+    },
+    framework: {
+      frameworks: [],
+      devServer: false,
+      htmlPreview: false,
+      interactiveForms: false,
+      hmr: false,
+      ...overrides?.framework,
+    },
+    compiler: {
+      compilation: false,
+      buildPipeline: false,
+      wasmTarget: false,
+      sourceMaps: false,
+      ...overrides?.compiler,
+    },
+    database: {
+      sql: false,
+      transactions: false,
+      persistentStorage: false,
+      schemaInspection: false,
+      embeddedEngine: false,
+      ...overrides?.database,
+    },
+    tooling: {
+      packages: false,
+      packageManagers: [],
+      terminal: false,
+      filesystem: false,
+      networking: 'none',
+      debugging: false,
+      testing: false,
+      ...overrides?.tooling,
+    },
+  };
+}
+
+/**
+ * Pure metadata catalog for all current and planned browser runtimes.
+ * Zero heavy imports: inspecting descriptors never downloads, imports, or boots engines.
+ */
+export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
+  {
+    id: 'webcontainer',
+    name: 'WebContainer',
+    category: 'container',
+    version: '1.6.4',
+    abi: 'webcontainer',
+    supportLevel: 'verified-partial',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: {
+        execution: true,
+        persistentSession: true,
+        multiFile: true,
+        cancellation: true,
+        snapshotState: false,
+        stdin: true,
+      },
+      language: {
+        languages: ['javascript', 'typescript', 'node', 'shell'],
+        repl: true,
+        scripting: true,
+        dynamicImport: true,
+      },
+      framework: {
+        frameworks: ['react', 'vue', 'svelte', 'astro', 'angular', 'nextjs', 'vite'],
+        devServer: true,
+        htmlPreview: true,
+        interactiveForms: true,
+        hmr: true,
+      },
+      compiler: {
+        compilation: true,
+        buildPipeline: true,
+        wasmTarget: false,
+        sourceMaps: true,
+      },
+      tooling: {
+        packages: true,
+        packageManagers: ['npm', 'pnpm', 'yarn'],
+        terminal: true,
+        filesystem: true,
+        networking: 'loopback-virtual',
+        debugging: false,
+        testing: true,
+      },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: true,
+      sharedArrayBuffer: true,
+      webAssembly: true,
+      webWorkers: true,
+      minBrowsers: ['Chromium (COOP/COEP)', 'Firefox (COOP/COEP)', 'Safari (COOP/COEP)'],
+    },
+    resourceCost: {
+      initialDownloadTier: 'large',
+      memoryTier: 'high',
+      coldStartTier: 'moderate',
+    },
+    isolation: 'cross-origin-isolated-worker',
+    assetIntegrity: {
+      pinningStrategy: 'npm-lockfile',
+      hashesVerified: false,
+      pinnedAssets: ['@webcontainer/api@^1.6.4'],
+    },
+    license: {
+      spdx: 'Proprietary / StackBlitz Terms',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://webcontainers.io/',
+      reviewDate: REVIEW_DATE,
+      notes: 'Verify current official StackBlitz WebContainer commercial-use licensing terms before commercial distribution.',
+    },
+    evidence: {
+      testedVersions: ['1.6.4'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: [
+        'package.json',
+        'src/services/webcontainer/webcontainerService.ts',
+        'src/services/webcontainer/webcontainerSupport.ts',
+        'src/services/webcontainer/projectCommandDetection.ts',
+      ],
+    },
+    constraints: [
+      {
+        code: 'COOP_COEP_REQUIRED',
+        severity: 'blocker',
+        description: 'Requires HTTPS secure context, COOP: same-origin, COEP: require-corp, and SharedArrayBuffer.',
+      },
+      {
+        code: 'NO_NATIVE_RUST_TURBOPACK',
+        severity: 'warning',
+        description: 'Native Rust bindings (such as Next.js Turbopack) cannot execute inside WebContainer.',
+      },
+    ],
+    limitations: [
+      'Requires cross-origin isolation (COOP/COEP) and SharedArrayBuffer.',
+      'Native OS binaries and native Rust bindings (e.g. Turbopack) are unsupported.',
+      'Commercial-use licensing requires review against current StackBlitz terms.',
+    ],
+    adapterKey: 'webcontainer',
+  },
+  {
+    id: 'pyodide',
+    name: 'Pyodide',
+    category: 'language-runtime',
+    version: '0.27.8',
+    abi: 'emscripten',
+    supportLevel: 'verified-partial',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: {
+        execution: true,
+        persistentSession: true,
+        multiFile: true,
+        cancellation: true,
+        snapshotState: false,
+        stdin: false,
+      },
+      language: {
+        languages: ['python'],
+        repl: false,
+        scripting: true,
+        dynamicImport: true,
+      },
+      tooling: {
+        packages: true,
+        packageManagers: ['micropip'],
+        terminal: false,
+        filesystem: true,
+        networking: 'none',
+        debugging: false,
+        testing: false,
+      },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
+    },
+    resourceCost: {
+      initialDownloadTier: 'large',
+      memoryTier: 'high',
+      coldStartTier: 'moderate',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: {
+      pinningStrategy: 'immutable-version-url',
+      hashesVerified: false,
+      pinnedAssets: ['https://cdn.jsdelivr.net/pyodide/v0.27.8/full/'],
+    },
+    license: {
+      spdx: 'MPL-2.0 AND PSF-2.0',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
+      upstreamSource: 'https://github.com/pyodide/pyodide',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: {
+      testedVersions: ['0.27.8'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: [
+        'src/services/nativeRuntime/adapters/pyodideWorkerAdapter.ts',
+        'src/services/nativeRuntime/workerClient.ts',
+        'src/services/nativeRuntime/security.ts',
+      ],
+    },
+    constraints: [
+      {
+        code: 'NO_RAW_SOCKETS',
+        severity: 'warning',
+        description: 'No raw TCP/UDP sockets, subprocesses, multiprocessing, or arbitrary outbound network access.',
+      },
+    ],
+    limitations: [
+      'Unsupported: native C extensions not compiled for Pyodide (e.g. torch, psycopg2, lxml native).',
+      'No raw TCP/UDP sockets, subprocesses, multiprocessing, or arbitrary outbound network access.',
+    ],
+    adapterKey: 'pyodide',
+  },
+  {
+    id: 'php-wasm',
+    name: 'PHP-WASM',
+    category: 'language-runtime',
+    version: '3.1.68',
+    abi: 'emscripten',
+    supportLevel: 'verified-partial',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: {
+        execution: true,
+        persistentSession: true,
+        multiFile: true,
+        cancellation: true,
+        snapshotState: false,
+        stdin: false,
+      },
+      language: {
+        languages: ['php'],
+        repl: false,
+        scripting: true,
+        dynamicImport: false,
+      },
+      framework: {
+        frameworks: ['php'],
+        devServer: false,
+        htmlPreview: true,
+        interactiveForms: true,
+        hmr: false,
+      },
+      database: {
+        sql: true,
+        transactions: true,
+        persistentStorage: false,
+        schemaInspection: true,
+        embeddedEngine: true,
+      },
+      tooling: {
+        packages: false,
+        packageManagers: [],
+        terminal: false,
+        filesystem: true,
+        networking: 'none',
+        debugging: false,
+        testing: false,
+      },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
+    },
+    resourceCost: {
+      initialDownloadTier: 'medium',
+      memoryTier: 'medium',
+      coldStartTier: 'moderate',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: {
+      pinningStrategy: 'immutable-version-url',
+      hashesVerified: false,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/@php-wasm/universal@3.1.68/+esm',
+        'https://cdn.jsdelivr.net/npm/@php-wasm/web-8-3@3.1.68/',
+      ],
+    },
+    license: {
+      spdx: 'GPL-2.0-or-later AND PHP-3.01',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'cdn-fetched',
+      upstreamSource: 'https://github.com/WordPress/wordpress-playground',
+      reviewDate: REVIEW_DATE,
+      notes: 'Confirm GPL-2.0-or-later compliance before bundling or commercial redistribution.',
+    },
+    evidence: {
+      testedVersions: ['3.1.68 (PHP 8.3.37)'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/phpWorkerAdapter.ts'],
+    },
+    constraints: [],
+    limitations: [
+      'No Composer network installs, MySQL/PostgreSQL TCP sockets, cURL outbound internet requests, or proc_open.',
+      'In-memory /www filesystem with PDO SQLite only; no persistent server daemon.',
+    ],
+    adapterKey: 'php-wasm',
+  },
+  {
+    id: 'wordpress-playground',
+    name: 'WordPress Playground',
+    category: 'language-runtime',
+    version: '3.1.68',
+    abi: 'emscripten',
+    supportLevel: 'experimental',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: {
+        execution: true,
+        persistentSession: true,
+        multiFile: true,
+        cancellation: true,
+        snapshotState: false,
+        stdin: false,
+      },
+      language: {
+        languages: ['php'],
+        repl: false,
+        scripting: true,
+        dynamicImport: false,
+      },
+      framework: {
+        frameworks: ['wordpress', 'php'],
+        devServer: false,
+        htmlPreview: true,
+        interactiveForms: true,
+        hmr: false,
+      },
+      database: {
+        sql: true,
+        transactions: true,
+        persistentStorage: false,
+        schemaInspection: false,
+        embeddedEngine: true,
+      },
+      tooling: {
+        packages: false,
+        packageManagers: [],
+        terminal: false,
+        filesystem: true,
+        networking: 'none',
+        debugging: false,
+        testing: false,
+      },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
+    },
+    resourceCost: {
+      initialDownloadTier: 'large',
+      memoryTier: 'high',
+      coldStartTier: 'slow',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/@wp-playground/wordpress@3.1.68/+esm',
+        'wp-6.7.tar.zst (sha256: eee1e6b00b3886a6b387229323ee311960ff61502aebdb3ef03e06eb78b4fc87)',
+        'sqlite-database-integration-trunk.zip (sha256: 746ab8f34c88354cf3d41f30b81d88c5df16560f6831ed3f357e86f665d84605)',
+      ],
+    },
+    license: {
+      spdx: 'GPL-2.0-or-later',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'cdn-fetched',
+      upstreamSource: 'https://github.com/WordPress/wordpress-playground',
+      reviewDate: REVIEW_DATE,
+      notes: 'Verify GPL-2.0-or-later obligations prior to bundling WordPress core assets.',
+    },
+    evidence: {
+      testedVersions: ['3.1.68 (WP 6.7 + PHP 8.3.37)'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/phpWorkerAdapter.ts'],
+    },
+    constraints: [
+      {
+        code: 'EPHEMERAL_WP_CREDENTIALS',
+        severity: 'info',
+        description: 'Uses isolated ephemeral sandbox credentials (admin / password) with SQLite drop-in.',
+      },
+    ],
+    limitations: [
+      'No remote plugin/theme downloads from wordpress.org inside PHP.',
+      'No external SMTP email, persistent cloud disk state across resets, or real cron daemons.',
+    ],
+    adapterKey: 'wordpress-playground',
+  },
+  {
+    id: 'jq-wasm',
+    name: 'jq WASM',
+    category: 'data-tool',
+    version: '3.0.0-jq-1.8.2',
+    abi: 'emscripten',
+    supportLevel: 'verified-partial',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: {
+        execution: true,
+        persistentSession: false,
+        multiFile: false,
+        cancellation: true,
+        snapshotState: false,
+        stdin: false,
+      },
+      language: {
+        languages: ['jq', 'json'],
+        repl: false,
+        scripting: true,
+        dynamicImport: false,
+      },
+      tooling: {
+        packages: false,
+        packageManagers: [],
+        terminal: false,
+        filesystem: false,
+        networking: 'none',
+        debugging: false,
+        testing: false,
+      },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
+    },
+    resourceCost: {
+      initialDownloadTier: 'tiny',
+      memoryTier: 'low',
+      coldStartTier: 'fast',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: {
+      pinningStrategy: 'immutable-version-url',
+      hashesVerified: false,
+      pinnedAssets: ['https://cdn.jsdelivr.net/npm/jq-wasm@3.0.0-jq-1.8.2/'],
+    },
+    license: {
+      spdx: 'MIT',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
+      upstreamSource: 'https://github.com/jqlang/jq',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: {
+      testedVersions: ['3.0.0-jq-1.8.2'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/jqWorkerAdapter.ts'],
+    },
+    constraints: [],
+    limitations: [
+      'Single-document JSON input processing only.',
+      'No shell piping, external file imports outside workspace JSON, or outbound network access.',
+    ],
+    adapterKey: 'jq-wasm',
+  },
+  // Planned engines (metadata only; no SDK installed, no fake adapter).
+  {
+    id: 'wasmer-js',
+    name: 'Wasmer JS SDK',
+    category: 'wasm-vm',
+    version: 'unpinned',
+    abi: 'wasi-preview1',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, multiFile: true, cancellation: true, stdin: true },
+      language: { languages: ['wasm', 'wasi'] },
+      tooling: { terminal: true, filesystem: true, networking: 'none' },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: true,
+      sharedArrayBuffer: true,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'medium',
+      memoryTier: 'high',
+      coldStartTier: 'moderate',
+    },
+    isolation: 'cross-origin-isolated-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT OR Apache-2.0 (verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/wasmerio/wasmer-js',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; requires SDK version pinning, COOP/COEP testing, and license review.'],
+  },
+  {
+    id: 'micropython-wasm',
+    name: 'MicroPython WASM',
+    category: 'language-runtime',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, cancellation: true },
+      language: { languages: ['python', 'micropython'], repl: true, scripting: true },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'small',
+      memoryTier: 'low',
+      coldStartTier: 'fast',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT (verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/micropython/micropython',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; subset of CPython stdlib only.'],
+  },
+  {
+    id: 'ruby-wasm',
+    name: 'Ruby.wasm',
+    category: 'language-runtime',
+    version: 'unpinned',
+    abi: 'wasi-preview1',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, cancellation: true, multiFile: true },
+      language: { languages: ['ruby'], scripting: true },
+      tooling: { filesystem: true },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'large',
+      memoryTier: 'medium',
+      coldStartTier: 'moderate',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT (verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/ruby/ruby.wasm',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; native C gems and raw sockets unsupported.'],
+  },
+  {
+    id: 'dotnet-wasm',
+    name: '.NET WASM',
+    category: 'language-runtime',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, cancellation: true, multiFile: true },
+      language: { languages: ['csharp', 'dotnet'] },
+      compiler: { compilation: true, wasmTarget: true },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'very-large',
+      memoryTier: 'very-high',
+      coldStartTier: 'slow',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT (verify runtime components before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/dotnet/runtime',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; large initial runtime download and memory footprint.'],
+  },
+  {
+    id: 'webr',
+    name: 'webR',
+    category: 'language-runtime',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, cancellation: true, multiFile: true },
+      language: { languages: ['r'], repl: true, scripting: true },
+      tooling: { packages: true, filesystem: true },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'very-large',
+      memoryTier: 'high',
+      coldStartTier: 'slow',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT / GPL-2.0-or-later (R core, verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/r-wasm/webr',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; GPL review required for R core distribution.'],
+  },
+  {
+    id: 'wasmoon',
+    name: 'Wasmoon',
+    category: 'language-runtime',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, cancellation: true },
+      language: { languages: ['lua'], scripting: true },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'tiny',
+      memoryTier: 'low',
+      coldStartTier: 'fast',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT (verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/ceifa/wasmoon',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01.'],
+  },
+  {
+    id: 'fengari',
+    name: 'Fengari',
+    category: 'language-runtime',
+    version: 'unpinned',
+    abi: 'js-interpreter',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, cancellation: true },
+      language: { languages: ['lua'], scripting: true },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: false,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'tiny',
+      memoryTier: 'low',
+      coldStartTier: 'instant',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT (verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/fengari-lua/fengari',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; pure JS Lua VM without native C modules.'],
+  },
+  {
+    id: 'quickjs-wasm',
+    name: 'QuickJS WASM',
+    category: 'language-runtime',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, cancellation: true },
+      language: { languages: ['javascript'], scripting: true },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'small',
+      memoryTier: 'low',
+      coldStartTier: 'fast',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT (verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/justjake/quickjs-emscripten',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; no browser DOM or Node.js standard library.'],
+  },
+  {
+    id: 'swi-prolog-wasm',
+    name: 'SWI-Prolog WASM',
+    category: 'language-runtime',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, cancellation: true },
+      language: { languages: ['prolog'], repl: true, scripting: true },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'medium',
+      memoryTier: 'medium',
+      coldStartTier: 'moderate',
+    },
+    isolation: 'opaque-iframe-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'BSD-2-Clause (verify bundled libraries before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/SWI-Prolog/swipl-devel',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01.'],
+  },
+  {
+    id: 'sqlite-wasm',
+    name: 'SQLite WASM',
+    category: 'database',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, persistentSession: true },
+      language: { languages: ['sql'] },
+      database: {
+        sql: true,
+        transactions: true,
+        persistentStorage: true,
+        schemaInspection: true,
+        embeddedEngine: true,
+      },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+      opfsOptional: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'small',
+      memoryTier: 'low',
+      coldStartTier: 'fast',
+    },
+    isolation: 'dedicated-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'blessing (Public Domain equivalent; verify build wrapper)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://sqlite.org/wasm/',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; OPFS persistence requires worker support.'],
+  },
+  {
+    id: 'pglite',
+    name: 'PGlite',
+    category: 'database',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, persistentSession: true },
+      language: { languages: ['sql', 'postgresql'] },
+      database: {
+        sql: true,
+        transactions: true,
+        persistentStorage: true,
+        schemaInspection: true,
+        embeddedEngine: true,
+      },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+      opfsOptional: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'medium',
+      memoryTier: 'medium',
+      coldStartTier: 'moderate',
+    },
+    isolation: 'dedicated-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'Apache-2.0 / PostgreSQL (verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/electric-sql/pglite',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; single-connection embedded PostgreSQL only.'],
+  },
+  {
+    id: 'duckdb-wasm',
+    name: 'DuckDB-WASM',
+    category: 'database',
+    version: 'unpinned',
+    abi: 'emscripten',
+    supportLevel: 'planned',
+    executionMode: EXECUTION_MODE,
+    capabilities: emptyCapabilities({
+      engine: { execution: true, persistentSession: true },
+      language: { languages: ['sql'] },
+      database: {
+        sql: true,
+        transactions: true,
+        persistentStorage: false,
+        schemaInspection: true,
+        embeddedEngine: true,
+      },
+    }),
+    browserRequirements: {
+      secureContext: true,
+      crossOriginIsolated: false,
+      sharedArrayBuffer: false,
+      webAssembly: true,
+      webWorkers: true,
+    },
+    resourceCost: {
+      initialDownloadTier: 'large',
+      memoryTier: 'high',
+      coldStartTier: 'moderate',
+    },
+    isolation: 'dedicated-worker',
+    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    license: {
+      spdx: 'MIT (verify before pinning)',
+      commercialUseStatus: 'review-required',
+      redistributionStatus: 'review-required',
+      upstreamSource: 'https://github.com/duckdb/duckdb-wasm',
+      reviewDate: REVIEW_DATE,
+    },
+    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    constraints: [],
+    limitations: ['Not integrated in MR-01; analytical workloads constrained by browser memory.'],
+  },
+];
+
+/**
+ * Builds the default pre-populated registry with lazy adapter factories
+ * strictly for already-integrated browser runtimes.
+ */
+export function createDefaultRuntimeRegistry(): UniversalRuntimeRegistry {
+  const registry = new UniversalRuntimeRegistry();
+  for (const descriptor of RUNTIME_DESCRIPTORS) {
+    switch (descriptor.adapterKey) {
+      case 'webcontainer':
+        registry.register(descriptor, async () => {
+          const { createWebContainerBridgeAdapter } = await import('./adapters/existingAdapters');
+          return createWebContainerBridgeAdapter(descriptor);
+        });
+        break;
+      case 'pyodide':
+        registry.register(descriptor, async () => {
+          const { loadPyodideBridge } = await import('./adapters/existingAdapters');
+          return loadPyodideBridge(descriptor);
+        });
+        break;
+      case 'php-wasm':
+        registry.register(descriptor, async () => {
+          const { loadPhpBridge } = await import('./adapters/existingAdapters');
+          return loadPhpBridge(descriptor);
+        });
+        break;
+      case 'wordpress-playground':
+        registry.register(descriptor, async () => {
+          const { loadWordPressBridge } = await import('./adapters/existingAdapters');
+          return loadWordPressBridge(descriptor);
+        });
+        break;
+      case 'jq-wasm':
+        registry.register(descriptor, async () => {
+          const { loadJqBridge } = await import('./adapters/existingAdapters');
+          return loadJqBridge(descriptor);
+        });
+        break;
+      default:
+        registry.register(descriptor);
+        break;
+    }
+  }
+  return registry;
+}
+
+export const defaultRuntimeRegistry = createDefaultRuntimeRegistry();
