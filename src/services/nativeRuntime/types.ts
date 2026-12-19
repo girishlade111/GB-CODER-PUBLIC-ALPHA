@@ -33,9 +33,48 @@ export interface NativeExecutionRequest {
   method?: 'GET' | 'POST';
   body?: string;
   contentType?: string;
+  args?: string[];
+  stdin?: string;
+  cwd?: string;
+  mode?: 'script' | 'repl' | 'cell' | 'pytest' | 'wsgi' | 'asgi';
+  code?: string;
+  pytestArgs?: string[];
+  env?: Record<string, string>;
+  exportPaths?: string[];
   jqFilter?: string;
   jqInputPath?: string;
   jqFlags?: string[];
+}
+
+export interface NativePlotImage {
+  mimeType: 'image/png' | 'image/svg+xml';
+  dataBase64?: string;
+  svg?: string;
+  label?: string;
+}
+
+export interface NativeArtifact {
+  path: string;
+  mimeType: string;
+  contentBase64?: string;
+  text?: string;
+  sizeBytes: number;
+}
+
+export interface NativeDataFrameSummary {
+  name?: string;
+  columns: string[];
+  rowCount: number;
+  dtypes: Record<string, string>;
+  sampleRows: Array<Record<string, unknown>>;
+}
+
+export interface NativePytestSummary {
+  passed: number;
+  failed: number;
+  errors: number;
+  skipped: number;
+  exitCode: number;
 }
 
 export interface NativeExecutionResult {
@@ -50,6 +89,12 @@ export interface NativeExecutionResult {
   durationMs: number;
   truncated?: boolean;
   error?: string;
+  plotImages?: NativePlotImage[];
+  artifacts?: NativeArtifact[];
+  dataframeSummary?: NativeDataFrameSummary;
+  pytestSummary?: NativePytestSummary;
+  packagesLoaded?: string[];
+  cellExpressionResult?: string;
 }
 
 export interface NativeRuntimeSnapshot {
