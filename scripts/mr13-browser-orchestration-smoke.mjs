@@ -275,52 +275,44 @@ try {
         print: (t) => out.push(String(t ?? '')),
         printErr: (t) => err.push(String(t ?? '')),
       });
-      const qAll = (g) => {
-        const q = pl.prolog.query(g);
-        const rows = [];
-        try {
-          for (let i = 0; i < 10; i++) {
-            const s = q.next();
-            if (!s || s.done) break;
-            rows.push(s.value);
-          }
-        } finally { q.close?.(); }
-        return rows;
+      const qOnce = (g) => {
+        try { return pl.prolog.query(g).once(); } catch (e) { return { err: String(e) }; }
       };
-      const version = qAll('current_prolog_flag(version, V).');
-      const dcgLib = qAll('catch((use_module(library(dcg/basics)), R=ok), E, R=err(E)).');
-      const opCheck = qAll('current_op(P, T, -->).');
-      const exp = qAll('expand_term((greeting --> [hi], [there]), Expanded).');
-      const expWithDcg = qAll('dcg_translate_rule((greeting --> [hi], [there]), Trans).');
+      const math = qOnce('X is 1+1');
+      const flag = qOnce('current_prolog_flag(version, V)');
+      const opCheck = qOnce('current_op(P, T, (-->))');
       pl.FS.writeFile('/workspace_dcg.pl', 'greeting --> [hi], [there].\n');
-      pl.prolog.call("consult('/workspace_dcg.pl').");
-      const arity = qAll('current_predicate(greeting/A).');
-      const clause = qAll('clause(greeting(A, B), Body).');
-      const direct = qAll('greeting([hi, there], []).');
-      const directGen = qAll('greeting(L, []).');
-      const phraseMatch = qAll('phrase(greeting, [hi, there]).');
-      const phraseGen = qAll('phrase(greeting, L).');
-      const manual = pl.prolog.call('assertz((m_greet(A, B) :- A = [hi, there | B])).');
-      const manualPhrase = qAll('phrase(m_greet, L).');
-      // Try explicit expand_term assertion check
-      const listOut = [];
-      pl.prolog.call("assertz(user:(x_greet --> [yo], [bro])).");
-      const xClause = qAll('clause(x_greet(A, B), Body).');
+      const consultOk = pl.prolog.call("consult('/workspace_dcg.pl')");
+      const arity = qOnce('current_predicate(greeting/A)');
+      const direct = qOnce('greeting([hi, there], [])');
+      const directGen = qOnce('greeting(L, [])');
+      const phraseMatch = qOnce('phrase(greeting, [hi, there])');
+      const callDirect = pl.prolog.call('greeting([hi, there], [])');
+      const callPhrase = pl.prolog.call('phrase(greeting, [hi, there])');
+      const manual = pl.prolog.call('assertz((m_greet(A, B) :- A = [hi, there | B]))');
+      const callManual = pl.prolog.call('m_greet([hi, there], [])');
+      const rawStep = (() => {
+        const q = pl.prolog.query('X is 1+1');
+        const r = q.next();
+        q.close?.();
+        return r;
+      })();
+      const prologKeys = Object.keys(pl.prolog);
       return {
-        version,
-        dcgLib,
+        prologKeys,
+        rawStep,
+        math,
+        flag,
         opCheck,
-        exp: String(exp?.[0]?.Expanded ?? JSON.stringify(exp)),
-        expWithDcg: String(expWithDcg?.[0]?.Trans ?? JSON.stringify(expWithDcg)),
+        consultOk,
         arity,
-        clause: clause.map((c) => String(c.Body)),
         direct,
         directGen,
         phraseMatch,
-        phraseGen,
+        callDirect,
+        callPhrase,
         manual,
-        manualPhrase,
-        xClause,
+        callManual,
         stdout: out,
         stderr: err,
       };

@@ -205,12 +205,15 @@ self.onmessage = async (event) => {
           try {
             while (count < maxSolutions) {
               const step = q.next();
-              if (!step || step.done) break;
+              if (!step) break;
               if (step.value && step.value.error) {
                 throw new Error(String(step.value.message || step.value.error));
               }
-              solutions.push(serializeTerm(step.value));
-              count += 1;
+              if (step.value !== undefined && step.value !== null && (!step.done || step.value.$tag === 'bindings' || typeof step.value === 'object')) {
+                solutions.push(serializeTerm(step.value));
+                count += 1;
+              }
+              if (step.done) break;
             }
           } finally {
             try { q.close?.(); } catch {}
