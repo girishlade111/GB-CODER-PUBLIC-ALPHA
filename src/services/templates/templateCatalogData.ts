@@ -413,7 +413,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
       runtimeType: 'wasm-sandbox',
       projectType: 'plain',
       recommendedEditor: 'vscode',
-      packageManager: 'pip',
+      packageManager: 'npm',
       entry: 'analysis.py',
       dependencies: {
         numpy: '2.0.2',
@@ -465,7 +465,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
       runtimeType: 'wasm-sandbox',
       projectType: 'plain',
       recommendedEditor: 'vscode',
-      packageManager: 'pip',
+      packageManager: 'npm',
       entry: 'tests/test_calc.py',
       dependencies: { pytest: '8.1.1' },
       startupConfig: {
@@ -508,7 +508,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
       runtimeType: 'wasm-sandbox',
       projectType: 'plain',
       recommendedEditor: 'vscode',
-      packageManager: 'pip',
+      packageManager: 'npm',
       entry: 'app.py',
       startupConfig: {
         requiresInstall: false,
@@ -550,7 +550,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
       runtimeType: 'wasm-sandbox',
       projectType: 'plain',
       recommendedEditor: 'vscode',
-      packageManager: 'pip',
+      packageManager: 'npm',
       entry: 'app.py',
       startupConfig: {
         requiresInstall: false,
