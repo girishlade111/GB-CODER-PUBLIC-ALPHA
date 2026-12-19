@@ -29,6 +29,10 @@ import {
   resourceScheduler,
   type ResourceScheduler,
 } from './runtimeScheduler';
+import {
+  canonicalFileSyncCoordinator,
+  type CanonicalFileSyncCoordinator,
+} from './canonicalFileSyncCoordinator';
 import type { ProjectTrustLevel } from '../webcontainer/runtimeTrust';
 
 /**
@@ -135,6 +139,7 @@ export interface SupervisorDependencies {
   cache?: RuntimeCacheManager;
   installer?: RuntimeInstaller;
   scheduler?: ResourceScheduler;
+  fileSync?: CanonicalFileSyncCoordinator;
 }
 
 const MAX_SESSION_LOGS = 200;
@@ -186,6 +191,7 @@ export class RuntimeSupervisor {
   private readonly cache: RuntimeCacheManager;
   private readonly installer: RuntimeInstaller;
   private readonly scheduler: ResourceScheduler;
+  private readonly fileSync: CanonicalFileSyncCoordinator;
   private readonly sessions = new Map<string, InternalSessionRecord>();
   private readonly sessionIdByKey = new Map<string, string>();
   private readonly inFlightBoots = new Map<string, Promise<ManagedRuntimeSession>>();
@@ -197,6 +203,7 @@ export class RuntimeSupervisor {
     this.cache = deps.cache ?? runtimeCacheManager;
     this.installer = deps.installer ?? runtimeInstaller;
     this.scheduler = deps.scheduler ?? resourceScheduler;
+    this.fileSync = deps.fileSync ?? canonicalFileSyncCoordinator;
   }
 
   public subscribe(listener: (event: SupervisorLifecycleEvent) => void): () => void {
@@ -564,6 +571,9 @@ export class RuntimeSupervisor {
       });
     }
 
+    // Flush dirty editor buffers and pending writes before executing.
+    await this.fileSync.flushBeforeExecution(rec.public.projectId);
+
     const taskId = `task-${++this.seq}`;
     rec.public.activeTaskId = taskId;
     this.scheduler.markActive(sessionId);
@@ -664,6 +674,12 @@ export class RuntimeSupervisor {
     if (rec.public.state !== 'stopped') {
       this.transition(rec, 'stopped', 'cleaned up');
     }
+  }
+
+  public async stopTarget(projectId: string, targetId: string): Promise<void> {
+    const sessionId = this.sessionIdByKey.get(sessionKeyFor(projectId, targetId));
+    if (!sessionId) return;
+    await this.stop(sessionId);
   }
 
   public async restart(sessionId: string): Promise<ManagedRuntimeSession> {
