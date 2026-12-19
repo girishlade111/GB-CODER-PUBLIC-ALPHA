@@ -224,7 +224,7 @@ export const BUILTIN_REGISTRY_ENTRIES: TemplateRegistryEntry[] = [
   {
     descriptor: {
       id: 'vite-ts-starter',
-      aliases: ['vite-ts', 'vite-vanilla-ts'],
+      aliases: ['vite-starter', 'vite-vanilla-ts'],
       name: 'Vite (TypeScript)',
       title: 'Vite TypeScript Starter',
       description: 'Lightweight Vite + TypeScript starter with HMR and source maps.',
