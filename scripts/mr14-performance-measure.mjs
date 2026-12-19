@@ -90,7 +90,12 @@ try {
   const pid = 'mr14-perf-proj';
   const tSyncStart = performance.now();
   for (let i = 0; i < 50; i++) {
-    await sync.writeFromEditor(pid, `src/file_${i}.ts`, `export const v${i} = ${i};`);
+    await sync.writeFile({
+      projectId: pid,
+      path: `src/file_${i}.ts`,
+      content: `export const v${i} = ${i};`,
+      origin: 'editor',
+    });
   }
   const filesAfter = sync.listFiles(pid);
   const syncWrite50Ms = Number((performance.now() - tSyncStart).toFixed(2));
@@ -105,8 +110,7 @@ try {
   });
   const tScanStart = performance.now();
   const scanRes = rt.WorkspaceScanner.scan({ projectId: pid, files: sampleFiles });
-  const graph = rt.ProjectGraphBuilder.build(scanRes);
-  rt.RuntimeResolver.resolve({ graph, registry: rt.defaultRuntimeRegistry });
+  rt.RuntimeResolver.resolveFromScan(scanRes, { registry: rt.defaultRuntimeRegistry });
   const scanResolveMs = Number((performance.now() - tScanStart).toFixed(2));
 
   // Declared pinned asset byte totals (exact manifest values)
