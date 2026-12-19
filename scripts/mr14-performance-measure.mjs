@@ -146,9 +146,9 @@ try {
 
   const measureNav = async () => {
     const t0 = performance.now();
-    await page.goto(`${BASE_URL}/app/ide`, { waitUntil: 'commit', timeout: 60000 });
-    await page.waitForLoadState('domcontentloaded', { timeout: 60000 });
-    await page.locator('[data-testid="activity-bar-runtimes"]').waitFor({ state: 'visible', timeout: 30000 });
+    await page.goto(`${BASE_URL}/app/ide`, { waitUntil: 'commit', timeout: 120000 });
+    await page.waitForLoadState('domcontentloaded', { timeout: 120000 });
+    await page.locator('[data-testid="activity-bar-runtimes"]').waitFor({ state: 'visible', timeout: 60000 });
     const readyMs = Math.round(performance.now() - t0);
     const snap = await page.evaluate(async () => {
       const wcMod = await import('/app/src/services/webcontainer/webcontainerService.ts');

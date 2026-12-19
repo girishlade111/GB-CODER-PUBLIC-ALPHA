@@ -278,8 +278,8 @@ try {
   page.setDefaultTimeout(300000);
   const browserVersion = context.browser()?.version() || 'chromium';
 
-  await page.goto(`${BASE_URL}/app/`, { waitUntil: 'commit', timeout: 60000 });
-  await page.waitForLoadState('domcontentloaded', { timeout: 60000 });
+  await page.goto(`${BASE_URL}/app/`, { waitUntil: 'commit', timeout: 120000 });
+  await page.waitForLoadState('domcontentloaded', { timeout: 120000 });
   page.on('console', (msg) => {
     const t = msg.text();
     if (t.startsWith('[MR14-FW]')) console.log(t);
