@@ -143,14 +143,16 @@ describe('MR-01 — Universal Runtime Registry & Adapter Contracts', () => {
     }
   });
 
-  test('2. Support levels reflect real evidence; no untested engine is marked verified', () => {
+  test('2. Support levels reflect real evidence; no untested or source-inspected engine is marked verified', () => {
     assert.equal(defaultRuntimeRegistry.getBySupportLevel('verified-full').length, 0);
+    assert.equal(defaultRuntimeRegistry.getBySupportLevel('verified-partial').length, 0);
 
     for (const id of ['webcontainer', 'pyodide', 'php-wasm', 'jq-wasm']) {
       const desc = defaultRuntimeRegistry.get(id);
-      assert.equal(desc.supportLevel, 'verified-partial');
+      assert.equal(desc.supportLevel, 'experimental');
       assert.equal(defaultRuntimeRegistry.hasAdapter(id), true);
       assert.ok(desc.evidence.evidenceRefs.length > 0);
+      assert.ok(desc.evidence.historicalEvidence?.length > 0);
       for (const ref of desc.evidence.evidenceRefs) {
         assert.equal(existsSync(join(ROOT, ref)), true, `Missing evidence ref ${ref} for ${id}`);
       }
@@ -217,6 +219,22 @@ describe('MR-01 — Universal Runtime Registry & Adapter Contracts', () => {
             testedBrowsers: [],
             verificationMethod: 'none',
             evidenceRefs: [],
+          },
+        }),
+      (err) => err instanceof RuntimeError && err.runtimeCode === 'INVALID_DESCRIPTOR',
+    );
+
+    assert.throws(
+      () =>
+        reg.register({
+          ...base,
+          id: 'unit-only-partial',
+          supportLevel: 'verified-partial',
+          evidence: {
+            testedVersions: ['1.0.0'],
+            testedBrowsers: ['Chromium'],
+            verificationMethod: 'unit-test',
+            evidenceRefs: ['scripts/mr01-runtime-registry-tests.mjs'],
           },
         }),
       (err) => err instanceof RuntimeError && err.runtimeCode === 'INVALID_DESCRIPTOR',

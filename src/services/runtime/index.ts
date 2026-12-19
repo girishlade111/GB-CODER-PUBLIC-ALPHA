@@ -5,3 +5,7 @@ export * from './runtimeCatalog';
 export * from './manifestParsers';
 export * from './workspaceScanner';
 export * from './projectGraphBuilder';
+export * from './compatibilityEvaluator';
+export * from './deterministicRanker';
+export * from './runtimePreferences';
+export * from './runtimeResolver';
