@@ -96,6 +96,9 @@ import { WorkbenchSettingsModal } from '../workbench/WorkbenchSettingsModal';
 import { WorkbenchLivePreview } from '../workbench/WorkbenchLivePreview';
 import { GitSourceControlPanel } from '../workbench/GitSourceControlPanel';
 import { RuntimeManagerPanel } from '../workbench/RuntimeManagerPanel';
+const LazyDatabasePanel = React.lazy(() =>
+  import('../workbench/DatabasePanel').then((m) => ({ default: m.DatabasePanel })),
+);
 import {
   defaultIdeRuntimeBridge,
   defaultTerminalRouter,
@@ -2789,6 +2792,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onFilesChanged={handleGitFilesChanged}
               onFlushEditor={handleFlushEditor}
             />
+          );
+
+        case 'database':
+          return (
+            <React.Suspense fallback={<div className="p-3 text-xs opacity-70">Loading Database Studio...</div>}>
+              <LazyDatabasePanel projectId={effectiveProjectId} />
+            </React.Suspense>
           );
 
         case 'runtimes':

@@ -213,6 +213,27 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
             )}
           </button>
         </Tooltip>
+
+        {/* Database Studio (MR-11) */}
+        <Tooltip label="Database" side="right">
+          <button
+            type="button"
+            onClick={() => onSelectView('database')}
+            aria-label="Database"
+            aria-pressed={isSidebarOpen && activeViewId === 'database'}
+            data-testid="activity-bar-database"
+            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+              isSidebarOpen && activeViewId === 'database'
+                ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
+                : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
+            }`}
+          >
+            {isSidebarOpen && activeViewId === 'database' && (
+              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+            )}
+            <Codicon name="database" className="text-xl" />
+          </button>
+        </Tooltip>
       </div>
 
       {/* ── Bottom Group: Terminal, Tools & Settings ── */}

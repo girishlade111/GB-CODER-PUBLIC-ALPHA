@@ -583,3 +583,150 @@ export async function loadDotNetBridge(descriptor: RuntimeDescriptor): Promise<R
     return new DotNetWasmAdapter();
   });
 }
+
+function createDatabaseBridgeAdapter(
+  descriptor: RuntimeDescriptor,
+  loadDbAdapter: () => Promise<import('../../database/contracts').DatabaseAdapter>,
+): RuntimeAdapter {
+  let instance: import('../../database/contracts').DatabaseAdapter | null = null;
+  let status: RuntimeSession['status'] | 'idle' = 'idle';
+  const listeners = new Set<(event: RuntimeOutputEvent) => void>();
+
+  const emit = (event: RuntimeOutputEvent, direct?: (e: RuntimeOutputEvent) => void) => {
+    direct?.(event);
+    for (const listener of listeners) {
+      try { listener(event); } catch {}
+    }
+  };
+
+  const ensureAdapter = async () => {
+    if (!instance) instance = await loadDbAdapter();
+    return instance;
+  };
+
+  const checkEnv = (): RuntimeProbeResult => {
+    if (typeof WebAssembly === 'undefined') {
+      return {
+        available: false,
+        reason: `WebAssembly unavailable; cannot run ${descriptor.name}.`,
+        error: new RuntimeError(`WebAssembly unavailable; cannot run ${descriptor.name}.`, {
+          code: 'ENVIRONMENT_INVALID',
+          runtimeId: descriptor.id,
+          operation: 'validateEnvironment',
+          recoverable: false,
+        }),
+      };
+    }
+    return { available: true };
+  };
+
+  return {
+    id: descriptor.id,
+    descriptor,
+    async probe() { return checkEnv(); },
+    async validateEnvironment() { return checkEnv(); },
+    async installAssets() {
+      await ensureAdapter();
+    },
+    async initialize(session, _files, onLog, onProgress) {
+      const adapter = await ensureAdapter();
+      status = 'initializing';
+      await adapter.open({
+        projectId: session.projectId,
+        databaseId: `rt-${session.sessionId}`,
+        databaseName: `${descriptor.id}-session`,
+        preferPersistent: true,
+        onLog: (level, msg) => emit({ stream: level === 'error' ? 'stderr' : 'system', text: msg, timestamp: Date.now() }, onLog),
+        onProgress,
+      });
+      status = 'ready';
+    },
+    async mountFiles() {
+      // Database engines import files explicitly via DatabaseManager
+    },
+    async execute(_session, target, onLog): Promise<RuntimeExecutionResponse> {
+      const adapter = await ensureAdapter();
+      status = 'running';
+      const sql = target.query || target.command || 'SELECT 1;';
+      const res = await adapter.execute(sql);
+      status = 'ready';
+      const text = res.ok ? JSON.stringify(res.rows, null, 2) : (res.error || 'Database query failed.');
+      emit({ stream: res.ok ? 'stdout' : 'stderr', text, timestamp: Date.now() }, onLog);
+      return {
+        ok: res.ok,
+        stdout: res.ok ? `${text}\n` : '',
+        stderr: res.ok ? '' : text,
+        exitCode: res.ok ? 0 : 1,
+        durationMs: res.durationMs,
+        truncated: res.truncated,
+        error: res.ok
+          ? undefined
+          : new RuntimeError(res.error || 'Database query failed.', {
+              code: 'EXECUTION_FAILED',
+              runtimeId: descriptor.id,
+              operation: 'execute',
+              recoverable: true,
+            }),
+      };
+    },
+    streamOutput(_session, listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    async syncFiles() {},
+    async interrupt(_session, reason) {
+      instance?.cancel();
+      if (reason) emit({ stream: 'system', text: reason, timestamp: Date.now() });
+      status = 'stopped';
+    },
+    async snapshotState() {
+      if (!instance) throw createCapabilityUnsupportedError(descriptor.id, 'snapshotState');
+      return instance.exportSqlDump();
+    },
+    async stop() {
+      instance?.cancel();
+      await instance?.close();
+      status = 'stopped';
+    },
+    async dispose() {
+      instance?.dispose();
+      instance = null;
+      listeners.clear();
+      status = 'disposed';
+    },
+    getDiagnostics(session): RuntimeDiagnostics {
+      return {
+        runtimeId: descriptor.id,
+        version: descriptor.version,
+        supportLevel: descriptor.supportLevel,
+        status: session?.status ?? status,
+        executionMode: EXECUTION_MODE,
+        details: {
+          open: instance?.isOpen() ?? false,
+          persistence: instance?.getPersistenceStatus() ?? null,
+        },
+      };
+    },
+  };
+}
+
+export async function loadSqliteBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createDatabaseBridgeAdapter(descriptor, async () => {
+    const { SqliteWasmAdapter } = await import('../../database/adapters/sqliteAdapter');
+    return new SqliteWasmAdapter();
+  });
+}
+
+export async function loadPgliteBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createDatabaseBridgeAdapter(descriptor, async () => {
+    const { PGliteAdapter } = await import('../../database/adapters/pgliteAdapter');
+    return new PGliteAdapter();
+  });
+}
+
+export async function loadDuckDbBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createDatabaseBridgeAdapter(descriptor, async () => {
+    const { DuckDbWasmAdapter } = await import('../../database/adapters/duckdbAdapter');
+    return new DuckDbWasmAdapter();
+  });
+}

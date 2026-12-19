@@ -18,6 +18,7 @@ export type ViewId =
   | 'packages'
   | 'source-control'
   | 'runtimes'
+  | 'database'
   | 'preview'
   | 'terminal'
   | 'problems'

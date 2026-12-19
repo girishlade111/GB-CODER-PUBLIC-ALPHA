@@ -1163,13 +1163,13 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     id: 'sqlite-wasm',
     name: 'SQLite WASM',
     category: 'database',
-    version: 'unpinned',
+    version: '3.55.0-build1',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, persistentSession: true },
-      language: { languages: ['sql', 'sqlite'] },
+      engine: { execution: true, persistentSession: true, cancellation: true, snapshotState: true },
+      language: { languages: ['sql', 'sqlite'], repl: true, scripting: true },
       database: {
         sql: true,
         transactions: true,
@@ -1177,6 +1177,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
         schemaInspection: true,
         embeddedEngine: true,
       },
+      tooling: { terminal: true, filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -1185,36 +1186,55 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       webAssembly: true,
       webWorkers: true,
       opfsOptional: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'small',
       memoryTier: 'low',
       coldStartTier: 'fast',
+      estimatedDownloadMb: 1,
     },
     isolation: 'dedicated-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/@sqlite.org/sqlite-wasm@3.55.0-build1/dist/index.mjs',
+        'sqlite3.wasm (bytes: 909466, sha256: 179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5)',
+      ],
+    },
     license: {
-      spdx: 'blessing (Public Domain equivalent; verify build wrapper)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
+      spdx: 'Apache-2.0 AND Blessing',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://sqlite.org/wasm/',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    evidence: {
+      testedVersions: ['3.55.0-build1'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/database/adapters/sqliteAdapter.ts'],
+    },
     constraints: [],
-    limitations: ['Not integrated in MR-01; OPFS persistence requires worker support.'],
+    limitations: [
+      'Client-side embedded SQLite database; no TCP server or native loadable C extensions.',
+      'Project-scoped IndexedDB binary persistence; falls back to volatile memory if IndexedDB is unavailable.',
+    ],
+    adapterKey: 'sqlite-wasm',
   },
   {
     id: 'pglite',
     name: 'PGlite',
     category: 'database',
-    version: 'unpinned',
+    version: '0.6.3',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, persistentSession: true },
-      language: { languages: ['sql', 'postgresql'] },
+      engine: { execution: true, persistentSession: true, cancellation: true, snapshotState: true },
+      language: { languages: ['sql', 'postgresql'], repl: true, scripting: true },
       database: {
         sql: true,
         transactions: true,
@@ -1222,6 +1242,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
         schemaInspection: true,
         embeddedEngine: true,
       },
+      tooling: { terminal: true, filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -1230,43 +1251,64 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       webAssembly: true,
       webWorkers: true,
       opfsOptional: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'medium',
       memoryTier: 'medium',
       coldStartTier: 'moderate',
+      estimatedDownloadMb: 16,
     },
     isolation: 'dedicated-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.6.3/dist/index.js',
+        'pglite.wasm (bytes: 9465583, sha256: 7bff1593788f8125cd9d1aeaef1ec7fd6f078f1f3949966d13023b900f7663e0)',
+        'pglite.data (bytes: 6298042, sha256: 5585c97caed99887444d9910803384acc6a9a966d49302b61a56e6e7ed0c13bd)',
+      ],
+    },
     license: {
-      spdx: 'Apache-2.0 / PostgreSQL (verify before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
+      spdx: 'Apache-2.0 AND PostgreSQL',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://github.com/electric-sql/pglite',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    evidence: {
+      testedVersions: ['0.6.3'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/database/adapters/pgliteAdapter.ts'],
+    },
     constraints: [],
-    limitations: ['Not integrated in MR-01; single-connection embedded PostgreSQL only.'],
+    limitations: [
+      'Single-connection browser-local PostgreSQL WASM; no TCP port 5432 or native server daemon.',
+      'Project-scoped IdbFs persistence; falls back to volatile MemoryFS when IndexedDB is unavailable.',
+    ],
+    adapterKey: 'pglite',
   },
   {
     id: 'duckdb-wasm',
     name: 'DuckDB-WASM',
     category: 'database',
-    version: 'unpinned',
+    version: '1.32.0',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, persistentSession: true },
-      language: { languages: ['sql', 'duckdb'] },
+      engine: { execution: true, persistentSession: true, cancellation: true, snapshotState: true },
+      language: { languages: ['sql', 'duckdb'], repl: true, scripting: true },
       database: {
         sql: true,
         transactions: true,
-        persistentStorage: false,
+        persistentStorage: true,
         schemaInspection: true,
         embeddedEngine: true,
       },
+      tooling: { terminal: true, filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -1274,24 +1316,44 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
-      initialDownloadTier: 'large',
+      initialDownloadTier: 'very-large',
       memoryTier: 'high',
       coldStartTier: 'moderate',
+      estimatedDownloadMb: 35,
     },
     isolation: 'dedicated-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm',
+        'duckdb-eh.wasm (bytes: 34242586, sha256: 4c221bfa59c11f24dbd750e70c90b9252eca6eec5633936e6a2ec766e55fd879)',
+        'duckdb-browser-eh.worker.js (bytes: 772759, sha256: f8ab72b6b90b3ad83077d47426d4a99d5d9a4c7e07cba1a2be37d655adc7c1ab)',
+      ],
+    },
     license: {
-      spdx: 'MIT (verify before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
+      spdx: 'MIT',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://github.com/duckdb/duckdb-wasm',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    evidence: {
+      testedVersions: ['1.32.0'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/database/adapters/duckdbAdapter.ts'],
+    },
     constraints: [],
-    limitations: ['Not integrated in MR-01; analytical workloads constrained by browser memory.'],
+    limitations: [
+      'Analytical in-memory DuckDB-WASM (~34 MB) with IndexedDB SQL table snapshots.',
+      'Unrestricted remote HTTP/S3 Parquet fetching is blocked by policy; register local files explicitly.',
+    ],
+    adapterKey: 'duckdb-wasm',
   },
 ];
 
@@ -1385,6 +1447,24 @@ export function createDefaultRuntimeRegistry(): UniversalRuntimeRegistry {
         registry.register(descriptor, async () => {
           const { loadDotNetBridge } = await import('./adapters/existingAdapters');
           return loadDotNetBridge(descriptor);
+        });
+        break;
+      case 'sqlite-wasm':
+        registry.register(descriptor, async () => {
+          const { loadSqliteBridge } = await import('./adapters/existingAdapters');
+          return loadSqliteBridge(descriptor);
+        });
+        break;
+      case 'pglite':
+        registry.register(descriptor, async () => {
+          const { loadPgliteBridge } = await import('./adapters/existingAdapters');
+          return loadPgliteBridge(descriptor);
+        });
+        break;
+      case 'duckdb-wasm':
+        registry.register(descriptor, async () => {
+          const { loadDuckDbBridge } = await import('./adapters/existingAdapters');
+          return loadDuckDbBridge(descriptor);
         });
         break;
       default:

@@ -1,0 +1,493 @@
+import {
+  DatabaseError,
+  type DatabaseAdapter,
+  type DatabaseCapabilities,
+  type DatabaseColumnInfo,
+  type DatabaseOpenOptions,
+  type DatabasePersistenceStatus,
+  type DatabaseQueryOptions,
+  type DatabaseQueryResult,
+  type DatabaseSchemaInfo,
+  type DatabaseTableInfo,
+} from '../contracts';
+import {
+  classifySqlStatement,
+  computeSha256Hex,
+  DUCKDB_ESM_URL,
+  DUCKDB_LICENSE_SPDX,
+  DUCKDB_VERSION,
+  DUCKDB_WASM_BYTES,
+  DUCKDB_WASM_SHA256,
+  DUCKDB_WASM_URL,
+  DUCKDB_WORKER_BYTES,
+  DUCKDB_WORKER_SHA256,
+  DUCKDB_WORKER_URL,
+  escapeSqlLiteral,
+  isDestructiveSql,
+  MAX_QUERY_ROWS,
+  parseCsvText,
+  quoteSqlIdentifier,
+} from '../manifest';
+import {
+  defaultDatabasePersistenceStore,
+  estimateStorageQuota,
+  isIndexedDbAvailable,
+} from '../storage';
+
+export const DUCKDB_CAPABILITIES: DatabaseCapabilities = {
+  engineId: 'duckdb-wasm',
+  name: 'DuckDB-WASM',
+  version: DUCKDB_VERSION,
+  dialect: 'duckdb',
+  license: DUCKDB_LICENSE_SPDX,
+  persistentStorageModes: ['memory-with-idb-snapshots', 'memory-volatile'],
+  supportsTransactions: true,
+  supportsParameterizedQueries: true,
+  supportsSchemaInspection: true,
+  supportsInlineRecordEdit: false,
+  supportsCancellation: true,
+  supportsBinaryImportExport: false,
+  supportsCsvImportExport: true,
+  supportsJsonImportExport: true,
+  supportsSqlDump: true,
+  supportsParquet: true,
+  supportsArrow: true,
+  supportedExtensions: ['parquet (built-in)', 'json (built-in)', 'csv auto (built-in)'],
+  limitations: [
+    'Runs analytical in-memory DuckDB-WASM in a dedicated Web Worker (~34 MB WASM binary, SHA-256 verified).',
+    'Persistence uses IndexedDB SQL/table snapshots (restored on reload) rather than direct native .duckdb POSIX files.',
+    'Unrestricted remote HTTP/S3 Parquet fetching is blocked unless explicitly allowed; register local files via registerFile().',
+  ],
+};
+
+interface DuckDbConnection {
+  query(sql: string): Promise<{
+    numRows: number;
+    schema: { fields: Array<{ name: string }> };
+    toArray(): Array<Record<string, unknown> & { toJSON?: () => Record<string, unknown> }>;
+  }>;
+  prepare(sql: string): Promise<{
+    query(...params: unknown[]): Promise<{
+      numRows: number;
+      schema: { fields: Array<{ name: string }> };
+      toArray(): Array<Record<string, unknown> & { toJSON?: () => Record<string, unknown> }>;
+    }>;
+    close(): Promise<void>;
+  }>;
+  cancelSent(): Promise<boolean>;
+  close(): Promise<void>;
+}
+
+interface DuckDbInstance {
+  instantiate(wasmUrl: string): Promise<void>;
+  connect(): Promise<DuckDbConnection>;
+  registerFileBuffer(name: string, buffer: Uint8Array): Promise<void>;
+  registerFileText(name: string, text: string): Promise<void>;
+  copyFileToBuffer(name: string): Promise<Uint8Array>;
+  terminate(): Promise<void>;
+}
+
+interface DuckDbModule {
+  AsyncDuckDB: new (logger: unknown, worker: Worker) => DuckDbInstance;
+  VoidLogger: new () => unknown;
+}
+
+function normalizeDuckValue(v: unknown): unknown {
+  if (typeof v === 'bigint') return Number.isSafeInteger(Number(v)) ? Number(v) : v.toString();
+  if (v instanceof Uint8Array) return Array.from(v);
+  return v;
+}
+
+export class DuckDbWasmAdapter implements DatabaseAdapter {
+  public readonly id = 'duckdb-wasm' as const;
+  public readonly capabilities = DUCKDB_CAPABILITIES;
+  private db: DuckDbInstance | null = null;
+  private conn: DuckDbConnection | null = null;
+  private worker: Worker | null = null;
+  private workerBlobUrl: string | null = null;
+  private wasmBlobUrl: string | null = null;
+  private databaseId = '';
+  private databaseName = 'analytics.duckdb';
+  private persistence: DatabasePersistenceStatus = {
+    mode: 'memory-volatile',
+    persistent: false,
+    label: 'Closed',
+  };
+
+  public async open(options: DatabaseOpenOptions): Promise<DatabasePersistenceStatus> {
+    this.databaseId = options.databaseId;
+    this.databaseName = options.databaseName;
+    options.onProgress?.(`Downloading & verifying DuckDB-WASM ${DUCKDB_VERSION}...`);
+
+    const [mod, wasmResp, workerResp] = await Promise.all([
+      import(/* @vite-ignore */ DUCKDB_ESM_URL) as Promise<DuckDbModule>,
+      fetch(DUCKDB_WASM_URL),
+      fetch(DUCKDB_WORKER_URL),
+    ]);
+    if (!wasmResp.ok) {
+      throw new DatabaseError(`Failed to fetch duckdb-eh.wasm: HTTP ${wasmResp.status}`, 'DB_ASSET_INTEGRITY_FAILED', {
+        engineId: this.id,
+      });
+    }
+    if (!workerResp.ok) {
+      throw new DatabaseError(`Failed to fetch duckdb worker: HTTP ${workerResp.status}`, 'DB_ASSET_INTEGRITY_FAILED', {
+        engineId: this.id,
+      });
+    }
+    const [wasmBuf, workerBuf] = await Promise.all([wasmResp.arrayBuffer(), workerResp.arrayBuffer()]);
+    if (wasmBuf.byteLength !== DUCKDB_WASM_BYTES) {
+      throw new DatabaseError(
+        `duckdb-eh.wasm byte length mismatch: expected ${DUCKDB_WASM_BYTES}, got ${wasmBuf.byteLength}`,
+        'DB_ASSET_INTEGRITY_FAILED',
+        { engineId: this.id, recoverable: false },
+      );
+    }
+    if (workerBuf.byteLength !== DUCKDB_WORKER_BYTES) {
+      throw new DatabaseError(
+        `duckdb worker byte length mismatch: expected ${DUCKDB_WORKER_BYTES}, got ${workerBuf.byteLength}`,
+        'DB_ASSET_INTEGRITY_FAILED',
+        { engineId: this.id, recoverable: false },
+      );
+    }
+    const [wasmSha, workerSha] = await Promise.all([
+      computeSha256Hex(new Uint8Array(wasmBuf)),
+      computeSha256Hex(new Uint8Array(workerBuf)),
+    ]);
+    if (wasmSha !== DUCKDB_WASM_SHA256) {
+      throw new DatabaseError(`duckdb-eh.wasm SHA-256 mismatch: ${wasmSha}`, 'DB_ASSET_INTEGRITY_FAILED', {
+        engineId: this.id,
+        recoverable: false,
+      });
+    }
+    if (workerSha !== DUCKDB_WORKER_SHA256) {
+      throw new DatabaseError(`duckdb worker SHA-256 mismatch: ${workerSha}`, 'DB_ASSET_INTEGRITY_FAILED', {
+        engineId: this.id,
+        recoverable: false,
+      });
+    }
+
+    await this.close();
+    this.workerBlobUrl = URL.createObjectURL(new Blob([workerBuf], { type: 'application/javascript' }));
+    this.wasmBlobUrl = URL.createObjectURL(new Blob([wasmBuf], { type: 'application/wasm' }));
+    this.worker = new Worker(this.workerBlobUrl);
+    this.db = new mod.AsyncDuckDB(new mod.VoidLogger(), this.worker);
+    options.onProgress?.('Instantiating DuckDB-WASM worker...');
+    await this.db.instantiate(this.wasmBlobUrl);
+    this.conn = await this.db.connect();
+
+    const preferPersistent = options.preferPersistent !== false;
+    const idbOk = preferPersistent && isIndexedDbAvailable();
+    if (idbOk) {
+      try {
+        const dumpBytes = await defaultDatabasePersistenceStore.loadBinaryBlob(this.databaseId);
+        if (dumpBytes && dumpBytes.byteLength > 0) {
+          const dumpSql = new TextDecoder().decode(dumpBytes);
+          await this.execute(dumpSql, { allowDestructive: true });
+        }
+      } catch {
+        // Recover cleanly to fresh DB
+      }
+    }
+    if (options.initialSql) {
+      await this.execute(options.initialSql, { allowDestructive: false });
+    }
+
+    const quota = await estimateStorageQuota();
+    this.persistence = idbOk
+      ? {
+          mode: 'memory-with-idb-snapshots',
+          persistent: true,
+          label: 'In-memory DuckDB with IndexedDB SQL snapshots',
+          ...quota,
+        }
+      : {
+          mode: 'memory-volatile',
+          persistent: false,
+          label: 'In-memory DuckDB (volatile)',
+          warning: 'IndexedDB unavailable; analytical tables are volatile.',
+          ...quota,
+        };
+    options.onLog?.('success', `DuckDB-WASM ${DUCKDB_VERSION} ready (${this.persistence.label}).`);
+    return this.getPersistenceStatus();
+  }
+
+  public isOpen(): boolean {
+    return this.db !== null && this.conn !== null;
+  }
+
+  public getPersistenceStatus(): DatabasePersistenceStatus {
+    return { ...this.persistence };
+  }
+
+  public async persist(): Promise<DatabasePersistenceStatus> {
+    if (!this.isOpen() || !this.persistence.persistent) return this.getPersistenceStatus();
+    const dump = await this.exportSqlDump();
+    await defaultDatabasePersistenceStore.saveBinaryBlob(this.databaseId, new TextEncoder().encode(dump));
+    const quota = await estimateStorageQuota();
+    this.persistence = { ...this.persistence, ...quota };
+    return this.getPersistenceStatus();
+  }
+
+  public async registerFile(name: string, bytes: Uint8Array): Promise<void> {
+    if (!this.db) throw new DatabaseError('DuckDB is not open.', 'DB_NOT_OPEN', { engineId: this.id });
+    const safeName = String(name || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!safeName || safeName.includes('..') || safeName.includes('\0')) {
+      throw new DatabaseError(`Unsafe virtual file name: "${name}"`, 'DB_POLICY_BLOCKED', { engineId: this.id });
+    }
+    await this.db.registerFileBuffer(safeName, new Uint8Array(bytes));
+  }
+
+  public async exportParquetBytes(tableName: string): Promise<Uint8Array> {
+    if (!this.db || !this.conn) throw new DatabaseError('DuckDB is not open.', 'DB_NOT_OPEN', { engineId: this.id });
+    const outName = `__export_${Date.now()}.parquet`;
+    const qTable = quoteSqlIdentifier(tableName, 'duckdb');
+    await this.conn.query(`COPY ${qTable} TO '${outName}' (FORMAT PARQUET);`);
+    return this.db.copyFileToBuffer(outName);
+  }
+
+  public async execute(sql: string, options: DatabaseQueryOptions = {}): Promise<DatabaseQueryResult> {
+    const t0 = performance.now();
+    if (!this.conn) {
+      return {
+        ok: false,
+        columns: [],
+        rows: [],
+        rowCount: 0,
+        durationMs: 0,
+        truncated: false,
+        error: 'DuckDB database is not open.',
+        errorCode: 'DB_NOT_OPEN',
+      };
+    }
+    if (!options.allowDestructive && isDestructiveSql(sql)) {
+      return {
+        ok: false,
+        columns: [],
+        rows: [],
+        rowCount: 0,
+        durationMs: 0,
+        truncated: false,
+        error: 'Destructive SQL blocked (DROP/TRUNCATE/unbounded DELETE/ALTER DROP). Confirm explicitly to proceed.',
+        errorCode: 'DB_DESTRUCTIVE_BLOCKED',
+      };
+    }
+    const statementType = classifySqlStatement(sql);
+    if (options.readOnly && !/^(SELECT|SHOW|DESCRIBE|SUMMARIZE|EXPLAIN|WITH)$/.test(statementType)) {
+      return {
+        ok: false,
+        columns: [],
+        rows: [],
+        rowCount: 0,
+        durationMs: 0,
+        truncated: false,
+        error: `Read-only mode blocks ${statementType} statements.`,
+        errorCode: 'DB_POLICY_BLOCKED',
+      };
+    }
+    const maxRows = Math.min(options.maxRows ?? MAX_QUERY_ROWS, MAX_QUERY_ROWS);
+    try {
+      let table;
+      if (options.params && options.params.length > 0) {
+        const stmt = await this.conn.prepare(sql);
+        try {
+          table = await stmt.query(...options.params);
+        } finally {
+          await stmt.close().catch(() => {});
+        }
+      } else {
+        table = await this.conn.query(sql);
+      }
+      const columns = table.schema.fields.map((f) => f.name);
+      const rawArr = table.toArray();
+      const totalRows = rawArr.length;
+      const offset = Math.max(0, options.offset ?? 0);
+      const sliced = rawArr.slice(offset, offset + maxRows).map((r) => {
+        const plain = typeof r.toJSON === 'function' ? r.toJSON() : r;
+        const out: Record<string, unknown> = {};
+        for (const c of columns) {
+          out[c] = normalizeDuckValue(plain[c]);
+        }
+        return out;
+      });
+      return {
+        ok: true,
+        columns,
+        rows: sliced,
+        rowCount: sliced.length,
+        totalRows,
+        durationMs: Math.round(performance.now() - t0),
+        truncated: totalRows > offset + maxRows,
+        statementType,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        columns: [],
+        rows: [],
+        rowCount: 0,
+        durationMs: Math.round(performance.now() - t0),
+        truncated: false,
+        statementType,
+        error: err instanceof Error ? err.message : String(err),
+        errorCode: 'DB_QUERY_FAILED',
+      };
+    }
+  }
+
+  public async transaction<T>(
+    fn: (exec: (sql: string, params?: unknown[]) => Promise<DatabaseQueryResult>) => Promise<T>,
+  ): Promise<T> {
+    if (!this.conn) throw new DatabaseError('DuckDB is not open.', 'DB_NOT_OPEN', { engineId: this.id });
+    await this.conn.query('BEGIN TRANSACTION;');
+    try {
+      const result = await fn((sql, params) => this.execute(sql, { params, allowDestructive: true }));
+      await this.conn.query('COMMIT;');
+      return result;
+    } catch (err) {
+      try { await this.conn.query('ROLLBACK;'); } catch {}
+      throw err;
+    }
+  }
+
+  public cancel(): void {
+    if (this.conn) {
+      void this.conn.cancelSent().catch(() => {});
+    }
+  }
+
+  public async inspectSchema(): Promise<DatabaseSchemaInfo> {
+    const tRes = await this.execute(
+      `SELECT table_schema, table_name, table_type
+       FROM information_schema.tables
+       WHERE table_schema = 'main'
+       ORDER BY table_type, table_name;`,
+      { readOnly: true },
+    );
+    const tables: DatabaseTableInfo[] = [];
+    const views: DatabaseTableInfo[] = [];
+    for (const row of tRes.rows) {
+      const name = String(row.table_name || '');
+      const isView = String(row.table_type || '').toUpperCase().includes('VIEW');
+      const qName = quoteSqlIdentifier(name, 'duckdb');
+      const dRes = await this.execute(`DESCRIBE ${qName};`, { readOnly: true });
+      const columns: DatabaseColumnInfo[] = dRes.rows.map((c) => ({
+        name: String(c.column_name || ''),
+        type: String(c.column_type || ''),
+        nullable: String(c.null || 'YES').toUpperCase() !== 'NO',
+        primaryKey: String(c.key || '').toUpperCase() === 'PRI',
+        defaultValue: c.default !== null && c.default !== undefined ? String(c.default) : null,
+      }));
+      let rowCount: number | undefined;
+      try {
+        const cnt = await this.execute(`SELECT COUNT(*) AS cnt FROM ${qName};`, { readOnly: true });
+        rowCount = Number(cnt.rows[0]?.cnt ?? 0);
+      } catch {}
+      const info: DatabaseTableInfo = {
+        schema: 'main',
+        name,
+        type: isView ? 'view' : 'table',
+        rowCount,
+        columns,
+        indexes: [],
+        constraints: [],
+      };
+      if (isView) views.push(info);
+      else tables.push(info);
+    }
+    return {
+      engineId: this.id,
+      databaseName: this.databaseName,
+      tables,
+      views,
+      extensions: this.capabilities.supportedExtensions,
+      inspectedAt: Date.now(),
+    };
+  }
+
+  public async exportSqlDump(): Promise<string> {
+    const schema = await this.inspectSchema();
+    const lines: string[] = ['-- GB Coder DuckDB-WASM SQL Snapshot'];
+    for (const t of schema.tables) {
+      const qTable = quoteSqlIdentifier(t.name, 'duckdb');
+      const colDefs = t.columns.map((c) => `${quoteSqlIdentifier(c.name, 'duckdb')} ${c.type || 'VARCHAR'}`).join(', ');
+      lines.push(`CREATE OR REPLACE TABLE ${qTable} (${colDefs});`);
+      const data = await this.execute(`SELECT * FROM ${qTable};`, { readOnly: true, maxRows: MAX_QUERY_ROWS });
+      for (const r of data.rows) {
+        const cols = data.columns.map((c) => quoteSqlIdentifier(c, 'duckdb')).join(', ');
+        const vals = data.columns.map((c) => escapeSqlLiteral(r[c])).join(', ');
+        lines.push(`INSERT INTO ${qTable} (${cols}) VALUES (${vals});`);
+      }
+    }
+    return `${lines.join('\n')}\n`;
+  }
+
+  public async importCsv(tableName: string, csvText: string, options?: { replace?: boolean }): Promise<DatabaseQueryResult> {
+    if (!this.db) throw new DatabaseError('DuckDB is not open.', 'DB_NOT_OPEN', { engineId: this.id });
+    const virtualName = `${tableName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${Date.now()}.csv`;
+    await this.db.registerFileText(virtualName, csvText);
+    const qTable = quoteSqlIdentifier(tableName, 'duckdb');
+    const sql = options?.replace
+      ? `CREATE OR REPLACE TABLE ${qTable} AS SELECT * FROM read_csv_auto('${virtualName}');`
+      : `CREATE TABLE IF NOT EXISTS ${qTable} AS SELECT * FROM read_csv_auto('${virtualName}');`;
+    const createRes = await this.execute(sql, { allowDestructive: Boolean(options?.replace) });
+    if (!createRes.ok) return createRes;
+    return this.execute(`SELECT * FROM ${qTable} LIMIT 50;`, { readOnly: true });
+  }
+
+  public async importJson(
+    tableName: string,
+    rows: Array<Record<string, unknown>>,
+    options?: { replace?: boolean },
+  ): Promise<DatabaseQueryResult> {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { ok: false, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false, error: 'JSON array is empty.' };
+    }
+    const cols = [...new Set(rows.flatMap((r) => Object.keys(r || {})))];
+    const csvLines = [
+      cols.join(','),
+      ...rows.map((r) =>
+        cols
+          .map((c) => {
+            const v = r[c];
+            if (v === null || v === undefined) return '';
+            const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+            return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+          })
+          .join(','),
+      ),
+    ];
+    return this.importCsv(tableName, csvLines.join('\n'), options);
+  }
+
+  public async importCsvFallback(tableName: string, csvText: string): Promise<DatabaseQueryResult> {
+    const parsed = parseCsvText(csvText);
+    return this.importJson(tableName, parsed.rows, { replace: true });
+  }
+
+  public async close(): Promise<void> {
+    if (this.conn) {
+      try { await this.conn.close(); } catch {}
+      this.conn = null;
+    }
+    if (this.db) {
+      try { await this.db.terminate(); } catch {}
+      this.db = null;
+    }
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+    if (this.workerBlobUrl) {
+      URL.revokeObjectURL(this.workerBlobUrl);
+      this.workerBlobUrl = null;
+    }
+    if (this.wasmBlobUrl) {
+      URL.revokeObjectURL(this.wasmBlobUrl);
+      this.wasmBlobUrl = null;
+    }
+  }
+
+  public dispose(): void {
+    void this.close();
+  }
+}

@@ -43,6 +43,13 @@ export const WORKBENCH_VIEWS: Record<ViewId, ViewDefinition> = {
     allowedContainers: ['primary_sidebar', 'secondary_sidebar'],
     defaultContainer: 'primary_sidebar',
   },
+  database: {
+    id: 'database',
+    title: 'Database',
+    iconName: 'Database',
+    allowedContainers: ['primary_sidebar', 'secondary_sidebar'],
+    defaultContainer: 'primary_sidebar',
+  },
   preview: {
     id: 'preview',
     title: 'Live Preview',

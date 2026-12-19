@@ -78,7 +78,10 @@ export function inferTerminalModeForEngine(engineId: string): TerminalExecutionM
     engineId === 'wasmoon' ||
     engineId === 'fengari' ||
     engineId === 'webr' ||
-    engineId === 'swi-prolog-wasm'
+    engineId === 'swi-prolog-wasm' ||
+    engineId === 'sqlite-wasm' ||
+    engineId === 'pglite' ||
+    engineId === 'duckdb-wasm'
   ) {
     return 'repl';
   }
