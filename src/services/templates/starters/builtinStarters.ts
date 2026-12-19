@@ -419,6 +419,216 @@ npm start
 Server listens on \`http://localhost:4200\`.
 `,
   },
+  'vite-ts-starter': {
+    'package.json': JSON.stringify(
+      {
+        name: 'vite-ts-starter',
+        version: '1.0.0',
+        private: true,
+        type: 'module',
+        scripts: {
+          dev: 'vite --host 0.0.0.0 --port 5173',
+          build: 'vite build',
+          preview: 'vite preview --host 0.0.0.0 --port 4173',
+          typecheck: 'tsc --noEmit',
+        },
+        devDependencies: {
+          typescript: '5.8.3',
+          vite: '6.3.5',
+        },
+      },
+      null,
+      2,
+    ),
+    'tsconfig.json': JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2022',
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+          strict: true,
+          noEmit: true,
+          sourceMap: true,
+          skipLibCheck: true,
+        },
+        include: ['src'],
+      },
+      null,
+      2,
+    ),
+    'vite.config.ts': `import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: { host: '0.0.0.0', port: 5173 },
+  build: { sourcemap: true },
+});
+`,
+    'index.html': `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vite TypeScript Starter</title>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
+`,
+    'src/main.ts': `const app = document.querySelector<HTMLDivElement>('#app');
+if (app) {
+  app.innerHTML = '<h1>Vite + TypeScript</h1><p>Browser-verified build and HMR starter.</p>';
+}
+`,
+  },
+  'fastify-starter': {
+    'package.json': JSON.stringify(
+      {
+        name: 'fastify-starter',
+        version: '1.0.0',
+        private: true,
+        type: 'module',
+        scripts: {
+          dev: 'node --watch src/server.js',
+          start: 'node src/server.js',
+          test: 'node --test test/server.test.js',
+        },
+        dependencies: {
+          fastify: '5.2.1',
+        },
+      },
+      null,
+      2,
+    ),
+    'src/server.js': `import Fastify from 'fastify';
+
+export function buildApp() {
+  const app = Fastify({ logger: false });
+  app.get('/api/health', async () => ({ ok: true, framework: 'fastify' }));
+  app.get('/', async () => ({ message: 'Fastify running in WebContainer' }));
+  return app;
+}
+
+if (import.meta.url === \`file://\${process.argv[1]}\`) {
+  const app = buildApp();
+  const port = Number(process.env.PORT || 3000);
+  await app.listen({ port, host: '0.0.0.0' });
+  console.log(\`Fastify listening on http://127.0.0.1:\${port}\`);
+}
+`,
+    'test/server.test.js': `import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildApp } from '../src/server.js';
+
+test('GET /api/health returns ok', async () => {
+  const app = buildApp();
+  const res = await app.inject({ method: 'GET', url: '/api/health' });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), { ok: true, framework: 'fastify' });
+  await app.close();
+});
+`,
+  },
+  'hono-starter': {
+    'package.json': JSON.stringify(
+      {
+        name: 'hono-starter',
+        version: '1.0.0',
+        private: true,
+        type: 'module',
+        scripts: {
+          dev: 'node --watch src/server.js',
+          start: 'node src/server.js',
+          test: 'node --test test/app.test.js',
+        },
+        dependencies: {
+          '@hono/node-server': '1.14.1',
+          hono: '4.7.10',
+        },
+      },
+      null,
+      2,
+    ),
+    'src/app.js': `import { Hono } from 'hono';
+
+export const app = new Hono();
+
+app.use('*', async (c, next) => {
+  await next();
+  c.header('x-powered-by', 'hono-webcontainer');
+});
+
+app.get('/', (c) => c.json({ message: 'Hono running in WebContainer' }));
+app.get('/api/health', (c) => c.json({ ok: true, framework: 'hono' }));
+`,
+    'src/server.js': `import { serve } from '@hono/node-server';
+import { app } from './app.js';
+
+const port = Number(process.env.PORT || 3000);
+serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
+  console.log(\`Hono listening on http://127.0.0.1:\${info.port}\`);
+});
+`,
+    'test/app.test.js': `import test from 'node:test';
+import assert from 'node:assert/strict';
+import { app } from '../src/app.js';
+
+test('GET /api/health returns ok with middleware header', async () => {
+  const res = await app.request('/api/health');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-powered-by'), 'hono-webcontainer');
+  assert.deepEqual(await res.json(), { ok: true, framework: 'hono' });
+});
+`,
+  },
+  'gatsby-starter': {
+    'package.json': JSON.stringify(
+      {
+        name: 'gatsby-starter',
+        version: '1.0.0',
+        private: true,
+        scripts: {
+          develop: 'gatsby develop -H 0.0.0.0 -p 8000',
+          build: 'gatsby build',
+          serve: 'gatsby serve -H 0.0.0.0 -p 9000',
+        },
+        dependencies: {
+          gatsby: '5.14.1',
+          react: '18.3.1',
+          'react-dom': '18.3.1',
+        },
+      },
+      null,
+      2,
+    ),
+    'gatsby-config.js': `/** @type {import('gatsby').GatsbyConfig} */
+module.exports = {
+  siteMetadata: {
+    title: 'Gatsby Minimal Starter',
+  },
+  plugins: [],
+};
+`,
+    'src/pages/index.js': `import * as React from 'react';
+
+export default function IndexPage() {
+  return (
+    <main>
+      <h1>Gatsby Minimal Starter</h1>
+      <p>No sharp/lmdb plugins configured. Note: full Gatsby runtime relies on LMDB native bindings and may require local Node.js.</p>
+    </main>
+  );
+}
+`,
+    'README.md': `# Gatsby Minimal Starter
+
+Version-pinned Gatsby 5 starter without \`gatsby-plugin-sharp\`.
+
+## Compatibility Note
+Gatsby core uses native LMDB bindings that are unsupported or limited inside browser WebContainers. Use local Node.js for full Gatsby builds or Astro/Vite for browser-native SSG.
+`,
+  },
 };
 
 export function getBuiltinStarterPayload(templateId: string): TemplatePayload | null {
