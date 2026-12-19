@@ -827,6 +827,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
     const bootAndMount = async () => {
       try {
+        // MR-06: Opening/importing/editing projects remains passive unless previously authorized auto-start applies.
+        const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
+        const trustState = runtimeTrustRegistry.getTrust(effectiveProjectId);
+        if (!trustState.userConsented || !trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
+          webcontainerService.setStartupStage('idle');
+          return;
+        }
         if (detectedNativeRuntime) {
           if (devServerManager.getState().projectId) {
             await devServerManager.stop();
