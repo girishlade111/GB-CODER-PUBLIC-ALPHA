@@ -135,9 +135,9 @@ if (process.argv.includes('--assert-absent')) {
      * the whole encoder into first paint.
      */
     ['qrcode.react', 'QRCodeSVG'],
-    // Full-stack feature: VS Code mode, sandbox client, E2B proxy calls.
-    ['E2B sandbox client', 'gbcoder_e2b_key'],
-    ['sandbox proxy calls', '/api/sandbox/'],
+    // Legacy E2B sandbox markers (removed in MR-00; must remain absent).
+    ['legacy E2B sandbox client', 'gbcoder_e2b_key'],
+    ['legacy sandbox proxy calls', '/api/sandbox/'],
     ['VS Code editor mode', 'Connect Sandbox to Preview'],
   ];
 

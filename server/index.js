@@ -92,7 +92,7 @@ app.get('/', (req, res) => {
     res.json({ status: 'ok', service: 'GB Coder Server' });
 });
 
-// Dynamic API handler routing to all endpoints in api/ (including ai, health, preview, share, sandbox)
+// Dynamic API handler routing to all endpoints in api/ (ai, health, preview, share, vision-to-code)
 //
 // The route allowlist is a security boundary, not validation for its own sake. The
 // route is joined onto the api/ directory and then require()d and invoked as a
@@ -105,6 +105,14 @@ const SAFE_API_ROUTE = /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/;
 
 app.all('/api/*', async (req, res) => {
     const route = decodeURIComponent(req.path.replace(/^\/api\//, ''));
+
+    if (/^sandbox(?:\/|$)/i.test(route)) {
+        return res.status(410).json({
+            error: 'Remote sandbox execution has been permanently disabled. GB Coder executes user code exclusively in the browser.',
+            code: 'REMOTE_EXECUTION_DISABLED',
+            executionMode: 'browser-only',
+        });
+    }
 
     const searchDirs = [path.resolve(__dirname, '../api'), path.resolve(__dirname, '../dev-api')];
     if (!SAFE_API_ROUTE.test(route)) {

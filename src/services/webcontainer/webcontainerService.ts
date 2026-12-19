@@ -23,17 +23,13 @@ import {
 } from './projectCommandDetection';
 import { normalizeOrigin } from './previewProvenance';
 import { runtimeTrustRegistry } from './runtimeTrust';
+import { redactRuntimeSecrets, sanitizeRuntimeEnv } from '../runtime/executionPolicy';
 export { detectProjectCommands, type ProjectCommandInfo };
 export { FileSyncCoordinator, type FlushResult };
 
 export function sanitizeRuntimeErrorMessage(text: string): string {
   if (!text) return '';
-  return text
-    .replace(/(?:ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82})/g, '[REDACTED_TOKEN]')
-    .replace(/(?:sk-[a-zA-Z0-9]{20,}|AIzaSy[a-zA-Z0-9_-]{33}|gsk_[a-zA-Z0-9_-]{20,})/g, '[REDACTED_API_KEY]')
-    .replace(/(?:npm_[a-zA-Z0-9]{36})/g, '[REDACTED_NPM_TOKEN]')
-    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/g, 'Bearer [REDACTED_TOKEN]')
-    .replace(/([?&](?:token|key|api_key|npm_auth_token|password)=)[^&\s"'`]+/gi, '$1[REDACTED]')
+  return redactRuntimeSecrets(text)
     .replace(/(?:password|token|secret)\s*[:=]\s*['"][^'"]+['"]/gi, 'secret: "[REDACTED]"');
 }
 
@@ -3262,6 +3258,7 @@ class WebContainerManager {
     args: string[] = [],
     options?: {
       cwd?: string;
+      env?: Record<string, string | undefined>;
       signal?: AbortSignal;
       onOutput?: (chunk: string) => void;
       onSpawn?: (process: WebContainerProcess) => void;
@@ -3288,6 +3285,9 @@ class WebContainerManager {
     const spawnOptions: SpawnOptions = {};
     if (options?.cwd && options.cwd !== '.' && options.cwd !== './') {
       spawnOptions.cwd = options.cwd;
+    }
+    if (options?.env) {
+      spawnOptions.env = sanitizeRuntimeEnv(options.env);
     }
 
     const process = await container.spawn(command, args, spawnOptions);

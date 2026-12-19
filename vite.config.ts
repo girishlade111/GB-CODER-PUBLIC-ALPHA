@@ -29,7 +29,7 @@ interface ApiServerRequest {
 }
 
 /**
- * API routes are nested file names like `ai` and `sandbox/exec`.
+ * API routes are nested file names like `ai` and `preview/sync`.
  *
  * This is a security boundary, not validation for its own sake. The request URL is
  * joined onto the `api/` directory and then `require()`d and invoked as a handler,
@@ -118,6 +118,19 @@ function localApiPlugin(): Plugin {
 
         const urlPath = req.url.split('?')[0];
         const route = decodeURIComponent(urlPath.replace(/^\/api\//, ''));
+
+        if (/^sandbox(?:\/|$)/i.test(route)) {
+          res.statusCode = 410;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              error: 'Remote sandbox execution has been permanently disabled. GB Coder executes user code exclusively in the browser.',
+              code: 'REMOTE_EXECUTION_DISABLED',
+              executionMode: 'browser-only',
+            }),
+          );
+          return;
+        }
 
         if (!SAFE_API_ROUTE.test(route)) {
           // Falls through to Vite's 404 rather than 400, so a bad route looks the

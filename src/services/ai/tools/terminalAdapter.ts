@@ -13,7 +13,10 @@
  */
 
 import { webcontainerService } from '../../webcontainer/webcontainerService';
-import { runtimeTrustRegistry } from '../../webcontainer/runtimeTrust';
+import {
+  authorizeExecution,
+  redactRuntimeSecrets,
+} from '../../runtime/executionPolicy';
 import {
   ToolExecutionResult,
   ToolRiskLevel,
@@ -92,14 +95,6 @@ const MODERATE_RISK_PATTERNS = [
   /\b(npm|yarn|pnpm|bun)\s+(install|add|remove|uninstall|update)\b/i,
   /\b(rm|unlink)\s+/i,
   /\bgit\s+(checkout\s+-f|stash\s+drop|branch\s+-D)\b/i,
-];
-
-// Secret / API key patterns for log redaction
-const SECRET_REDACTION_PATTERNS = [
-  /Bearer\s+[A-Za-z0-9_.-]{16,}/gi,
-  /(sk-[A-Za-z0-9_-]{20,})/gi,
-  /(AIzaSy[A-Za-z0-9_-]{30,})/gi,
-  /([a-zA-Z0-9_-]{20,}):([a-zA-Z0-9_-]{20,})@/gi,
 ];
 
 export class TerminalAdapter {
@@ -195,11 +190,7 @@ export class TerminalAdapter {
    */
   public static redactSecrets(text: string): string {
     if (!text) return '';
-    let result = text;
-    for (const pattern of SECRET_REDACTION_PATTERNS) {
-      result = result.replace(pattern, '[REDACTED_SECRET]');
-    }
-    return result;
+    return redactRuntimeSecrets(text);
   }
 
   /**
@@ -245,14 +236,21 @@ export class TerminalAdapter {
     }
 
     const effectiveProjectId = projectId || webcontainerService.getActiveProjectId();
-    const trustCheck = runtimeTrustRegistry.canExecute(effectiveProjectId);
-    if (!trustCheck.allowed) {
+    const authCheck = authorizeExecution({
+      projectId: effectiveProjectId,
+      intent: 'ai-terminal',
+      targetPath: cwd,
+    });
+    if (!authCheck.allowed) {
       return {
         success: false,
         error:
-          trustCheck.reason ||
+          authCheck.reason ||
           'Execution blocked: approve "Trust & Run" on this imported repository before running commands.',
-        errorCode: 'PERMISSION_DENIED',
+        errorCode:
+          authCheck.errorCode === 'EXECUTION_DENIED_UNAUTHORIZED_PATH'
+            ? 'PATH_TRAVERSAL'
+            : 'PERMISSION_DENIED',
       };
     }
 

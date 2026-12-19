@@ -27,7 +27,7 @@
  * fail a render. Reads resolve `null`/`[]` and writes resolve quietly, so the app
  * degrades to "this session is not being remembered" rather than breaking.
  *
- * Contains no sandbox or E2B vocabulary: this is imported eagerly so the first
+ * Contains no legacy remote sandbox vocabulary: this is imported eagerly so the first
  * render can decide between the dashboard and the editor, and
  * `scripts/measure-initial-bundle.mjs` fails the build if full-stack marker
  * strings reach the initial payload.

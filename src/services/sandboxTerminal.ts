@@ -1,23 +1,12 @@
 /**
- * Sandbox terminal seam.
+ * Local terminal connector seam.
  *
- * The Terminal tab runs in Local Mode until something registers a connector
- * here. `sandboxSession` registers one on connect and clears it on close, so this
- * module defines the contract and nothing else.
+ * The Terminal tab runs in Local Mode until a local browser runtime registers a
+ * connector here. This module defines the connector contract and nothing else.
  *
- * The registered connector is a request/response command runner over
- * `/api/sandbox/exec`, not a PTY: each command is one HTTP round trip that
- * returns when the process exits. A true PTY needs a long-lived bidirectional
- * connection, which the serverless deployment target cannot hold open, so
- * interactive programs are out of scope. The `PTY` wording in the members below
- * describes the *shape* of the seam, which a future WebSocket-backed connector
- * could satisfy unchanged — it is not a claim about the current implementation.
- *
- * There is deliberately no default connector and no hard-coded URL. The old
- * terminal dialled `ws://localhost:3001` on mount and retried every three
- * seconds forever, which meant the shipped app showed a permanently failing
- * terminal to every user. Absent a registered connector, Local Mode is the
- * honest answer.
+ * Legacy remote HTTP execution (`/api/sandbox/exec`) has been permanently
+ * removed. There is deliberately no default remote connector and no hard-coded
+ * URL; absent a registered local connector, Local Mode is active.
  */
 
 export type SandboxTerminalStatus = 'idle' | 'connecting' | 'connected' | 'closed' | 'error';

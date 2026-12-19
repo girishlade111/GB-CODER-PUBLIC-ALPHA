@@ -376,7 +376,8 @@ class RuntimeTrustRegistry {
     if (existing) {
       if (
         existing.level === 'untrusted' &&
-        ((options.sourceRevision && existing.sourceRevision !== options.sourceRevision) ||
+        ((options.source && existing.source && existing.source !== options.source) ||
+          (options.sourceRevision && existing.sourceRevision !== options.sourceRevision) ||
           (existing.executionConfigHash && existing.executionConfigHash !== currentConfigHash))
       ) {
         return this.setTrust(options.projectId, 'untrusted', {

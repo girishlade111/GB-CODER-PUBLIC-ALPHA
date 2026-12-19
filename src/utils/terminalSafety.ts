@@ -7,9 +7,8 @@
  * implements the escape sequences it is given. Two of the inputs it is given are
  * attacker-influenced:
  *
- *  - **Sandbox mode** writes `stdout`/`stderr` returned from `/api/sandbox/exec`,
- *    which is the output of commands running the user's project — including any
- *    dependency whose install script the project pulled in.
+ *  - **Local runtime output** writes `stdout`/`stderr` produced by in-browser
+ *    runtimes (including any dependency install script the project pulled in).
  *  - **Local mode** writes file contents and file paths out of the project, so
  *    `cat`-ing a file from an untrusted repository writes its bytes verbatim.
  *

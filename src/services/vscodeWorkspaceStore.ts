@@ -13,7 +13,7 @@
  *     strings and has to be readable *synchronously* while the component sets up
  *     its initial state.
  *
- * Deliberately free of sandbox/E2B vocabulary. `App` imports this eagerly so the
+ * Deliberately free of legacy remote sandbox vocabulary. `App` imports this eagerly so the
  * first render can already decide whether to show VS Code mode, and
  * `scripts/measure-initial-bundle.mjs` fails the build if full-stack marker
  * strings reach the initial payload.

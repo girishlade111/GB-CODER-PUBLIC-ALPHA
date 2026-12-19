@@ -129,10 +129,9 @@ import {
 } from './services/templates/starters/defaultWebStarter';
 
 /*
- * The full-stack feature (VS Code mode, sandbox panel, sandbox client, E2B
- * vocabulary) behind ONE dynamic import. It is a separate chunk from both the
- * core editor and the import/detection chunk, and is only ever rendered after a
- * detected full-stack project is confirmed — so it is only ever fetched then.
+ * The full-stack feature (VS Code mode) behind ONE dynamic import. It is a
+ * separate chunk from both the core editor and the import/detection chunk, and
+ * is only rendered after a detected full-stack project is confirmed.
  */
 const VSCodeMode = lazyWithRecovery(
   () =>
@@ -1485,12 +1484,8 @@ function App() {
   /*
    * Rebuilds the workspace after a refresh, or on a direct visit to the route.
    *
-   * Files only. The sandbox is deliberately *not* restored: an E2B session does
-   * not survive the page unloading and the client has no reattach API, so
-   * reporting "Connected" would be a lie about a session that no longer exists.
-   * The status bar reads the in-memory sandbox store, which starts empty, so it
-   * says Local Mode on its own — which is the truth. The user's API key stays in
-   * localStorage, so reconnecting is one click and needs no re-entry.
+   * Files only. Runtime processes are not auto-resumed on reload; execution
+   * remains strictly browser-only and requires valid project trust.
    */
   useEffect(() => {
     if (!isRestoringWorkspace) return;

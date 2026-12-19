@@ -7,7 +7,6 @@
  * Enables real-time, zero-cloud-cost live synchronization:
  * - WebContainer in-browser dev servers (Vite HMR over WebSocket + port updates)
  * - Standard multi-file HTML/CSS/JS compilations
- * - Remote sandbox dev servers
  */
 
 export interface DevServerPreviewState {

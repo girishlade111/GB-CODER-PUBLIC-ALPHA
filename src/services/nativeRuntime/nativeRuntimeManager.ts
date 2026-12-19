@@ -1,11 +1,10 @@
 import type { ProjectFile } from '../../types/files';
 import { outputLogService } from '../logging/outputLogService';
 import {
-  computeExecutionConfigHash,
-  evaluateAutoExecutionPolicy,
-  runtimeTrustRegistry,
-  type ProjectTrustLevel,
-} from '../webcontainer/runtimeTrust';
+  authorizeExecution,
+  createUnsupportedRuntimeError,
+} from '../runtime/executionPolicy';
+import { type ProjectTrustLevel } from '../webcontainer/runtimeTrust';
 import type {
   NativeExecutionRequest,
   NativeExecutionResult,
@@ -81,6 +80,9 @@ async function createAdapterInstance(runtimeId: NativeRuntimeId): Promise<Native
       const { JqWorkerAdapter } = await import('./adapters/jqWorkerAdapter');
       return new JqWorkerAdapter();
     }
+    default: {
+      throw createUnsupportedRuntimeError(String(runtimeId));
+    }
   }
 }
 
@@ -121,28 +123,20 @@ class NativeRuntimeManager {
     files: ProjectFile[],
     trustLevel?: ProjectTrustLevel,
     importSource?: { repoFullName?: string; commitSha?: string },
+    intent: 'native-init' | 'native-run' | 'native-reset' = 'native-init',
   ): { allowed: boolean; reason?: string } {
-    const synced = runtimeTrustRegistry.syncProjectTrust({
+    const auth = authorizeExecution({
       projectId,
-      recordTrustLevel: trustLevel,
-      source: importSource?.repoFullName,
-      sourceRevision: importSource?.commitSha,
+      intent,
       files,
+      trustLevel,
+      importSource,
     });
-    const policy = evaluateAutoExecutionPolicy({
-      files,
-      trustLevel: synced.level,
-      userConsented: synced.userConsented,
-      expectedSourceRevision: importSource?.commitSha,
-      consentedSourceRevision: synced.sourceRevision,
-      expectedExecutionConfigHash: computeExecutionConfigHash(files),
-      consentedExecutionConfigHash: synced.executionConfigHash,
-    });
-    if (policy.requiresConsent) {
+    if (!auth.allowed) {
       return {
         allowed: false,
         reason:
-          policy.reason ||
+          auth.reason ||
           'Execution blocked until imported repository is explicitly trusted.',
       };
     }
@@ -285,7 +279,7 @@ class NativeRuntimeManager {
 
     const files = filesOverride ?? this.latestFiles;
     this.latestFiles = files;
-    const trustCheck = runtimeTrustRegistry.canExecute(projectId);
+    const trustCheck = this.checkTrust(projectId, files, undefined, undefined, 'native-run');
     if (!trustCheck.allowed) {
       const reason = trustCheck.reason || 'Untrusted repository cannot run code.';
       this.emitLog({ level: 'warn', message: reason });
@@ -361,6 +355,18 @@ class NativeRuntimeManager {
     if (!runtimeId || !projectId) return;
     const targetFiles = files ?? this.latestFiles;
     this.latestFiles = targetFiles;
+    const trustCheck = this.checkTrust(projectId, targetFiles, undefined, undefined, 'native-reset');
+    if (!trustCheck.allowed) {
+      const reason = trustCheck.reason || 'Untrusted repository cannot initialize runtime.';
+      this.emitLog({ level: 'warn', message: reason });
+      this.updateSnapshot({
+        status: 'idle',
+        stageLabel: 'Execution blocked pending repository trust approval',
+        error: null,
+        lastResult: null,
+      });
+      return;
+    }
     this.activeEpoch += 1;
     const epoch = this.activeEpoch;
     this.adapter?.dispose();
