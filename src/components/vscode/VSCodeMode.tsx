@@ -95,6 +95,11 @@ import { WorkbenchShell } from '../workbench/WorkbenchShell';
 import { WorkbenchSettingsModal } from '../workbench/WorkbenchSettingsModal';
 import { WorkbenchLivePreview } from '../workbench/WorkbenchLivePreview';
 import { GitSourceControlPanel } from '../workbench/GitSourceControlPanel';
+import { RuntimeManagerPanel } from '../workbench/RuntimeManagerPanel';
+import {
+  defaultIdeRuntimeBridge,
+  defaultTerminalRouter,
+} from '../../services/runtime';
 import {
   loadWorkbenchLayout,
   saveWorkbenchLayout,
@@ -381,6 +386,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   // Modals state
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [runtimeTick, setRuntimeTick] = useState(0);
+  const [isRuntimeScanning, setIsRuntimeScanning] = useState(false);
+  const [busyRuntimeTargetId, setBusyRuntimeTargetId] = useState<string | null>(null);
+  const [runtimePanelError, setRuntimePanelError] = useState<string | null>(null);
+  const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<string | null>(null);
   const [isVoiceCommandsOpen, setIsVoiceCommandsOpen] = useState(false);
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
   const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false);
@@ -1253,10 +1263,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return false;
       }
       if (onCreateFile?.(checked.path, content) === false) return false;
+      void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, checked.path, content);
       openFile(checked.path);
       return true;
     },
-    [onCreateFile, openFile, project.files, project.projectType],
+    [onCreateFile, openFile, project.files, project.projectType, effectiveProjectId],
   );
 
   const handleCreateFolder = useCallback(
@@ -1301,6 +1312,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           webcontainerService.getSessionEpoch() !== operationEpoch) return false;
 
       if (onRenameFile?.(oldPath, finalNew) === false) return false;
+      void defaultIdeRuntimeBridge.syncEditorRename(effectiveProjectId, oldPath, finalNew);
 
       const updateList = (paths: string[]) => paths.map((p) => remapPath(p, oldPath, finalNew));
       setOpenPaths(updateList);
@@ -1340,6 +1352,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           webcontainerService.getSessionEpoch() !== operationEpoch) return false;
 
       if (onDeleteFile?.(path) === false) return false;
+      void defaultIdeRuntimeBridge.syncEditorDelete(effectiveProjectId, path);
 
       const isTarget = (p: string) => p === path || p.startsWith(path + '/');
       setOpenPaths((paths) => {
@@ -1374,6 +1387,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       onChangeFile(path, text);
       if (!editorConflictService.hasConflict(effectiveProjectId, path)) {
         void webcontainerService.syncFile(path, text, activeProjectId ?? undefined);
+        void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, path, text);
       }
       ataService.acquireTypes(text);
       dirtyPathsMirrorRef.current.add(path);
@@ -1806,6 +1820,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
+      // Ctrl/Cmd + Shift + R: Focus Runtimes Manager
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'R' || e.key === 'r')) {
+        e.preventDefault();
+        setWorkbenchLayout((prev) => ({
+          ...prev,
+          primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'runtimes' },
+        }));
+        return;
+      }
+
       // Ctrl/Cmd + Shift + F: Search
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'F' || e.key === 'f')) {
         e.preventDefault();
@@ -2158,6 +2182,146 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       mode: 'manual_start',
     });
   }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust]);
+
+  // MR-06: Subscribe to IDE Runtime Bridge + passively hydrate/scan workspace (zero runtime boot)
+  useEffect(() => {
+    const unsub = defaultIdeRuntimeBridge.subscribe(() => {
+      setRuntimeTick((t) => t + 1);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    defaultIdeRuntimeBridge.attachPersistenceHooks({
+      onPersistFile: async (pid, entry) => {
+        if (!pid || pid !== effectiveProjectId) return;
+        const nextFiles = project.files.some((f) => f.path === entry.path)
+          ? project.files.map((f) => (f.path === entry.path ? { ...f, content: entry.content } : f))
+          : [...project.files, { path: entry.path, content: entry.content, language: 'plaintext' }];
+        await saveProjectFiles(pid, nextFiles, project.dependencies).catch(() => {});
+        onChangeFile(entry.path, entry.content);
+      },
+      onDeleteFile: async (pid, path) => {
+        if (!pid || pid !== effectiveProjectId) return;
+        const nextFiles = project.files.filter((f) => f.path !== path);
+        await saveProjectFiles(pid, nextFiles, project.dependencies).catch(() => {});
+      },
+    });
+    defaultIdeRuntimeBridge.registerDirtyBufferFlusher(effectiveProjectId, async () => {
+      handleFlushEditor?.();
+    });
+  }, [effectiveProjectId, project.files, project.dependencies, onChangeFile, handleFlushEditor]);
+
+  useEffect(() => {
+    defaultIdeRuntimeBridge.hydrateWorkspace(effectiveProjectId, project.files);
+    defaultIdeRuntimeBridge.scanAndResolve({
+      projectId: effectiveProjectId,
+      files: project.files,
+      sourceKind: importSource ? 'github' : 'local',
+      trustLevel: propTrustLevel,
+    });
+  }, [effectiveProjectId, project.files, importSource, propTrustLevel]);
+
+  const runtimeSnapshot = useMemo(
+    () => defaultIdeRuntimeBridge.getSnapshot(effectiveProjectId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [effectiveProjectId, runtimeTick],
+  );
+
+  const handleScanWorkspaceRuntimes = useCallback(() => {
+    setIsRuntimeScanning(true);
+    setRuntimePanelError(null);
+    try {
+      defaultIdeRuntimeBridge.scanAndResolve({
+        projectId: effectiveProjectId,
+        files: project.files,
+        sourceKind: importSource ? 'github' : 'local',
+        trustLevel: propTrustLevel,
+      });
+    } catch (err) {
+      setRuntimePanelError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsRuntimeScanning(false);
+    }
+  }, [effectiveProjectId, project.files, importSource, propTrustLevel]);
+
+  const handleRunRuntimeTarget = useCallback(
+    async (targetId: string, options?: { engineId?: string; experimentalConfirmed?: boolean }) => {
+      setBusyRuntimeTargetId(targetId);
+      setRuntimePanelError(null);
+      try {
+        const targetRes = runtimeSnapshot.resolution?.targets.find((t) => t.targetId === targetId);
+        const chosenEngine = options?.engineId ?? targetRes?.selectedEngineId ?? undefined;
+        const customMount =
+          chosenEngine === 'webcontainer'
+            ? {
+                syncWrite: async (relPath: string, content: string) => {
+                  await webcontainerService.writeFile(relPath, content, effectiveProjectId);
+                },
+                syncDelete: async (relPath: string) => {
+                  await webcontainerService.deleteFile(relPath);
+                },
+                syncRename: async (oldRel: string, newRel: string) => {
+                  await webcontainerService.renameFile(oldRel, newRel);
+                },
+              }
+            : undefined;
+
+        const session = await defaultIdeRuntimeBridge.runTarget({
+          projectId: effectiveProjectId,
+          targetId,
+          files: project.files,
+          engineId: chosenEngine,
+          trustLevel: propTrustLevel,
+          importSource: importSource
+            ? { repoFullName: importSource.repoFullName, commitSha: importSource.commitSha }
+            : undefined,
+          experimentalConfirmed: options?.experimentalConfirmed,
+          customMountProjection: customMount,
+        });
+        setActiveTerminalSessionId(session.sessionId);
+        if (chosenEngine === 'webcontainer' && targetRes?.kind === 'dev-server') {
+          await handleStartDevServer();
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setRuntimePanelError(msg);
+        toast.error(msg);
+      } finally {
+        setBusyRuntimeTargetId(null);
+      }
+    },
+    [
+      effectiveProjectId,
+      project.files,
+      propTrustLevel,
+      importSource,
+      runtimeSnapshot.resolution,
+      handleStartDevServer,
+    ],
+  );
+
+  const handleStopIdleRuntimes = useCallback(async () => {
+    const stopped = await defaultIdeRuntimeBridge.stopIdle();
+    toast(stopped.length > 0 ? `Stopped ${stopped.length} idle runtime(s).` : 'No idle runtimes to stop.');
+  }, []);
+
+  const handleStopAllRuntimes = useCallback(async () => {
+    await defaultIdeRuntimeBridge.stopAll(effectiveProjectId);
+    toast('Stopped all active runtimes.');
+  }, [effectiveProjectId]);
+
+  const handleClearRuntimeCache = useCallback(async (engineId?: string) => {
+    const removed = await defaultIdeRuntimeBridge.clearRuntimeCache(engineId);
+    toast(`Cleared ${removed} cached runtime asset entry(s).`);
+  }, []);
+
+  const handleOpenRuntimesPanel = useCallback(() => {
+    setWorkbenchLayout((prev) => ({
+      ...prev,
+      primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'runtimes' },
+    }));
+  }, []);
 
   const handleInstallDependencies = useCallback(async () => {
     if (!hasFiles) {
@@ -2620,6 +2784,84 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             />
           );
 
+        case 'runtimes':
+          return (
+            <RuntimeManagerPanel
+              snapshot={runtimeSnapshot}
+              isScanning={isRuntimeScanning}
+              isBusyTargetId={busyRuntimeTargetId}
+              errorMessage={runtimePanelError}
+              onScanWorkspace={handleScanWorkspaceRuntimes}
+              onRunTarget={(targetId, options) => {
+                void handleRunRuntimeTarget(targetId, options);
+              }}
+              onStopTarget={(targetId) => {
+                void defaultIdeRuntimeBridge.stopTarget(effectiveProjectId, targetId);
+              }}
+              onRestartSession={(sessionId) => {
+                void defaultIdeRuntimeBridge.restartSession(sessionId).catch((err) => {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  setRuntimePanelError(msg);
+                  toast.error(msg);
+                });
+              }}
+              onInterruptSession={(sessionId) => {
+                void defaultIdeRuntimeBridge.interruptSession(sessionId);
+              }}
+              onSelectOverride={({ subprojectId, targetId, engineId }) => {
+                defaultIdeRuntimeBridge.selectRuntimeOverride({
+                  projectId: effectiveProjectId,
+                  subprojectId,
+                  targetId,
+                  engineId,
+                  files: project.files,
+                  trustLevel: propTrustLevel,
+                });
+              }}
+              onResetPreference={({ subprojectId, targetId }) => {
+                defaultIdeRuntimeBridge.resetRuntimePreference({
+                  projectId: effectiveProjectId,
+                  subprojectId,
+                  targetId,
+                  files: project.files,
+                  trustLevel: propTrustLevel,
+                });
+              }}
+              onApproveTrust={() => {
+                defaultIdeRuntimeBridge.approveProjectTrust(effectiveProjectId, project.files);
+                toast.success('Project trust approved for browser-only execution.');
+              }}
+              onClearCache={(engineId) => {
+                void handleClearRuntimeCache(engineId);
+              }}
+              onStopIdle={() => {
+                void handleStopIdleRuntimes();
+              }}
+              onStopAll={() => {
+                void handleStopAllRuntimes();
+              }}
+              onResolveConflict={(conflictId, strategy, manualContent) => {
+                void defaultIdeRuntimeBridge.resolveFileConflict(conflictId, strategy, manualContent);
+              }}
+              terminalEntries={(sessionId) => defaultTerminalRouter.getEntries(sessionId)}
+              activeTerminalSessionId={activeTerminalSessionId}
+              onSelectTerminalSession={(sessionId) => {
+                setActiveTerminalSessionId(sessionId);
+                try {
+                  defaultTerminalRouter.selectSession(sessionId);
+                } catch {
+                  // Ignore stale session selection
+                }
+              }}
+              onSendTerminalInput={(sessionId, input) => {
+                void defaultTerminalRouter.sendInput(sessionId, input);
+              }}
+              onInterruptTerminal={(sessionId) => {
+                void defaultTerminalRouter.interrupt(sessionId);
+              }}
+            />
+          );
+
         case 'packages':
           return (
             <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sidebar)]">
@@ -2903,6 +3145,18 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       diagnostics,
       workbenchLayout.bottomPanel.visible,
       workbenchLayout.bottomPanel.activeViewId,
+      runtimeSnapshot,
+      isRuntimeScanning,
+      busyRuntimeTargetId,
+      runtimePanelError,
+      activeTerminalSessionId,
+      propTrustLevel,
+      importSource,
+      handleScanWorkspaceRuntimes,
+      handleRunRuntimeTarget,
+      handleClearRuntimeCache,
+      handleStopIdleRuntimes,
+      handleStopAllRuntimes,
     ],
   );
 
@@ -2982,6 +3236,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           monacoOptions,
         }}
         webcontainerState={webcontainer}
+        runtimeSummary={runtimeSnapshot.statusSummary}
+        onStartDevServer={() => {
+          void handleStartDevServer();
+        }}
+        onStopIdleRuntimes={() => {
+          void handleStopIdleRuntimes();
+        }}
+        onStopAllRuntimes={() => {
+          void handleStopAllRuntimes();
+        }}
         dirtyCount={dirtyPaths.size}
         isCodeAssistGenerating={codeAssistState.isGenerating}
         diagnostics={diagnostics}
@@ -3253,6 +3517,58 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 },
               ]
             : []),
+          {
+            id: 'workbench.action.openRuntimes',
+            title: 'Runtimes: Open Runtime Manager',
+            section: 'Runtimes',
+            shortcut: 'Ctrl+Shift+R',
+            icon: <TerminalSquare className="w-4 h-4 text-sky-400" />,
+            perform: handleOpenRuntimesPanel,
+          },
+          {
+            id: 'workbench.action.scanRuntimes',
+            title: 'Runtimes: Scan Workspace Passively',
+            section: 'Runtimes',
+            icon: <Search className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              handleOpenRuntimesPanel();
+              handleScanWorkspaceRuntimes();
+            },
+          },
+          {
+            id: 'workbench.action.stopIdleRuntimes',
+            title: 'Runtimes: Stop Idle Runtimes',
+            section: 'Runtimes',
+            icon: <Minimize2 className="w-4 h-4 text-amber-400" />,
+            perform: () => {
+              void handleStopIdleRuntimes();
+            },
+          },
+          {
+            id: 'workbench.action.stopAllRuntimes',
+            title: 'Runtimes: Stop All Runtimes',
+            section: 'Runtimes',
+            icon: <RotateCcw className="w-4 h-4 text-rose-400" />,
+            perform: () => {
+              void handleStopAllRuntimes();
+            },
+          },
+          {
+            id: 'workbench.action.clearRuntimeCache',
+            title: 'Runtimes: Clear Runtime Asset Cache',
+            section: 'Runtimes',
+            icon: <RefreshCw className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              void handleClearRuntimeCache();
+            },
+          },
+          {
+            id: 'workbench.action.viewRuntimeConflicts',
+            title: 'Runtimes: View Filesystem Sync Conflicts',
+            section: 'Runtimes',
+            icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
+            perform: handleOpenRuntimesPanel,
+          },
           {
             id: 'workbench.action.customizeLayout',
             title: 'View: Customize Layout...',
