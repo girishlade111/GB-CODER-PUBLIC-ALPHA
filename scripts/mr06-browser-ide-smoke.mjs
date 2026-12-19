@@ -108,6 +108,10 @@ try {
   }
   console.log('[MR-06 Smoke] UI checks:', JSON.stringify(uiChecks));
 
+  // Navigate to clean /app/ context so TerminalTab's active project scope does not collide with isolated smoke projectId
+  await page.goto(`${BASE_URL}/app/`, { waitUntil: 'commit', timeout: 60000 });
+  await page.waitForLoadState('domcontentloaded', { timeout: 60000 });
+
   // Verify live automatic Node HTTP server + Pyodide shared-file sync via IdeRuntimeBridge
   const result = await page.evaluate(async () => {
     const rt = await import('/app/src/services/runtime/index.ts');
