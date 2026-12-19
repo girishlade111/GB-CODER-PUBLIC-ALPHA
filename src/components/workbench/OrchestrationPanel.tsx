@@ -100,7 +100,6 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
       }
     }
     return ids;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, snapshot.groups, onRunTarget]);
 
   const plan = useMemo(() => {
