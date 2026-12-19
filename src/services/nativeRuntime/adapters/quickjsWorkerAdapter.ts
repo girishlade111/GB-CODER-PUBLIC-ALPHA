@@ -303,7 +303,7 @@ export class QuickJsWorkerAdapter implements NativeRuntimeAdapter {
     if (!this.worker) {
       this.worker = new IsolatedWorkerClient(
         buildQuickJsWorkerScript,
-        true,
+        false,
         QUICKJS_ALLOWED_PREFIXES,
       );
     }

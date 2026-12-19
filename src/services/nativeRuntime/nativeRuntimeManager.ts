@@ -27,6 +27,14 @@ export function detectNativeRuntimeFromFiles(
   if (frameworkId === 'python') return 'python';
   if (frameworkId === 'jq') return 'jq';
   if (frameworkId === 'ruby') return 'ruby';
+  if (frameworkId === 'micropython') return 'micropython';
+  if (frameworkId === 'quickjs') return 'quickjs';
+  if (frameworkId === 'wasmoon') return 'wasmoon';
+  if (frameworkId === 'fengari') return 'fengari';
+  if (frameworkId === 'webr') return 'webr';
+  if (frameworkId === 'swi-prolog') return 'swi-prolog';
+  if (frameworkId === 'dotnet') return 'dotnet';
+  if (frameworkId === 'wasmer') return 'wasmer';
 
   const paths = (files || []).map((f) => (f.path || '').replace(/^\/+/, '').toLowerCase());
   if (paths.some((p) => /(^|\/)dockerfile$/i.test(p) || /docker-compose\.ya?ml$/i.test(p))) {
@@ -49,11 +57,45 @@ export function detectNativeRuntimeFromFiles(
   if (paths.some((p) => p.endsWith('.jq'))) {
     return 'jq';
   }
+  if (
+    paths.some((p) => p.endsWith('micropython.json')) ||
+    (files || []).some((f) => /\.py$/i.test(f.path || '') && /#\s*runtime:\s*micropython/i.test(f.content || ''))
+  ) {
+    return 'micropython';
+  }
   if (paths.some((p) => p.endsWith('.py'))) {
     return 'python';
   }
   if (paths.some((p) => p.endsWith('.rb') || p.endsWith('/gemfile') || p === 'gemfile' || p === 'config.ru')) {
     return 'ruby';
+  }
+  if (paths.some((p) => p.endsWith('.r') || p.endsWith('.rmd') || p.endsWith('.qmd'))) {
+    return 'webr';
+  }
+  if (paths.some((p) => p.endsWith('.pl') || p.endsWith('.prolog'))) {
+    return 'swi-prolog';
+  }
+  if (paths.some((p) => p.endsWith('.lua'))) {
+    const combined = (files || [])
+      .filter((f) => /\.lua$/i.test(f.path || ''))
+      .map((f) => f.content || '')
+      .join('\n');
+    return /--\s*lua\s*[:=]?\s*5\.3\b/i.test(combined) || /\bfengari\b/i.test(combined)
+      ? 'fengari'
+      : 'wasmoon';
+  }
+  if (
+    paths.some(
+      (p) =>
+        p.endsWith('.csproj') ||
+        p.endsWith('.razor') ||
+        /(^|\/)_framework\/(?:blazor|dotnet)\.boot\.json$/i.test(p),
+    )
+  ) {
+    return 'dotnet';
+  }
+  if (paths.some((p) => p.endsWith('.wasm')) && !paths.some((p) => p === 'package.json')) {
+    return 'wasmer';
   }
   return null;
 }

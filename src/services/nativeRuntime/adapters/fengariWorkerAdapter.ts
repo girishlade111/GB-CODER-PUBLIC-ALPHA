@@ -117,8 +117,13 @@ function installVfsRequire() {
   lua.lua_getglobal(L, to_luastring('package'));
   lua.lua_getfield(L, -1, to_luastring('searchers'));
   const len = lua.lua_rawlen(L, -1);
+  // Shift built-in searchers so VFS searcher runs right after preload (index 2)
+  for (let i = len; i >= 2; i--) {
+    lua.lua_rawgeti(L, -1, i);
+    lua.lua_rawseti(L, -2, i + 1);
+  }
   lua.lua_pushjsfunction(L, loader);
-  lua.lua_rawseti(L, -2, len + 1);
+  lua.lua_rawseti(L, -2, 2);
   lua.lua_pop(L, 2);
 }
 

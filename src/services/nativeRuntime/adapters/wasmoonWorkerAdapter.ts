@@ -200,7 +200,7 @@ export class WasmoonWorkerAdapter implements NativeRuntimeAdapter {
 
   private ensureWorker(): IsolatedWorkerClient {
     if (!this.worker) {
-      this.worker = new IsolatedWorkerClient(buildWasmoonWorkerScript, true, WASMOON_ALLOWED_PREFIXES);
+      this.worker = new IsolatedWorkerClient(buildWasmoonWorkerScript, false, WASMOON_ALLOWED_PREFIXES);
     }
     return this.worker;
   }

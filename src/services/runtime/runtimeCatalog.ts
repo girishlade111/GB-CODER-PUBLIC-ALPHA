@@ -809,14 +809,16 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     id: 'dotnet-wasm',
     name: '.NET WASM',
     category: 'language-runtime',
-    version: 'unpinned',
+    version: '8.0-10.0-host-bundle',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
       engine: { execution: true, cancellation: true, multiFile: true },
-      language: { languages: ['csharp', 'dotnet'] },
-      compiler: { compilation: true, wasmTarget: true },
+      language: { languages: ['csharp', 'dotnet'], scripting: false },
+      framework: { frameworks: ['blazor-wasm', 'razor-components'], htmlPreview: true, interactiveForms: true },
+      compiler: { compilation: false, wasmTarget: true },
+      tooling: { filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -824,6 +826,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'very-large',
@@ -831,30 +834,51 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       coldStartTier: 'slow',
     },
     isolation: 'opaque-iframe-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'not-integrated',
+      hashesVerified: false,
+      pinnedAssets: ['User-supplied _framework/blazor.boot.json + dotnet.js + dotnet.native.wasm'],
+    },
     license: {
-      spdx: 'MIT (verify runtime components before pinning)',
-      commercialUseStatus: 'review-required',
+      spdx: 'MIT',
+      commercialUseStatus: 'approved',
       redistributionStatus: 'review-required',
       upstreamSource: 'https://github.com/dotnet/runtime',
       reviewDate: REVIEW_DATE,
+      notes: 'MIT-licensed .NET runtime; precompiled browser-targeted bundles execute user-supplied _framework/ artifacts.',
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
-    constraints: [],
-    limitations: ['Not integrated in MR-01; large initial runtime download and memory footprint.'],
+    evidence: {
+      testedVersions: ['8.0-10.0-host-bundle'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/dotnetWorkerAdapter.ts'],
+    },
+    constraints: [
+      {
+        code: 'NO_SOURCE_COMPILER',
+        severity: 'warning',
+        description: 'Roslyn/MSBuild/dotnet publish source compilation is deferred to MR-12. Only precompiled _framework/ bundles execute directly.',
+      },
+    ],
+    limitations: [
+      'Separates precompiled execution from source compilation (C#/Razor compiler toolchains deferred to MR-12).',
+      'Requires published _framework/blazor.boot.json (or dotnet.boot.json) + dotnet.js + managed .dll/.wasm assemblies.',
+    ],
+    adapterKey: 'dotnet-wasm',
   },
   {
     id: 'webr',
     name: 'webR',
     category: 'language-runtime',
-    version: 'unpinned',
+    version: '0.6.1',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, cancellation: true, multiFile: true },
+      engine: { execution: true, persistentSession: true, cancellation: true, multiFile: true },
       language: { languages: ['r'], repl: true, scripting: true },
-      tooling: { packages: true, filesystem: true },
+      framework: { frameworks: ['ggplot2', 'dplyr', 'tidyr', 'readr'], htmlPreview: true },
+      tooling: { packages: true, packageManagers: ['webr-repo'], filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -862,36 +886,65 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'very-large',
       memoryTier: 'high',
       coldStartTier: 'slow',
+      estimatedDownloadMb: 19,
     },
-    isolation: 'opaque-iframe-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    isolation: 'dedicated-worker',
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://webr.r-wasm.org/v0.6.1/webr.mjs (bytes: 66782, sha256: c8b84e8afab7598311f020019b4073e282d95f3f832ef0df38b5605b2d9bf4b7)',
+        'https://webr.r-wasm.org/v0.6.1/R.wasm (bytes: 18653928, sha256: 8111f2043558ffccd1f5230786c34405b000936e02da4847373d15229449fdb6)',
+      ],
+    },
     license: {
-      spdx: 'MIT / GPL-2.0-or-later (R core, verify before pinning)',
+      spdx: 'GPL-2.0-or-later AND GPL-3.0-or-later AND MIT',
       commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
+      redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://github.com/r-wasm/webr',
+      licenseUrl: 'https://github.com/r-wasm/webr/blob/main/LICENSE.md',
       reviewDate: REVIEW_DATE,
+      notes: 'R core is GPL-2/GPL-3; webR JS wrapper includes MIT/BSD components. Review GPL obligations before bundling.',
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
-    constraints: [],
-    limitations: ['Not integrated in MR-01; GPL review required for R core distribution.'],
+    evidence: {
+      testedVersions: ['0.6.1'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/webrWorkerAdapter.ts'],
+    },
+    constraints: [
+      {
+        code: 'NO_SHINY_SERVER',
+        severity: 'warning',
+        description: 'Shiny servers (httpuv WebSocket / Shinylive Service Worker proxy) are unsupported in isolated worker mode.',
+      },
+    ],
+    limitations: [
+      'GPL review required for R core distribution.',
+      'Shiny browser-local interactive servers require a same-origin Service Worker bridge and are unsupported in MR-10.',
+      'Curated packages allowlist: ggplot2, dplyr, tidyr, readr via repo.r-wasm.org.',
+    ],
+    adapterKey: 'webr',
   },
   {
     id: 'wasmoon',
     name: 'Wasmoon',
     category: 'language-runtime',
-    version: 'unpinned',
+    version: '1.16.0',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, cancellation: true },
-      language: { languages: ['lua'], scripting: true },
+      engine: { execution: true, persistentSession: true, multiFile: true, cancellation: true },
+      language: { languages: ['lua', 'lua-5.4'], repl: true, scripting: true },
+      tooling: { filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -899,36 +952,55 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'tiny',
       memoryTier: 'low',
       coldStartTier: 'fast',
+      estimatedDownloadMb: 1,
     },
     isolation: 'opaque-iframe-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/+esm',
+        'glue.wasm (bytes: 271581, sha256: 95f3f19ddb740125883bc41d5ec670cd0828e7b58c8bdad385323cbff497b55c)',
+      ],
+    },
     license: {
-      spdx: 'MIT (verify before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
+      spdx: 'MIT',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://github.com/ceifa/wasmoon',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    evidence: {
+      testedVersions: ['1.16.0 (Lua 5.4)'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/wasmoonWorkerAdapter.ts'],
+    },
     constraints: [],
-    limitations: ['Not integrated in MR-01.'],
+    limitations: [
+      'Lua 5.4 WASM VM only; native C Lua modules and LÖVE/Love2D (love.js/SDL2/LuaJIT) are unsupported.',
+    ],
+    adapterKey: 'wasmoon',
   },
   {
     id: 'fengari',
     name: 'Fengari',
     category: 'language-runtime',
-    version: 'unpinned',
+    version: '0.1.4',
     abi: 'js-interpreter',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, cancellation: true },
-      language: { languages: ['lua'], scripting: true },
+      engine: { execution: true, persistentSession: true, multiFile: true, cancellation: true },
+      language: { languages: ['lua', 'lua-5.3'], repl: true, scripting: true },
+      tooling: { filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -936,36 +1008,55 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: false,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'tiny',
       memoryTier: 'low',
       coldStartTier: 'instant',
+      estimatedDownloadMb: 1,
     },
     isolation: 'opaque-iframe-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js (bytes: 219632, sha256: fbea0ee4b2e38840f96b03eb7ee162ae391127df26fccd000a2b8756535c8186)',
+      ],
+    },
     license: {
-      spdx: 'MIT (verify before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
-      upstreamSource: 'https://github.com/fengari-lua/fengari',
+      spdx: 'MIT',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
+      upstreamSource: 'https://github.com/fengari-lua/fengari-web',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    evidence: {
+      testedVersions: ['0.1.4 (Lua 5.3)'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/fengariWorkerAdapter.ts'],
+    },
     constraints: [],
-    limitations: ['Not integrated in MR-01; pure JS Lua VM without native C modules.'],
+    limitations: [
+      'Pure JS Lua 5.3 VM without native C modules or Lua 5.4 syntax.',
+      'LÖVE/Love2D (love.js/SDL2/LuaJIT) is unsupported.',
+    ],
+    adapterKey: 'fengari',
   },
   {
     id: 'quickjs-wasm',
     name: 'QuickJS WASM',
     category: 'language-runtime',
-    version: 'unpinned',
+    version: '0.32.0',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, cancellation: true },
-      language: { languages: ['javascript'], scripting: true },
+      engine: { execution: true, multiFile: true, cancellation: true },
+      language: { languages: ['javascript'], repl: true, scripting: true, dynamicImport: true },
+      tooling: { filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -973,36 +1064,56 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'small',
       memoryTier: 'low',
       coldStartTier: 'fast',
+      estimatedDownloadMb: 1,
     },
     isolation: 'opaque-iframe-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/quickjs-emscripten-core@0.32.0/+esm',
+        'emscripten-module.wasm (bytes: 503134, sha256: 105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232)',
+      ],
+    },
     license: {
-      spdx: 'MIT (verify before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
+      spdx: 'MIT',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://github.com/justjake/quickjs-emscripten',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    evidence: {
+      testedVersions: ['0.32.0'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/quickjsWorkerAdapter.ts'],
+    },
     constraints: [],
-    limitations: ['Not integrated in MR-01; no browser DOM or Node.js standard library.'],
+    limitations: [
+      'Isolated ES2023 VM with explicit memory/stack/interrupt limits.',
+      'No unrestricted host DOM, fetch, WebSocket, or Node.js standard library access.',
+    ],
+    adapterKey: 'quickjs-wasm',
   },
   {
     id: 'swi-prolog-wasm',
     name: 'SWI-Prolog WASM',
     category: 'language-runtime',
-    version: 'unpinned',
+    version: '8.3.1',
     abi: 'emscripten',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, cancellation: true },
+      engine: { execution: true, persistentSession: true, multiFile: true, cancellation: true },
       language: { languages: ['prolog'], repl: true, scripting: true },
+      tooling: { filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -1010,24 +1121,43 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'medium',
       memoryTier: 'medium',
       coldStartTier: 'moderate',
+      estimatedDownloadMb: 4,
     },
     isolation: 'opaque-iframe-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/swipl-wasm@8.3.1/dist/swipl/swipl-web.js',
+        'swipl-web.wasm (bytes: 2404377, sha256: ee1d7df2569f194d0655705d06907f1067260c4115fd3ea7b9f3a0ae57a7e5f3)',
+        'swipl-web.data (bytes: 1658458, sha256: 90d41c055fed87ae1c6542c8b3863abd8cee8b1e5fc9740013f0dfec6036cb03)',
+      ],
+    },
     license: {
-      spdx: 'BSD-2-Clause (verify bundled libraries before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
-      upstreamSource: 'https://github.com/SWI-Prolog/swipl-devel',
+      spdx: 'BSD-2-Clause',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
+      upstreamSource: 'https://github.com/SWI-Prolog/npm-swipl-wasm',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
+    evidence: {
+      testedVersions: ['8.3.1'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/swiPrologWorkerAdapter.ts'],
+    },
     constraints: [],
-    limitations: ['Not integrated in MR-01.'],
+    limitations: [
+      'Local Pengines-compatible JSON request envelope only; remote Pengines servers are unsupported.',
+    ],
+    adapterKey: 'swi-prolog-wasm',
   },
   {
     id: 'sqlite-wasm',
@@ -1219,6 +1349,42 @@ export function createDefaultRuntimeRegistry(): UniversalRuntimeRegistry {
         registry.register(descriptor, async () => {
           const { loadMicroPythonBridge } = await import('./adapters/existingAdapters');
           return loadMicroPythonBridge(descriptor);
+        });
+        break;
+      case 'quickjs-wasm':
+        registry.register(descriptor, async () => {
+          const { loadQuickJsBridge } = await import('./adapters/existingAdapters');
+          return loadQuickJsBridge(descriptor);
+        });
+        break;
+      case 'wasmoon':
+        registry.register(descriptor, async () => {
+          const { loadWasmoonBridge } = await import('./adapters/existingAdapters');
+          return loadWasmoonBridge(descriptor);
+        });
+        break;
+      case 'fengari':
+        registry.register(descriptor, async () => {
+          const { loadFengariBridge } = await import('./adapters/existingAdapters');
+          return loadFengariBridge(descriptor);
+        });
+        break;
+      case 'webr':
+        registry.register(descriptor, async () => {
+          const { loadWebRBridge } = await import('./adapters/existingAdapters');
+          return loadWebRBridge(descriptor);
+        });
+        break;
+      case 'swi-prolog-wasm':
+        registry.register(descriptor, async () => {
+          const { loadSwiPrologBridge } = await import('./adapters/existingAdapters');
+          return loadSwiPrologBridge(descriptor);
+        });
+        break;
+      case 'dotnet-wasm':
+        registry.register(descriptor, async () => {
+          const { loadDotNetBridge } = await import('./adapters/existingAdapters');
+          return loadDotNetBridge(descriptor);
         });
         break;
       default:

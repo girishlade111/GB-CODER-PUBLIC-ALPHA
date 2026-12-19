@@ -225,7 +225,7 @@ export class MicroPythonWorkerAdapter implements NativeRuntimeAdapter {
     if (!this.worker) {
       this.worker = new IsolatedWorkerClient(
         buildMicroPythonWorkerScript,
-        true,
+        false,
         MICROPYTHON_ALLOWED_PREFIXES,
       );
     }

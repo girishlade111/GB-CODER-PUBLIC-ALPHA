@@ -106,9 +106,13 @@ export class IsolatedWorkerClient {
         hostPort.postMessage(wEv.data);
       };
       worker.onerror = function (wErr) {
+        var detail = (wErr && wErr.message) ? wErr.message : '';
+        if (!detail && wErr) {
+          detail = 'Native runtime worker error' + (wErr.lineno ? ' at line ' + wErr.lineno + ':' + (wErr.colno || 0) : '') + (wErr.type ? ' [' + wErr.type + ']' : '');
+        }
         hostPort.postMessage({
           kind: 'worker_error',
-          error: (wErr && wErr.message) ? wErr.message : 'Native runtime worker error'
+          error: detail || 'Native runtime worker error'
         });
       };
       hostPort.onmessage = function (pEv) {
