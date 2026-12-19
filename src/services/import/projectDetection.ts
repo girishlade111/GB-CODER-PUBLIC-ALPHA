@@ -43,6 +43,7 @@ export type FrameworkId =
   | 'python'
   | 'php'
   | 'wordpress'
+  | 'ruby'
   | 'jq'
   | 'express'
   | 'fastify'
@@ -259,6 +260,7 @@ export const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
   python: 'Python (Pyodide WASM)',
   php: 'PHP (WASM)',
   wordpress: 'WordPress Playground',
+  ruby: 'Ruby (WASM)',
   jq: 'jq (WASM JSON Processor)',
   express: 'Express / Node.js',
   fastify: 'Fastify',
@@ -520,6 +522,14 @@ export const FRAMEWORK_CAPABILITIES: Record<FrameworkId, FrameworkCapabilities> 
   },
   wordpress: {
     supportsSSR: true,
+    supportsAPI: true,
+    supportsHMR: false,
+    requiresBuildStep: false,
+    recommendedEditor: 'vscode',
+    defaultPort: 0,
+  },
+  ruby: {
+    supportsSSR: false,
     supportsAPI: true,
     supportsHMR: false,
     requiresBuildStep: false,
@@ -1010,6 +1020,20 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
   const isPhpProject = !hasContainerConfig && !isWordPress && hasPhpFiles;
 
   const isJqProject = !hasContainerConfig && lowerPaths.some((p) => p.endsWith('.jq'));
+
+  const hasRubyFiles = lowerPaths.some(
+    (p) => p.endsWith('.rb') || p === 'gemfile' || p.endsWith('/gemfile') || p === 'config.ru',
+  );
+  const gemfileEntry = entries.find((e) => {
+    const clean = (e.path || '').replace(/^\/+/, '').toLowerCase();
+    return clean === 'gemfile' || clean.endsWith('/gemfile');
+  });
+  const gemfileText = (gemfileEntry?.content || '').toLowerCase();
+  const hasNativeRubyFramework = /\b(?:rails|hanami|nokogiri|pg|mysql2|sqlite3|puma|unicorn|bootsnap)\b/.test(
+    gemfileText,
+  );
+  const isRubyProject =
+    !hasContainerConfig && !isWordPress && !isPhpProject && hasRubyFiles && !rootPackageEntry;
 
   const hasPythonFiles = lowerPaths.some((p) => p.endsWith('.py'));
   const pyReqEntry = entries.find((e) => {
@@ -1637,6 +1661,26 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
         'Laravel/Symfony Composer applications require local PHP CLI and vendor dependencies; opened in edit-only mode.',
       );
     }
+  } else if (isRubyProject) {
+    primaryFramework = 'ruby';
+    displayName = hasNativeRubyFramework ? 'Ruby (Native Gems / Server)' : 'Ruby (WASM)';
+    technologies.push('ruby');
+    confidence = 'high';
+    runtimeSupport = hasNativeRubyFramework ? 'unsupported' : 'experimental';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Ruby project detected',
+      detail: hasNativeRubyFramework
+        ? 'Rails/Hanami or native C-extension gems detected in Gemfile'
+        : 'Ruby 3.4 WASM runtime supported via @ruby/3.4-wasm-wasi@2.10.1',
+    });
+    if (hasNativeRubyFramework) {
+      warnings.push(
+        'Ruby on Rails, Hanami, or native C gems (nokogiri, pg, sqlite3, puma) cannot run in browser WASI. Pure-Ruby scripts and Rack handlers are supported.',
+      );
+    }
   } else if (isJqProject) {
     primaryFramework = 'jq';
     displayName = 'jq (WASM JSON Processor)';
@@ -1838,6 +1882,7 @@ export const detectProject = (entries: ManifestEntry[]): DetectionResult => {
     fw.primaryFramework === 'python' ||
     fw.primaryFramework === 'php' ||
     fw.primaryFramework === 'wordpress' ||
+    fw.primaryFramework === 'ruby' ||
     fw.primaryFramework === 'jq' ||
     fw.primaryFramework === 'webcontainer-api' ||
     fw.primaryFramework === 'express' ||

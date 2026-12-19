@@ -5,6 +5,7 @@ import {
   createUnsupportedRuntimeError,
 } from '../runtime/executionPolicy';
 import { type ProjectTrustLevel } from '../webcontainer/runtimeTrust';
+import type { PhpWorkerAdapter } from './adapters/phpWorkerAdapter';
 import type { PyodideWorkerAdapter, PythonPackageOperationResult } from './adapters/pyodideWorkerAdapter';
 import type {
   NativeDataFrameSummary,
@@ -14,6 +15,7 @@ import type {
   NativeRuntimeAdapter,
   NativeRuntimeId,
   NativeRuntimeSnapshot,
+  WordPressSnapshot,
 } from './types';
 
 export function detectNativeRuntimeFromFiles(
@@ -24,6 +26,7 @@ export function detectNativeRuntimeFromFiles(
   if (frameworkId === 'php') return 'php';
   if (frameworkId === 'python') return 'python';
   if (frameworkId === 'jq') return 'jq';
+  if (frameworkId === 'ruby') return 'ruby';
 
   const paths = (files || []).map((f) => (f.path || '').replace(/^\/+/, '').toLowerCase());
   if (paths.some((p) => /(^|\/)dockerfile$/i.test(p) || /docker-compose\.ya?ml$/i.test(p))) {
@@ -48,6 +51,9 @@ export function detectNativeRuntimeFromFiles(
   }
   if (paths.some((p) => p.endsWith('.py'))) {
     return 'python';
+  }
+  if (paths.some((p) => p.endsWith('.rb') || p.endsWith('/gemfile') || p === 'gemfile' || p === 'config.ru')) {
+    return 'ruby';
   }
   return null;
 }
@@ -81,6 +87,10 @@ async function createAdapterInstance(runtimeId: NativeRuntimeId): Promise<Native
     case 'jq': {
       const { JqWorkerAdapter } = await import('./adapters/jqWorkerAdapter');
       return new JqWorkerAdapter();
+    }
+    case 'ruby': {
+      const { RubyWorkerAdapter } = await import('./adapters/rubyWorkerAdapter');
+      return new RubyWorkerAdapter();
     }
     default: {
       throw createUnsupportedRuntimeError(String(runtimeId));
@@ -306,6 +316,26 @@ class NativeRuntimeManager {
     if (this.snapshot.runtimeId !== 'python' || !this.adapter) return null;
     const py = this.adapter as PyodideWorkerAdapter;
     return py.inspectDataset(path);
+  }
+
+  public async exportWordPressSnapshot(): Promise<WordPressSnapshot | null> {
+    if (this.snapshot.runtimeId !== 'wordpress' || !this.adapter) return null;
+    const wp = this.adapter as PhpWorkerAdapter;
+    return wp.exportWordPressSnapshot();
+  }
+
+  public async importWordPressSnapshot(
+    snapshot: WordPressSnapshot,
+  ): Promise<{ restored: boolean; byteLength: number; sha256: string } | null> {
+    if (this.snapshot.runtimeId !== 'wordpress' || !this.adapter) return null;
+    const wp = this.adapter as PhpWorkerAdapter;
+    return wp.importWordPressSnapshot(snapshot);
+  }
+
+  public async listWordPressExtensions() {
+    if (this.snapshot.runtimeId !== 'wordpress' || !this.adapter) return null;
+    const wp = this.adapter as PhpWorkerAdapter;
+    return wp.listWordPressExtensions();
   }
 
   public async execute(

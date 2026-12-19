@@ -520,3 +520,10 @@ export async function loadJqBridge(descriptor: RuntimeDescriptor): Promise<Runti
     return new JqWorkerAdapter();
   });
 }
+
+export async function loadRubyBridge(descriptor: RuntimeDescriptor): Promise<RuntimeAdapter> {
+  return createNativeRuntimeBridgeAdapter(descriptor, 'ruby', async () => {
+    const { RubyWorkerAdapter } = await import('../../nativeRuntime/adapters/rubyWorkerAdapter');
+    return new RubyWorkerAdapter();
+  });
+}

@@ -692,14 +692,15 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     id: 'ruby-wasm',
     name: 'Ruby.wasm',
     category: 'language-runtime',
-    version: 'unpinned',
+    version: '2.10.1',
     abi: 'wasi-preview1',
-    supportLevel: 'planned',
+    supportLevel: 'experimental',
     executionMode: EXECUTION_MODE,
     capabilities: emptyCapabilities({
-      engine: { execution: true, cancellation: true, multiFile: true },
-      language: { languages: ['ruby'], scripting: true },
-      tooling: { filesystem: true },
+      engine: { execution: true, persistentSession: true, cancellation: true, multiFile: true, stdin: true },
+      language: { languages: ['ruby'], repl: true, scripting: true, dynamicImport: false },
+      framework: { frameworks: ['rack-stdlib', 'ruby'], devServer: false, htmlPreview: true, interactiveForms: false, hmr: false },
+      tooling: { filesystem: true, networking: 'none' },
     }),
     browserRequirements: {
       secureContext: true,
@@ -707,6 +708,7 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       sharedArrayBuffer: false,
       webAssembly: true,
       webWorkers: true,
+      minBrowsers: ['Chromium', 'Firefox', 'Safari'],
     },
     resourceCost: {
       initialDownloadTier: 'large',
@@ -714,17 +716,41 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       coldStartTier: 'moderate',
     },
     isolation: 'opaque-iframe-worker',
-    assetIntegrity: { pinningStrategy: 'not-integrated', hashesVerified: false },
+    assetIntegrity: {
+      pinningStrategy: 'commit-pinned-sha256',
+      hashAlgorithm: 'sha256',
+      hashesVerified: true,
+      pinnedAssets: [
+        'https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.10.1/+esm',
+        'https://cdn.jsdelivr.net/npm/@bjorn3/browser_wasi_shim@0.4.2/+esm',
+        'ruby+stdlib.wasm@2.10.1 (bytes: 30635497, sha256: 4b814fc9d13505ea5b4c1f3bd3a7cc7ccca137f551196b9b21f0a7caf9cc5878)',
+      ],
+    },
     license: {
-      spdx: 'MIT (verify before pinning)',
-      commercialUseStatus: 'review-required',
-      redistributionStatus: 'review-required',
+      spdx: 'MIT',
+      commercialUseStatus: 'approved',
+      redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://github.com/ruby/ruby.wasm',
       reviewDate: REVIEW_DATE,
     },
-    evidence: { testedVersions: [], testedBrowsers: [], verificationMethod: 'none', evidenceRefs: [] },
-    constraints: [],
-    limitations: ['Not integrated in MR-01; native C gems and raw sockets unsupported.'],
+    evidence: {
+      testedVersions: ['2.10.1 (Ruby 3.4 + stdlib)'],
+      testedBrowsers: [],
+      verificationMethod: 'source-inspection',
+      evidenceRefs: ['src/services/nativeRuntime/adapters/rubyWorkerAdapter.ts'],
+    },
+    constraints: [
+      {
+        code: 'NO_RAW_SOCKETS',
+        severity: 'warning',
+        description: 'No native C-extension gems, Bundler network installs, Process.fork, or raw TCP/UDP sockets.',
+      },
+    ],
+    limitations: [
+      'Unsupported: native C gems (nokogiri, pg, mysql2, sqlite3, bcrypt, ffi, puma, bootsnap), Bundler network installs (CSP-blocked), POSIX forks, and full Rails/Hanami servers.',
+      'Pure-Ruby Rack call(env) handler dispatch runs locally without sockets.',
+    ],
+    adapterKey: 'ruby-wasm',
   },
   {
     id: 'dotnet-wasm',
@@ -1122,6 +1148,12 @@ export function createDefaultRuntimeRegistry(): UniversalRuntimeRegistry {
         registry.register(descriptor, async () => {
           const { loadJqBridge } = await import('./adapters/existingAdapters');
           return loadJqBridge(descriptor);
+        });
+        break;
+      case 'ruby-wasm':
+        registry.register(descriptor, async () => {
+          const { loadRubyBridge } = await import('./adapters/existingAdapters');
+          return loadRubyBridge(descriptor);
         });
         break;
       default:

@@ -14,6 +14,7 @@ import type {
   NativeLogEntry,
   NativeRuntimeAdapter,
   NativeRuntimeCapabilities,
+  WordPressSnapshot,
 } from '../types';
 import { IsolatedWorkerClient } from '../workerClient';
 
@@ -529,7 +530,55 @@ self.onmessage = async (event) => {
       if (!handler || !primaryPhp) throw new Error('PHP runtime not initialized.');
       const t0 = performance.now();
       const files = (payload && payload.files) || [];
-      writeWorkspaceFiles(primaryPhp, files);
+      if (files.length > 0) {
+        writeWorkspaceFiles(primaryPhp, files);
+      }
+      if (MODE === 'php' && payload && payload.mode === 'script') {
+        const rawEntry = String(payload.entryFile || 'index.php').trim().replace(/^\\/+/, '').replace(/^(?:\\.\\/)+/, '');
+        if (!rawEntry || /^[a-zA-Z]:/.test(rawEntry) || rawEntry.includes('..') || rawEntry.includes('\\0')) {
+          throw new Error('Unsafe PHP script path rejected: ' + rawEntry);
+        }
+        const relCwd = String(payload.cwd || '').trim().replace(/^\\/+/, '');
+        if (relCwd.includes('..') || relCwd.includes('\\0')) {
+          throw new Error('Unsafe PHP cwd rejected: ' + relCwd);
+        }
+        const absEntry = DOC_ROOT + '/' + rawEntry;
+        const absCwd = relCwd ? DOC_ROOT + '/' + relCwd : DOC_ROOT;
+        const cliArgs = Array.isArray(payload.args) ? payload.args.map(String) : [];
+        const stdinStr = String(payload.stdin || '');
+        const argvArr = [rawEntry, ...cliArgs];
+        const wrapper = [
+          '<?php',
+          '$__gb_cwd = ' + JSON.stringify(absCwd) + ';',
+          'if (is_dir($__gb_cwd)) chdir($__gb_cwd);',
+          '$argv = json_decode(' + JSON.stringify(JSON.stringify(argvArr)) + ', true);',
+          '$argc = count($argv);',
+          '$_SERVER["argv"] = $argv;',
+          '$_SERVER["argc"] = $argc;',
+          '$__gb_stdin = ' + JSON.stringify(stdinStr) + ';',
+          'if (!defined("GB_STDIN_DATA")) define("GB_STDIN_DATA", $__gb_stdin);',
+          'set_include_path(' + JSON.stringify(DOC_ROOT) + ' . PATH_SEPARATOR . get_include_path());',
+          'require ' + JSON.stringify(absEntry) + ';',
+        ].join('\\n');
+        const cliRes = await primaryPhp.run({ code: wrapper });
+        const durationMs = Math.round(performance.now() - t0);
+        const exitCode = Number(cliRes.exitCode ?? (cliRes.errors ? 1 : 0));
+        self.postMessage({
+          kind: 'response',
+          id,
+          ok: true,
+          result: {
+            statusCode: exitCode === 0 ? 200 : 500,
+            mimeType: 'text/plain; charset=utf-8',
+            currentPath: '/' + rawEntry,
+            text: String(cliRes.text || ''),
+            errors: String(cliRes.errors || ''),
+            exitCode,
+            durationMs,
+          },
+        });
+        return;
+      }
       const res = await handleRequestWithRedirects(payload || {});
       const durationMs = Math.round(performance.now() - t0);
       self.postMessage({
@@ -538,6 +587,81 @@ self.onmessage = async (event) => {
         ok: true,
         result: { ...res, durationMs },
       });
+      return;
+    }
+
+    if (method === 'wpExportSnapshot') {
+      if (MODE !== 'wordpress' || !primaryPhp) throw new Error('WordPress runtime not initialized.');
+      const dbPath = '/wordpress/wp-content/database/.ht.sqlite';
+      if (!primaryPhp.fileExists(dbPath)) {
+        throw new Error('WordPress SQLite database not found at ' + dbPath);
+      }
+      const bytes = primaryPhp.readFileAsBytes(dbPath);
+      const maxBytes = 12 * 1024 * 1024;
+      if (bytes.byteLength > maxBytes) {
+        throw new Error('WordPress SQLite snapshot exceeds 12 MB export limit.');
+      }
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.byteLength; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      const sqliteBase64 = btoa(binary);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      const metaRes = await primaryPhp.run({
+        code: "<?php define('WP_USE_THEMES', false); require_once '/wordpress/wp-load.php'; echo json_encode(['siteTitle'=>get_option('blogname'),'activeTheme'=>get_stylesheet(),'activePlugins'=>get_option('active_plugins',[])]);",
+      });
+      let meta = {};
+      try { meta = JSON.parse(String(metaRes.text || '{}')); } catch {}
+      self.postMessage({
+        kind: 'response',
+        id,
+        ok: true,
+        result: {
+          version: '1',
+          createdAt: Date.now(),
+          siteTitle: meta.siteTitle || undefined,
+          activeTheme: meta.activeTheme || undefined,
+          activePlugins: Array.isArray(meta.activePlugins) ? meta.activePlugins : [],
+          sqliteBase64,
+          byteLength: bytes.byteLength,
+          sha256,
+        },
+      });
+      return;
+    }
+
+    if (method === 'wpImportSnapshot') {
+      if (MODE !== 'wordpress' || !primaryPhp) throw new Error('WordPress runtime not initialized.');
+      const snap = payload && payload.snapshot;
+      if (!snap || typeof snap.sqliteBase64 !== 'string' || !snap.sqliteBase64.length) {
+        throw new Error('Invalid WordPress snapshot payload.');
+      }
+      const binary = atob(snap.sqliteBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      if (bytes.byteLength > 12 * 1024 * 1024) {
+        throw new Error('WordPress snapshot exceeds 12 MB import limit.');
+      }
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const actualSha = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      if (snap.sha256 && actualSha !== snap.sha256) {
+        throw new Error('WordPress snapshot SHA-256 mismatch; import aborted.');
+      }
+      primaryPhp.mkdirTree('/wordpress/wp-content/database');
+      primaryPhp.writeFile('/wordpress/wp-content/database/.ht.sqlite', bytes);
+      self.postMessage({ kind: 'response', id, ok: true, result: { restored: true, byteLength: bytes.byteLength, sha256: actualSha } });
+      return;
+    }
+
+    if (method === 'wpListExtensions') {
+      if (MODE !== 'wordpress' || !primaryPhp) throw new Error('WordPress runtime not initialized.');
+      const infoRes = await primaryPhp.run({
+        code: "<?php define('WP_USE_THEMES', false); require_once '/wordpress/wp-load.php'; require_once ABSPATH . 'wp-admin/includes/plugin.php'; echo json_encode(['plugins'=>array_keys(get_plugins()),'activePlugins'=>get_option('active_plugins',[]),'themes'=>array_keys(wp_get_themes()),'activeTheme'=>get_stylesheet()]);",
+      });
+      const parsed = JSON.parse(String(infoRes.text || '{}'));
+      self.postMessage({ kind: 'response', id, ok: true, result: parsed });
       return;
     }
 
@@ -604,6 +728,34 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
     await this.client.call('syncFiles', { files: sanitizeWorkspaceFiles(files) }, 15_000);
   }
 
+  public async exportWordPressSnapshot(): Promise<WordPressSnapshot> {
+    if (this.id !== 'wordpress') {
+      throw new Error('exportWordPressSnapshot is only supported in wordpress mode.');
+    }
+    return this.client.call<WordPressSnapshot>('wpExportSnapshot', {}, 30_000);
+  }
+
+  public async importWordPressSnapshot(
+    snapshot: WordPressSnapshot,
+  ): Promise<{ restored: boolean; byteLength: number; sha256: string }> {
+    if (this.id !== 'wordpress') {
+      throw new Error('importWordPressSnapshot is only supported in wordpress mode.');
+    }
+    return this.client.call('wpImportSnapshot', { snapshot }, 30_000);
+  }
+
+  public async listWordPressExtensions(): Promise<{
+    plugins: string[];
+    activePlugins: string[];
+    themes: string[];
+    activeTheme: string;
+  }> {
+    if (this.id !== 'wordpress') {
+      throw new Error('listWordPressExtensions is only supported in wordpress mode.');
+    }
+    return this.client.call('wpListExtensions', {}, 15_000);
+  }
+
   public async execute(
     request: NativeExecutionRequest,
     onLog: (entry: NativeLogEntry) => void,
@@ -627,10 +779,16 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
         html?: string;
         text: string;
         errors?: string;
+        exitCode?: number;
         durationMs: number;
       }>(
         'execute',
         {
+          mode: request.mode,
+          entryFile: request.entryFile,
+          args: request.args,
+          stdin: request.stdin,
+          cwd: request.cwd,
           requestPath,
           method,
           body: request.body ?? '',
@@ -643,7 +801,8 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
 
       const errClamped = clampNativeOutput(res.errors || '');
       const textClamped = clampNativeOutput(res.text || '');
-      const ok = res.statusCode < 500;
+      const exitCode = res.exitCode !== undefined ? res.exitCode : (res.statusCode < 500 ? 0 : 1);
+      const ok = exitCode === 0;
       if (errClamped.text) {
         onLog({ level: 'warn', message: errClamped.text });
       }
@@ -656,7 +815,7 @@ export class PhpWorkerAdapter implements NativeRuntimeAdapter {
         ok,
         stdout: textClamped.text,
         stderr: errClamped.text,
-        exitCode: ok ? 0 : 1,
+        exitCode,
         html: res.html,
         statusCode: res.statusCode,
         currentPath: res.currentPath,

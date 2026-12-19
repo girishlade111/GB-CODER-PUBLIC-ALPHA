@@ -776,6 +776,189 @@ Runs natively in Pyodide 0.27.8 via in-process ASGI 3.0 async dispatch (zero soc
 Note: FastAPI/Uvicorn require PyPI wheels (blocked by sandbox CSP) and cannot bind raw TCP sockets in browser WASM.
 `,
   },
+  'php-mvc-starter': {
+    'composer.json': JSON.stringify(
+      {
+        name: 'gb-coder/php-mvc-starter',
+        description: 'Pure-PHP 8.3 PSR-4 MVC starter with routing, sessions, and PDO SQLite',
+        require: { php: '^8.3' },
+        autoload: { 'psr-4': { 'App\\\\': 'src/' } },
+      },
+      null,
+      2,
+    ),
+    'src/Database.php': `<?php
+namespace App;
+
+use PDO;
+
+class Database {
+    private PDO $pdo;
+
+    public function __construct(string $path = '/www/app.sqlite') {
+        $this->pdo = new PDO('sqlite:' . $path);
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)');
+    }
+
+    public function all(): array {
+        return $this->pdo->query('SELECT id, title FROM notes ORDER BY id DESC')->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function add(string $title): void {
+        $stmt = $this->pdo->prepare('INSERT INTO notes (title) VALUES (:t)');
+        $stmt->execute([':t' => $title]);
+    }
+}
+`,
+    'src/Router.php': `<?php
+namespace App;
+
+class Router {
+    public static function autoload(string $class): void {
+        if (str_starts_with($class, 'App\\\\')) {
+            $rel = str_replace('\\\\', '/', substr($class, 4));
+            $file = __DIR__ . '/' . $rel . '.php';
+            if (is_file($file)) require_once $file;
+        }
+    }
+}
+`,
+    'index.php': `<?php
+require_once __DIR__ . '/src/Router.php';
+spl_autoload_register([\\App\\Router::class, 'autoload']);
+session_start();
+
+$db = new \\App\\Database();
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+if ($path === '/api/health') {
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => true, 'php' => PHP_VERSION, 'notes' => count($db->all())]);
+    exit;
+}
+
+if ($method === 'POST' && $path === '/notes') {
+    $title = trim((string)($_POST['title'] ?? ''));
+    if ($title !== '') {
+        $db->add($title);
+        $_SESSION['flash'] = 'Saved: ' . $title;
+    }
+}
+
+$notes = $db->all();
+$flash = $_SESSION['flash'] ?? '';
+header('Content-Type: text/html; charset=utf-8');
+?>
+<!doctype html>
+<html>
+<body>
+  <h1>PHP 8.3 MVC Starter</h1>
+  <?php if ($flash): ?><p data-flash="1"><?= htmlspecialchars($flash) ?></p><?php endif; ?>
+  <form method="POST" action="/notes">
+    <input name="title" placeholder="New note" />
+    <button type="submit">Add</button>
+  </form>
+  <ul>
+    <?php foreach ($notes as $n): ?>
+      <li><?= htmlspecialchars($n['title']) ?></li>
+    <?php endforeach; ?>
+  </ul>
+</body>
+</html>
+`,
+    'cli.php': `<?php
+$input = defined('GB_STDIN_DATA') ? trim((string)GB_STDIN_DATA) : '';
+echo json_encode(['argv' => array_slice($argv ?? [], 1), 'stdin' => $input, 'cwd' => getcwd()]);
+`,
+  },
+  'wordpress-theme-plugin-starter': {
+    'blueprint.json': JSON.stringify(
+      {
+        siteTitle: 'GB Coder WP Site',
+        activatePlugin: 'gb-demo/gb-demo.php',
+        activateTheme: 'gb-theme',
+      },
+      null,
+      2,
+    ),
+    'wp-content/plugins/gb-demo/gb-demo.php': `<?php
+/**
+ * Plugin Name: GB Demo Plugin
+ * Version: 1.0.0
+ * Description: Local WordPress Playground demo plugin.
+ */
+add_filter('the_content', function ($content) {
+    return $content . '<p data-gb-plugin="1">GB Demo Plugin Active</p>';
+});
+`,
+    'wp-content/themes/gb-theme/style.css': `/*
+Theme Name: GB Theme
+Version: 1.0.0
+*/
+body { font-family: system-ui, sans-serif; padding: 2rem; }
+`,
+    'wp-content/themes/gb-theme/index.php': `<?php
+?><!doctype html>
+<html>
+<head><meta charset="utf-8"><title><?php bloginfo('name'); ?></title><?php wp_head(); ?></head>
+<body>
+  <h1><?php bloginfo('name'); ?></h1>
+  <p data-gb-theme="1">Custom Theme Ready</p>
+  <?php wp_footer(); ?>
+</body>
+</html>
+`,
+  },
+  'ruby-starter': {
+    'Gemfile': `source 'https://rubygems.org'
+ruby '3.4'
+# Pure-Ruby vendored libraries live under vendor/*/lib
+`,
+    'lib/greeter.rb': `module Greeter
+  def self.greet(name)
+    "hello:#{name}"
+  end
+end
+`,
+    'vendor/mini_slug/lib/mini_slug.rb': `module MiniSlug
+  def self.slugify(text)
+    text.to_s.downcase.gsub(/[^a-z0-9]+/, '-').gsub(/^-|-$/, '')
+  end
+end
+`,
+    'main.rb': `require 'json'
+require 'greeter'
+require 'mini_slug'
+
+input = $stdin.read.to_s.strip
+puts JSON.generate({
+  ruby: RUBY_VERSION,
+  greet: Greeter.greet(ARGV[0] || 'world'),
+  slug: MiniSlug.slugify(input.empty? ? 'Ruby WASM Demo' : input),
+  cwd: Dir.pwd,
+})
+`,
+  },
+  'ruby-rack-starter': {
+    'app.rb': `require 'json'
+
+APP = lambda do |env|
+  path = env['PATH_INFO'] || '/'
+  method = env['REQUEST_METHOD'] || 'GET'
+  if path == '/api/health'
+    body = JSON.generate({ ok: true, mode: 'rack', method: method, ruby: RUBY_VERSION })
+    return [200, { 'content-type' => 'application/json' }, [body]]
+  end
+  html = "<!doctype html><html><body><h1>Ruby Rack Handler</h1><p>#{method} #{path}</p></body></html>"
+  [200, { 'content-type' => 'text/html; charset=utf-8' }, [html]]
+end
+`,
+    'config.ru': `require_relative 'app'
+run APP
+`,
+  },
 };
 
 export function getBuiltinStarterPayload(templateId: string): TemplatePayload | null {

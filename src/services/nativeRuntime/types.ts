@@ -1,6 +1,6 @@
 import type { ProjectFile } from '../../types/files';
 
-export type NativeRuntimeId = 'python' | 'php' | 'wordpress' | 'jq';
+export type NativeRuntimeId = 'python' | 'php' | 'wordpress' | 'jq' | 'ruby';
 
 export type NativeRuntimeStatus =
   | 'idle'
@@ -36,7 +36,7 @@ export interface NativeExecutionRequest {
   args?: string[];
   stdin?: string;
   cwd?: string;
-  mode?: 'script' | 'repl' | 'cell' | 'pytest' | 'wsgi' | 'asgi';
+  mode?: 'script' | 'repl' | 'cell' | 'pytest' | 'wsgi' | 'asgi' | 'rack';
   code?: string;
   pytestArgs?: string[];
   env?: Record<string, string>;
@@ -95,6 +95,17 @@ export interface NativeExecutionResult {
   pytestSummary?: NativePytestSummary;
   packagesLoaded?: string[];
   cellExpressionResult?: string;
+}
+
+export interface WordPressSnapshot {
+  version: '1';
+  createdAt: number;
+  siteTitle?: string;
+  activeTheme?: string;
+  activePlugins: string[];
+  sqliteBase64: string;
+  byteLength: number;
+  sha256: string;
 }
 
 export interface NativeRuntimeSnapshot {
