@@ -297,7 +297,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['Optional native Rollup binary warnings fall back to pure JS/WASM in WebContainer.'],
     knownLimitations: ['Fastest baseline bundler inside WebContainer.'],
     templateRef: 'vite-ts-starter',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
 
   // Backend Frameworks
@@ -335,7 +335,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['Bind to host 0.0.0.0 or 127.0.0.1 for WebContainer port forwarding.'],
     knownLimitations: ['Loopback virtual HTTP only; no raw cluster/OS socket tuning.'],
     templateRef: 'fastify-starter',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'nestjs',
@@ -371,7 +371,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['Edge-only Cloudflare Workers / Deno exports need @hono/node-server for WebContainer HTTP.'],
     knownLimitations: ['Pure Web Standards fetch handler works with zero native dependencies.'],
     templateRef: 'hono-starter',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'koa',
