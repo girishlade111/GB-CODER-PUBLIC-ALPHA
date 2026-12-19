@@ -9,3 +9,7 @@ export * from './compatibilityEvaluator';
 export * from './deterministicRanker';
 export * from './runtimePreferences';
 export * from './runtimeResolver';
+export * from './runtimeCacheManager';
+export * from './runtimeInstaller';
+export * from './runtimeScheduler';
+export * from './runtimeSupervisor';
