@@ -94,6 +94,16 @@ interface DuckDbModule {
 
 function normalizeDuckValue(v: unknown): unknown {
   if (typeof v === 'bigint') return Number.isSafeInteger(Number(v)) ? Number(v) : v.toString();
+  if (v instanceof Uint32Array && v.length === 4) {
+    // Arrow 128-bit little-endian integer (e.g. DuckDB SUM(BIGINT) / HUGEINT)
+    const big =
+      BigInt(v[0]) |
+      (BigInt(v[1]) << 32n) |
+      (BigInt(v[2]) << 64n) |
+      (BigInt.asIntN(32, BigInt(v[3])) << 96n);
+    const asNum = Number(big);
+    return Number.isSafeInteger(asNum) ? asNum : big.toString();
+  }
   if (v instanceof Uint8Array) return Array.from(v);
   return v;
 }
