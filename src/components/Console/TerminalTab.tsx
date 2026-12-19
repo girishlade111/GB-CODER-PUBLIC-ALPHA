@@ -18,6 +18,11 @@ import {
   terminalSessionManager,
 } from '../../services/webcontainer/terminalSessionManager';
 import { runtimeTrustRegistry } from '../../services/webcontainer/runtimeTrust';
+import { defaultRuntimeSupervisor } from '../../services/runtime/runtimeSupervisor';
+import {
+  defaultTerminalRouter,
+  inferTerminalModeForEngine,
+} from '../../services/runtime/terminalRouter';
 
 export type TerminalExecutionMode = 'webcontainer' | 'local';
 
@@ -154,9 +159,13 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   const historyIndexRef = useRef(-1);
 
   const [termReady, setTermReady] = useState(false);
+  const [bootingRuntime, setBootingRuntime] = useState(false);
+  const [runtimeBootError, setRuntimeBootError] = useState<string | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
   const isStartingShellRef = useRef(false);
+  const idleNoticeShownRef = useRef(false);
+  const supervisorSessionIdRef = useRef<string | null>(null);
   const isWebContainerSupported = webcontainerService.isSupported();
   const fit = useCallback(() => {
     try {
@@ -242,22 +251,41 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     }
   }, [projectId, (project as unknown as { id?: string }).id]);
 
-  /** Spawns or connects initial WebContainer interactive PTY shell without auto-running commands */
-  const initWebContainerSession = useCallback(async () => {
-    const effectiveId = projectId || (projectRef.current as unknown as { id?: string }).id;
+  /**
+   * Authorizes and boots WebContainer lazily via RuntimeSupervisor, then binds the
+   * resulting interactive PTY session into TerminalRouter. Never called merely
+   * by opening the IDE or Terminal tab without explicit execution intent.
+   */
+  const initWebContainerSession = useCallback(async (
+    intent: 'terminal' | 'auto-start' = 'terminal',
+    pendingCommand?: string,
+  ) => {
+    const currentProj = projectRef.current;
+    const effectiveId = projectId || (currentProj as unknown as { id?: string }).id || 'workspace';
     if (!runtimeTrustRegistry.canExecute(effectiveId).allowed) return;
     if (!isWebContainerSupported || isStartingShellRef.current) return;
     isStartingShellRef.current = true;
+    setBootingRuntime(true);
+    setRuntimeBootError(null);
 
     try {
+      // Route lifecycle, trust, and licensing checks through RuntimeSupervisor.
+      const managed = await defaultRuntimeSupervisor.start({
+        projectId: effectiveId,
+        targetId: 'terminal',
+        engineId: 'webcontainer',
+        files: autoStartProject ? currentProj.files : [],
+        intent,
+        experimentalConfirmed: true,
+      });
+      supervisorSessionIdRef.current = managed.sessionId;
+
       const container = await webcontainerService.boot();
-      const currentProj = projectRef.current;
-      const effectiveProjectId = projectId || (currentProj as unknown as { id?: string }).id;
 
       // Only attach and mount if running standalone with autoStartProject=true
       if (autoStartProject) {
-        if (effectiveProjectId) {
-          webcontainerService.attachProject(effectiveProjectId);
+        if (effectiveId) {
+          webcontainerService.attachProject(effectiveId);
         }
 
         if (currentProj.files.length > 0) {
@@ -265,7 +293,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
             currentProj.files,
             currentProj.dependencies,
             currentProj.projectType,
-            effectiveProjectId,
+            effectiveId,
             webcontainerService.getSessionEpoch(),
           );
         }
@@ -276,9 +304,27 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         title: 'Terminal 1',
         cols: termRef.current?.cols || 80,
         rows: termRef.current?.rows || 24,
-        projectId: effectiveProjectId,
+        projectId: effectiveId,
         epoch: webcontainerService.getSessionEpoch(),
       });
+
+      // Register PTY session with TerminalRouter for explicit routing & interrupts
+      defaultTerminalRouter.registerSession({
+        sessionId: session.id,
+        projectId: effectiveId,
+        engineId: 'webcontainer',
+        label: session.title || 'Terminal 1',
+        mode: inferTerminalModeForEngine('webcontainer'),
+        supportsStdin: true,
+        supportsInterrupt: true,
+        sendInput: (input) => {
+          terminalSessionManager.writeToSession(session.id, input);
+        },
+        interrupt: () => {
+          terminalSessionManager.writeToSession(session.id, '\x03');
+        },
+      });
+      defaultTerminalRouter.selectSession(session.id);
 
       terminalSessionManager.setActiveSessionId(session.id);
       const currentStage = webcontainerService.getState().startupStage;
@@ -286,12 +332,21 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       if (currentStage === 'idle' || currentStage === 'booting') {
         webcontainerService.setStartupStage('runtime_ready');
       }
+      idleNoticeShownRef.current = false;
+
+      if (pendingCommand && pendingCommand.trim()) {
+        await defaultTerminalRouter.sendInput(session.id, `${pendingCommand.trim()}\r`);
+      }
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setRuntimeBootError(msg);
+      termRef.current?.write(`\r\n${ANSI.red}[Runtime] ${msg}${ANSI.reset}\r\n`);
       console.error('[TerminalTab] Session init failed:', err);
     } finally {
       isStartingShellRef.current = false;
+      setBootingRuntime(false);
     }
-  }, [isWebContainerSupported, projectId]);
+  }, [autoStartProject, isWebContainerSupported, projectId]);
 
   // Stable data handler ref to avoid tearing down xterm on render
   const onDataHandlerRef = useRef<(data: string) => void>();
@@ -300,8 +355,71 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       if (mode === 'webcontainer') {
         const activeId = terminalSessionManager.getActiveSessionId();
         if (activeId) {
-          terminalSessionManager.writeToSession(activeId, data);
+          const routed = defaultTerminalRouter.listSessions().some((s) => s.sessionId === activeId);
+          if (routed) {
+            if (data === '\u0003') {
+              void defaultTerminalRouter.interrupt(activeId, 'Ctrl+C');
+            } else {
+              void defaultTerminalRouter.sendInput(activeId, data);
+            }
+          } else {
+            terminalSessionManager.writeToSession(activeId, data);
+          }
+          return;
         }
+
+        // Lazy WebContainer mode: buffer command until Enter, then boot via RuntimeSupervisor
+        const term = termRef.current;
+        if (!term) return;
+        if (data === '\u0003') {
+          lineRef.current = '';
+          cursorRef.current = 0;
+          term.write('^C');
+          writePrompt(term);
+          return;
+        }
+        if (data === '\r') {
+          const cmd = lineRef.current;
+          lineRef.current = '';
+          cursorRef.current = 0;
+          term.write('\r\n');
+          const trimmed = cmd.trim();
+          if (!trimmed) {
+            writePrompt(term);
+            return;
+          }
+          const trustCheck = runtimeTrustRegistry.canExecute(effectiveProjectId);
+          if (!trustCheck.allowed) {
+            term.write(`${ANSI.yellow}${trustCheck.reason || 'Terminal blocked until repository is trusted.'}${ANSI.reset}\r\n`);
+            writePrompt(term);
+            return;
+          }
+          term.write(`${ANSI.gray}Starting WebContainer via RuntimeSupervisor for: ${trimmed}${ANSI.reset}\r\n`);
+          void initWebContainerSession('terminal', trimmed);
+          return;
+        }
+        if (data === '\u007f') {
+          if (cursorRef.current === 0) return;
+          lineRef.current =
+            lineRef.current.slice(0, cursorRef.current - 1) +
+            lineRef.current.slice(cursorRef.current);
+          cursorRef.current -= 1;
+          redrawLine(term);
+          return;
+        }
+        let printable = '';
+        for (const character of data) {
+          const code = character.codePointAt(0) ?? 0;
+          if (code >= 0x20 && code !== 0x7f) printable += character;
+        }
+        if (!printable) return;
+        lineRef.current =
+          lineRef.current.slice(0, cursorRef.current) +
+          printable +
+          lineRef.current.slice(cursorRef.current);
+        cursorRef.current += printable.length;
+        if (cursorRef.current === lineRef.current.length) term.write(printable);
+        else redrawLine(term);
         return;
       }
 
@@ -362,7 +480,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       if (cursorRef.current === lineRef.current.length) term.write(printable);
       else redrawLine(term);
     };
-  }, [mode, redrawLine, submitLocal, writePrompt]);
+  }, [mode, effectiveProjectId, initWebContainerSession, redrawLine, submitLocal, writePrompt]);
 
   // Primary XTerm setup: only opens when component is active and mounted
   useEffect(() => {
@@ -575,7 +693,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     };
   }, [splitSessionId, isActive]);
 
-  // Mode change effect: boot WebContainer or local prompt
+  // Mode change effect: NEVER eagerly boot WebContainer on IDE/terminal open.
+  // Only boot automatically when autoStartProject=true is explicitly passed.
   useEffect(() => {
     const term = termRef.current;
     if (!term || !termReady) return;
@@ -585,13 +704,26 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     }
 
     if (mode === 'webcontainer') {
-      if (webcontainerService.isSupported()) {
-        void initWebContainerSession();
-      } else {
+      if (!webcontainerService.isSupported()) {
         term.write(
           `\r\n${ANSI.yellow}WebContainers require Cross-Origin Isolation headers. Falling back to Local mode.${ANSI.reset}\r\n`,
         );
         setMode('local');
+        return;
+      }
+      if (autoStartProject) {
+        void initWebContainerSession('auto-start');
+      } else if (!terminalSessionManager.getActiveSessionId() && !idleNoticeShownRef.current) {
+        idleNoticeShownRef.current = true;
+        term.write(
+          [
+            '',
+            `${ANSI.bold}GB Coder Terminal${ANSI.reset} ${ANSI.gray}— Runtime Idle (Lazy Activation)${ANSI.reset}`,
+            `${ANSI.gray}No engine booted. Enter a command or click ${ANSI.brightCyan}Start WebContainer${ANSI.reset}${ANSI.gray} to authorize boot.${ANSI.reset}`,
+            '',
+          ].join('\r\n'),
+        );
+        term.write(PROMPT);
       }
     } else if (mode === 'local') {
       term.write(
@@ -604,7 +736,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       );
       term.write(PROMPT);
     }
-  }, [mode, termReady, isExecutionAllowed, initWebContainerSession]);
+  }, [mode, termReady, isExecutionAllowed, autoStartProject, initWebContainerSession]);
 
   // Refit when tab becomes active
   useEffect(() => {
@@ -616,16 +748,57 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     return () => cancelAnimationFrame(frame);
   }, [isActive, fit]);
 
+  const registerRouterSession = useCallback(
+    (session: { id: string; title?: string }, projId: string) => {
+      defaultTerminalRouter.registerSession({
+        sessionId: session.id,
+        projectId: projId,
+        engineId: 'webcontainer',
+        label: session.title || 'Terminal',
+        mode: inferTerminalModeForEngine('webcontainer'),
+        supportsStdin: true,
+        supportsInterrupt: true,
+        sendInput: (input) => {
+          terminalSessionManager.writeToSession(session.id, input);
+        },
+        interrupt: () => {
+          terminalSessionManager.writeToSession(session.id, '\x03');
+        },
+      });
+    },
+    [],
+  );
+
+  const ensureSupervisedWebContainer = useCallback(async () => {
+    const currentProj = projectRef.current;
+    const effectiveId = projectId || (currentProj as unknown as { id?: string }).id || 'workspace';
+    await defaultRuntimeSupervisor.start({
+      projectId: effectiveId,
+      targetId: 'terminal',
+      engineId: 'webcontainer',
+      files: [],
+      intent: 'terminal',
+      experimentalConfirmed: true,
+    });
+    const container = await webcontainerService.boot();
+    return { container, effectiveId };
+  }, [projectId]);
+
   const handleNewTerminal = async () => {
     if (!isExecutionAllowed) return;
     try {
-      const container = await webcontainerService.boot();
+      const { container, effectiveId } = await ensureSupervisedWebContainer();
       const newSession = await terminalSessionManager.createSession(container, {
         cols: termRef.current?.cols || 80,
         rows: termRef.current?.rows || 24,
+        projectId: effectiveId,
       });
+      registerRouterSession(newSession, effectiveId);
+      defaultTerminalRouter.selectSession(newSession.id);
       terminalSessionManager.setActiveSessionId(newSession.id);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setRuntimeBootError(msg);
       console.error('[TerminalTab] Failed to create terminal session:', err);
     }
   };
@@ -636,17 +809,21 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       terminalSessionManager.setSplitSessionId(null);
     } else {
       try {
-        const container = await webcontainerService.boot();
+        const { container, effectiveId } = await ensureSupervisedWebContainer();
         const otherSessions = sessions.filter((s) => s.id !== activeSessionId);
         if (otherSessions.length > 0) {
           terminalSessionManager.setSplitSessionId(otherSessions[0].id);
         } else {
           const split = await terminalSessionManager.createSession(container, {
             title: `Terminal ${sessions.length + 1} (Split)`,
+            projectId: effectiveId,
           });
+          registerRouterSession(split, effectiveId);
           terminalSessionManager.setSplitSessionId(split.id);
         }
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setRuntimeBootError(msg);
         console.error('[TerminalTab] Failed to toggle split terminal:', err);
       }
     }
@@ -707,6 +884,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
                   <span
                     onClick={(e) => {
                       e.stopPropagation();
+                      defaultTerminalRouter.unregisterSession(s.id);
                       terminalSessionManager.closeSession(s.id);
                     }}
                     className="ml-0.5 hover:text-[#f14c4c] rounded p-0.5"
@@ -722,6 +900,28 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
               <Codicon name="terminal" className="text-[12px]" />
               <span>1: bash</span>
             </div>
+          )}
+          {mode === 'webcontainer' && sessions.length === 0 && (
+            <button
+              type="button"
+              onClick={() => void initWebContainerSession('terminal')}
+              disabled={!isExecutionAllowed || bootingRuntime}
+              className="flex items-center gap-1 px-2 py-0.5 rounded-[2px] font-sans text-[11px] bg-[#0e639c] text-white hover:bg-[#1177bb] disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
+              title="Authorize and boot WebContainer runtime"
+              data-testid="terminal-start-runtime-btn"
+            >
+              <Codicon name={bootingRuntime ? 'loading' : 'play'} className="text-[11px]" />
+              <span>{bootingRuntime ? 'Starting...' : 'Start WebContainer'}</span>
+            </button>
+          )}
+          {runtimeBootError && (
+            <span
+              className="ml-1 truncate max-w-[240px] text-[10px] text-[#f48771]"
+              title={runtimeBootError}
+              data-testid="terminal-runtime-error"
+            >
+              {runtimeBootError}
+            </span>
           )}
         </div>
 
@@ -766,7 +966,10 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           {activeSessionId && sessions.length > 1 && (
             <button
               type="button"
-              onClick={() => terminalSessionManager.closeSession(activeSessionId)}
+              onClick={() => {
+                defaultTerminalRouter.unregisterSession(activeSessionId);
+                terminalSessionManager.closeSession(activeSessionId);
+              }}
               className="flex h-5 w-5 items-center justify-center rounded text-[#999999] hover:text-[#f14c4c] hover:bg-white/10 transition-colors"
               title="Kill Terminal"
             >
