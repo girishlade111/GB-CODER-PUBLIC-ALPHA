@@ -463,6 +463,12 @@ async function main() {
       document.querySelector('[data-testid="vscode-tab"][aria-selected="true"]')?.getAttribute('data-path') || null,
     ) || testFile;
 
+    page.on('console', (msg) => {
+      const txt = msg.text();
+      if (txt.includes('WebContainerWatcher') || txt.includes('conflict') || txt.includes('Conflict')) {
+        console.log(`  [PAGE ${msg.type().toUpperCase()}] ${txt}`);
+      }
+    });
     // Make active editor dirty immediately before external VFS write (so autosave does not clear dirty state first)
     await page.locator('.monaco-editor .view-lines').first().click();
     await page.keyboard.press('PageDown');
@@ -472,13 +478,14 @@ async function main() {
     const postWriteInfo = await page.evaluate(async ({ file }) => {
       const container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
       if (!container) throw new Error('WebContainer did not boot after explicit activation');
+      const dirtyBefore = document.querySelectorAll('[data-testid="tab-dirty-dot"]').length;
       const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
       if (dir) await container.fs.mkdir(dir, { recursive: true });
-      const proc = await container.spawn('sh', ['-c', `echo "export const externalConflict = ${Date.now()};" > ${file}`]);
-      await proc.exit;
+      const content = `export const externalConflict = ${Date.now()};\n`;
+      await container.fs.writeFile(file, content, 'utf-8');
+      const dirtyAfter = document.querySelectorAll('[data-testid="tab-dirty-dot"]').length;
       const disk = await container.fs.readFile(file, 'utf-8');
-      const dirtyNow = document.querySelectorAll('[data-testid="tab-dirty-dot"]').length;
-      return { file, disk: disk.slice(0, 80), dirtyNow };
+      return { file, dirtyBefore, dirtyAfter, disk: disk.slice(0, 80) };
     }, { file: activeConflictFile });
     console.log('  [S30] External write complete:', JSON.stringify(postWriteInfo));
     await page.waitForSelector('[data-testid="conflict-banner"]', { timeout: 10000 });
