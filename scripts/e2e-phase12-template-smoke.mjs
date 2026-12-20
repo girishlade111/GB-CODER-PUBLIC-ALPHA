@@ -96,17 +96,17 @@ async function run() {
     // 1. Dashboard Home quick-start starters
     await page.goto(`${BASE}/app/`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('home-starter-react').waitFor({ state: 'visible', timeout: 25000 });
-    await page.getByTestId('home-starter-nextjs-genuine-starter').waitFor({ state: 'visible', timeout: 10000 });
+    await page.getByTestId('home-starter-express-starter').waitFor({ state: 'visible', timeout: 10000 });
 
-    // 2. Navigate to Templates View & verify empty categories remain hidden
+    // 2. Navigate to Templates View & verify current populated categories + starters
     await page.goto(`${BASE}/app/templates`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('templates-view').waitFor({ state: 'visible', timeout: 20000 });
     await page.getByTestId('starter-card-react').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByTestId('starter-card-nextjs-genuine-starter').waitFor({ state: 'visible', timeout: 15000 });
     await page.getByTestId('website-template-card-saas-dashboard').waitFor({ state: 'visible', timeout: 15000 });
 
     const templatesText = await page.getByTestId('templates-view').innerText();
-    assert.ok(!templatesText.includes('Mobile/VR'), 'Empty Mobile/VR category must stay hidden');
-    assert.ok(!templatesText.includes('Native Languages'), 'Empty Native Languages category must stay hidden');
+    assert.ok(templatesText.includes('Native Languages'), 'Populated Native Languages category must be visible');
 
     // 3. Open Live Preview Gallery (TemplateSelectorModal) & create project from lazy website template
     await page.getByTestId('templates-open-gallery-btn').click();

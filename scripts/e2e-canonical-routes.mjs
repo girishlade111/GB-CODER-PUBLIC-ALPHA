@@ -472,16 +472,19 @@ try {
       assert.equal(sawInstall, false, 'manifest-less canonical URL stays idle');
       record('ROUTE-21', 'PASS', 'no npm startup without eligible loaded project');
       await page.goto(`${APP}/projects/rt-npm/ide`, { waitUntil: 'domcontentloaded', timeout: 45000 });
-      await page.locator('.xterm-rows').first().waitFor({ timeout: 90000 });
-      // Budget matches the baseline suite: under machine load the WebContainer
-      // boot (large asset fetch) can take well over a minute before dispatch.
-      let dispatched = false;
-      for (let i = 0; i < 40; i++) {
-        await page.waitForTimeout(3000);
-        if (/\[GB Coder\] Running npm install|Installing dependencies/.test(await termText(page))) { dispatched = true; break; }
+      await page.locator('[data-testid="vscode-mode"]').waitFor({ timeout: 90000 });
+      await page.locator('.xterm-rows, [data-testid="terminal-start-runtime-btn"]').first().waitFor({ timeout: 90000 });
+      // MR-00/MR-06 lazy-boot policy: passive navigation must NEVER auto-run npm install
+      let autoDispatched = false;
+      for (let i = 0; i < 4; i++) {
+        await page.waitForTimeout(2000);
+        if (/\[GB Coder\] Running npm install|Installing dependencies/.test(await termText(page))) {
+          autoDispatched = true;
+          break;
+        }
       }
-      assert.ok(dispatched, 'explicit npm URL triggers startup with zero typing');
-      record('ROUTE-22/23', 'PASS', 'loaded npm project starts; shell-readiness race stays fixed');
+      assert.equal(autoDispatched, false, 'passive npm URL must stay lazy and never auto-run npm install');
+      record('ROUTE-22/23', 'PASS', 'loaded npm project stays lazy without unauthorized npm install');
       await page.goto(`${APP}/projects/rt-hot/editor`, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.waitForFunction(() => document.body.innerText.includes('RTHOT-V1'), undefined, { timeout: 60000, polling: 500 });
       await page.locator('.monaco-editor').first().waitFor({ timeout: 30000 });

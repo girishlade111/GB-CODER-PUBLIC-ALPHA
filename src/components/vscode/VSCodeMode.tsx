@@ -1994,7 +1994,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return null;
     }
     if (!isStaticPreviewable(project.files, project.projectType)) return null;
-    if (webcontainerService.isSupported() && webcontainer.startupStage !== 'error') {
+    if (
+      webcontainerService.isSupported() &&
+      webcontainer.startupStage !== 'error' &&
+      webcontainer.startupStage !== 'idle'
+    ) {
       return null;
     }
     return buildStaticFallbackSrcDoc(project.files);

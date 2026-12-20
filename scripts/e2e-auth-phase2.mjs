@@ -106,8 +106,8 @@ async function main() {
       const signinBtn = await page.$('[data-testid="github-signin-btn"]');
       assert.ok(signinBtn, 'Sign in with GitHub button must be present on dashboard');
 
-      const btnText = await signinBtn.textContent();
-      assert.match(btnText, /Sign in with GitHub/i);
+      const btnLabel = (await signinBtn.getAttribute('aria-label')) || (await signinBtn.textContent()) || '';
+      assert.match(btnLabel, /Sign in with GitHub/i);
 
       recordResult('E01', 'Fresh Guest Session displays non-intrusive GitHub sign-in', 'PASS');
     } catch (err) {
@@ -199,15 +199,13 @@ async function main() {
       });
 
       if (activeProjId) {
-        // Test Classic Editor
+        // Unified single-IDE routing: both /editor and /ide open VS Code IDE without authentication
         await page.goto(`${BASE}/app/projects/${activeProjId}/editor`, { waitUntil: 'domcontentloaded', timeout: 15000 });
-        await page.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
-        const navAuth = await page.$('[data-testid="guest-auth-container"]');
-        assert.ok(navAuth, 'Guest auth button must appear in Classic Editor nav');
+        await page.waitForSelector('[data-testid="vscode-topbar"], [data-testid="vscode-mode"]', { timeout: 15000 });
 
-        // Test Advanced IDE
+        // Test canonical /ide route directly
         await page.goto(`${BASE}/app/projects/${activeProjId}/ide`, { waitUntil: 'domcontentloaded', timeout: 15000 });
-        await page.waitForSelector('[data-testid="vscode-topbar"]', { timeout: 10000 });
+        await page.waitForSelector('[data-testid="vscode-topbar"]', { timeout: 15000 });
         const topbar = await page.$('[data-testid="vscode-topbar"]');
         assert.ok(topbar, 'VS Code mode topbar must mount without account requirement');
 

@@ -121,8 +121,8 @@ async function run() {
     await newBtn.click();
     await page.waitForSelector('[data-testid="new-project-modal"]', { timeout: 10000 });
 
-    const vscodeStyle = await page.waitForSelector('[data-testid="new-project-style-vscode"]', { timeout: 10000 });
-    await vscodeStyle.click();
+    // Unified single-IDE modal: style selector intentionally removed
+    assert.equal(await page.locator('[data-testid="new-project-style-vscode"]').count(), 0, 'Legacy style selector must stay removed');
 
     const reactOpt = await page.waitForSelector('[data-testid="new-project-template-react"]', { timeout: 10000 });
     await reactOpt.click();
@@ -140,6 +140,17 @@ async function run() {
     const reactProjectId = reactUrl.split('/projects/')[1].split('/ide')[0];
 
     const waitForDevServer = async (label, timeoutMs = 360000) => {
+      console.log(`Activating runtime explicitly for ${label} (MR-00/MR-06 lazy-boot policy)...`);
+      await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
+      const startBtn = page.locator('[data-testid="terminal-start-runtime-btn"]').first();
+      if (await startBtn.isVisible().catch(() => false)) {
+        await startBtn.click();
+      } else {
+        const loaderStartBtn = page.locator('button:has-text("Start Dev Server"), button:has-text("Install & Start"), button:has-text("Start Runtime")').first();
+        if (await loaderStartBtn.isVisible().catch(() => false)) {
+          await loaderStartBtn.click();
+        }
+      }
       console.log(`Waiting for ${label} dev server ready...`);
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {
@@ -289,8 +300,8 @@ export default function App() {
     await newVueBtn.click();
     await page.waitForSelector('[data-testid="new-project-modal"]', { timeout: 10000 });
 
-    const vscodeStyleVue = await page.waitForSelector('[data-testid="new-project-style-vscode"]', { timeout: 10000 });
-    await vscodeStyleVue.click();
+    // Unified single-IDE modal: style selector intentionally removed
+    assert.equal(await page.locator('[data-testid="new-project-style-vscode"]').count(), 0, 'Legacy style selector must stay removed');
 
     const vueOpt = await page.waitForSelector('[data-testid="new-project-template-vue"]', { timeout: 10000 });
     await vueOpt.click();

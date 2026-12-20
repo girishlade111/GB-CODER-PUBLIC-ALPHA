@@ -165,13 +165,23 @@ async function main() {
       { id: testId, file: testFile, content: initialContent },
     );
 
-    // [SCENARIO 01 & 02] Load Advanced IDE & Verify WebContainer Boot
-    console.log('[Scenario 01 & 02] Loading Advanced IDE & verifying cross-origin isolation...');
+    // [SCENARIO 01 & 02] Load Advanced IDE & Verify Lazy Boot + Cross-Origin Isolation
+    console.log('[Scenario 01 & 02] Loading Advanced IDE & verifying lazy boot + cross-origin isolation...');
     await page.goto(`${BASE_URL}/app/projects/${testId}/ide`, { waitUntil: 'domcontentloaded' });
 
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
-    await page.waitForSelector('text="WebContainer Ready"', { timeout: 35000 });
-    console.log('✔ PASS: Advanced IDE loaded with vscode-mode shell and WebContainer Ready.');
+    await page.waitForSelector('[data-testid="status-bar-runtime-status"]', { timeout: 15000 });
+    const lazyState = await page.evaluate(() => {
+      const svc = window.__GBCODER_WEBCONTAINER_SERVICE__ || window.webcontainerService;
+      return {
+        isolated: window.crossOriginIsolated,
+        wcStatus: svc?.getState?.().status || 'idle',
+        wcBooted: Boolean(svc?.getInstance?.()),
+      };
+    });
+    assert.equal(lazyState.wcBooted, false, 'Passive IDE load must NOT eagerly boot WebContainer');
+    assert.equal(lazyState.wcStatus, 'idle', 'Passive IDE load must keep WebContainer idle');
+    console.log('✔ PASS: Advanced IDE loaded with vscode-mode shell and verified lazy boot (idle, unbooted).');
 
     const isIsolated = await page.evaluate(() => window.crossOriginIsolated);
     console.log(`Cross-origin isolation status: ${isIsolated}`);
@@ -402,7 +412,7 @@ async function main() {
     console.log('\n[Scenario 27, 28 & 29] Hard browser reload: verifying layout & project persistence...');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
-    await page.waitForSelector('text="WebContainer Ready"', { timeout: 35000 });
+    await page.waitForSelector('[data-testid="status-bar-runtime-status"]', { timeout: 15000 });
     await page.waitForSelector('[data-testid="vscode-topbar"]', { timeout: 5000 });
 
     const storedLayout = await page.evaluate(() => localStorage.getItem('gb-coder-workbench-layout-v2'));

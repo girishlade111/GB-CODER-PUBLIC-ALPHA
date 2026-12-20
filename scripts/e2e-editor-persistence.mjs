@@ -270,13 +270,11 @@ async function run() {
       window.localStorage.setItem('gb-coder-active-project-id', 'proj-switch-test');
     });
 
-    // Cold reload directly at root URL (http://localhost:PORT/)
-    console.log('Reloading browser at root "/" to simulate cold start...');
+    // Cold reload directly at app root URL: project-first routing lands on dashboard (does NOT auto-launch IDE or demote editorStyle)
+    console.log('Reloading browser at "/app" to verify project-first routing and preserved editorStyle...');
     await pageB.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-
-    // Verify URL navigated to #vscode because active project preference is 'vscode'
-    await pageB.waitForFunction(() => window.location.pathname.includes('/ide') || window.location.hash.includes('vscode'), { timeout: 10000 });
-    console.log('Verified: Resumed active project synchronized URL to #vscode.');
+    await pageB.locator('[data-testid="project-dashboard"]').waitFor({ timeout: 15000 });
+    console.log('Verified: Cold reload at /app renders project-first dashboard.');
 
     // Verify database was NOT silently overwritten to 'plain'
     const styleAfterReload = await pageB.evaluate(async () => {
@@ -294,8 +292,12 @@ async function run() {
       });
       return rec ? rec.editorStyle : null;
     });
-    assert.equal(styleAfterReload, 'vscode', 'editorStyle must remain "vscode" after cold reload at "/"');
-    console.log('Scenario B PASS: Cold reload at "/" did not demote editorStyle.');
+    assert.equal(styleAfterReload, 'vscode', 'editorStyle must remain "vscode" after cold reload at "/app"');
+
+    // Verify opening the project explicitly launches single unified IDE (/ide)
+    await pageB.goto(`${BASE_URL}/app/projects/proj-switch-test/ide`, { waitUntil: 'domcontentloaded' });
+    await pageB.waitForSelector('[data-testid="vscode-mode"]', { timeout: 25000 });
+    console.log('Scenario B PASS: Cold reload stayed project-first, preserved editorStyle=vscode, and explicit open launched IDE.');
     await contextB.close();
 
     // =========================================================================
