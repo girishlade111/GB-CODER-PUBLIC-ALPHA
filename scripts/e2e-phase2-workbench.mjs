@@ -332,7 +332,7 @@ async function main() {
 
     // [SCENARIO 15 & 16] Hide Bottom Panel & Verify Terminal Process Survives
     console.log('\n[Scenario 15 & 16] Testing Bottom Panel hide without killing terminal processes...');
-    const toggleBottomBtn = page.locator('[data-testid="toggle-bottom-panel-btn"]');
+    const toggleBottomBtn = page.locator('button[aria-label="Toggle Panel"]');
     await toggleBottomBtn.click();
     await page.waitForSelector('[data-testid="vscode-terminal-dock"]', { state: 'detached', timeout: 5000 });
     console.log('  Bottom panel hidden.');
