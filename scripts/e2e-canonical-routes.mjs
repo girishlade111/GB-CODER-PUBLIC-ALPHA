@@ -486,9 +486,10 @@ try {
       assert.equal(autoDispatched, false, 'passive npm URL must stay lazy and never auto-run npm install');
       record('ROUTE-22/23', 'PASS', 'loaded npm project stays lazy without unauthorized npm install');
       await page.goto(`${APP}/projects/rt-hot/editor`, { waitUntil: 'domcontentloaded', timeout: 45000 });
-      await page.waitForFunction(() => document.body.innerText.includes('RTHOT-V1'), undefined, { timeout: 60000, polling: 500 });
-      await page.locator('.monaco-editor .view-lines').first().waitFor({ timeout: 30000 });
-      await page.locator('.monaco-editor .view-lines').first().click();
+      await page.locator('[data-testid="vscode-mode"]').waitFor({ timeout: 30000 });
+      await previewHas(page, 'RTHOT-V1');
+      await page.locator('.monaco-editor').first().waitFor({ state: 'visible', timeout: 30000 });
+      await page.locator('.monaco-editor').first().click({ position: { x: 80, y: 20 } });
       await page.keyboard.type('RTHOT-V2', { delay: 10 });
       await previewHas(page, 'RTHOT-V2');
       record('ROUTE-24', 'PASS', 'static hot reload works on canonical URL');

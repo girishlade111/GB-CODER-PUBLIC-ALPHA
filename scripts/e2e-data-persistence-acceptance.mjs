@@ -142,6 +142,18 @@ async function run() {
     const waitForDevServer = async (label, timeoutMs = 360000) => {
       console.log(`Activating runtime explicitly for ${label} (MR-00/MR-06 lazy-boot policy)...`);
       await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
+      await page.locator('[data-testid="new-project-modal"]').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+      // Dismiss any non-blocking session/trust backdrop if shown after switching project
+      const modalOverlay = page.locator('div.fixed.inset-0.z-50').first();
+      if (await modalOverlay.isVisible().catch(() => false)) {
+        const modalText = await modalOverlay.innerText().catch(() => '');
+        console.log(`  [${label} overlay detected]: ${modalText.replace(/\s+/g, ' ').slice(0, 140)}`);
+        const continueBtn = modalOverlay.locator('button:has-text("Continue"), button:has-text("Discard"), button:has-text("Trust"), button:has-text("Keep"), button:has-text("Close"), button[aria-label="Close"]').first();
+        if (await continueBtn.isVisible().catch(() => false)) {
+          await continueBtn.click();
+          await page.waitForTimeout(300);
+        }
+      }
       const loaderStartBtn = page.locator('button:has-text("Start Dev Server"), button:has-text("Install & Start")').first();
       if (await loaderStartBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
         await loaderStartBtn.click();
