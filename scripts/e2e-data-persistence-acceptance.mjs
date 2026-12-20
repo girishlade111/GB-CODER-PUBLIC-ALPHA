@@ -317,6 +317,9 @@ export default function App() {
     // Phase 3: Project Switching (React -> Vue -> React)
     // ──────────────────────────────────────────────────────────────────────────
     console.log('\n--- Phase 3: Project Switching (React -> Vue -> React) ---');
+    await page.evaluate(() => {
+      try { window.localStorage.removeItem('gbcoder_autosave_current'); } catch {}
+    });
     await page.goto(`${BASE}/app/projects`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="project-dashboard"]', { timeout: 15000 });
 

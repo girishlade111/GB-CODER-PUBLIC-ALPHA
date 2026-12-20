@@ -485,13 +485,11 @@ try {
       }
       assert.equal(autoDispatched, false, 'passive npm URL must stay lazy and never auto-run npm install');
       record('ROUTE-22/23', 'PASS', 'loaded npm project stays lazy without unauthorized npm install');
+      await page.evaluate(() => {
+        try { window.localStorage.removeItem('gbcoder_autosave_current'); } catch {}
+      });
       await page.goto(`${APP}/projects/rt-hot/editor`, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.locator('[data-testid="vscode-mode"]').waitFor({ timeout: 30000 });
-      const recovery = page.locator('div.fixed.inset-0.z-50:has-text("Session Recovered")').first();
-      if (await recovery.isVisible({ timeout: 2500 }).catch(() => false)) {
-        await recovery.locator('button:has-text("Start Fresh")').click();
-        await recovery.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
-      }
       await previewHas(page, 'RTHOT-V1');
       await page.waitForFunction(() => {
         const m = document.querySelector('.monaco-editor');

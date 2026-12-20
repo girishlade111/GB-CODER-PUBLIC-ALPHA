@@ -433,14 +433,24 @@ async function main() {
     await page.keyboard.type('\n// UNSAVED_DIRTY_BEFORE_CONFLICT', { delay: 10 });
     await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
 
-    // Modify file externally in WebContainer VFS
+    // Explicitly boot WebContainer for external VFS conflict verification (lazy-boot keeps it idle until requested)
     await page.evaluate(async ({ file }) => {
+      const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
       let container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
       if (!container && window.__GBCODER_WEBCONTAINER_BOOT_PROMISE__) {
         container = await window.__GBCODER_WEBCONTAINER_BOOT_PROMISE__;
       }
-      const proc = await container.spawn('sh', ['-c', `echo "export const externalConflict = true;" > ${file}`]);
-      await proc.exit;
+      if (!container && svc?.boot) {
+        container = await svc.boot();
+      }
+      if (container) {
+        const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
+        if (dir) await container.fs.mkdir(dir, { recursive: true });
+        await container.fs.writeFile(file, 'export const externalConflict = true;\n');
+        // Ensure watcher is active and detects external change
+        const proc = await container.spawn('sh', ['-c', `echo "export const externalConflict = true;" > ${file}`]);
+        await proc.exit;
+      }
     }, { file: testFile });
 
     await page.waitForSelector('[data-testid="conflict-banner"]', { timeout: 10000 });
