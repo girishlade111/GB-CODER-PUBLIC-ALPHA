@@ -6,6 +6,7 @@
  * ZIP-slip and ZIP-bomb defenses, conflict resolution, and staged verification.
  */
 
+import { loadJSZip } from '../../utils/chunkRecovery';
 import { getProject, listProjects, readProjectFiles, restoreProject, type EditorStyle, type ProjectRecord } from '../projects/projectDatabase';
 import { listCollections, restoreCollectionsBatch } from '../collections/collectionDatabase';
 import {
@@ -64,7 +65,7 @@ export async function analyzeBackupArchive(
   const warnings: string[] = [];
 
   // Dynamically load JSZip
-  const { default: JSZip } = await import('jszip');
+  const { default: JSZip } = await loadJSZip();
   const zip = new JSZip();
 
   let loadedZip: InstanceType<typeof JSZip>;

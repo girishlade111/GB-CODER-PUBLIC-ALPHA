@@ -32,6 +32,7 @@ import {
   languageForPath,
   normalizePath,
 } from '../../types/files';
+import { loadJSZip } from '../../utils/chunkRecovery';
 
 /**
  * Archive ceiling. Raised from the importer's 20 MB to the 50 MB the product
@@ -308,7 +309,7 @@ const toSkippedGroups = (groups: Map<string, number>): SkippedGroup[] =>
 const planFromZip = async (archive: File): Promise<ImportPlan> => {
   if (archive.size > MAX_ARCHIVE_BYTES) throw new ImportTooLargeError(archive.size);
 
-  const { default: JSZip } = await import('jszip');
+  const { default: JSZip } = await loadJSZip();
   const zip = await JSZip.loadAsync(archive);
 
   const rawEntryKeys = Object.keys(zip.files);

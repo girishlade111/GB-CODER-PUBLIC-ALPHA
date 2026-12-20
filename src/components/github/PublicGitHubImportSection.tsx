@@ -34,8 +34,55 @@ import type {
   PublicGitHubRepoInfo,
 } from '../../services/import/publicGitHubImport';
 import { runtimeTrustRegistry } from '../../services/webcontainer/runtimeTrust';
-import { loadChunk } from '../../utils/loadChunk';
+import {
+  consumeRecoverySnapshot,
+  isChunkLoadError,
+  loadChunk,
+  saveRecoverySnapshot,
+} from '../../utils/loadChunk';
 import RepositoryTrustDialog from './RepositoryTrustDialog';
+
+/**
+ * UI state kept across a stale-chunk recovery reload.
+ *
+ * When a tab is on an old deployment and a lazily-loaded chunk 404s, the only
+ * cure is a reload onto fresh HTML. That reload would otherwise wipe the URL the
+ * user pasted and the ref they picked, so the form state is snapshotted to
+ * sessionStorage first and restored on mount.
+ */
+const IMPORT_RECOVERY_SNAPSHOT_KEY = 'public-github-import';
+
+interface ImportFormSnapshot {
+  repoUrl: string;
+  selectedRef: string;
+  useCustomRef: boolean;
+  customRefValue: string;
+  projectName: string;
+  projectNameTouched: boolean;
+}
+
+/** Maps a chunk-load failure onto the import error surface's code vocabulary. */
+const normalizeImportError = (
+  err: unknown,
+  fallbackMessage: string,
+): { message: string; code?: string; retryable: boolean } => {
+  const rawCode = (err as { code?: string })?.code;
+  if (isChunkLoadError(err) || rawCode === 'CHUNK_LOAD_FAILED' || rawCode === 'CHUNK_LOAD_RECOVERING') {
+    return {
+      message:
+        err instanceof Error
+          ? err.message
+          : 'A part of the app could not be loaded. A new version was deployed while this tab was open.',
+      code: 'MODULE_LOAD',
+      retryable: true,
+    };
+  }
+  return {
+    message: err instanceof Error ? err.message : fallbackMessage,
+    code: rawCode,
+    retryable: (err as { retryable?: boolean })?.retryable ?? true,
+  };
+};
 
 export interface PublicGitHubImportSectionProps {
   existingProjects?: ProjectRecord[];
@@ -107,6 +154,34 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
     };
   }, []);
 
+  /*
+   * Restore the form after a stale-chunk recovery reload. Only the URL and ref
+   * selection are restored: the imported project itself lives in IndexedDB and
+   * is untouched by recovery, so there is nothing else to carry across.
+   */
+  useEffect(() => {
+    const snapshot = consumeRecoverySnapshot<ImportFormSnapshot>(IMPORT_RECOVERY_SNAPSHOT_KEY);
+    if (!snapshot) return;
+    if (snapshot.repoUrl) setRepoUrl(snapshot.repoUrl);
+    if (snapshot.projectName) setProjectName(snapshot.projectName);
+    if (snapshot.projectNameTouched) setProjectNameTouched(true);
+    if (snapshot.selectedRef) setSelectedRef(snapshot.selectedRef);
+    if (snapshot.useCustomRef) setUseCustomRef(true);
+    if (snapshot.customRefValue) setCustomRefValue(snapshot.customRefValue);
+  }, []);
+
+  /** Persists the form before a chunk load that may trigger a recovery reload. */
+  const persistFormSnapshot = () => {
+    saveRecoverySnapshot(IMPORT_RECOVERY_SNAPSHOT_KEY, {
+      repoUrl,
+      selectedRef,
+      useCustomRef,
+      customRefValue,
+      projectName,
+      projectNameTouched,
+    } satisfies ImportFormSnapshot);
+  };
+
   const effectiveRef = useCustomRef ? customRefValue.trim() : selectedRef;
 
   const effectiveProjectName = useMemo(() => {
@@ -168,6 +243,7 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
     setIsInspecting(true);
     setErrorInfo(null);
     setImportResult(null);
+    persistFormSnapshot();
 
     try {
       const mod = await loadChunk(
@@ -196,11 +272,7 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
       if (controller.signal.aborted) return null;
       const code = (err as { code?: string })?.code;
       if (code === 'CANCELLED') return null;
-      setErrorInfo({
-        message: err instanceof Error ? err.message : 'Failed to inspect GitHub repository.',
-        code,
-        retryable: (err as { retryable?: boolean })?.retryable ?? true,
-      });
+      setErrorInfo(normalizeImportError(err, 'Failed to inspect GitHub repository.'));
       return null;
     } finally {
       if (abortControllerRef.current === controller) {
@@ -228,6 +300,7 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
 
     setIsImporting(true);
     setErrorInfo(null);
+    persistFormSnapshot();
     setProgress({
       stage: 'resolving',
       message: 'Resolving public repository metadata...',
@@ -280,11 +353,7 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
       if (controller.signal.aborted) return;
       const code = (err as { code?: string })?.code;
       if (code === 'CANCELLED') return;
-      setErrorInfo({
-        message: err instanceof Error ? err.message : 'Public repository import failed.',
-        code,
-        retryable: (err as { retryable?: boolean })?.retryable ?? true,
-      });
+      setErrorInfo(normalizeImportError(err, 'Public repository import failed.'));
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
@@ -322,9 +391,11 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
       });
 
       if (!created) {
-        throw new Error(
+        const storageError = new Error(
           'Could not save imported project to local IndexedDB storage. No partial project was created.',
         );
+        (storageError as { code?: string }).code = 'STORAGE_ERROR';
+        throw storageError;
       }
 
       runtimeTrustRegistry.setTrust(created.id, 'untrusted', {
@@ -333,6 +404,9 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
         executionConfigHash: importResult.executionConfigHash,
         userConsented: trustChoice === 'trust_and_run',
       });
+
+      // The import completed; there is nothing left to restore after a reload.
+      consumeRecoverySnapshot(IMPORT_RECOVERY_SNAPSHOT_KEY);
 
       setShowTrustDialog(false);
       toast.success(
@@ -344,6 +418,7 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
     } catch (err) {
       setErrorInfo({
         message: err instanceof Error ? err.message : 'Failed to create local project.',
+        code: (err as { code?: string })?.code ?? 'STORAGE_ERROR',
         retryable: true,
       });
     } finally {

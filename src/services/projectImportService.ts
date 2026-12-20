@@ -20,6 +20,7 @@ import {
   languageForPath,
   normalizePath,
 } from '../types/files';
+import { loadJSZip } from '../utils/chunkRecovery';
 
 /** Per-file cap. Generous enough for real projects, small enough to stay responsive. */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -194,7 +195,7 @@ export const importFromZip = async (archive: File | Blob): Promise<ImportResult>
     );
   }
 
-  const { default: JSZip } = await import('jszip');
+  const { default: JSZip } = await loadJSZip();
   const zip = await JSZip.loadAsync(archive);
 
   const archiveEntries = Object.values(zip.files).filter((entry) => !entry.dir);

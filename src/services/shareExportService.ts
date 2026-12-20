@@ -1,5 +1,7 @@
 // Code Sharing & Export Service
 
+import { loadJSZip } from '../utils/chunkRecovery';
+
 export interface ShareableCode {
   html: string;
   css: string;
@@ -98,7 +100,7 @@ export class ShareExportService {
      * Loaded on demand. A module-scope import put JSZip (95 kB) into the entry
      * chunk, because App statically imports this service for `fetchPreviewByID`.
      */
-    const { default: JSZip } = await import('jszip');
+    const { default: JSZip } = await loadJSZip();
     const zip = new JSZip();
     
     // Create project folder

@@ -38,6 +38,7 @@ import {
   inspectPackageLifecycleHooks,
   type LifecycleHookInspection,
 } from '../webcontainer/runtimeTrust';
+import { loadJSZip } from '../../utils/chunkRecovery';
 
 export const PUBLIC_GITHUB_MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
 export const PUBLIC_GITHUB_MAX_EXTRACTED_BYTES = 50 * 1024 * 1024;
@@ -95,9 +96,11 @@ export type PublicGitHubErrorCode =
   | 'OVERSIZED_REPO'
   | 'ARCHIVE_BOMB'
   | 'EMPTY_RESULT'
+  | 'EMPTY_REPO'
   | 'NETWORK_ERROR'
   | 'CANCELLED'
-  | 'UPSTREAM_ERROR';
+  | 'UPSTREAM_ERROR'
+  | 'MODULE_LOAD';
 
 export class PublicGitHubImportError extends Error {
   public readonly code: PublicGitHubErrorCode;
@@ -767,6 +770,13 @@ async function tryResolveCommitSha(
         { code: 'RATE_LIMITED', status: res.status, retryable: true, retryAfterSeconds },
       );
     }
+    if (res.status === 409) {
+      // GitHub answers 409 "Git Repository is empty" when a repository has no commits.
+      throw new PublicGitHubImportError(
+        `Repository "${owner}/${repo}" is empty (no commits yet), so there is nothing to import. Push at least one commit and try again.`,
+        { code: 'EMPTY_REPO', status: 409 },
+      );
+    }
     if (!res.ok) return null;
     const data = (await res.json()) as { sha?: string };
     return typeof data?.sha === 'string' ? data.sha : null;
@@ -1163,7 +1173,7 @@ export async function extractGitHubZipArchive(
     });
   }
 
-  const { default: JSZip } = await import('jszip');
+  const { default: JSZip } = await loadJSZip();
   const zip = await JSZip.loadAsync(archiveBytes);
   if (options.signal?.aborted) {
     throw new PublicGitHubImportError('GitHub import was cancelled.', { code: 'CANCELLED' });
@@ -1429,15 +1439,18 @@ async function fetchArchiveViaRelay(
     return { ok: false, fallbackToTree: true };
   }
 
+  /*
+   * A 404 here is the relay endpoint missing, not the repository missing.
+   *
+   * `inspectPublicGitHubRepo` has already resolved the repository and commit SHA
+   * through the GitHub API before this runs, so a 404 from `/api/preview` means
+   * the function is not mounted (local dev, a preview build, or a deployment
+   * without the function) rather than a bad repo. Falling back to the tree+raw
+   * path is what makes import work in those environments; a genuinely missing
+   * repository still fails there with NOT_FOUND_OR_PRIVATE.
+   */
   if (response.status === 404) {
-    return {
-      ok: false,
-      fallbackToTree: false,
-      error: new PublicGitHubImportError(
-        `Repository "${repoInfo.fullName}" or ref "${repoInfo.selectedRef}" was not found.`,
-        { code: 'NOT_FOUND_OR_PRIVATE', status: 404 },
-      ),
-    };
+    return { ok: false, fallbackToTree: true };
   }
 
   if (response.status === 429) {

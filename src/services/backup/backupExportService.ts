@@ -8,6 +8,7 @@
  * Purely client-side: requires zero cloud servers, zero backend APIs, zero auth.
  */
 
+import { loadJSZip } from '../../utils/chunkRecovery';
 import { listProjects, readProjectFiles } from '../projects/projectDatabase';
 import { listCollectionItems, listCollections } from '../collections/collectionDatabase';
 import { loadWorkspace } from '../vscodeWorkspaceStore';
@@ -178,7 +179,7 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
   const checksums: BackupChecksums = {};
 
   // Dynamically load JSZip to prevent leaking it into critical initial bundle
-  const { default: JSZip } = await import('jszip');
+  const { default: JSZip } = await loadJSZip();
   const zip = new JSZip();
 
   // 1. Projects index & individual projects

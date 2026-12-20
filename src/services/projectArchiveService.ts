@@ -20,6 +20,7 @@ import {
   projectToTriple,
   MOUNT_ELEMENT_ID,
 } from '../types/files';
+import { loadJSZip } from '../utils/chunkRecovery';
 import { detectDependencies } from './packageResolver';
 import { ExternalLibrary } from './externalLibraryService';
 import { customInjectionService } from './customInjectionService';
@@ -470,7 +471,7 @@ export const createZipBlob = async (
   options: ArchiveOptions = {},
   onProgress?: (progress: ZipProgress) => void,
 ): Promise<Blob> => {
-  const { default: JSZip } = await import('jszip');
+  const { default: JSZip } = await loadJSZip();
   const zip = new JSZip();
   const files = buildArchiveFiles(project, options);
 
