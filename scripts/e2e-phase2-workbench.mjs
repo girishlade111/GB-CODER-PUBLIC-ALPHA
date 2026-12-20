@@ -469,15 +469,27 @@ async function main() {
     await page.keyboard.type('\n// UNSAVED_DIRTY_BEFORE_CONFLICT', { delay: 10 });
     await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
 
-    // Modify the SAME active dirty file externally in WebContainer VFS
-    await page.evaluate(async ({ file }) => {
+    console.log(`  [S30] activeConflictFile=${activeConflictFile}`);
+    const dirtyBeforeWrite = await page.locator('[data-testid="tab-dirty-dot"]').count();
+    console.log(`  [S30] dirtyBeforeWrite=${dirtyBeforeWrite}`);
+
+    // Wait 2.6s for any internal-sync window, then re-dirty right before external write so autosave hasn't cleared it
+    await page.waitForTimeout(2600);
+    await page.locator('.monaco-editor .view-lines').first().click();
+    await page.keyboard.type(' ', { delay: 10 });
+    await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
+    const postWriteInfo = await page.evaluate(async ({ file }) => {
       const container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
       if (!container) throw new Error('WebContainer did not boot after explicit activation');
       const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
       if (dir) await container.fs.mkdir(dir, { recursive: true });
       const proc = await container.spawn('sh', ['-c', `echo "export const externalConflict = ${Date.now()};" > ${file}`]);
       await proc.exit;
+      const disk = await container.fs.readFile(file, 'utf-8');
+      const dirtyNow = document.querySelectorAll('[data-testid="tab-dirty-dot"]').length;
+      return { disk: disk.slice(0, 80), dirtyNow };
     }, { file: activeConflictFile });
+    console.log('  [S30] External write complete:', JSON.stringify(postWriteInfo));
     await page.waitForSelector('[data-testid="conflict-banner"]', { timeout: 10000 });
     console.log('  Conflict banner visible in Workbench Editor Area.');
 
