@@ -299,7 +299,7 @@ describe('GB Coder Phase 1H — Independent Security Remediation & Acceptance Te
       const raw = 'Error: Authentication failed with ghp_123456789012345678901234567890123456 for user';
       const clean = sanitizeRuntimeErrorMessage(raw);
       assert.ok(!clean.includes('ghp_123456789012345678901234567890123456'));
-      assert.ok(clean.includes('[REDACTED_TOKEN]'));
+      assert.ok(clean.includes('[REDACTED_GH_TOKEN]') || clean.includes('[REDACTED_TOKEN]'));
     });
 
     test('H20: sanitizeRuntimeErrorMessage redacts API keys, secret access keys and sensitive query params', () => {

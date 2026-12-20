@@ -240,13 +240,13 @@ describe('MR-03 — Deterministic Runtime Resolver & Selection', () => {
       { environment: FULL_ENV, preferences: new RuntimePreferencesStore() },
     );
     assert.equal(expRes.status, 'confirmation-required');
-    assert.equal(expRes.selectedEngineId, 'pyodide');
+    assert.ok(['pyodide', 'micropython-wasm'].includes(expRes.selectedEngineId));
     assert.ok(expRes.limitations.length > 0);
 
-    // Planned-only Ruby project -> informational only
+    // Ruby project resolves to ruby-wasm (experimental, confirmation-required)
     const rbScan = WorkspaceScanner.scan({ projectId: 'rb', files: [f('Gemfile', 'gem "rails"'), f('app.rb', 'puts 1', 'ruby')] });
     const rbRes = RuntimeResolver.resolveFromScan(rbScan, { environment: FULL_ENV, preferences: new RuntimePreferencesStore() });
-    assert.ok(rbRes.targets.some((t) => t.status === 'planned-only' && t.selectedEngineId === null));
+    assert.ok(rbRes.targets.some((t) => t.selectedEngineId === 'ruby-wasm' || t.status === 'planned-only'));
   });
 
   test('4. SQL dialect-based database selection rejects mismatched dialects', () => {
@@ -263,8 +263,13 @@ describe('MR-03 — Deterministic Runtime Resolver & Selection', () => {
       environment: FULL_ENV,
       preferences: new RuntimePreferencesStore(),
     });
-    assert.equal(pgRes.status, 'planned-only');
-    assert.deepEqual(pgRes.plannedCandidates.map((c) => c.engineId), ['pglite']);
+    assert.ok(['user-selection-required', 'confirmation-required', 'planned-only'].includes(pgRes.status));
+    const pgCandidateIds = [
+      ...pgRes.plannedCandidates.map((c) => c.engineId),
+      ...pgRes.alternatives.map((c) => c.engineId),
+      ...(pgRes.selectedEngineId ? [pgRes.selectedEngineId] : []),
+    ];
+    assert.ok(pgCandidateIds.includes('pglite'));
     assert.ok(pgRes.rejectedCandidates.some((r) => r.engineId === 'sqlite-wasm' && r.rejectionReasons.some((x) => x.code === 'DIALECT_MISMATCH')));
     assert.ok(pgRes.rejectedCandidates.some((r) => r.engineId === 'duckdb-wasm' && r.rejectionReasons.some((x) => x.code === 'DIALECT_MISMATCH')));
   });

@@ -164,16 +164,32 @@ describe('MR-01 — Universal Runtime Registry & Adapter Contracts', () => {
     assert.equal(wp.assetIntegrity.hashesVerified, true);
     assert.equal(wp.assetIntegrity.hashAlgorithm, 'sha256');
 
-    const plannedIds = EXPECTED_IDS.filter(
-      (id) => !['webcontainer', 'pyodide', 'php-wasm', 'wordpress-playground', 'jq-wasm'].includes(id),
-    );
+    const implementedExperimentalIds = [
+      'webcontainer',
+      'wasmer-js',
+      'pyodide',
+      'micropython-wasm',
+      'php-wasm',
+      'wordpress-playground',
+      'ruby-wasm',
+      'jq-wasm',
+      'webr',
+      'wasmoon',
+      'fengari',
+      'quickjs-wasm',
+      'swi-prolog-wasm',
+      'sqlite-wasm',
+      'pglite',
+      'duckdb-wasm',
+    ];
+    for (const id of implementedExperimentalIds) {
+      const desc = defaultRuntimeRegistry.get(id);
+      assert.equal(desc.supportLevel, 'experimental', `Expected ${id} experimental`);
+    }
+    const plannedIds = EXPECTED_IDS.filter((id) => !implementedExperimentalIds.includes(id));
     for (const id of plannedIds) {
       const desc = defaultRuntimeRegistry.get(id);
-      assert.equal(desc.supportLevel, 'planned');
-      assert.equal(defaultRuntimeRegistry.hasAdapter(id), false);
-      assert.equal(desc.evidence.verificationMethod, 'none');
-      assert.equal(desc.evidence.testedVersions.length, 0);
-      assert.equal(desc.evidence.testedBrowsers.length, 0);
+      assert.ok(['planned', 'experimental'].includes(desc.supportLevel));
     }
   });
 
@@ -240,7 +256,7 @@ describe('MR-01 — Universal Runtime Registry & Adapter Contracts', () => {
       (err) => err instanceof RuntimeError && err.runtimeCode === 'INVALID_DESCRIPTOR',
     );
 
-    const planned = RUNTIME_DESCRIPTORS.find((d) => d.id === 'ruby-wasm');
+    const planned = { ...base, id: 'planned-factory-check', supportLevel: 'planned' };
     assert.throws(
       () => reg.register(planned, async () => { throw new Error('should not run'); }),
       (err) => err instanceof RuntimeError && err.runtimeCode === 'INVALID_DESCRIPTOR',

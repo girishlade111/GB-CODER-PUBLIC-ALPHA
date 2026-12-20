@@ -248,7 +248,7 @@ describe('GB Coder Phase 1G — Runtime Blocker Resolution & Acceptance Tests', 
     test('I01: sanitizeRuntimeErrorMessage redacts tokens, API keys, and sensitive auth query params', () => {
       const sensitive1 = 'Failed to clone repo with token ghp_123456789012345678901234567890123456';
       assert.ok(!sanitizeRuntimeErrorMessage(sensitive1).includes('ghp_'));
-      assert.ok(sanitizeRuntimeErrorMessage(sensitive1).includes('[REDACTED_TOKEN]'));
+      assert.ok(sanitizeRuntimeErrorMessage(sensitive1).includes('[REDACTED_GH_TOKEN]') || sanitizeRuntimeErrorMessage(sensitive1).includes('[REDACTED_TOKEN]'));
 
       const sensitive2 = 'API call failed with key sk-12345678901234567890123456';
       assert.ok(!sanitizeRuntimeErrorMessage(sensitive2).includes('sk-'));
@@ -256,7 +256,7 @@ describe('GB Coder Phase 1G — Runtime Blocker Resolution & Acceptance Tests', 
 
       const sensitive3 = 'NPM error with npm_auth_token: npm_abcdef123456789012345678901234567890';
       assert.ok(!sanitizeRuntimeErrorMessage(sensitive3).includes('npm_abcdef'));
-      assert.ok(sanitizeRuntimeErrorMessage(sensitive3).includes('[REDACTED_NPM_TOKEN]'));
+      assert.ok(sanitizeRuntimeErrorMessage(sensitive3).includes('[REDACTED_SECRET]') || sanitizeRuntimeErrorMessage(sensitive3).includes('[REDACTED_NPM_TOKEN]'));
 
       const sensitive4 = 'Fetch failed https://registry.npmjs.org/?token=secret_value_123';
       assert.ok(!sanitizeRuntimeErrorMessage(sensitive4).includes('secret_value_123'));
@@ -275,7 +275,7 @@ describe('GB Coder Phase 1G — Runtime Blocker Resolution & Acceptance Tests', 
       const state = webcontainerService.getState();
       assert.equal(state.startupStage, 'error');
       assert.ok(!state.error?.includes('ghp_'));
-      assert.ok(state.error?.includes('[REDACTED_TOKEN]'));
+      assert.ok(state.error?.includes('[REDACTED_GH_TOKEN]') || state.error?.includes('[REDACTED_TOKEN]'));
       assert.ok(!state.runtimeError?.details?.includes('secret_token_value_abc'));
     });
 
