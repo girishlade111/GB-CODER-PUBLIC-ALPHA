@@ -818,8 +818,154 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   // Track currently mounted project and dependency fingerprint
   const mountedProjectIdRef = useRef<string | null>(null);
+  const watcherAttachedRef = useRef<{ projectId: string; container: unknown } | null>(null);
   const prevFingerprintRef = useRef<string>(
     webcontainerService.computeDependencyFingerprint(project.files, project.dependencies, project.projectType)
+  );
+
+  const attachWebContainerWatcher = useCallback(
+    (
+      container: NonNullable<ReturnType<typeof webcontainerService.getInstance>>,
+      targetProjectId: string,
+      isCancelledFn: () => boolean,
+    ) => {
+      if (
+        watcherAttachedRef.current?.projectId === targetProjectId &&
+        watcherAttachedRef.current?.container === container
+      ) {
+        return;
+      }
+      watcherAttachedRef.current = { projectId: targetProjectId, container };
+      webcontainerWatcher.start(container, {
+        projectId: targetProjectId,
+        getKnownFiles: () => projectFilesMirrorRef.current.map((f) => f.path),
+        isEditorDirty: (filePath) => {
+          const clean = filePath.replace(/\\/g, '/').replace(/^\/+/, '');
+          return dirtyPathsMirrorRef.current.has(clean) || dirtyPathsMirrorRef.current.has(filePath);
+        },
+        getEditorContent: (filePath) => {
+          if (activePathMirrorRef.current === filePath && editorRef.current) {
+            return editorRef.current.getValue();
+          }
+          return projectFilesMirrorRef.current.find((f) => f.path === filePath)?.content;
+        },
+        onFileCreate: (filePath, content) => {
+          if (isCancelledFn()) return;
+          const cleanCreatedPath = filePath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+          if (
+            cleanCreatedPath === 'package.json' &&
+            !projectFilesMirrorRef.current.some(
+              (f) => f.path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json',
+            )
+          ) {
+            try {
+              const parsed = JSON.parse(content) as {
+                name?: string;
+                scripts?: Record<string, string>;
+              };
+              if (parsed?.name === 'gb-coder-app' && parsed?.scripts?.help === 'node .help.js') {
+                return;
+              }
+            } catch {
+              // Not the synthetic fallback manifest
+            }
+          }
+          const existing = projectFilesMirrorRef.current.find((f) => f.path === filePath);
+          if (!existing) {
+            const created = onCreateFileRef.current?.(filePath, content);
+            if (created !== false) {
+              projectFilesMirrorRef.current = [
+                ...projectFilesMirrorRef.current,
+                { path: filePath, content, language: monacoLanguageForPath(filePath) as any },
+              ];
+            }
+          } else {
+            projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
+              f.path === filePath ? { ...f, content } : f,
+            );
+            if (activePathMirrorRef.current === filePath && editorRef.current) {
+              const model = editorRef.current.getModel();
+              if (model && model.getValue() !== content) {
+                try {
+                  isExternalUpdateRef.current = true;
+                  const pos = editorRef.current.getPosition();
+                  model.setValue(content);
+                  if (pos) editorRef.current.setPosition(pos);
+                } finally {
+                  setTimeout(() => {
+                    isExternalUpdateRef.current = false;
+                  }, 50);
+                }
+              }
+            }
+            onChangeFileRef.current(filePath, content);
+          }
+
+          // If package.json was created or added, automatically trigger startup flow
+          const isPackageJson = filePath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json';
+          if (
+            isPackageJson &&
+            !devServerManager.isRunning(targetProjectId) &&
+            !devServerManager.isStarting(targetProjectId) &&
+            !webcontainerService.isDevServerStarting()
+          ) {
+            const currentStage = webcontainerService.getState().startupStage;
+            if (
+              currentStage === 'installing' ||
+              currentStage === 'booting' ||
+              currentStage === 'mounting_files' ||
+              currentStage === 'starting_server'
+            ) {
+              return;
+            }
+            void runManagedProjectStartup({
+              container,
+              files: projectFilesMirrorRef.current,
+              dependencies: project.dependencies,
+              projectType: project.projectType,
+              targetProjectId,
+              mode: 'auto',
+              isCancelled: isCancelledFn,
+            });
+          }
+        },
+        onFileChange: (filePath, content) => {
+          if (isCancelledFn()) return;
+          projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
+            f.path === filePath ? { ...f, content } : f,
+          );
+          if (activePathMirrorRef.current === filePath && editorRef.current) {
+            const model = editorRef.current.getModel();
+            if (model && model.getValue() !== content) {
+              try {
+                isExternalUpdateRef.current = true;
+                const pos = editorRef.current.getPosition();
+                model.setValue(content);
+                if (pos) editorRef.current.setPosition(pos);
+              } finally {
+                setTimeout(() => {
+                  isExternalUpdateRef.current = false;
+                }, 50);
+              }
+            }
+          }
+          onChangeFileRef.current(filePath, content);
+        },
+        onFileDelete: (filePath) => {
+          if (isCancelledFn()) return;
+          projectFilesMirrorRef.current = projectFilesMirrorRef.current.filter((f) => f.path !== filePath);
+          onDeleteFileRef.current?.(filePath);
+        },
+        onFileConflict: (conflict) => {
+          if (isCancelledFn()) return;
+          toast(
+            `External file conflict: ${conflict.path} modified in terminal while unsaved in editor.`,
+            { duration: 4000 },
+          );
+        },
+      });
+    },
+    [project.dependencies, project.projectType, runManagedProjectStartup],
   );
 
   // WebContainer boot & watcher & auto-start (single coordinated lifecycle)
@@ -925,124 +1071,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         if (isCancelled) return;
 
         // 3. Start webcontainer watcher for subsequent user/external changes
-        webcontainerWatcher.start(container, {
-          projectId: effectiveProjectId,
-          getKnownFiles: () => projectFilesMirrorRef.current.map((f) => f.path),
-          isEditorDirty: (filePath) => {
-            const clean = filePath.replace(/\\/g, '/').replace(/^\/+/, '');
-            return dirtyPathsMirrorRef.current.has(clean) || dirtyPathsMirrorRef.current.has(filePath);
-          },
-          getEditorContent: (filePath) => {
-            if (activePathMirrorRef.current === filePath && editorRef.current) {
-              return editorRef.current.getValue();
-            }
-            return projectFilesMirrorRef.current.find((f) => f.path === filePath)?.content;
-          },
-          onFileCreate: (filePath, content) => {
-            if (isCancelled) return;
-            const cleanCreatedPath = filePath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
-            if (
-              cleanCreatedPath === 'package.json' &&
-              !projectFilesMirrorRef.current.some(
-                (f) => f.path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json',
-              )
-            ) {
-              try {
-                const parsed = JSON.parse(content) as {
-                  name?: string;
-                  scripts?: Record<string, string>;
-                };
-                if (parsed?.name === 'gb-coder-app' && parsed?.scripts?.help === 'node .help.js') {
-                  return;
-                }
-              } catch {
-                // Not the synthetic fallback manifest
-              }
-            }
-            const existing = projectFilesMirrorRef.current.find((f) => f.path === filePath);
-            if (!existing) {
-              const created = onCreateFileRef.current?.(filePath, content);
-              if (created !== false) {
-                projectFilesMirrorRef.current = [
-                  ...projectFilesMirrorRef.current,
-                  { path: filePath, content, language: monacoLanguageForPath(filePath) as any },
-                ];
-              }
-            } else {
-              projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
-                f.path === filePath ? { ...f, content } : f,
-              );
-              if (activePathMirrorRef.current === filePath && editorRef.current) {
-                const model = editorRef.current.getModel();
-                if (model && model.getValue() !== content) {
-                  try {
-                    isExternalUpdateRef.current = true;
-                    const pos = editorRef.current.getPosition();
-                    model.setValue(content);
-                    if (pos) editorRef.current.setPosition(pos);
-                  } finally {
-                    setTimeout(() => {
-                      isExternalUpdateRef.current = false;
-                    }, 50);
-                  }
-                }
-              }
-              onChangeFileRef.current(filePath, content);
-            }
-
-            // If package.json was created or added, automatically trigger startup flow
-            const isPackageJson = filePath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json';
-            if (isPackageJson && !devServerManager.isRunning(effectiveProjectId) && !devServerManager.isStarting(effectiveProjectId) && !webcontainerService.isDevServerStarting()) {
-              const currentStage = webcontainerService.getState().startupStage;
-              if (currentStage === 'installing' || currentStage === 'booting' || currentStage === 'mounting_files' || currentStage === 'starting_server') {
-                return;
-              }
-              void runManagedProjectStartup({
-                container,
-                files: projectFilesMirrorRef.current,
-                dependencies: project.dependencies,
-                projectType: project.projectType,
-                targetProjectId: effectiveProjectId,
-                mode: 'auto',
-                isCancelled: () => isCancelled,
-              });
-            }
-          },
-          onFileChange: (filePath, content) => {
-            if (isCancelled) return;
-            projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
-              f.path === filePath ? { ...f, content } : f,
-            );
-            if (activePathMirrorRef.current === filePath && editorRef.current) {
-              const model = editorRef.current.getModel();
-              if (model && model.getValue() !== content) {
-                try {
-                  isExternalUpdateRef.current = true;
-                  const pos = editorRef.current.getPosition();
-                  model.setValue(content);
-                  if (pos) editorRef.current.setPosition(pos);
-                } finally {
-                  setTimeout(() => {
-                    isExternalUpdateRef.current = false;
-                  }, 50);
-                }
-              }
-            }
-            onChangeFileRef.current(filePath, content);
-          },
-          onFileDelete: (filePath) => {
-            if (isCancelled) return;
-            projectFilesMirrorRef.current = projectFilesMirrorRef.current.filter((f) => f.path !== filePath);
-            onDeleteFileRef.current?.(filePath);
-          },
-          onFileConflict: (conflict) => {
-            if (isCancelled) return;
-            toast(
-              `External file conflict: ${conflict.path} modified in terminal while unsaved in editor.`,
-              { duration: 4000 },
-            );
-          },
-        });
+        attachWebContainerWatcher(container, effectiveProjectId, () => isCancelled);
       } catch (err) {
         console.warn('[VSCodeMode] WebContainer auto-boot or workspace mount error:', err);
       }
@@ -1052,13 +1081,37 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
     return () => {
       isCancelled = true;
+      watcherAttachedRef.current = null;
       webcontainerWatcher.stop();
       void webcontainerService.flushFileSync();
       if (detectedNativeRuntime) {
         nativeRuntimeManager.dispose();
       }
     };
-  }, [effectiveProjectId, project.projectType, project.files.length > 0, detectedNativeRuntime, runManagedProjectStartup]);
+  }, [effectiveProjectId, project.projectType, project.files.length > 0, detectedNativeRuntime, runManagedProjectStartup, attachWebContainerWatcher]);
+
+  // Ensure file watcher also attaches after explicit lazy runtime boot (MR-06)
+  useEffect(() => {
+    if (detectedNativeRuntime) return;
+    if (
+      webcontainer.startupStage !== 'runtime_ready' &&
+      webcontainer.startupStage !== 'ready'
+    ) {
+      return;
+    }
+    const container = webcontainerService.getInstance();
+    if (!container) return;
+    const activeId = webcontainerService.getActiveProjectId();
+    if (activeId && activeId !== effectiveProjectId) return;
+    attachWebContainerWatcher(
+      container,
+      effectiveProjectId,
+      () =>
+        watcherAttachedRef.current?.projectId !== effectiveProjectId ||
+        (webcontainerService.getActiveProjectId() !== null &&
+          webcontainerService.getActiveProjectId() !== effectiveProjectId),
+    );
+  }, [effectiveProjectId, detectedNativeRuntime, webcontainer.startupStage, attachWebContainerWatcher]);
 
   // Sync edits cleanly into active native WASM runtime without rebuilding workers
   useEffect(() => {
