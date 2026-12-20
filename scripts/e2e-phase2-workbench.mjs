@@ -463,31 +463,20 @@ async function main() {
       document.querySelector('[data-testid="vscode-tab"][aria-selected="true"]')?.getAttribute('data-path') || null,
     ) || testFile;
 
-    page.on('console', (msg) => {
-      const txt = msg.text();
-      if (txt.includes('WebContainerWatcher') || txt.includes('conflict') || txt.includes('Conflict')) {
-        console.log(`  [PAGE ${msg.type().toUpperCase()}] ${txt}`);
-      }
-    });
-    // Make active editor dirty immediately before external VFS write (so autosave does not clear dirty state first)
+    // Make active editor dirty immediately before external VFS write (so syncFile finishes at 200ms, before autosave at 1200ms)
     await page.locator('.monaco-editor .view-lines').first().click();
     await page.keyboard.press('PageDown');
-    await page.keyboard.type('\n// UNSAVED_DIRTY_BEFORE_CONFLICT', { delay: 5 });
+    await page.keyboard.insertText('\n// UNSAVED_DIRTY_BEFORE_CONFLICT');
     await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
+    await page.waitForTimeout(350);
 
-    const postWriteInfo = await page.evaluate(async ({ file }) => {
+    await page.evaluate(async ({ file }) => {
       const container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
       if (!container) throw new Error('WebContainer did not boot after explicit activation');
-      const dirtyBefore = document.querySelectorAll('[data-testid="tab-dirty-dot"]').length;
       const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
       if (dir) await container.fs.mkdir(dir, { recursive: true });
-      const content = `export const externalConflict = ${Date.now()};\n`;
-      await container.fs.writeFile(file, content, 'utf-8');
-      const dirtyAfter = document.querySelectorAll('[data-testid="tab-dirty-dot"]').length;
-      const disk = await container.fs.readFile(file, 'utf-8');
-      return { file, dirtyBefore, dirtyAfter, disk: disk.slice(0, 80) };
+      await container.fs.writeFile(file, `export const externalConflict = ${Date.now()};\n`, 'utf-8');
     }, { file: activeConflictFile });
-    console.log('  [S30] External write complete:', JSON.stringify(postWriteInfo));
     await page.waitForSelector('[data-testid="conflict-banner"]', { timeout: 10000 });
     console.log('  Conflict banner visible in Workbench Editor Area.');
 
@@ -510,8 +499,9 @@ async function main() {
 
     // [SCENARIO 35] Settings Modal
     console.log('\n[Scenario 35] Testing Workbench Settings Modal...');
-    const settingsBtn = page.locator('[data-testid="workbench-settings-btn"]');
-    await settingsBtn.click();
+    const manageBtn = page.locator('[data-testid="activity-bar-settings"]');
+    await manageBtn.click();
+    await page.locator('[role="menu"][aria-label="Manage Menu"] span:has-text("Settings")').first().click();
     await page.waitForSelector('[data-testid="workbench-settings-dialog"]', { state: 'visible', timeout: 5000 });
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10-settings.png') });
@@ -523,6 +513,16 @@ async function main() {
 
     // [SCENARIO 36] Responsive Viewports & Editor Usability
     console.log('\n[Scenario 36] Testing responsive viewport behavior & Monaco editor usability...');
+
+    // Ensure both desktop sidebars are visible at 1440px before testing responsive collapse & recovery
+    if (!(await page.locator('[data-testid="vscode-explorer"]').isVisible())) {
+      await toggleLeftBtn.click();
+      await page.waitForSelector('[data-testid="vscode-explorer"]', { state: 'visible', timeout: 5000 });
+    }
+    if (!(await page.locator('[data-testid="vscode-right-panel"]').isVisible())) {
+      await toggleRightBtn.click();
+      await page.waitForSelector('[data-testid="vscode-right-panel"]', { state: 'visible', timeout: 5000 });
+    }
 
     // Record persisted layout before responsive testing to verify no corruption
     const layoutBeforeResponsive = await page.evaluate(() => localStorage.getItem('gb-coder-workbench-layout-v2'));
