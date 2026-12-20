@@ -126,7 +126,9 @@ const JS_TS_FRAMEWORK_ENTRIES: readonly FrameworkCompatibilityEntry[] = JS_TS_EC
   limitations: [...entry.nativeConstraints, ...entry.knownLimitations],
   evidenceRef:
     entry.verificationStatus === 'browser-verified'
-      ? 'scripts/mr07-browser-ecosystem-smoke.mjs'
+      ? ['vite', 'fastify', 'hono'].includes(entry.id)
+        ? 'scripts/mr07-browser-ecosystem-smoke.mjs'
+        : 'reports/mr14-js-frameworks-browser.json'
       : 'src/services/webcontainer/jsEcosystemDiagnostics.ts',
 }));
 

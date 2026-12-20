@@ -77,7 +77,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: [],
     knownLimitations: ['Requires COOP/COEP headers for WebContainer mode.'],
     templateRef: 'react / react-ts',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'vue',
@@ -95,7 +95,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: [],
     knownLimitations: ['Requires @vitejs/plugin-vue for Vite SFC compilation in WebContainer.'],
     templateRef: 'vue / vue-ts',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'angular',
@@ -131,7 +131,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: [],
     knownLimitations: ['Requires @sveltejs/vite-plugin-svelte and COOP/COEP headers.'],
     templateRef: 'svelte-js / svelte-ts',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'solid',
@@ -149,7 +149,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['SolidStart Vinxi/Nitro native bindings may be constrained in browser sandbox.'],
     knownLimitations: ['SPA mode with vite-plugin-solid is most reliable inside WebContainer.'],
     templateRef: 'solid-js / solid-ts',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'preact',
@@ -167,7 +167,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: [],
     knownLimitations: ['Use @preact/preset-vite with jsxImportSource: "preact".'],
     templateRef: 'preact-js / preact-ts',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
 
   // Full-stack Frameworks
@@ -241,7 +241,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['Native database drivers (better-sqlite3, sharp) unsupported in WebContainer.'],
     knownLimitations: ['Supports both legacy @remix-run/* and React Router v7 framework mode (@react-router/dev).'],
     templateRef: 'remix-starter',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
 
   // Content / Build Frameworks
@@ -261,7 +261,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['sharp native image service unsupported; use astro/assets/services/noop.', 'Astro 7+ requires Node >=22.23.4.'],
     knownLimitations: ['Pin Astro 5.x for guaranteed compatibility with WebContainer Node.js 22.x.'],
     templateRef: 'astro-starter / astro-minimal',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'gatsby',
@@ -317,7 +317,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['Native DB drivers (pg, mysql2 native, better-sqlite3, bcrypt) unsupported.'],
     knownLimitations: ['Loopback virtual HTTP only; no arbitrary external inbound sockets.'],
     templateRef: 'express-starter / express-ts',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'fastify',
@@ -353,7 +353,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['Requires emitDecoratorMetadata + reflect-metadata in tsconfig.json.'],
     knownLimitations: ['Larger dependency graph and slower cold tsc compile inside WebContainer.'],
     templateRef: 'nestjs-ts',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'hono',
@@ -389,7 +389,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['Native addons used by downstream plugins are unsupported.'],
     knownLimitations: ['Loopback virtual HTTP only.'],
     templateRef: 'koa-js',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
 ];
 
