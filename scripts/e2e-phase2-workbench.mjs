@@ -466,18 +466,9 @@ async function main() {
     // Make active editor dirty immediately before external VFS write (so autosave does not clear dirty state first)
     await page.locator('.monaco-editor .view-lines').first().click();
     await page.keyboard.press('PageDown');
-    await page.keyboard.type('\n// UNSAVED_DIRTY_BEFORE_CONFLICT', { delay: 10 });
+    await page.keyboard.type('\n// UNSAVED_DIRTY_BEFORE_CONFLICT', { delay: 5 });
     await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
 
-    console.log(`  [S30] activeConflictFile=${activeConflictFile}`);
-    const dirtyBeforeWrite = await page.locator('[data-testid="tab-dirty-dot"]').count();
-    console.log(`  [S30] dirtyBeforeWrite=${dirtyBeforeWrite}`);
-
-    // Wait 2.6s for any internal-sync window, then re-dirty right before external write so autosave hasn't cleared it
-    await page.waitForTimeout(2600);
-    await page.locator('.monaco-editor .view-lines').first().click();
-    await page.keyboard.type(' ', { delay: 10 });
-    await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
     const postWriteInfo = await page.evaluate(async ({ file }) => {
       const container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
       if (!container) throw new Error('WebContainer did not boot after explicit activation');
@@ -487,7 +478,7 @@ async function main() {
       await proc.exit;
       const disk = await container.fs.readFile(file, 'utf-8');
       const dirtyNow = document.querySelectorAll('[data-testid="tab-dirty-dot"]').length;
-      return { disk: disk.slice(0, 80), dirtyNow };
+      return { file, disk: disk.slice(0, 80), dirtyNow };
     }, { file: activeConflictFile });
     console.log('  [S30] External write complete:', JSON.stringify(postWriteInfo));
     await page.waitForSelector('[data-testid="conflict-banner"]', { timeout: 10000 });
