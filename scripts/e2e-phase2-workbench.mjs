@@ -427,12 +427,6 @@ async function main() {
 
     // [SCENARIO 30, 31, 32 & 33] Disposable Conflict Recovery & Durability
     console.log('\n[Scenario 30, 31, 32 & 33] Triggering conflict and verifying fail-safe resolution...');
-    // Make active editor dirty
-    await page.locator('.monaco-editor .view-lines').first().click();
-    await page.keyboard.press('PageDown');
-    await page.keyboard.type('\n// UNSAVED_DIRTY_BEFORE_CONFLICT', { delay: 10 });
-    await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
-
     // Explicitly activate WebContainer via UI so watcher mounts (MR-00/MR-06 lazy-boot policy)
     const startBtn = page.locator('[data-testid="terminal-start-runtime-btn"], button:has-text("Start Dev Server"), button:has-text("Install & Start")').first();
     if (await startBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
@@ -444,35 +438,46 @@ async function main() {
       return Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__ && (stage === 'runtime_ready' || stage === 'ready' || stage === 'no_server'));
     }, undefined, { timeout: 60000 });
     // Give watcher time to complete initial attach & baseline hash snapshot
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(3000);
 
-    // Modify file externally in WebContainer VFS (re-trigger once if watcher was still attaching)
-    const writeExternalConflict = async () => {
-      await page.evaluate(async ({ file }) => {
-        const container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
-        if (!container) throw new Error('WebContainer did not boot after explicit activation');
-        const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
-        if (dir) await container.fs.mkdir(dir, { recursive: true });
-        const proc = await container.spawn('sh', ['-c', `echo "export const externalConflict = ${Date.now()};" > ${file}`]);
-        await proc.exit;
-      }, { file: testFile });
-    };
-    await writeExternalConflict();
-    const bannerVisible = await page.locator('[data-testid="conflict-banner"]').isVisible().catch(() => false);
-    if (!bannerVisible) {
-      await page.waitForTimeout(3000);
-      await writeExternalConflict();
+    // Ensure target testFile is the active tab before making dirty edits
+    const targetTab = page.locator(`[data-testid="vscode-tab"][data-path="${testFile}"]`).first();
+    if (await targetTab.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await targetTab.click();
+    } else {
+      await explorerBtn.click();
+      const targetRow = page.locator(`[data-testid="tree-file"][data-path="${testFile}"], [data-testid="tree-item"][data-path="${testFile}"]`).first();
+      if (!(await targetRow.isVisible({ timeout: 1000 }).catch(() => false))) {
+        const srcFolder = page.locator('[data-testid="tree-folder"][data-path="src"], [data-testid="vscode-explorer-scroll"] :text-is("src")').first();
+        if (await srcFolder.isVisible().catch(() => false)) {
+          await srcFolder.click();
+          await page.waitForTimeout(200);
+        }
+      }
+      if (await targetRow.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await targetRow.click();
+      }
     }
+    await page.waitForTimeout(300);
+    const activeConflictFile = await page.evaluate(() =>
+      document.querySelector('[data-testid="vscode-tab"][aria-selected="true"]')?.getAttribute('data-path') || null,
+    ) || testFile;
 
-    await page.waitForTimeout(1500);
-    const wbDbg = await page.evaluate(() => ({
-      activeTab: document.querySelector('[data-testid="vscode-tab"][aria-selected="true"]')?.getAttribute('data-path'),
-      wcStage: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.().startupStage,
-      wcStatus: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.().status,
-      hasContainer: Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__),
-      dirtyDots: document.querySelectorAll('[data-testid="tab-dirty-dot"]').length,
-    }));
-    console.log('  [S30 DBG]', JSON.stringify(wbDbg));
+    // Make active editor dirty immediately before external VFS write (so autosave does not clear dirty state first)
+    await page.locator('.monaco-editor .view-lines').first().click();
+    await page.keyboard.press('PageDown');
+    await page.keyboard.type('\n// UNSAVED_DIRTY_BEFORE_CONFLICT', { delay: 10 });
+    await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
+
+    // Modify the SAME active dirty file externally in WebContainer VFS
+    await page.evaluate(async ({ file }) => {
+      const container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
+      if (!container) throw new Error('WebContainer did not boot after explicit activation');
+      const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
+      if (dir) await container.fs.mkdir(dir, { recursive: true });
+      const proc = await container.spawn('sh', ['-c', `echo "export const externalConflict = ${Date.now()};" > ${file}`]);
+      await proc.exit;
+    }, { file: activeConflictFile });
     await page.waitForSelector('[data-testid="conflict-banner"]', { timeout: 10000 });
     console.log('  Conflict banner visible in Workbench Editor Area.');
 
