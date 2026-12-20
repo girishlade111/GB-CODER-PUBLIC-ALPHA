@@ -225,7 +225,7 @@ async function main() {
 
     // [SCENARIO 07] Hide/Show Primary Sidebar
     console.log('\n[Scenario 07] Testing Primary Sidebar toggle...');
-    const toggleLeftBtn = page.locator('[data-testid="toggle-primary-sidebar-btn"]');
+    const toggleLeftBtn = page.locator('button[aria-label="Toggle Primary Side Bar"]');
     await toggleLeftBtn.click();
     await page.waitForSelector('[data-testid="vscode-explorer"]', { state: 'detached', timeout: 5000 });
     console.log('  Primary Sidebar hidden.');
@@ -235,7 +235,7 @@ async function main() {
 
     // [SCENARIO 08] Hide/Show Secondary Sidebar
     console.log('\n[Scenario 08] Testing Secondary Sidebar toggle...');
-    const toggleRightBtn = page.locator('[data-testid="toggle-secondary-sidebar-btn"]');
+    const toggleRightBtn = page.locator('button[aria-label="Toggle Secondary Side Bar"]');
     await toggleRightBtn.click();
     await page.waitForSelector('[data-testid="vscode-right-panel"]', { state: 'detached', timeout: 5000 });
     console.log('  Secondary Sidebar hidden.');

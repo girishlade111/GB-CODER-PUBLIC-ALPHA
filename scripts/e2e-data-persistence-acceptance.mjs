@@ -142,13 +142,13 @@ async function run() {
     const waitForDevServer = async (label, timeoutMs = 360000) => {
       console.log(`Activating runtime explicitly for ${label} (MR-00/MR-06 lazy-boot policy)...`);
       await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
-      const startBtn = page.locator('[data-testid="terminal-start-runtime-btn"]').first();
-      if (await startBtn.isVisible().catch(() => false)) {
-        await startBtn.click();
+      const loaderStartBtn = page.locator('button:has-text("Start Dev Server"), button:has-text("Install & Start")').first();
+      if (await loaderStartBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+        await loaderStartBtn.click();
       } else {
-        const loaderStartBtn = page.locator('button:has-text("Start Dev Server"), button:has-text("Install & Start"), button:has-text("Start Runtime")').first();
-        if (await loaderStartBtn.isVisible().catch(() => false)) {
-          await loaderStartBtn.click();
+        const runBtn = page.locator('[data-testid="terminal-start-runtime-btn"]').first();
+        if (await runBtn.isVisible().catch(() => false)) {
+          await runBtn.click();
         }
       }
       console.log(`Waiting for ${label} dev server ready...`);
