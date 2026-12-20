@@ -174,9 +174,9 @@ async function run() {
             await rm.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
           }
           const btn = page.locator('button:has-text("Start Dev Server"), button:has-text("Install & Start")').first();
-          if (await btn.isVisible().catch(() => false)) {
-            await btn.click();
-            startClicked = true;
+          if ((await btn.isVisible().catch(() => false)) && (await btn.isEnabled().catch(() => false))) {
+            const clicked = await btn.click({ timeout: 3000 }).then(() => true).catch(() => false);
+            if (clicked) startClicked = true;
           }
         }
         const state = await page.evaluate(() => {
