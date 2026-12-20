@@ -145,13 +145,13 @@ async function run() {
       await page.locator('[data-testid="new-project-modal"]').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
       // Dismiss any non-blocking session/trust backdrop if shown after switching project
       const modalOverlay = page.locator('div.fixed.inset-0.z-50').first();
-      if (await modalOverlay.isVisible().catch(() => false)) {
+      if (await modalOverlay.isVisible({ timeout: 2500 }).catch(() => false)) {
         const modalText = await modalOverlay.innerText().catch(() => '');
         console.log(`  [${label} overlay detected]: ${modalText.replace(/\s+/g, ' ').slice(0, 140)}`);
-        const continueBtn = modalOverlay.locator('button:has-text("Continue"), button:has-text("Discard"), button:has-text("Trust"), button:has-text("Keep"), button:has-text("Close"), button[aria-label="Close"]').first();
-        if (await continueBtn.isVisible().catch(() => false)) {
-          await continueBtn.click();
-          await page.waitForTimeout(300);
+        const dismissBtn = modalOverlay.locator('button:has-text("Start Fresh"), button:has-text("Continue"), button:has-text("Discard"), button:has-text("Trust"), button:has-text("Keep"), button:has-text("Close"), button[aria-label="Close"]').first();
+        if (await dismissBtn.isVisible().catch(() => false)) {
+          await dismissBtn.click();
+          await modalOverlay.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
         }
       }
       const loaderStartBtn = page.locator('button:has-text("Start Dev Server"), button:has-text("Install & Start")').first();
@@ -165,7 +165,20 @@ async function run() {
       }
       console.log(`Waiting for ${label} dev server ready...`);
       const deadline = Date.now() + timeoutMs;
+      let startClicked = false;
       while (Date.now() < deadline) {
+        if (!startClicked) {
+          const rm = page.locator('div.fixed.inset-0.z-50:has-text("Session Recovered")').first();
+          if (await rm.isVisible().catch(() => false)) {
+            await rm.locator('button:has-text("Start Fresh")').click();
+            await rm.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+          }
+          const btn = page.locator('button:has-text("Start Dev Server"), button:has-text("Install & Start")').first();
+          if (await btn.isVisible().catch(() => false)) {
+            await btn.click();
+            startClicked = true;
+          }
+        }
         const state = await page.evaluate(() => {
           const svc = window.__GBCODER_WEBCONTAINER_SERVICE__ || window.webcontainerService;
           let termTail = '';

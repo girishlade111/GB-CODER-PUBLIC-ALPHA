@@ -487,9 +487,18 @@ try {
       record('ROUTE-22/23', 'PASS', 'loaded npm project stays lazy without unauthorized npm install');
       await page.goto(`${APP}/projects/rt-hot/editor`, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.locator('[data-testid="vscode-mode"]').waitFor({ timeout: 30000 });
+      const recovery = page.locator('div.fixed.inset-0.z-50:has-text("Session Recovered")').first();
+      if (await recovery.isVisible({ timeout: 2500 }).catch(() => false)) {
+        await recovery.locator('button:has-text("Start Fresh")').click();
+        await recovery.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+      }
       await previewHas(page, 'RTHOT-V1');
-      await page.locator('.monaco-editor').first().waitFor({ state: 'visible', timeout: 30000 });
-      await page.locator('.monaco-editor').first().click({ position: { x: 80, y: 20 } });
+      await page.waitForFunction(() => {
+        const m = document.querySelector('.monaco-editor');
+        return Boolean(m && m.getBoundingClientRect().width > 0);
+      }, { timeout: 30000 });
+      const box = await page.locator('.monaco-editor').first().boundingBox();
+      await page.mouse.click(box.x + 80, box.y + 18);
       await page.keyboard.type('RTHOT-V2', { delay: 10 });
       await previewHas(page, 'RTHOT-V2');
       record('ROUTE-24', 'PASS', 'static hot reload works on canonical URL');

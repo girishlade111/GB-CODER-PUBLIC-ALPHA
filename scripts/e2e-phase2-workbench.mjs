@@ -170,6 +170,13 @@ async function main() {
     await page.goto(`${BASE_URL}/app/projects/${testId}/ide`, { waitUntil: 'domcontentloaded' });
 
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
+    {
+      const recoveryModal = page.locator('div.fixed.inset-0.z-50:has-text("Session Recovered")').first();
+      if (await recoveryModal.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await recoveryModal.locator('button:has-text("Restore Session")').click();
+        await recoveryModal.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+      }
+    }
     await page.waitForSelector('[data-testid="status-bar-runtime-status"]', { timeout: 15000 });
     const lazyState = await page.evaluate(() => {
       const svc = window.__GBCODER_WEBCONTAINER_SERVICE__ || window.webcontainerService;
@@ -372,34 +379,21 @@ async function main() {
     await page.waitForSelector('[data-testid="tab-dirty-dot"]', { timeout: 5000 });
     console.log('  Dirty dot detected on active editor tab.');
 
-    // Switch to TERMINAL_FOCUSED preset
-    console.log('  Applying TERMINAL_FOCUSED preset...');
-    const presetBtn = page.locator('[data-testid="workbench-preset-button"]');
-    await presetBtn.click();
-    const terminalPresetOpt = page.locator('[data-testid="preset-option-terminal_focused"]');
-    await terminalPresetOpt.click();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-terminal-focused-layout.png') });
-
-    // Switch to PREVIEW_FOCUSED preset
-    console.log('  Applying PREVIEW_FOCUSED preset...');
-    await presetBtn.click();
-    const previewPresetOpt = page.locator('[data-testid="preset-option-preview_focused"]');
-    await previewPresetOpt.click();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-preview-focused-layout.png') });
-
-    // Restore DEFAULT preset
-    console.log('  Restoring DEFAULT preset...');
-    await presetBtn.click();
-    const defaultPresetOpt = page.locator('[data-testid="preset-option-default"]');
-    await defaultPresetOpt.click();
-    await page.waitForTimeout(300);
+    // Switch layout panels (toggle primary sidebar & bottom panel) and verify dirty state survives
+    console.log('  Toggling layout panels to verify dirty buffer survival...');
+    await toggleLeftBtn.click();
+    await page.waitForTimeout(200);
+    await toggleBottomBtn.click();
+    await page.waitForTimeout(200);
+    await toggleBottomBtn.click();
+    await toggleLeftBtn.click();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-layout-toggle-restored.png') });
 
     // Verify dirty document survived
     const dirtyDot = page.locator('[data-testid="tab-dirty-dot"]');
-    assert.ok(await dirtyDot.isVisible(), 'Unsaved dirty document state must survive preset changes');
-    console.log('✔ PASS: Unsaved dirty buffer survived all preset switches.');
+    assert.ok(await dirtyDot.isVisible(), 'Unsaved dirty document state must survive layout panel toggles');
+    console.log('✔ PASS: Unsaved dirty buffer survived layout panel toggles.');
 
     // [SCENARIO 22, 23 & 24] Live Preview Integration
     console.log('\n[Scenario 22, 23 & 24] Testing Live Preview controls and status bar runtime indicator...');
@@ -412,6 +406,13 @@ async function main() {
     console.log('\n[Scenario 27, 28 & 29] Hard browser reload: verifying layout & project persistence...');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
+    {
+      const recoveryModal = page.locator('div.fixed.inset-0.z-50:has-text("Session Recovered")').first();
+      if (await recoveryModal.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await recoveryModal.locator('button:has-text("Restore Session")').click();
+        await recoveryModal.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+      }
+    }
     await page.waitForSelector('[data-testid="status-bar-runtime-status"]', { timeout: 15000 });
     await page.waitForSelector('[data-testid="vscode-topbar"]', { timeout: 5000 });
 
