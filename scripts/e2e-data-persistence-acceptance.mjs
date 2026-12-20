@@ -389,6 +389,9 @@ import { ref } from 'vue';
 
     // Return to React Project
     console.log('\nReturning to React project...');
+    await page.evaluate(() => {
+      try { window.localStorage.removeItem('gbcoder_autosave_current'); } catch {}
+    });
     await page.goto(`${BASE}/app/projects`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="project-dashboard"]', { timeout: 15000 });
 
