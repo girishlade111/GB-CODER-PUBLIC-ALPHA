@@ -442,7 +442,7 @@ async function main() {
       const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
       const stage = svc?.getState?.().startupStage;
       return Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__ && (stage === 'runtime_ready' || stage === 'ready' || stage === 'no_server'));
-    }, { timeout: 60000 });
+    }, undefined, { timeout: 60000 });
     // Give watcher time to complete initial attach & baseline hash snapshot
     await page.waitForTimeout(4000);
 

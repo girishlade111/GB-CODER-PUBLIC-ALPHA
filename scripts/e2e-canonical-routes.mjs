@@ -494,18 +494,12 @@ try {
       await page.waitForFunction(() => {
         const m = document.querySelector('.monaco-editor');
         return Boolean(m && m.getBoundingClientRect().width > 0);
-      }, { timeout: 30000 });
+      }, undefined, { timeout: 30000 });
       await page.waitForTimeout(500);
       const box = await page.locator('.monaco-editor .view-lines').first().boundingBox();
       await page.mouse.click(box.x + 20, box.y + 10);
       await page.keyboard.type('RTHOT-V2', { delay: 10 });
       await page.waitForTimeout(1000);
-      const dbg = await page.evaluate(() => ({
-        tab: document.querySelector('[data-testid="vscode-tab"][aria-selected="true"]')?.getAttribute('data-path'),
-        monaco: (document.querySelector('.monaco-editor .view-lines')?.textContent || '').slice(0, 120),
-        srcdoc: (document.querySelector('[data-testid="static-fallback-preview-iframe"]')?.getAttribute('srcdoc') || '').slice(0, 200),
-      }));
-      console.log('[ROUTE-24 DBG]', JSON.stringify(dbg));
       await previewHas(page, 'RTHOT-V2');
       record('ROUTE-24', 'PASS', 'static hot reload works on canonical URL');
     } catch (e) { failures.push(`ROUTE-21/22/23/24: ${e.message}`); record('ROUTE-21/22/23/24', 'FAIL', String(e.message).slice(0, 250)); }
