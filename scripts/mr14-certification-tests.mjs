@@ -69,21 +69,45 @@ try {
     }
   });
 
-  await test('C02: Compatibility matrix covers exact 50 framework/library entries', () => {
+  await test('C02: Compatibility matrix covers exact 50 original PDF framework/library entries', () => {
     const m = cm.getCompatibilityMatrix();
     assert.equal(m.frameworks.length, 50, `Expected 50 frameworks, got ${m.frameworks.length}`);
     const ids = new Set(m.frameworks.map((f) => f.id));
     assert.equal(ids.size, 50, 'Framework IDs must be unique');
+    for (const required of [
+      'react', 'vue', 'angular', 'svelte', 'solid', 'preact', 'nextjs', 'nuxt', 'sveltekit',
+      'astro', 'vite', 'express', 'fastify', 'nestjs', 'hono', 'koa', 'remix', 'gatsby',
+      'py-numpy', 'py-pandas', 'py-scipy', 'py-matplotlib', 'py-scikit-learn', 'py-sympy',
+      'py-networkx', 'py-pytest', 'py-flask', 'py-django', 'py-fastapi',
+      'php-wordpress', 'php-laravel', 'php-symfony', 'php-slim',
+      'rb-rails', 'rb-sinatra', 'rb-hanami',
+      'dotnet-blazor-wasm', 'dotnet-razor-components',
+      'r-ggplot2', 'r-dplyr', 'r-tidyr', 'r-readr', 'r-shiny',
+      'lua-pure-modules', 'lua-love2d',
+      'prolog-swi-dcgs', 'prolog-pengines',
+      'data-drizzle-orm', 'data-kysely', 'data-arrow-parquet',
+    ]) {
+      assert.ok(ids.has(required), `Missing required original PDF framework: ${required}`);
+    }
+    assert.ok(m.additionalFrameworks.length >= 1, 'Additional implemented frameworks preserved separately');
     for (const f of m.frameworks) {
       assert.ok(f.displayName && f.ecosystem && f.versionPin && f.status && f.license, `Incomplete framework: ${f.id}`);
     }
   });
 
-  await test('C03: Compatibility matrix covers exact 23 language/toolchain roadmap entries', () => {
+  await test('C03: Compatibility matrix covers exact 23 original PDF language roadmap entries', () => {
     const m = cm.getCompatibilityMatrix();
     assert.equal(m.languages.length, 23, `Expected 23 language entries, got ${m.languages.length}`);
     const ids = new Set(m.languages.map((l) => l.languageId));
     assert.equal(ids.size, 23, 'Language IDs must be unique');
+    for (const required of [
+      'javascript', 'typescript', 'python', 'php', 'ruby', 'csharp', 'fsharp', 'vbnet',
+      'r', 'lua', 'prolog', 'sql', 'rust', 'c', 'cpp', 'go', 'zig', 'kotlin',
+      'dart', 'swift', 'java', 'assemblyscript', 'cobol-fortran',
+    ]) {
+      assert.ok(ids.has(required), `Missing required original PDF language: ${required}`);
+    }
+    assert.ok(m.additionalLanguages.length >= 1, 'Additional toolchains preserved separately');
   });
 
   const NEW_STARTERS = [

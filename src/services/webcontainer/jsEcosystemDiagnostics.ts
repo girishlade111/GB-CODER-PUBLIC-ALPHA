@@ -113,7 +113,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['esbuild native builder may fail; use @angular-devkit/build-angular:browser.'],
     knownLimitations: ['Heavy install footprint and high WASM memory usage in browser WebContainer.'],
     templateRef: 'angular-starter',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'svelte',
@@ -187,7 +187,7 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
     nativeConstraints: ['Turbopack (--turbo) native Rust bindings unsupported.', 'Native @next/swc-* binaries unsupported; requires @next/swc-wasm-nodejs.'],
     knownLimitations: ['High memory consumption on large App Router trees inside browser WebContainer.'],
     templateRef: 'nextjs-genuine-starter / nextjs-pages-router',
-    verificationStatus: 'source-inspection',
+    verificationStatus: 'browser-verified',
   },
   {
     id: 'nuxt',

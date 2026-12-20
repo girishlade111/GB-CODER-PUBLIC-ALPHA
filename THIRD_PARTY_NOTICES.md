@@ -96,3 +96,17 @@ Template source files in `girishlade111/GB-CODER-TEMPLATES` include per-template
 - **BSD-2-Clause / BSD-3-Clause**: `swipl-wasm`, `diff` (Copyright (c) 2009-2015 Kevin Decker).
 - **ISC**: `lucide-react`, `qrcode.react`.
 - **GPL-2.0-or-later**: `wordpress-playground` (`@wp-playground/wordpress`), R core (`webr`).
+
+## 7. MR-15.1 Official Licensing Verification and Commercial Release Gates (2026-12-20)
+
+1. **StackBlitz WebContainer API (`@webcontainer/api`)** — **Commercial Release Gate**
+   - Source: `https://webcontainers.io/guides/commercial-usage`
+   - Free for personal projects, OSS, prototypes, and POCs.
+   - Commercial/for-profit production SaaS usage (serving customers, prospects, or employees) **strictly requires** a paid StackBlitz Enterprise/Commercial license and configured API key (`configureAPIKey(key)`).
+   - No license purchased or bypassed; enforced as `commercialUseStatus: 'review-required'` in `RUNTIME_DESCRIPTORS`.
+2. **WordPress Playground (`@wp-playground/wordpress`)** — **Copyleft Redistribution Gate**
+   - Source: `https://github.com/WordPress/wordpress-playground/blob/trunk/LICENSE`
+   - Licensed under **GPL-2.0-or-later**. Any distributed binary/derived work must remain GPL-2.0-or-later with corresponding source access and preserved copyright notices.
+3. **webR (R compiled to WebAssembly)** — **Copyleft Redistribution Gate**
+   - Source: `https://docs.r-wasm.org/webr/latest/` and `https://github.com/r-wasm/webr`
+   - Core compiled R engine inherits **GPL-2.0-or-later** (some builds/distributions under GPLv3); companion JS tooling carries MIT notices. Dynamic CDN loading maintains a runtime boundary, while self-hosting/bundling modified WASM requires GPL source compliance.
