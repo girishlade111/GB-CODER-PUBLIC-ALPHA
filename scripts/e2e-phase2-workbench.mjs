@@ -464,6 +464,15 @@ async function main() {
       await writeExternalConflict();
     }
 
+    await page.waitForTimeout(1500);
+    const wbDbg = await page.evaluate(() => ({
+      activeTab: document.querySelector('[data-testid="vscode-tab"][aria-selected="true"]')?.getAttribute('data-path'),
+      wcStage: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.().startupStage,
+      wcStatus: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.().status,
+      hasContainer: Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__),
+      dirtyDots: document.querySelectorAll('[data-testid="tab-dirty-dot"]').length,
+    }));
+    console.log('  [S30 DBG]', JSON.stringify(wbDbg));
     await page.waitForSelector('[data-testid="conflict-banner"]', { timeout: 10000 });
     console.log('  Conflict banner visible in Workbench Editor Area.');
 
