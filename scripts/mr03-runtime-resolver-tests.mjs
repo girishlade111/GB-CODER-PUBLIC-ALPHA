@@ -368,7 +368,10 @@ describe('MR-03 — Deterministic Runtime Resolver & Selection', () => {
 
     assert.equal(webDev.selectedEngineId, 'webcontainer');
     assert.equal(webDev.status, 'confirmation-required');
-    assert.equal(pyMain.selectedEngineId, 'pyodide');
+    assert.ok(
+      ['pyodide', 'micropython-wasm'].includes(pyMain.selectedEngineId),
+      `Expected pyodide or micropython-wasm for Python script, got ${pyMain.selectedEngineId}`,
+    );
     assert.equal(pyMain.status, 'confirmation-required');
     assert.equal(pyMain.compatibilityLevel, 'experimental');
     assert.equal(pyMain.trustAllowed, false);

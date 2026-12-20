@@ -83,7 +83,7 @@ describe('MR-02 — Passive Project Scanner & Monorepo Detection', () => {
       },
     });
     assert.equal(rejected.valid, false);
-    assert.match(rejected.errors.join(' '), /source-inspection alone does not qualify/i);
+    assert.match(rejected.errors.join(' '), /source-inspection or unit-test alone cannot certify real browser execution/i);
   });
 
   test('2. Node/Vite single-language scan builds deterministic RunTargets and task deps', () => {

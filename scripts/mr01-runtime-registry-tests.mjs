@@ -314,8 +314,15 @@ describe('MR-01 — Universal Runtime Registry & Adapter Contracts', () => {
     assert.equal(factoryCalls, 1);
     assert.equal(adapter.id, 'jq-wasm');
 
+    reg.register({
+      ...base,
+      id: 'planned-test-engine',
+      name: 'Planned Test Engine',
+      supportLevel: 'planned',
+    });
+
     await assert.rejects(
-      () => defaultRuntimeRegistry.loadAdapter('sqlite-wasm'),
+      () => reg.loadAdapter('planned-test-engine'),
       (err) => err instanceof RuntimeError && err.runtimeCode === 'ENGINE_NOT_IMPLEMENTED',
     );
 
