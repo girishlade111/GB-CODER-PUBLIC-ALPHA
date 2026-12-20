@@ -496,10 +496,9 @@ try {
         return Boolean(m && m.getBoundingClientRect().width > 0);
       }, { timeout: 30000 });
       await page.waitForTimeout(500);
-      const box = await page.locator('.monaco-editor').first().boundingBox();
-      await page.mouse.click(box.x + 80, box.y + 18);
-      await page.keyboard.press('Control+End');
-      await page.keyboard.type('\n<!-- RTHOT-V2 -->', { delay: 10 });
+      const box = await page.locator('.monaco-editor .view-lines').first().boundingBox();
+      await page.mouse.click(box.x + 20, box.y + 10);
+      await page.keyboard.type('RTHOT-V2', { delay: 10 });
       await previewHas(page, 'RTHOT-V2');
       record('ROUTE-24', 'PASS', 'static hot reload works on canonical URL');
     } catch (e) { failures.push(`ROUTE-21/22/23/24: ${e.message}`); record('ROUTE-21/22/23/24', 'FAIL', String(e.message).slice(0, 250)); }

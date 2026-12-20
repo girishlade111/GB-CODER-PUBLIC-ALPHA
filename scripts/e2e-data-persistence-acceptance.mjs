@@ -452,6 +452,9 @@ import { ref } from 'vue';
     // ──────────────────────────────────────────────────────────────────────────
     console.log('\n--- Phase 4: Browser Reload Persistence ---');
     console.log('Reloading page in Chromium...');
+    await page.evaluate(() => {
+      try { window.localStorage.removeItem('gbcoder_autosave_current'); } catch {}
+    });
     await page.reload({ waitUntil: 'domcontentloaded' });
 
     // Wait for dev server after full browser reload
@@ -466,6 +469,9 @@ import { ref } from 'vue';
 
     // Reload test for Vue
     console.log('\nReopening Vue project to verify reload persistence...');
+    await page.evaluate(() => {
+      try { window.localStorage.removeItem('gbcoder_autosave_current'); } catch {}
+    });
     await page.goto(`${BASE}/app/projects`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="project-dashboard"]', { timeout: 15000 });
 

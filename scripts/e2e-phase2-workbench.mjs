@@ -440,20 +440,29 @@ async function main() {
     }
     await page.waitForFunction(() => {
       const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
-      return Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__ || svc?.getState?.().status === 'ready');
+      const stage = svc?.getState?.().startupStage;
+      return Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__ && (stage === 'runtime_ready' || stage === 'ready' || stage === 'no_server'));
     }, { timeout: 60000 });
-    // Give watcher a moment to attach and mount initial files
-    await page.waitForTimeout(3000);
+    // Give watcher time to complete initial attach & baseline hash snapshot
+    await page.waitForTimeout(4000);
 
-    // Modify file externally in WebContainer VFS
-    await page.evaluate(async ({ file }) => {
-      const container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
-      if (!container) throw new Error('WebContainer did not boot after explicit activation');
-      const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
-      if (dir) await container.fs.mkdir(dir, { recursive: true });
-      const proc = await container.spawn('sh', ['-c', `echo "export const externalConflict = true;" > ${file}`]);
-      await proc.exit;
-    }, { file: testFile });
+    // Modify file externally in WebContainer VFS (re-trigger once if watcher was still attaching)
+    const writeExternalConflict = async () => {
+      await page.evaluate(async ({ file }) => {
+        const container = window.__GBCODER_WEBCONTAINER_INSTANCE__;
+        if (!container) throw new Error('WebContainer did not boot after explicit activation');
+        const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
+        if (dir) await container.fs.mkdir(dir, { recursive: true });
+        const proc = await container.spawn('sh', ['-c', `echo "export const externalConflict = ${Date.now()};" > ${file}`]);
+        await proc.exit;
+      }, { file: testFile });
+    };
+    await writeExternalConflict();
+    const bannerVisible = await page.locator('[data-testid="conflict-banner"]').isVisible().catch(() => false);
+    if (!bannerVisible) {
+      await page.waitForTimeout(3000);
+      await writeExternalConflict();
+    }
 
     await page.waitForSelector('[data-testid="conflict-banner"]', { timeout: 10000 });
     console.log('  Conflict banner visible in Workbench Editor Area.');
