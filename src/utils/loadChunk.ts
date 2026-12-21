@@ -15,8 +15,11 @@ import { loadChunk } from './chunkRecovery';
 export {
   consumeRecoverySnapshot,
   isChunkLoadError,
+  isGBCoderCacheName,
+  isGBCoderServiceWorker,
   loadChunk,
   loadJSZip,
+  registerRecoveryGuard,
   saveRecoverySnapshot,
 } from './chunkRecovery';
 

@@ -159,6 +159,13 @@ export interface PublicGitHubRepoInfo {
   stargazersCount: number;
   branches: string[];
   availableTags: string[];
+  /**
+   * True when the repository exists but has no commits yet (GitHub answers 409
+   * "Git Repository is empty"). Such a repo is importable as an empty editable
+   * workspace: there are no files to fetch, but the user can still open it and
+   * start writing. `commitSha` is empty in that case.
+   */
+  isEmpty?: boolean;
 }
 
 export type ImportStage = 'resolving' | 'downloading' | 'extracting' | 'inspecting';
@@ -184,7 +191,8 @@ export interface PublicGitHubImportWarning {
     | 'MONOREPO_NESTED'
     | 'BLOB_PARENT_SCOPE'
     | 'ENV_LOCAL_ONLY'
-    | 'PARTIAL_FILE_SKIPPED';
+    | 'PARTIAL_FILE_SKIPPED'
+    | 'EMPTY_REPO';
   file?: string;
   message: string;
 }
@@ -228,7 +236,7 @@ export interface PublicGitHubImportResult {
   missingFiles: string[];
   isIncomplete: boolean;
   skippedGroups: Array<{ name: string; count: number }>;
-  retrievalMethod: 'archive' | 'tree-raw';
+  retrievalMethod: 'archive' | 'tree-raw' | 'empty';
   importKind: 'public-snapshot';
   archiveBytes?: number;
   extractedBytes: number;
@@ -772,8 +780,9 @@ async function tryResolveCommitSha(
     }
     if (res.status === 409) {
       // GitHub answers 409 "Git Repository is empty" when a repository has no commits.
+      // Not an error: an empty repository is importable as an empty editable workspace.
       throw new PublicGitHubImportError(
-        `Repository "${owner}/${repo}" is empty (no commits yet), so there is nothing to import. Push at least one commit and try again.`,
+        `Repository "${owner}/${repo}" has no commits yet.`,
         { code: 'EMPTY_REPO', status: 409 },
       );
     }
@@ -934,14 +943,49 @@ export async function inspectPublicGitHubRepo(
     }
   }
 
+  let isEmptyRepo = false;
   if (!resolvedCommitSha) {
-    resolvedCommitSha = await tryResolveCommitSha(
-      parsed.owner,
-      parsed.repo,
+    try {
+      resolvedCommitSha = await tryResolveCommitSha(
+        parsed.owner,
+        parsed.repo,
+        selectedRef,
+        fetchFn,
+        options.signal,
+      );
+    } catch (err) {
+      // An empty repository (no commits yet) is a valid import target: it opens
+      // as an empty editable workspace instead of failing the whole import.
+      if (err instanceof PublicGitHubImportError && err.code === 'EMPTY_REPO') {
+        isEmptyRepo = true;
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  if (isEmptyRepo) {
+    return {
+      owner: parsed.owner,
+      repo: parsed.repo,
+      fullName: parsed.fullName,
+      canonicalRepoUrl: parsed.canonicalRepoUrl,
+      description: repoMeta.description ?? null,
+      defaultBranch,
       selectedRef,
-      fetchFn,
-      options.signal,
-    );
+      commitSha: '',
+      subdirectory,
+      blobFileNotice,
+      sizeKB,
+      isPrivate: Boolean(repoMeta.private),
+      isArchived: Boolean(repoMeta.archived),
+      licenseName: repoMeta.license?.spdx_id || repoMeta.license?.name || null,
+      language: repoMeta.language ?? null,
+      stargazersCount: Number(repoMeta.stargazers_count ?? 0),
+      branches,
+      availableTags,
+      isEmpty: true,
+    };
   }
 
   if (!resolvedCommitSha) {
@@ -1849,6 +1893,50 @@ export async function importPublicGitHubRepository(
 
   if (signal?.aborted) {
     throw new PublicGitHubImportError('GitHub import was cancelled.', { code: 'CANCELLED' });
+  }
+
+  /*
+   * Empty repository (no commits yet): there is nothing to download, so skip the
+   * archive/tree fetch entirely and hand back an empty, fully editable workspace.
+   * Detection and command inspection still run on the empty file set so the UI
+   * shows the honest "nothing to run" state rather than guessing.
+   */
+  if (repoInfo.isEmpty) {
+    const emptyFiles: ProjectFile[] = [];
+    const emptyDetection = detectProject([]);
+    const emptyCommandInfo = detectProjectCommands(emptyFiles);
+    const emptyLifecycleHooks = inspectPackageLifecycleHooks(emptyFiles);
+    const emptyWarnings: PublicGitHubImportWarning[] = [
+      {
+        code: 'EMPTY_REPO',
+        message: `"${repoInfo.fullName}" has no commits yet. Opened as an empty workspace — add files here, then push your first commit from GitHub.`,
+      },
+    ];
+    onProgress?.({
+      stage: 'inspecting',
+      message: 'Empty repository ready as an editable workspace.',
+      percent: 100,
+    });
+    return {
+      repoInfo,
+      projectName: options.projectNameOverride?.trim() || repoInfo.repo,
+      projectType: 'plain',
+      entry: undefined,
+      files: emptyFiles,
+      detection: emptyDetection,
+      commandInfo: emptyCommandInfo,
+      lifecycleHooks: emptyLifecycleHooks,
+      executionConfigHash: computeExecutionConfigHash(emptyFiles),
+      warnings: emptyWarnings,
+      missingFiles: [],
+      isIncomplete: false,
+      skippedGroups: [],
+      retrievalMethod: 'empty',
+      importKind: 'public-snapshot',
+      extractedBytes: 0,
+      lfsPointers: [],
+      submodules: [],
+    };
   }
 
   const preferTargetedTree =

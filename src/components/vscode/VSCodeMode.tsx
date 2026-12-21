@@ -83,6 +83,7 @@ import { codeAssistService } from '../../services/ai/codeAssistService';
 import { Snapshot } from '../../services/snapshotService';
 import { editorConflictService, type ExternalFileConflict } from '../../services/editor/editorConflictService';
 import { saveProjectFiles } from '../../services/projects/projectDatabase';
+import { registerRecoveryGuard } from '../../utils/loadChunk';
 import { useAuth } from '../../features/auth/useAuth';
 import {
   getCloudProject,
@@ -558,6 +559,59 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       );
     }
     return true;
+  }, [effectiveProjectId]);
+
+  /**
+   * Stale-chunk recovery guard.
+   *
+   * Recovery reloads the tab onto fresh HTML, which discards anything still only
+   * in memory. Before that reload is allowed, the live editor buffer is flushed
+   * into the file set and persisted to IndexedDB. If persistence fails, the guard
+   * refuses the reload so a stale chunk can never cost the user unsaved work —
+   * the user is told to save and reload manually instead.
+   */
+  useEffect(() => {
+    return registerRecoveryGuard(async () => {
+      const dirty = dirtyPathsMirrorRef.current;
+      const active = activePathMirrorRef.current;
+      const model = active ? editorRef.current?.getModel() : null;
+      const liveText = model ? model.getValue() : undefined;
+
+      const hasUnsavedBuffer =
+        dirty.size > 0 ||
+        (active !== undefined &&
+          active !== null &&
+          liveText !== undefined &&
+          projectFilesMirrorRef.current.find((f) => f.path === active)?.content !== liveText);
+
+      if (!hasUnsavedBuffer) return { ok: true };
+
+      // Fold the live Monaco buffer into the file set before persisting.
+      let files = projectFilesMirrorRef.current;
+      if (active && liveText !== undefined) {
+        files = files.map((f) => (f.path === active ? { ...f, content: liveText } : f));
+        projectFilesMirrorRef.current = files;
+      }
+
+      if (!effectiveProjectId || files.length === 0) {
+        return { ok: false, reason: 'unsaved editor changes could not be written to storage' };
+      }
+
+      try {
+        const res = await saveProjectFiles(effectiveProjectId, files);
+        if (!res.persisted) {
+          return { ok: false, reason: 'local storage rejected the save' };
+        }
+        dirtyPathsMirrorRef.current.clear();
+        setDirtyPaths(new Set());
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          reason: err instanceof Error ? err.message : 'local storage rejected the save',
+        };
+      }
+    });
   }, [effectiveProjectId]);
 
   /**

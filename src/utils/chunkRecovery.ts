@@ -58,6 +58,82 @@ const RETRY_DELAY_MS = 500;
 /** Prefix for short-lived UI state snapshots restored after a recovery reload. */
 const SNAPSHOT_PREFIX = 'gbcoder_recovery_state:';
 
+/**
+ * Cache names owned by GB Coder's own service worker.
+ *
+ * Recovery must not wipe caches belonging to anything else on the origin (the
+ * marketing site, other apps, or a co-hosted tool). Only the precache that holds
+ * the stale `index.html` and hashed chunks is deleted; the runtime caches for
+ * fonts and images are left alone so offline behaviour survives recovery.
+ */
+const GBCODER_CACHE_PREFIXES = ['workbox-precache', 'gbcoder'];
+
+/** True when a Cache Storage key belongs to GB Coder. */
+export const isGBCoderCacheName = (name: string): boolean =>
+  GBCODER_CACHE_PREFIXES.some((prefix) => name.startsWith(prefix));
+
+/**
+ * True when a service worker registration belongs to GB Coder.
+ *
+ * The app's worker is registered at scope `/app/` from `/app/sw.js`. A worker
+ * registered by another app on the same origin must never be unregistered by
+ * recovery.
+ */
+export const isGBCoderServiceWorker = (registration: ServiceWorkerRegistration): boolean => {
+  try {
+    const scopePath = new URL(registration.scope).pathname;
+    if (scopePath === '/app/' || scopePath.startsWith('/app/')) return true;
+    const scriptUrl = registration.active?.scriptURL || registration.waiting?.scriptURL || registration.installing?.scriptURL || '';
+    return scriptURLPath(scriptUrl).startsWith('/app/');
+  } catch {
+    return false;
+  }
+};
+
+const scriptURLPath = (scriptUrl: string): string => {
+  try {
+    return new URL(scriptUrl).pathname;
+  } catch {
+    return scriptUrl;
+  }
+};
+
+/**
+ * Guards that must pass before recovery is allowed to reload the page.
+ *
+ * The editor registers one that flushes pending edits and refuses the reload
+ * when they cannot be persisted, so recovery can never cost the user unsaved
+ * work. A guard returns `{ ok: false, reason }` to block the reload.
+ */
+export type RecoveryGuard = () =>
+  | Promise<{ ok: boolean; reason?: string }>
+  | { ok: boolean; reason?: string };
+
+const recoveryGuards = new Set<RecoveryGuard>();
+
+/** Registers a guard; returns an unregister function. */
+export const registerRecoveryGuard = (guard: RecoveryGuard): (() => void) => {
+  recoveryGuards.add(guard);
+  return () => {
+    recoveryGuards.delete(guard);
+  };
+};
+
+const runRecoveryGuards = async (): Promise<{ ok: boolean; reason?: string }> => {
+  for (const guard of recoveryGuards) {
+    try {
+      const verdict = await guard();
+      if (verdict && verdict.ok === false) return verdict;
+    } catch (err) {
+      return {
+        ok: false,
+        reason: err instanceof Error ? err.message : 'Unsaved work could not be preserved.',
+      };
+    }
+  }
+  return { ok: true };
+};
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -123,17 +199,29 @@ export const consumeRecoverySnapshot = <T>(key: string): T | null => {
 };
 
 /**
- * Drops the service worker and every Cache Storage entry, then reloads.
+ * Drops GB Coder's own service worker and precache, then reloads.
+ *
+ * Scoped deliberately: only the `/app/` service worker registration and the
+ * caches GB Coder owns are touched. Anything else on the origin — the marketing
+ * site's caches, another app's worker — is left alone, and the font/image
+ * runtime caches survive so offline behaviour is not lost.
  *
  * Best-effort throughout: if any step is unavailable or throws, the reload still
  * happens, because a plain reload is strictly better than staying on a build
- * whose chunks have gone.
+ * whose chunks have gone. Guards run first: when unsaved work cannot be
+ * preserved the reload is refused and the caller surfaces an actionable error.
  */
-const purgeAndReload = async (): Promise<void> => {
+const purgeAndReload = async (): Promise<{ reloaded: boolean; reason?: string }> => {
+  const verdict = await runRecoveryGuards();
+  if (!verdict.ok) {
+    return { reloaded: false, reason: verdict.reason };
+  }
+
   try {
     if ('serviceWorker' in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(registrations.map((registration) => registration.unregister()));
+      const ours = registrations.filter((registration) => isGBCoderServiceWorker(registration));
+      await Promise.all(ours.map((registration) => registration.unregister()));
     }
   } catch {
     /* ignore */
@@ -142,13 +230,15 @@ const purgeAndReload = async (): Promise<void> => {
   try {
     if ('caches' in window) {
       const keys = await caches.keys();
-      await Promise.all(keys.map((key) => caches.delete(key)));
+      const ours = keys.filter((key) => isGBCoderCacheName(key));
+      await Promise.all(ours.map((key) => caches.delete(key)));
     }
   } catch {
     /* ignore */
   }
 
   window.location.reload();
+  return { reloaded: true };
 };
 
 /**
@@ -176,11 +266,21 @@ export const loadChunk = async <T>(
 
       if (canRecover()) {
         markRecoveryAttempted();
-        // Reload is in flight; this promise never usefully settles.
-        void purgeAndReload();
-        const error = new Error(`${label} is being updated. Reloading…`);
-        (error as { code?: string }).code = 'CHUNK_LOAD_RECOVERING';
-        throw error;
+        const outcome = await purgeAndReload();
+        if (outcome.reloaded) {
+          // Reload is in flight; this promise never usefully settles.
+          const error = new Error(`${label} is being updated. Reloading…`);
+          (error as { code?: string }).code = 'CHUNK_LOAD_RECOVERING';
+          throw error;
+        }
+        // The reload was refused because unsaved work could not be preserved.
+        const blocked = new Error(
+          `${label} could not be loaded, and this tab is still on an older version of the app. ` +
+            `Automatic reload was skipped so your unsaved work is not lost` +
+            `${outcome.reason ? ` (${outcome.reason})` : ''}. Save your changes, then reload the page.`,
+        );
+        (blocked as { code?: string }).code = 'CHUNK_LOAD_BLOCKED_UNSAVED';
+        throw blocked;
       }
 
       const error = new Error(

@@ -90,6 +90,24 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
   const isStaticNoPkg = !commandInfo.hasManifest && commandInfo.isStaticProject;
   const shortSha = repository.commitSha ? repository.commitSha.slice(0, 7) : undefined;
 
+  /*
+   * A target with no runnable entry point (no dev/start/serve script, not a
+   * static site, not a WASM-native language) cannot execute in the browser at
+   * all. Trust & Run is withheld for those and the reason is stated, rather than
+   * offering a button that would only fail after consent.
+   */
+  const isNonRunnableTarget =
+    !isWasmNativeRuntime && commandInfo.executionKind === 'missing-script';
+  const executionBlockedReason = isUnsupportedRuntime
+    ? commandInfo.runtimeWarning ||
+      'This project cannot execute automatically in browser WebContainers. You can import it for source inspection and editing.'
+    : isNonRunnableTarget
+      ? commandInfo.hasManifest
+        ? 'No dev, start, or serve script was found in package.json, so there is nothing to run. Import it to edit the source; run scripts manually in the Terminal if you add one.'
+        : 'No runnable entry point (HTML page, dev script, or WASM runtime) was detected in this repository. Import it to edit the files.'
+      : null;
+  const canTrustAndRun = !isUnsupportedRuntime && !isNonRunnableTarget;
+
   const installDisplay = isWasmNativeRuntime
     ? 'None required (isolated browser WebAssembly Worker)'
     : isStaticNoPkg
@@ -134,7 +152,7 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
             >
               {mode === 'import' ? 'Import Only' : 'Keep Edit-Only'}
             </VscButton>
-            {!isUnsupportedRuntime && (
+            {canTrustAndRun && (
               <VscButton
                 variant={incompleteImport ? 'secondary' : 'primary'}
                 size="sm"
@@ -230,13 +248,13 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
             </div>
           </div>
 
-          {isUnsupportedRuntime && (
-            <div className="flex items-start gap-2 rounded-[4px] border border-danger/30 bg-danger-subtle p-2.5 text-[11px] text-danger">
+          {executionBlockedReason && (
+            <div
+              className="flex items-start gap-2 rounded-[4px] border border-danger/30 bg-danger-subtle p-2.5 text-[11px] text-danger"
+              data-testid="trust-execution-blocked-reason"
+            >
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span>
-                {commandInfo.runtimeWarning ||
-                  'This project cannot execute automatically in browser WebContainers. You can import it for source inspection and editing.'}
-              </span>
+              <span>{executionBlockedReason}</span>
             </div>
           )}
         </VscCard>
@@ -329,7 +347,7 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
           </VscCard>
         )}
 
-        {!lifecycleHooks.hasLifecycleHooks && !isUnsupportedRuntime && !incompleteImport && (
+        {!lifecycleHooks.hasLifecycleHooks && canTrustAndRun && !incompleteImport && (
           <div className="flex items-start gap-2 rounded-[4px] border border-stroke-subtle bg-surface-base p-2.5 text-[11px] text-content-secondary">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-success shrink-0" aria-hidden />
             <span>

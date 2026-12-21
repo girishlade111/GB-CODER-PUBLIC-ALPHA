@@ -141,6 +141,68 @@ describe('A. chunk-load error recovery', () => {
     });
     assert.equal(mod.consumeRecoverySnapshot('public-github-import'), null);
   });
+
+  test('05b: cache and service-worker scoping only matches GB Coder-owned entries', () => {
+    // GB Coder-owned caches
+    assert.equal(mod.isGBCoderCacheName('workbox-precache-v2-https://gbcoder.app/app/'), true);
+    assert.equal(mod.isGBCoderCacheName('gbcoder-runtime-assets'), true);
+    // Another app / marketing site on the same origin must be left alone
+    assert.equal(mod.isGBCoderCacheName('marketing-site-v3'), false);
+    assert.equal(mod.isGBCoderCacheName('fonts-v1'), false);
+    assert.equal(mod.isGBCoderCacheName('other-app-precache'), false);
+
+    const reg = (scope, scriptURL) => ({
+      scope,
+      active: scriptURL ? { scriptURL } : null,
+      waiting: null,
+      installing: null,
+    });
+    assert.equal(mod.isGBCoderServiceWorker(reg('https://gbcoder.app/app/', 'https://gbcoder.app/app/sw.js')), true);
+    assert.equal(mod.isGBCoderServiceWorker(reg('https://gbcoder.app/app/projects', 'https://gbcoder.app/app/sw.js')), true);
+    // A worker registered by another app on the same origin must not be unregistered
+    assert.equal(mod.isGBCoderServiceWorker(reg('https://gbcoder.app/', 'https://gbcoder.app/sw.js')), false);
+    assert.equal(mod.isGBCoderServiceWorker(reg('https://gbcoder.app/marketing/', 'https://gbcoder.app/marketing/sw.js')), false);
+  });
+
+  test('05c: a blocking recovery guard refuses the reload and reports why', async () => {
+    // Simulate a guard that cannot persist unsaved editor work.
+    const unregister = mod.registerRecoveryGuard(() => ({
+      ok: false,
+      reason: 'local storage rejected the save',
+    }));
+    try {
+      // Clear the cooldown so recovery is attempted.
+      globalThis.sessionStorage.removeItem('gbcoder_chunk_recovery_at');
+      let reloaded = false;
+      const hadLocation = Object.prototype.hasOwnProperty.call(globalThis.window, 'location');
+      const originalLocation = globalThis.window.location;
+      globalThis.window.location = {
+        reload: () => {
+          reloaded = true;
+        },
+      };
+      try {
+        await assert.rejects(
+          () =>
+            mod.loadChunk(async () => {
+              throw new TypeError('Failed to fetch dynamically imported module: /app/assets/old-hash.js');
+            }, 'The import engine'),
+          (err) => {
+            assert.equal(err.code, 'CHUNK_LOAD_BLOCKED_UNSAVED');
+            assert.match(err.message, /unsaved work is not lost/i);
+            assert.match(err.message, /local storage rejected the save/i);
+            return true;
+          },
+        );
+        assert.equal(reloaded, false, 'reload must not happen when a guard blocks it');
+      } finally {
+        if (hadLocation) globalThis.window.location = originalLocation;
+        else delete globalThis.window.location;
+      }
+    } finally {
+      unregister();
+    }
+  });
 });
 
 describe('B. universal repository import', () => {
@@ -261,7 +323,7 @@ describe('B2. relay-404 fallback and empty repositories', () => {
     assert.ok(result.files.some((f) => f.path === 'main.py'));
   });
 
-  test('09c: an empty repository is reported as EMPTY_REPO, not a generic not-found', async () => {
+  test('09c: an empty repository opens as an empty editable workspace, not an error', async () => {
     const json = (body, status = 200) =>
       new Response(JSON.stringify(body), {
         status,
@@ -276,9 +338,18 @@ describe('B2. relay-404 fallback and empty repositories', () => {
       return json({ message: 'Not Found' }, 404);
     };
 
-    await assert.rejects(
-      () => mod.inspectPublicGitHubRepo('https://github.com/acme/empty', { fetchFn }),
-      (err) => err instanceof mod.PublicGitHubImportError && err.code === 'EMPTY_REPO',
+    const info = await mod.inspectPublicGitHubRepo('https://github.com/acme/empty', { fetchFn });
+    assert.equal(info.isEmpty, true, 'empty repo flagged as empty');
+    assert.equal(info.commitSha, '', 'empty repo has no commit SHA');
+    assert.equal(info.fullName, 'acme/empty');
+
+    const result = await mod.importPublicGitHubRepository('https://github.com/acme/empty', { fetchFn });
+    assert.equal(result.retrievalMethod, 'empty');
+    assert.deepEqual(result.files, [], 'no files, but a valid workspace');
+    assert.equal(result.isIncomplete, false, 'empty repo is not an incomplete import');
+    assert.ok(
+      result.warnings.some((w) => w.code === 'EMPTY_REPO'),
+      'empty repo notice surfaced to the user',
     );
   });
 });

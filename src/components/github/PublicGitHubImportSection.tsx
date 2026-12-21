@@ -719,9 +719,13 @@ export const PublicGitHubImportSection: React.FC<PublicGitHubImportSectionProps>
                 <span className="flex items-center gap-1.5 text-content-secondary">
                   <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" aria-hidden />
                   <span>
-                    Snapshot ready: {importResult.files.length} files (
-                    {(importResult.extractedBytes / 1024).toFixed(1)} KB) via{' '}
-                    {importResult.retrievalMethod === 'archive' ? 'archive' : 'repository tree'}
+                    {importResult.retrievalMethod === 'empty'
+                      ? 'Empty repository ready: no commits yet — opens as an empty editable workspace'
+                      : `Snapshot ready: ${importResult.files.length} files (${(
+                          importResult.extractedBytes / 1024
+                        ).toFixed(1)} KB) via ${
+                          importResult.retrievalMethod === 'archive' ? 'archive' : 'repository tree'
+                        }`}
                   </span>
                 </span>
                 <VscButton
