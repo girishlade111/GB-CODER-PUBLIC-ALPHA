@@ -391,8 +391,20 @@ const getDirSize = (dir) => {
   return size;
 };
 
+let gitCommit = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').trim();
+if (!gitCommit) {
+  try {
+    gitCommit = execSync('git rev-parse HEAD', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+  } catch {
+    gitCommit = 'unknown';
+  }
+}
+
 const buildManifest = {
   buildTime: new Date().toISOString(),
+  commit: gitCommit || 'unknown',
   durationMs,
   status: failures.length === 0 ? 'SUCCESS' : 'FAILED',
   summary: {

@@ -23,8 +23,8 @@ export const VISION_FRAMEWORKS = [
 export type VisionFrameworkId = (typeof VISION_FRAMEWORKS)[number]['id'];
 
 export const VISION_MODELS = [
-  { id: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash (Fast)' },
-  { id: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro (Detailed)' },
+  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash (Fast)' },
+  { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro (Detailed)' },
 ] as const;
 
 export type VisionModelId = (typeof VISION_MODELS)[number]['id'];

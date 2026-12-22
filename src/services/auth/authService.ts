@@ -27,10 +27,21 @@ export const GITHUB_OAUTH_SCOPES = 'read:user user:email';
 const activeCodeExchanges = new Map<string, Promise<{ session: Session | null; error: string | null }>>();
 const completedCodes = new Set<string>();
 
+const AUTHORIZED_APP_ROUTE_PREFIXES = [
+  '/app/projects',
+  '/app/ide',
+  '/app/github',
+  '/app/settings',
+  '/app/preview',
+  '/app/collections',
+  '/app/templates',
+] as const;
+
 /**
  * Validates and sanitizes a return path to prevent Open Redirect vulnerabilities.
- * Only relative paths starting with '/app' are permitted.
- * Traversal segments ('..'), protocol-relative URLs ('//'), or external schemes are rejected.
+ * Only relative paths within authorized '/app' internal route boundaries are permitted.
+ * Prefix spoofing ('/apple.com', '/app-evil'), traversal ('..', '%2e%2e'), backslashes,
+ * protocol schemes, control characters, and callback loops ('/app/auth/callback') are rejected.
  */
 export const sanitizeReturnPath = (rawPath?: string | null): string => {
   if (!rawPath || typeof rawPath !== 'string') {
@@ -39,9 +50,15 @@ export const sanitizeReturnPath = (rawPath?: string | null): string => {
 
   const trimmed = rawPath.trim();
 
-  // Reject empty string or protocol-relative URLs
-  if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('\\\\')) {
+  // Reject empty string, protocol-relative URLs, backslashes, or ASCII control chars
+  if (!trimmed || trimmed.startsWith('//') || trimmed.includes('\\')) {
     return DEFAULT_APP_RETURN_PATH;
+  }
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return DEFAULT_APP_RETURN_PATH;
+    }
   }
 
   // Reject URLs containing protocol schemes (e.g. https:, javascript:, data:)
@@ -49,17 +66,53 @@ export const sanitizeReturnPath = (rawPath?: string | null): string => {
     return DEFAULT_APP_RETURN_PATH;
   }
 
-  // Reject paths containing directory traversal segments
-  if (trimmed.includes('..') || trimmed.includes('\\')) {
+  // Require exact '/app' root or '/app/' boundary before URL parsing
+  if (!(trimmed === '/app' || trimmed.startsWith('/app/') || trimmed.startsWith('/app?') || trimmed.startsWith('/app#'))) {
     return DEFAULT_APP_RETURN_PATH;
   }
 
-  // Require path to start with /app
-  if (!trimmed.startsWith('/app')) {
+  try {
+    const parsed = new URL(trimmed, 'https://code.ladestack.in');
+    if (parsed.origin !== 'https://code.ladestack.in') {
+      return DEFAULT_APP_RETURN_PATH;
+    }
+
+    let decodedPath: string;
+    try {
+      decodedPath = decodeURIComponent(parsed.pathname);
+    } catch {
+      return DEFAULT_APP_RETURN_PATH;
+    }
+
+    if (
+      decodedPath.includes('..') ||
+      decodedPath.includes('\\') ||
+      decodedPath.includes('//') ||
+      decodedPath.includes('\0')
+    ) {
+      return DEFAULT_APP_RETURN_PATH;
+    }
+
+    const pathname = parsed.pathname;
+    if (pathname === AUTH_CALLBACK_PATH || pathname.startsWith(`${AUTH_CALLBACK_PATH}/`)) {
+      return DEFAULT_APP_RETURN_PATH;
+    }
+
+    const isExactAppRoot = pathname === '/app' || pathname === '/app/';
+    const isAuthorizedRoute =
+      isExactAppRoot ||
+      AUTHORIZED_APP_ROUTE_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+      );
+
+    if (!isAuthorizedRoute) {
+      return DEFAULT_APP_RETURN_PATH;
+    }
+
+    return `${pathname}${parsed.search}${parsed.hash}`;
+  } catch {
     return DEFAULT_APP_RETURN_PATH;
   }
-
-  return trimmed;
 };
 
 /**

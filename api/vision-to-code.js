@@ -40,9 +40,9 @@ const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 const VALID_FRAMEWORKS = new Set(['html-tailwind', 'react-tailwind', 'html-vanilla']);
 
-// flash by default (faster, cheaper); pro is opt-in for dense or ambiguous layouts.
-const DEFAULT_MODEL = 'gemini-1.5-flash';
-const PRO_MODEL = 'gemini-1.5-pro';
+// Live-verified default vision model (gemini-1.5-flash / gemini-1.5-pro retired on Gemini API).
+const DEFAULT_MODEL = 'gemini-3-flash-preview';
+const PRO_MODEL = 'gemini-3.1-pro-preview';
 
 // ─── Rate limiting (simple in-memory tracker, mirrors api/ai.js) ───────────────
 
