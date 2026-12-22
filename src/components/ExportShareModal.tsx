@@ -240,8 +240,12 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         code === 'TOO_MANY_SHARES'
           ? 'Too many shares this hour. Try again later.'
           : code === 'EMPTY_PROJECT'
-            ? 'Nothing to share yet — write some code first.'
-            : 'Could not create a hosted link. Copy a self-contained link instead.',
+            ? 'Nothing to share yet: write some code first.'
+            : code === 'SHARE_NOT_CONFIGURED'
+              ? 'Hosted short links are unavailable (Redis storage not configured). Use a self-contained link instead.'
+              : code.startsWith('SECRET_DETECTED:')
+                ? `Share blocked: detected potential secret (${code.slice('SECRET_DETECTED:'.length)}).`
+                : 'Could not create a hosted link. Copy a self-contained link instead.',
         { duration: 6000 },
       );
     } finally {
@@ -537,7 +541,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         <span className="min-w-0 flex-1">
           <span className="block font-medium text-content-primary">Copy self-contained link</span>
           <span className="block text-xs text-content-muted">
-            The whole project encoded in the URL — no server needed.
+            UTF-8 Base64 encoded in the URL hash (not compressed, no server needed).
           </span>
         </span>
       </button>

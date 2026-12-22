@@ -356,6 +356,15 @@ export class DatabaseManager {
     };
     await this.store.appendHistory(entry).catch(() => {});
 
+    if (
+      finalRes.ok &&
+      finalRes.statementType &&
+      this.activeAdapter.persist &&
+      /^(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|RENAME|REPLACE|TRUNCATE|IMPORT_CSV|IMPORT_JSON)$/.test(finalRes.statementType)
+    ) {
+      try { await this.activeAdapter.persist(); } catch {}
+    }
+
     let nextSchema = this.state.schema;
     if (
       finalRes.ok &&
@@ -503,6 +512,22 @@ export class DatabaseManager {
     }
     await this.refreshSchema();
     this.patch({ statusMessage: `Restored snapshot "${snap.label}"` });
+  }
+
+  public async deleteSnapshot(snapshotId: string): Promise<void> {
+    const snap = await this.store.getSnapshot(snapshotId);
+    if (!snap) return;
+    if (this.state.projectId && snap.projectId !== this.state.projectId) {
+      throw new DatabaseError(
+        'Cross-project snapshot deletion denied (project isolation policy).',
+        'DB_POLICY_BLOCKED',
+      );
+    }
+    await this.store.deleteSnapshot(snapshotId);
+    const snapshots = this.state.activeDatabaseId
+      ? await this.store.listSnapshots(this.state.activeDatabaseId)
+      : [];
+    this.patch({ snapshots, statusMessage: `Deleted snapshot "${snap.label}"` });
   }
 
   public async exportDatabase(format: 'sql-dump' | 'sqlite-binary' | 'csv' | 'json', tableName?: string): Promise<DatabaseExportResult> {

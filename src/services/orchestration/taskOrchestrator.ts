@@ -166,8 +166,13 @@ export class TaskOrchestrator {
   private tasks = new Map<string, TaskConfiguration>();
   private states = new Map<string, TaskRunState>();
   private controllers = new Map<string, AbortController>();
+  private runningProjects = new Set<string>();
   private listeners = new Set<() => void>();
   private globalEnv: Record<string, string> = {};
+
+  public isProjectRunning(projectId: string): boolean {
+    return this.runningProjects.has(projectId);
+  }
 
   public subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -335,7 +340,69 @@ export class TaskOrchestrator {
     }
   }
 
+  /**
+   * Executes a single task while preventing duplicate runs and dependency violations.
+   */
+  public async runTask(
+    taskId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<TaskRunState> {
+    const task = this.tasks.get(taskId);
+    if (!task) {
+      throw new Error(`Task "${taskId}" is not registered.`);
+    }
+    if (this.controllers.has(taskId)) {
+      throw new Error(`Task "${task.name}" is already running.`);
+    }
+    for (const depId of task.dependsOn || []) {
+      const depTask = this.tasks.get(depId);
+      if (!depTask) {
+        const st: TaskRunState = {
+          ...(this.states.get(taskId)!),
+          status: 'failed',
+          error: `Missing dependency "${depId}".`,
+          finishedAt: Date.now(),
+        };
+        this.states.set(taskId, st);
+        this.notify();
+        return st;
+      }
+      const depState = this.states.get(depId);
+      if (!depState || depState.status !== 'succeeded') {
+        const st: TaskRunState = {
+          ...(this.states.get(taskId)!),
+          status: 'skipped',
+          error: `Dependency "${depTask.name}" has not succeeded (status: ${depState?.status ?? 'unknown'}).`,
+          finishedAt: Date.now(),
+        };
+        this.states.set(taskId, st);
+        this.notify();
+        return st;
+      }
+    }
+    return this.runSingleTask(task, options?.signal);
+  }
+
   public async runAll(
+    projectId: string,
+    options?: {
+      mode?: 'parallel' | 'sequential';
+      maxConcurrency?: number;
+      signal?: AbortSignal;
+    },
+  ): Promise<OrchestrationSummary> {
+    if (this.runningProjects.has(projectId)) {
+      throw new Error(`Task orchestration is already running for project "${projectId}".`);
+    }
+    this.runningProjects.add(projectId);
+    try {
+      return await this.executeAllInternal(projectId, options);
+    } finally {
+      this.runningProjects.delete(projectId);
+    }
+  }
+
+  private async executeAllInternal(
     projectId: string,
     options?: {
       mode?: 'parallel' | 'sequential';
@@ -354,6 +421,13 @@ export class TaskOrchestrator {
     const succeededIds: string[] = [];
     const failedIds: string[] = [];
     const skippedIds: string[] = [];
+
+    const missingDepTasks = new Map<string, string>();
+    for (const missing of plan.missingDependencies) {
+      if (!missingDepTasks.has(missing.taskId)) {
+        missingDepTasks.set(missing.taskId, missing.missingId);
+      }
+    }
 
     if (plan.cycles.length > 0) {
       for (const t of projectTasks) {
@@ -391,6 +465,22 @@ export class TaskOrchestrator {
       const runnable: TaskConfiguration[] = [];
       for (const id of wave) {
         const task = byId.get(id)!;
+        const missingDep = missingDepTasks.get(id);
+        if (missingDep) {
+          failedIds.push(id);
+          failedSet.add(id);
+          const prev = this.states.get(id)!;
+          const next: TaskRunState = {
+            ...prev,
+            status: 'failed',
+            error: `Missing dependency "${missingDep}".`,
+            finishedAt: Date.now(),
+          };
+          this.states.set(id, next);
+          results[id] = next;
+          this.notify();
+          continue;
+        }
         const blockedBy = (task.dependsOn || []).find((d) => failedSet.has(d) || skippedIds.includes(d));
         if (blockedBy) {
           skippedIds.push(id);
@@ -403,6 +493,7 @@ export class TaskOrchestrator {
           };
           this.states.set(id, next);
           results[id] = next;
+          this.notify();
           continue;
         }
         runnable.push(task);

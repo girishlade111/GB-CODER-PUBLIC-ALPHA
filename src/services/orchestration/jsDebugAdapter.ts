@@ -5,7 +5,18 @@ import type {
   DebugStackFrame,
   DebugVariable,
 } from './debugAndTest';
+import { buildSandboxIframeCsp, redactNativeOutput } from '../nativeRuntime/security';
 import { runtimeTrustRegistry } from '../webcontainer/runtimeTrust';
+
+/**
+ * Returns the strict CSP applied to the opaque-origin JS/TS debugger iframe.
+ * Zero network origins permitted (`connect-src 'none'`).
+ */
+export function buildJsDebugSandboxCsp(): string {
+  // Derive from shared opaque-origin CSP policy, then tighten connect-src to 'none'
+  // because JS/TS debugging requires zero network, blob, or data fetches.
+  return buildSandboxIframeCsp([]).replace(/connect-src [^;]*;/, "connect-src 'none';");
+}
 
 /**
  * Real browser-local JavaScript/TypeScript DebugAdapter.
@@ -611,12 +622,21 @@ async function compileForDebug(
 function buildWorkerScriptSource(): string {
   return `
     'use strict';
-    const disabledNet = (name) => () => { throw new Error(name + ' is disabled in local debug sandbox.'); };
-    try { self.fetch = disabledNet('fetch'); } catch (_) {}
-    try { self.XMLHttpRequest = function() { throw new Error('XMLHttpRequest is disabled in local debug sandbox.'); }; } catch (_) {}
-    try { self.WebSocket = function() { throw new Error('WebSocket is disabled in local debug sandbox.'); }; } catch (_) {}
-    try { self.EventSource = function() { throw new Error('EventSource is disabled in local debug sandbox.'); }; } catch (_) {}
-    try { self.importScripts = disabledNet('importScripts'); } catch (_) {}
+    const disabledNet = (name) => () => { throw new Error(name + ' is disabled in opaque-origin debug sandbox.'); };
+    for (const [k, v] of [
+      ['fetch', disabledNet('fetch')],
+      ['XMLHttpRequest', function() { throw new Error('XMLHttpRequest is disabled in opaque-origin debug sandbox.'); }],
+      ['WebSocket', function() { throw new Error('WebSocket is disabled in opaque-origin debug sandbox.'); }],
+      ['EventSource', function() { throw new Error('EventSource is disabled in opaque-origin debug sandbox.'); }],
+      ['importScripts', disabledNet('importScripts')],
+      ['BroadcastChannel', function() { throw new Error('BroadcastChannel is disabled in opaque-origin debug sandbox.'); }],
+      ['indexedDB', undefined],
+      ['caches', undefined],
+    ]) {
+      try {
+        Object.defineProperty(self, k, { value: v, writable: false, configurable: false });
+      } catch (_) {}
+    }
 
     const formatVal = (val, depth = 0) => {
       if (val === null) return { value: 'null', type: 'null' };
@@ -793,9 +813,9 @@ export function createJsDebugAdapter(): JsDebugSessionAdapter {
   let watches: JsDebugWatchResult[] = [];
   let hasSourceMap = false;
 
-  // Worker runtime state
-  let activeWorker: Worker | null = null;
-  let activeWorkerUrl: string | null = null;
+  // Opaque-origin sandboxed iframe + inner worker transport state
+  let activeIframe: HTMLIFrameElement | null = null;
+  let activePort: MessagePort | null = null;
   let watchSeq = 0;
   const pendingWatches = new Map<number, (res: { ok: boolean; value: string; error?: string }) => void>();
 
@@ -845,31 +865,40 @@ export function createJsDebugAdapter(): JsDebugSessionAdapter {
     }
   };
 
-  const syncBreakpointsToWorker = () => {
-    if (activeWorker) {
-      activeWorker.postMessage({
-        type: 'setBreakpoints',
-        breakpoints: [...breakpoints.values()],
-      });
+  const postToSandbox = (payload: Record<string, unknown>) => {
+    if (activePort) {
+      activePort.postMessage(payload);
     }
   };
 
+  const syncBreakpointsToWorker = () => {
+    postToSandbox({
+      type: 'setBreakpoints',
+      breakpoints: [...breakpoints.values()],
+    });
+  };
+
   const cleanupWorker = () => {
-    if (activeWorker) {
+    if (activePort) {
       try {
-        activeWorker.terminate();
+        activePort.postMessage({ __gbTerminate: true });
       } catch {
         // Ignore
       }
-      activeWorker = null;
+      try {
+        activePort.close();
+      } catch {
+        // Ignore
+      }
+      activePort = null;
     }
-    if (activeWorkerUrl) {
+    if (activeIframe) {
       try {
-        URL.revokeObjectURL(activeWorkerUrl);
+        activeIframe.remove();
       } catch {
         // Ignore
       }
-      activeWorkerUrl = null;
+      activeIframe = null;
     }
     for (const resolve of pendingWatches.values()) {
       resolve({ ok: false, value: '', error: 'Debug session ended.' });
@@ -936,13 +965,13 @@ export function createJsDebugAdapter(): JsDebugSessionAdapter {
     if (status === 'idle' || status === 'completed' || status === 'stopped' || status === 'error') {
       throw new Error(`Cannot execute debug operation "${type}" when session status is "${status}".`);
     }
-    if (activeWorker) {
+    if (activePort) {
       if (type !== 'pause') {
         status = 'running';
         pausedFrame = null;
         emit();
       }
-      activeWorker.postMessage({ type });
+      postToSandbox({ type });
       return;
     }
     if (type === 'pause') {
@@ -1015,70 +1044,147 @@ export function createJsDebugAdapter(): JsDebugSessionAdapter {
     status = 'running';
     emit();
 
-    const canUseWorker =
+    const canUseOpaqueSandbox =
       !options.forceDirectRunner &&
-      typeof Worker !== 'undefined' &&
-      typeof Blob !== 'undefined' &&
-      typeof URL !== 'undefined' &&
-      typeof URL.createObjectURL === 'function';
+      typeof document !== 'undefined' &&
+      Boolean(document.body) &&
+      typeof MessageChannel !== 'undefined';
 
-    if (canUseWorker) {
-      const workerBlob = new Blob([buildWorkerScriptSource()], { type: 'application/javascript' });
-      const workerUrl = URL.createObjectURL(workerBlob);
-      const worker = new Worker(workerUrl);
-      activeWorker = worker;
-      activeWorkerUrl = workerUrl;
-
-      worker.onmessage = (ev: MessageEvent) => {
-        const msg = ev.data || {};
-        if (msg.type === 'stdout') {
-          stdout.push(String(msg.text ?? ''));
-          emit();
-        } else if (msg.type === 'stderr') {
-          stderr.push(String(msg.text ?? ''));
-          emit();
-        } else if (msg.type === 'paused') {
-          status = 'paused';
-          pausedFrame = msg.pausedFrame ?? null;
-          callStack = Array.isArray(msg.callStack) ? msg.callStack : [];
-          variables = Array.isArray(msg.variables) ? msg.variables : [];
-          emit();
-        } else if (msg.type === 'watchResult') {
-          const resolve = pendingWatches.get(msg.id);
-          if (resolve) {
-            pendingWatches.delete(msg.id);
-            resolve({
-              ok: Boolean(msg.ok),
-              value: String(msg.value ?? ''),
-              error: msg.error ? String(msg.error) : undefined,
-            });
-          }
-        } else if (msg.type === 'completed') {
-          cleanupWorker();
-          status = 'completed';
-          pausedFrame = null;
-          callStack = [];
-          variables = [];
-          emit();
-        } else if (msg.type === 'error') {
-          cleanupWorker();
-          status = 'error';
-          lastError = String(msg.message ?? 'Runtime error.');
-          stderr.push(lastError);
-          pausedFrame = null;
-          emit();
+    if (canUseOpaqueSandbox) {
+      const csp = buildJsDebugSandboxCsp();
+      const workerScript = buildWorkerScriptSource();
+      const hostHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp.replace(/"/g, '&quot;')}"></head><body><script>
+(function () {
+  var worker = null;
+  var blobUrl = null;
+  var hostPort = null;
+  window.addEventListener('message', function (ev) {
+    if (ev.source !== window.parent || !ev.data || ev.data.__gbBootDebugSandbox !== true) return;
+    hostPort = ev.ports && ev.ports[0];
+    if (!hostPort) return;
+    try {
+      var blob = new Blob([ev.data.workerScript], { type: 'application/javascript' });
+      blobUrl = URL.createObjectURL(blob);
+      worker = new Worker(blobUrl);
+      worker.onmessage = function (wEv) {
+        hostPort.postMessage(wEv.data);
+      };
+      worker.onerror = function (wErr) {
+        hostPort.postMessage({
+          type: 'error',
+          message: (wErr && wErr.message) ? wErr.message : 'Opaque sandbox debug worker error.'
+        });
+      };
+      hostPort.onmessage = function (pEv) {
+        if (pEv.data && pEv.data.__gbTerminate === true) {
+          if (worker) { try { worker.terminate(); } catch (e) {} worker = null; }
+          if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch (e) {} blobUrl = null; }
+          return;
         }
+        if (worker) worker.postMessage(pEv.data);
       };
+      hostPort.postMessage({ type: 'sandbox_ready' });
+    } catch (err) {
+      hostPort.postMessage({
+        type: 'error',
+        message: err && err.message ? err.message : String(err)
+      });
+    }
+  });
+})();
+</script></body></html>`;
 
-      worker.onerror = (err: ErrorEvent) => {
-        cleanupWorker();
-        status = 'error';
-        lastError = err.message || 'Debug worker error.';
-        stderr.push(lastError);
-        emit();
-      };
+      const iframe = document.createElement('iframe');
+      // Opaque null origin: NO allow-same-origin, NO allow-top-navigation, NO allow-forms
+      iframe.setAttribute('sandbox', 'allow-scripts');
+      iframe.setAttribute('title', 'Isolated JS/TS Debugger Sandbox');
+      iframe.setAttribute('data-testid', 'js-debug-sandbox-iframe');
+      iframe.style.display = 'none';
+      activeIframe = iframe;
 
-      worker.postMessage({
+      const channel = new MessageChannel();
+      activePort = channel.port1;
+
+      await new Promise<void>((resolveReady, rejectReady) => {
+        const bootTimer = setTimeout(() => {
+          cleanupWorker();
+          rejectReady(new Error('Debugger sandbox iframe initialization timed out.'));
+        }, 10_000);
+
+        channel.port1.onmessage = (ev: MessageEvent) => {
+          const msg = ev.data || {};
+          if (msg.type === 'sandbox_ready') {
+            clearTimeout(bootTimer);
+            resolveReady();
+            return;
+          }
+          if (msg.type === 'stdout') {
+            stdout.push(redactNativeOutput(String(msg.text ?? '')));
+            emit();
+          } else if (msg.type === 'stderr') {
+            stderr.push(redactNativeOutput(String(msg.text ?? '')));
+            emit();
+          } else if (msg.type === 'paused') {
+            status = 'paused';
+            pausedFrame = msg.pausedFrame ?? null;
+            callStack = Array.isArray(msg.callStack) ? msg.callStack : [];
+            variables = Array.isArray(msg.variables) ? msg.variables : [];
+            emit();
+          } else if (msg.type === 'watchResult') {
+            const resolve = pendingWatches.get(msg.id);
+            if (resolve) {
+              pendingWatches.delete(msg.id);
+              resolve({
+                ok: Boolean(msg.ok),
+                value: redactNativeOutput(String(msg.value ?? '')),
+                error: msg.error ? redactNativeOutput(String(msg.error)) : undefined,
+              });
+            }
+          } else if (msg.type === 'completed') {
+            cleanupWorker();
+            status = 'completed';
+            pausedFrame = null;
+            callStack = [];
+            variables = [];
+            emit();
+          } else if (msg.type === 'error') {
+            clearTimeout(bootTimer);
+            const message = redactNativeOutput(String(msg.message ?? 'Runtime error.'));
+            cleanupWorker();
+            status = 'error';
+            lastError = message;
+            stderr.push(message);
+            pausedFrame = null;
+            emit();
+            rejectReady(new Error(message));
+          }
+        };
+
+        iframe.onload = () => {
+          try {
+            if (!iframe.contentWindow) {
+              clearTimeout(bootTimer);
+              cleanupWorker();
+              rejectReady(new Error('Debugger sandbox iframe window unavailable.'));
+              return;
+            }
+            iframe.contentWindow.postMessage(
+              { __gbBootDebugSandbox: true, workerScript },
+              '*',
+              [channel.port2],
+            );
+          } catch (err) {
+            clearTimeout(bootTimer);
+            cleanupWorker();
+            rejectReady(err instanceof Error ? err : new Error(String(err)));
+          }
+        };
+
+        iframe.srcdoc = hostHtml;
+        document.body.appendChild(iframe);
+      });
+
+      postToSandbox({
         type: 'start',
         code: compiled.instrumentedCode,
         breakpoints: listBreakpoints(),
@@ -1220,14 +1326,14 @@ export function createJsDebugAdapter(): JsDebugSessionAdapter {
     if (!expr) return { ok: false, value: '', error: 'Watch expression is empty.' };
 
     let res: { ok: boolean; value: string; error?: string };
-    if (activeWorker) {
+    if (activePort) {
       if (status !== 'paused') {
         res = { ok: false, value: '', error: 'Execution must be paused to evaluate watch expressions.' };
       } else {
         const id = ++watchSeq;
         res = await new Promise((resolve) => {
           pendingWatches.set(id, resolve);
-          activeWorker?.postMessage({ type: 'evaluateWatch', id, expression: expr });
+          postToSandbox({ type: 'evaluateWatch', id, expression: expr });
         });
       }
     } else if (!directEval || status !== 'paused') {

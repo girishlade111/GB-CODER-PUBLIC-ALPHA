@@ -12,6 +12,10 @@ import {
   createUnsupportedDebugAdapter,
   discoverTestsFromFiles,
   getDebugUnsupportedReason,
+  runMinitestTests,
+  runPytestTests,
+  type DiscoveredTest,
+  type TestRunSummary,
 } from '../../services/orchestration/debugAndTest';
 import {
   createJsDebugAdapter,
@@ -46,7 +50,16 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
   const [tab, setTab] = useState<ActiveTab>('tasks');
   const [taskTick, setTaskTick] = useState(0);
   const [runningAll, setRunningAll] = useState(false);
+  const [execMode, setExecMode] = useState<'sequential' | 'parallel'>('parallel');
+  const [maxConcurrency, setMaxConcurrency] = useState<number>(2);
+  const [expandedTaskLogId, setExpandedTaskLogId] = useState<string | null>(null);
+  const [taskError, setTaskError] = useState<string | null>(null);
   const [lastSummary, setLastSummary] = useState<OrchestrationSummary | null>(null);
+  const [testRunning, setTestRunning] = useState(false);
+  const [testProgress, setTestProgress] = useState<string | null>(null);
+  const [testSummary, setTestSummary] = useState<TestRunSummary | null>(null);
+  const [testLogs, setTestLogs] = useState<string[]>([]);
+  const testAbortRef = React.useRef<AbortController | null>(null);
   const [compileBusy, setCompileBusy] = useState(false);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileDiagnostics, setCompileDiagnostics] = useState<CompilerDiagnostic[]>([]);
@@ -253,18 +266,76 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
 
   const handleRunAll = async () => {
     if (runningAll || registeredTaskIds.length === 0) return;
+    setTaskError(null);
     setRunningAll(true);
     try {
-      const summary = await defaultTaskOrchestrator.runAll(projectId, { mode: 'sequential' });
+      const summary = await defaultTaskOrchestrator.runAll(projectId, {
+        mode: execMode,
+        maxConcurrency,
+      });
       setLastSummary(summary);
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : String(err));
     } finally {
       setRunningAll(false);
+    }
+  };
+
+  const handleRunSingleTask = async (taskId: string) => {
+    setTaskError(null);
+    try {
+      await defaultTaskOrchestrator.runTask(taskId);
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleStopAll = () => {
     defaultTaskOrchestrator.stopAll(projectId);
     setRunningAll(false);
+  };
+
+  const handleRunNativeTests = async (
+    framework: 'pytest' | 'minitest',
+    target?: DiscoveredTest,
+  ) => {
+    if (testRunning) return;
+    const ac = new AbortController();
+    testAbortRef.current = ac;
+    setTestRunning(true);
+    setTestProgress(`Preparing ${framework}...`);
+    setTestSummary(null);
+    setTestLogs([]);
+    const onLog = (level: 'info' | 'warn' | 'error' | 'success', msg: string) => {
+      setTestLogs((prev) => [...prev.slice(-100), `[${level}] ${msg}`]);
+    };
+    try {
+      const summary =
+        framework === 'pytest'
+          ? await runPytestTests(files, {
+              projectId,
+              target,
+              signal: ac.signal,
+              onLog,
+              onProgress: setTestProgress,
+            })
+          : await runMinitestTests(files, {
+              projectId,
+              target,
+              signal: ac.signal,
+              onLog,
+              onProgress: setTestProgress,
+            });
+      setTestSummary(summary);
+    } finally {
+      testAbortRef.current = null;
+      setTestProgress(null);
+      setTestRunning(false);
+    }
+  };
+
+  const handleCancelTests = () => {
+    testAbortRef.current?.abort();
   };
 
   const handleCompileAndRun = async () => {
@@ -300,11 +371,17 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
     setAbiReport((prev) => ({ ...prev, [artifact.path]: report }));
   };
 
-  const canRunDiscoveredTests = Boolean(
+  const hasPytestTests = discoveredTests.some((t) => t.framework === 'pytest');
+  const hasMinitestTests = discoveredTests.some((t) => t.framework === 'minitest');
+  const hasJsTests = discoveredTests.some((t) => t.framework === 'vitest' || t.framework === 'jest');
+  const canRunJsTestsInTerminal = Boolean(
     onRunTestsInTerminal &&
-      discoveredTests.some((t) => t.framework === 'vitest' || t.framework === 'jest') &&
+      hasJsTests &&
       snapshot.sessions.some((s) => s.engineId === 'webcontainer' && s.state === 'running'),
   );
+  const completedTaskCount = taskStates.filter((st) =>
+    ['succeeded', 'failed', 'cancelled', 'skipped'].includes(st.status),
+  ).length;
 
   return (
     <section
@@ -345,7 +422,7 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
 
       {expanded && tab === 'tasks' && (
         <div className="flex flex-col gap-2" data-testid="orchestration-tasks-view">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               disabled={runningAll || taskStates.length === 0}
@@ -360,7 +437,7 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
             </button>
             <button
               type="button"
-              disabled={!runningAll}
+              disabled={!runningAll && !taskStates.some((st) => st.status === 'running')}
               onClick={handleStopAll}
               data-testid="orchestration-stop-all-btn"
               className="inline-flex items-center gap-1 rounded border border-[var(--vscode-widget-border)] px-2 py-0.5 text-[10px] text-[var(--vscode-foreground)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-[var(--vscode-list-hoverBackground)]"
@@ -368,14 +445,76 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
               <Codicon name="debug-stop" className="text-[11px]" />
               <span>Stop All</span>
             </button>
-            <span className="ml-auto text-[10px] text-[var(--vscode-descriptionForeground)]">
-              {plan.waves.length} wave(s)
+            <div role="radiogroup" aria-label="Task execution mode" className="flex items-center gap-1">
+              {(['sequential', 'parallel'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={execMode === m}
+                  data-testid={`task-mode-${m}`}
+                  onClick={() => setExecMode(m)}
+                  className={`rounded border px-1.5 py-0.5 text-[10px] capitalize cursor-pointer ${
+                    execMode === m
+                      ? 'border-[var(--vscode-focusBorder)] bg-[var(--vscode-button-background)] text-[var(--vscode-button-foreground)]'
+                      : 'border-[var(--vscode-widget-border)] text-[var(--vscode-descriptionForeground)] hover:bg-[var(--vscode-list-hoverBackground)]'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+            {execMode === 'parallel' && (
+              <div className="flex items-center gap-0.5" role="group" aria-label="Max concurrent tasks">
+                <span className="text-[9px] text-[var(--vscode-descriptionForeground)]">Limit:</span>
+                {[1, 2, 3, 4].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    data-testid={`task-concurrency-${n}`}
+                    aria-pressed={maxConcurrency === n}
+                    onClick={() => setMaxConcurrency(n)}
+                    className={`rounded border px-1 py-0.5 text-[9px] font-mono cursor-pointer ${
+                      maxConcurrency === n
+                        ? 'border-[var(--vscode-focusBorder)] text-[var(--vscode-foreground)]'
+                        : 'border-[var(--vscode-widget-border)] text-[var(--vscode-descriptionForeground)]'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            )}
+            <span className="ml-auto text-[10px] text-[var(--vscode-descriptionForeground)]" data-testid="task-progress-summary">
+              {completedTaskCount}/{taskStates.length} done | {plan.waves.length} wave(s)
             </span>
           </div>
+
+          {taskError && (
+            <div role="alert" className="rounded border border-[var(--vscode-errorForeground)] p-1.5 text-[10px] text-[var(--vscode-errorForeground)]">
+              {taskError}
+            </div>
+          )}
 
           {plan.cycles.length > 0 && (
             <div role="alert" className="rounded border border-[var(--vscode-errorForeground)] p-1.5 text-[10px] text-[var(--vscode-errorForeground)]">
               Dependency cycle detected: {plan.cycles.map((c) => c.join(' -> ')).join('; ')}
+            </div>
+          )}
+
+          {plan.missingDependencies.length > 0 && (
+            <div role="alert" className="rounded border border-[var(--vscode-errorForeground)] p-1.5 text-[10px] text-[var(--vscode-errorForeground)]">
+              Missing dependencies: {plan.missingDependencies.map((m) => `${m.taskId} needs ${m.missingId}`).join('; ')}
+            </div>
+          )}
+
+          {plan.waves.length > 0 && (
+            <div className="flex flex-wrap gap-1 text-[9px] text-[var(--vscode-descriptionForeground)]">
+              {plan.waves.map((wave, idx) => (
+                <span key={idx} className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5">
+                  Wave {idx + 1}: {wave.length} task(s)
+                </span>
+              ))}
             </div>
           )}
 
@@ -384,24 +523,63 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
               No runnable targets detected in workspace.
             </div>
           ) : (
-            <div className="flex flex-col gap-1 max-h-40 overflow-y-auto">
-              {taskStates.map((st) => (
-                <div
-                  key={st.taskId}
-                  className="flex items-center justify-between gap-2 rounded border border-[var(--vscode-widget-border)] px-2 py-1 text-[10px]"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-medium text-[var(--vscode-foreground)]">{st.name}</div>
-                    <div className="text-[9px] text-[var(--vscode-descriptionForeground)]">
-                      {st.kind} | {st.runtimeId}
-                      {typeof st.durationMs === 'number' ? ` | ${st.durationMs}ms` : ''}
+            <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+              {taskStates.map((st) => {
+                const isRunning = st.status === 'running' || st.status === 'waiting-readiness';
+                const logsOpen = expandedTaskLogId === st.taskId;
+                return (
+                  <div
+                    key={st.taskId}
+                    className="flex flex-col gap-1 rounded border border-[var(--vscode-widget-border)] px-2 py-1 text-[10px]"
+                    data-testid={`task-row-${st.taskId}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-[var(--vscode-foreground)]">{st.name}</div>
+                        <div className="text-[9px] text-[var(--vscode-descriptionForeground)]">
+                          {st.kind} | {st.runtimeId}
+                          {typeof st.durationMs === 'number' ? ` | ${st.durationMs}ms` : ''}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="rounded border border-[var(--vscode-widget-border)] px-1 py-0.5 text-[9px] font-mono text-[var(--vscode-foreground)]">
+                          {st.status}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isRunning}
+                          onClick={() => void handleRunSingleTask(st.taskId)}
+                          className="rounded border border-[var(--vscode-widget-border)] px-1 py-0.5 text-[9px] disabled:opacity-40 cursor-pointer"
+                          title={`Run ${st.name}`}
+                        >
+                          Run
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isRunning}
+                          onClick={() => defaultTaskOrchestrator.stopTask(st.taskId)}
+                          className="rounded border border-[var(--vscode-widget-border)] px-1 py-0.5 text-[9px] disabled:opacity-40 cursor-pointer"
+                          title={`Stop ${st.name}`}
+                        >
+                          Stop
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedTaskLogId(logsOpen ? null : st.taskId)}
+                          className="rounded border border-[var(--vscode-widget-border)] px-1 py-0.5 text-[9px] cursor-pointer"
+                        >
+                          Logs
+                        </button>
+                      </div>
                     </div>
+                    {logsOpen && (
+                      <pre className="max-h-24 overflow-y-auto rounded border border-[var(--vscode-widget-border)] p-1 text-[9px] font-mono whitespace-pre-wrap text-[var(--vscode-foreground)]">
+                        {[st.stdout, st.stderr, st.error ? `Error: ${st.error}` : ''].filter(Boolean).join('\n') || 'No logs recorded yet.'}
+                      </pre>
+                    )}
                   </div>
-                  <span className="shrink-0 rounded border border-[var(--vscode-widget-border)] px-1 py-0.5 text-[9px] font-mono text-[var(--vscode-foreground)]">
-                    {st.status}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -514,43 +692,139 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
 
       {expanded && tab === 'tests' && (
         <div className="flex flex-col gap-2" data-testid="orchestration-tests-view">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span className="text-[10px] text-[var(--vscode-descriptionForeground)]">
               {discoveredTests.length} test(s) discovered passively
             </span>
-            <button
-              type="button"
-              disabled={!canRunDiscoveredTests}
-              onClick={() => onRunTestsInTerminal?.('npm test')}
-              title={
-                canRunDiscoveredTests
-                  ? 'Run npm test in active WebContainer terminal'
-                  : 'Start WebContainer runtime for JS/TS tests. Native test runners execute via runtime panel.'
-              }
-              data-testid="orchestration-run-tests-btn"
-              className="rounded border border-[var(--vscode-widget-border)] bg-[var(--vscode-button-background)] px-2 py-0.5 text-[10px] text-[var(--vscode-button-foreground)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-            >
-              Run Tests
-            </button>
+            <div className="flex flex-wrap items-center gap-1">
+              {hasPytestTests && (
+                <button
+                  type="button"
+                  disabled={testRunning}
+                  onClick={() => void handleRunNativeTests('pytest')}
+                  data-testid="run-all-pytest-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] bg-[var(--vscode-button-background)] px-2 py-0.5 text-[10px] text-[var(--vscode-button-foreground)] disabled:opacity-40 cursor-pointer"
+                >
+                  Run pytest
+                </button>
+              )}
+              {hasMinitestTests && (
+                <button
+                  type="button"
+                  disabled={testRunning}
+                  onClick={() => void handleRunNativeTests('minitest')}
+                  data-testid="run-all-minitest-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] bg-[var(--vscode-button-background)] px-2 py-0.5 text-[10px] text-[var(--vscode-button-foreground)] disabled:opacity-40 cursor-pointer"
+                >
+                  Run Minitest
+                </button>
+              )}
+              {hasJsTests && (
+                <button
+                  type="button"
+                  disabled={!canRunJsTestsInTerminal}
+                  onClick={() => onRunTestsInTerminal?.('npm test')}
+                  title={
+                    canRunJsTestsInTerminal
+                      ? 'Run npm test in active WebContainer terminal'
+                      : 'Start WebContainer runtime to run Vitest/Jest tests.'
+                  }
+                  data-testid="orchestration-run-tests-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] bg-[var(--vscode-button-background)] px-2 py-0.5 text-[10px] text-[var(--vscode-button-foreground)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Run JS Tests
+                </button>
+              )}
+              {testRunning && (
+                <button
+                  type="button"
+                  onClick={handleCancelTests}
+                  data-testid="cancel-tests-btn"
+                  className="rounded border border-[var(--vscode-errorForeground)] px-2 py-0.5 text-[10px] text-[var(--vscode-errorForeground)] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </div>
+
+          {testProgress && (
+            <div className="text-[10px] text-[var(--vscode-descriptionForeground)]">{testProgress}</div>
+          )}
+
+          {testSummary && (
+            <div
+              data-testid="test-run-summary"
+              className={`rounded border p-1.5 text-[10px] space-y-1 ${
+                testSummary.ok
+                  ? 'border-[var(--vscode-widget-border)] text-[var(--vscode-foreground)]'
+                  : 'border-[var(--vscode-errorForeground)] text-[var(--vscode-errorForeground)]'
+              }`}
+            >
+              <div>
+                {testSummary.framework}: {testSummary.passed} passed, {testSummary.failed} failed, {testSummary.skipped} skipped ({testSummary.durationMs}ms)
+                {testSummary.cancelled ? ' [cancelled]' : ''}
+              </div>
+              {testSummary.error && (
+                <pre className="max-h-20 overflow-y-auto font-mono text-[9px] whitespace-pre-wrap">{testSummary.error}</pre>
+              )}
+              {testSummary.results.filter((r) => r.status === 'failed').map((r) => (
+                <div key={r.testId} className="font-mono text-[9px] rounded border border-[var(--vscode-errorForeground)] p-1">
+                  <div>
+                    FAIL {r.file}{r.line ? `:${r.line}` : ''} ({r.name})
+                  </div>
+                  {r.error && <div className="whitespace-pre-wrap opacity-90">{r.error}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+
           {discoveredTests.length === 0 ? (
             <div className="py-1 text-[10px] text-[var(--vscode-descriptionForeground)]">
               No *.test.*, *.spec.*, test_*.py, or *_test.rb files detected.
             </div>
           ) : (
-            <div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
+            <div className="flex flex-col gap-1 max-h-40 overflow-y-auto">
               {discoveredTests.map((t) => (
                 <div
                   key={t.id}
                   className="flex items-center justify-between gap-2 rounded border border-[var(--vscode-widget-border)] px-2 py-1 text-[10px]"
                 >
-                  <span className="truncate font-mono text-[var(--vscode-foreground)]">{t.name}</span>
-                  <span className="shrink-0 text-[9px] text-[var(--vscode-descriptionForeground)]">
-                    {t.framework} | {t.file}
-                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate font-mono text-[var(--vscode-foreground)]">{t.name}</div>
+                    <div className="text-[9px] text-[var(--vscode-descriptionForeground)]">
+                      {t.framework} | {t.file}
+                    </div>
+                  </div>
+                  {(t.framework === 'pytest' || t.framework === 'minitest') ? (
+                    <button
+                      type="button"
+                      disabled={testRunning}
+                      onClick={() => void handleRunNativeTests(t.framework as 'pytest' | 'minitest', t)}
+                      data-testid={`run-single-test-${t.name}`}
+                      className="shrink-0 rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[9px] disabled:opacity-40 cursor-pointer"
+                    >
+                      Run
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canRunJsTestsInTerminal}
+                      onClick={() => onRunTestsInTerminal?.(`npx vitest run ${t.file}`)}
+                      className="shrink-0 rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[9px] disabled:opacity-40 cursor-pointer"
+                    >
+                      Run
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
+          )}
+
+          {testLogs.length > 0 && (
+            <pre className="max-h-20 overflow-y-auto rounded border border-[var(--vscode-widget-border)] p-1 text-[9px] font-mono whitespace-pre-wrap text-[var(--vscode-descriptionForeground)]">
+              {testLogs.join('\n')}
+            </pre>
           )}
         </div>
       )}

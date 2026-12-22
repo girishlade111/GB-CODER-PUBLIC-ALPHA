@@ -39,7 +39,10 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
   const [sqlText, setSqlText] = useState('SELECT 1 AS ok;');
   const [pendingDestructiveSql, setPendingDestructiveSql] = useState<string | null>(null);
   const [pendingDeleteDbId, setPendingDeleteDbId] = useState<string | null>(null);
+  const [pendingRenameDbId, setPendingRenameDbId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const [pendingRestoreSnapId, setPendingRestoreSnapId] = useState<string | null>(null);
+  const [pendingDeleteSnapId, setPendingDeleteSnapId] = useState<string | null>(null);
   const [snapshotLabel, setSnapshotLabel] = useState('');
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
@@ -106,9 +109,14 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedRows.length / PAGE_SIZE));
   const pagedRows = filteredAndSortedRows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const activeCaps = defaultDatabaseManager.getActiveAdapter()?.capabilities ?? null;
   const canInlineEdit =
     Boolean(selectedTable) &&
-    (dbState.activeEngineId === 'sqlite-wasm' || dbState.activeEngineId === 'pglite');
+    (activeCaps
+      ? activeCaps.supportsInlineRecordEdit
+      : dbState.activeEngineId === 'sqlite-wasm' || dbState.activeEngineId === 'pglite');
+  const canBinaryExport = Boolean(activeCaps?.supportsBinaryImportExport);
+  const canParquet = Boolean(activeCaps?.supportsParquet);
 
   const handleCreateDb = async () => {
     const name = newDbName.trim();
@@ -176,9 +184,52 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
     }
   };
 
-  const handleExport = async (format: 'sql-dump' | 'sqlite-binary' | 'csv' | 'json') => {
+  const handleRunInTransaction = async () => {
+    const adapter = defaultDatabaseManager.getActiveAdapter();
+    const q = sqlText.trim();
+    if (!adapter || !q) return;
+    if (isDestructiveSql(q)) {
+      setPendingDestructiveSql(q);
+      return;
+    }
+    setStatusNote(null);
     try {
-      const targetTable = format === 'csv' || format === 'json' ? (selectedTable || dbState.schema?.tables[0]?.name) : undefined;
+      await adapter.transaction(async (exec) => {
+        const res = await exec(q);
+        if (!res.ok) {
+          throw new Error(res.error || 'Transaction statement failed; rolled back.');
+        }
+      });
+      if (adapter.persist) await adapter.persist();
+      await defaultDatabaseManager.refreshSchema();
+      setStatusNote('Transaction committed.');
+    } catch (err) {
+      setStatusNote(`Transaction rolled back: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleRenameDb = async () => {
+    if (!pendingRenameDbId || !renameValue.trim()) return;
+    try {
+      await defaultDatabaseManager.renameDatabase(pendingRenameDbId, renameValue.trim());
+      setStatusNote(`Renamed database to ${renameValue.trim()}`);
+    } catch (err) {
+      setStatusNote(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPendingRenameDbId(null);
+      setRenameValue('');
+    }
+  };
+
+  const handleExport = async (
+    format: 'sql-dump' | 'sqlite-binary' | 'csv' | 'json',
+    explicitTable?: string,
+  ) => {
+    try {
+      const targetTable =
+        format === 'csv' || format === 'json'
+          ? (explicitTable || selectedTable || dbState.schema?.tables[0]?.name)
+          : undefined;
       const out = await defaultDatabaseManager.exportDatabase(format, targetTable);
       const blob = out.bytes
         ? new Blob([new Uint8Array(out.bytes)], { type: out.mimeType })
@@ -202,9 +253,17 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
     const lower = file.name.toLowerCase();
     try {
       if (lower.endsWith('.sqlite') || lower.endsWith('.db') || lower.endsWith('.sqlite3')) {
+        if (!canBinaryExport) {
+          setStatusNote(`Binary .sqlite import is unsupported on ${dbState.activeEngineId}. Open a SQLite WASM database instead.`);
+          return;
+        }
         const bytes = new Uint8Array(await file.arrayBuffer());
         await defaultDatabaseManager.importFileData({ kind: 'sqlite-binary', bytes, filename: file.name });
       } else if (lower.endsWith('.parquet')) {
+        if (!canParquet) {
+          setStatusNote(`Parquet import is unsupported on ${dbState.activeEngineId}. Open a DuckDB-WASM database instead.`);
+          return;
+        }
         const bytes = new Uint8Array(await file.arrayBuffer());
         const tname = file.name.replace(/\.parquet$/i, '').replace(/[^a-zA-Z0-9_]/g, '_');
         await defaultDatabaseManager.importFileData({ kind: 'parquet', bytes, filename: file.name, tableName: tname });
@@ -361,6 +420,18 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
+                    title="Rename database"
+                    aria-label={`Rename ${db.name}`}
+                    onClick={() => {
+                      setPendingRenameDbId(db.id);
+                      setRenameValue(db.name);
+                    }}
+                    className="p-0.5 opacity-70 hover:opacity-100"
+                  >
+                    <Codicon name="edit" className="text-[11px]" />
+                  </button>
+                  <button
+                    type="button"
                     title="Duplicate database"
                     aria-label={`Duplicate ${db.name}`}
                     onClick={() => void defaultDatabaseManager.duplicateDatabase(db.id, `${db.name}_copy`)}
@@ -383,6 +454,38 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
           })
         )}
       </div>
+
+      {/* Rename DB Form */}
+      {pendingRenameDbId && (
+        <div className="border-b border-[var(--border)] bg-[var(--background)] p-2 text-[11px] space-y-1.5">
+          <div className="font-medium">Rename database</div>
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              className="flex-1 rounded border border-[var(--border)] bg-[var(--sidebar)] px-2 py-0.5 text-[11px]"
+              aria-label="New database name"
+              data-testid="db-rename-input"
+            />
+            <button
+              type="button"
+              onClick={() => void handleRenameDb()}
+              className="rounded bg-[#0078d4] px-2 py-0.5 text-white"
+              data-testid="db-rename-submit"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => { setPendingRenameDbId(null); setRenameValue(''); }}
+              className="rounded border border-[var(--border)] px-2 py-0.5"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Delete DB Confirmation */}
       {pendingDeleteDbId && (
@@ -554,17 +657,42 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
               >
                 Export SQL
               </button>
-              {dbState.activeEngineId === 'sqlite-wasm' && (
-                <button
-                  type="button"
-                  disabled={!activeDb}
-                  onClick={() => void handleExport('sqlite-binary')}
-                  className="rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--muted)] disabled:opacity-40"
-                >
-                  Export .sqlite
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={!activeDb || dbState.isBusy || !activeCaps?.supportsTransactions}
+                onClick={() => void handleRunInTransaction()}
+                title={
+                  activeCaps?.supportsTransactions
+                    ? 'Run SQL inside BEGIN/COMMIT transaction with automatic rollback on error'
+                    : 'Transactions unavailable until a database is open'
+                }
+                data-testid="db-run-tx-btn"
+                className="rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--muted)] disabled:opacity-40"
+              >
+                Run Tx
+              </button>
+              <button
+                type="button"
+                disabled={!activeDb || !canBinaryExport}
+                onClick={() => void handleExport('sqlite-binary')}
+                title={
+                  canBinaryExport
+                    ? 'Export binary SQLite database file'
+                    : activeDb
+                      ? `Binary .sqlite export is unsupported on ${dbState.activeEngineId}. Use Export SQL instead.`
+                      : 'Open a SQLite database first.'
+                }
+                data-testid="db-export-sqlite-btn"
+                className="rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--muted)] disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Export .sqlite
+              </button>
             </div>
+            {activeCaps && (
+              <div className="text-[10px] opacity-70" data-testid="db-capabilities-note">
+                Inline edit: {activeCaps.supportsInlineRecordEdit ? 'supported' : 'disabled (analytical engine)'} | Binary .sqlite: {activeCaps.supportsBinaryImportExport ? 'supported' : 'unsupported'} | Parquet: {activeCaps.supportsParquet ? 'supported' : 'unsupported'}
+              </div>
+            )}
 
             {dbState.lastResult && dbState.lastResult.ok && (
               <div className="space-y-1.5">
@@ -695,14 +823,14 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                     <div className="flex gap-1 text-[10px]">
                       <button
                         type="button"
-                        onClick={() => void handleExport('csv')}
+                        onClick={() => void handleExport('csv', t.name)}
                         className="opacity-70 hover:opacity-100"
                       >
                         CSV
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleExport('json')}
+                        onClick={() => void handleExport('json', t.name)}
                         className="opacity-70 hover:opacity-100"
                       >
                         JSON
@@ -792,6 +920,30 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                 </div>
               </div>
             )}
+            {pendingDeleteSnapId && (
+              <div className="rounded border border-[#f14c4c] bg-[#f14c4c]/10 p-2 text-[11px] space-y-1">
+                <div>Permanently delete this snapshot?</div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void defaultDatabaseManager.deleteSnapshot(pendingDeleteSnapId);
+                      setPendingDeleteSnapId(null);
+                    }}
+                    className="rounded bg-[#c72e2e] px-2 py-0.5 text-white"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteSnapId(null)}
+                    className="rounded border border-[var(--border)] px-2 py-0.5"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             {dbState.snapshots.length === 0 ? (
               <div className="text-[11px] opacity-70">No snapshots saved for this database.</div>
             ) : (
@@ -801,13 +953,23 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                     <div className="font-medium truncate">{sn.label}</div>
                     <div className="text-[10px] opacity-65">{sn.format} | {sn.sizeBytes} B</div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setPendingRestoreSnapId(sn.id)}
-                    className="rounded border border-[var(--border)] px-2 py-0.5 text-[10px] hover:bg-[var(--muted)]"
-                  >
-                    Restore
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setPendingRestoreSnapId(sn.id)}
+                      className="rounded border border-[var(--border)] px-2 py-0.5 text-[10px] hover:bg-[var(--muted)]"
+                    >
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteSnapId(sn.id)}
+                      className="rounded border border-[var(--border)] px-2 py-0.5 text-[10px] text-[#f14c4c] hover:bg-[var(--muted)]"
+                      aria-label={`Delete snapshot ${sn.label}`}
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
               ))
             )}

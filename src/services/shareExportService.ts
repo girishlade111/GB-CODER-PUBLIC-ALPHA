@@ -11,6 +11,103 @@ export interface ShareableCode {
   version: string;
 }
 
+const SECRET_PATTERNS: Array<{ label: string; pattern: RegExp }> = [
+  { label: 'Google API key', pattern: /\bAIza[0-9A-Za-z\-_]{32,}\b/ },
+  { label: 'API secret key', pattern: /\bsk-[0-9A-Za-z\-_]{20,}\b/ },
+  { label: 'GitHub token', pattern: /\b(?:gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})\b/ },
+  { label: 'AWS access key', pattern: /\bAKIA[0-9A-Z]{16}\b/ },
+  { label: 'Slack token', pattern: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/ },
+  { label: 'Private key block', pattern: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
+  { label: 'Bearer token', pattern: /\bBearer\s+[A-Za-z0-9\-._~+/=]{24,}\b/ },
+];
+
+/**
+ * Detects likely hardcoded credentials so share links never accidentally leak secrets.
+ */
+export function detectPotentialSecrets(text: string): string[] {
+  if (!text) return [];
+  const found: string[] = [];
+  for (const entry of SECRET_PATTERNS) {
+    if (entry.pattern.test(text)) {
+      found.push(entry.label);
+    }
+  }
+  return found;
+}
+
+/**
+ * UTF-8 safe Base64 encoding (no compression).
+ * Backward compatible with standard Base64 share URLs.
+ */
+export function encodeUtf8Base64(data: string): string {
+  const bytes = new TextEncoder().encode(data);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+/**
+ * UTF-8 safe Base64 decoding supporting standard Base64 and Base64url inputs.
+ */
+export function decodeUtf8Base64(encoded: string): string {
+  const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, '');
+  if (!normalized || !/^[A-Za-z0-9+/=]+$/.test(normalized)) {
+    throw new Error('Malformed Base64 share payload.');
+  }
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+function escapeHtmlTitle(value: string): string {
+  return String(value || 'GB Coder Project')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function sanitizeArchiveName(name: string): string {
+  const clean = String(name || 'gb-coder-project')
+    .replace(/[\\/:*?"<>|\0]+/g, '-')
+    .replace(/\.\.+/g, '-')
+    .trim();
+  return clean || 'gb-coder-project';
+}
+
+export function validateShareableTriple(raw: unknown): ShareableCode | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  const html = obj.html === undefined ? '' : obj.html;
+  const css = obj.css === undefined ? '' : obj.css;
+  const javascript = obj.javascript === undefined ? '' : obj.javascript;
+
+  if (typeof html !== 'string' || typeof css !== 'string' || typeof javascript !== 'string') {
+    return null;
+  }
+  if (!html.trim() && !css.trim() && !javascript.trim()) {
+    return null;
+  }
+
+  const externalLibraries = Array.isArray(obj.externalLibraries)
+    ? obj.externalLibraries.filter((item): item is string => typeof item === 'string')
+    : [];
+
+  return {
+    html,
+    css,
+    javascript,
+    externalLibraries,
+    timestamp: typeof obj.timestamp === 'number' && Number.isFinite(obj.timestamp) ? obj.timestamp : 0,
+    version: typeof obj.version === 'string' ? obj.version : '1.0.0',
+  };
+}
+
 export class ShareExportService {
   private static instance: ShareExportService;
   private readonly VERSION = '1.0.0';
@@ -25,64 +122,47 @@ export class ShareExportService {
   }
 
   /**
-   * Compress code data using LZ-string-like compression
+   * Generate a shareable URL using UTF-8 Base64 encoding (uncompressed).
+   * Supports HTML-only, CSS-only, JS-only, and mixed projects.
+   * Refuses empty projects and payloads containing detected credentials.
    */
-  private compressData(data: string): string {
-    // Simple base64 encoding with gzip-like compression
-    try {
-      const compressed = btoa(unescape(encodeURIComponent(data)));
-      return compressed;
-    } catch (error) {
-      console.error('Compression failed:', error);
-      return btoa(data);
+  public generateShareableUrl(code: ShareableCode, explicitBaseUrl?: string): string {
+    const validated = validateShareableTriple(code);
+    if (!validated) {
+      throw new Error('Cannot share an empty or invalid project.');
     }
-  }
 
-  /**
-   * Decompress code data
-   */
-  private decompressData(data: string): string {
-    try {
-      return decodeURIComponent(escape(atob(data)));
-    } catch (error) {
-      console.error('Decompression failed:', error);
-      return atob(data);
+    const secrets = detectPotentialSecrets(`${validated.html}\n${validated.css}\n${validated.javascript}`);
+    if (secrets.length > 0) {
+      throw new Error(`Share blocked: detected potential secret (${secrets.join(', ')}). Remove credentials before sharing.`);
     }
-  }
 
-  /**
-   * Generate a shareable URL with encoded code
-   */
-  public generateShareableUrl(code: ShareableCode): string {
     const shareData: ShareableCode = {
-      ...code,
+      ...validated,
       timestamp: Date.now(),
       version: this.VERSION,
     };
 
     const jsonString = JSON.stringify(shareData);
-    const compressed = this.compressData(jsonString);
-    
-    const baseUrl = window.location.origin + window.location.pathname;
-    return `${baseUrl}?code=${encodeURIComponent(compressed)}`;
+    const encoded = encodeUtf8Base64(jsonString);
+
+    const baseUrl =
+      explicitBaseUrl ??
+      (typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '');
+    return `${baseUrl}?code=${encodeURIComponent(encoded)}`;
   }
 
   /**
-   * Load code from shareable URL
+   * Load code from a UTF-8 Base64 (or Base64url) `?code=` parameter.
+   * Accepts HTML-only, CSS-only, JS-only, and mixed projects; rejects malformed or empty payloads.
    */
   public loadFromUrl(codeParam: string): ShareableCode | null {
     try {
-      const decompressed = this.decompressData(codeParam);
-      const data: ShareableCode = JSON.parse(decompressed);
-      
-      // Validate required fields
-      if (!data.html || !data.css || !data.javascript) {
-        throw new Error('Invalid code data');
-      }
-
-      return data;
-    } catch (error) {
-      console.error('Failed to load code from URL:', error);
+      if (!codeParam || typeof codeParam !== 'string') return null;
+      const decoded = decodeUtf8Base64(codeParam);
+      const parsed: unknown = JSON.parse(decoded);
+      return validateShareableTriple(parsed);
+    } catch {
       return null;
     }
   }
@@ -96,26 +176,20 @@ export class ShareExportService {
     javascript: string,
     projectName: string = 'gb-coder-project'
   ): Promise<Blob> {
-    /*
-     * Loaded on demand. A module-scope import put JSZip (95 kB) into the entry
-     * chunk, because App statically imports this service for `fetchPreviewByID`.
-     */
     const { default: JSZip } = await loadJSZip();
     const zip = new JSZip();
-    
-    // Create project folder
-    const projectFolder = zip.folder(projectName);
+    const safeName = sanitizeArchiveName(projectName);
+
+    const projectFolder = zip.folder(safeName);
     if (!projectFolder) {
       throw new Error('Failed to create project folder');
     }
 
-    // Add files
-    projectFolder.file('index.html', this.generateCompleteHTML(html, css, javascript));
+    projectFolder.file('index.html', this.generateCompleteHTML(html, css, javascript, safeName));
     projectFolder.file('style.css', css);
     projectFolder.file('script.js', javascript);
-    projectFolder.file('README.md', this.generateReadme(projectName));
+    projectFolder.file('README.md', this.generateReadme(safeName));
 
-    // Generate ZIP
     return await zip.generateAsync({ type: 'blob' });
   }
 
@@ -151,13 +225,11 @@ export class ShareExportService {
    */
   public async copyToClipboard(text: string): Promise<boolean> {
     try {
-      // Use modern Clipboard API if available
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
         return true;
       }
-      
-      // Fallback for older browsers
+
       const textArea = document.createElement('textarea');
       textArea.value = text;
       textArea.style.position = 'fixed';
@@ -166,17 +238,16 @@ export class ShareExportService {
       document.body.appendChild(textArea);
       textArea.focus();
       textArea.select();
-      
+
       try {
-        const successful = document.execCommand('copy');
-        return successful;
+        return document.execCommand('copy');
       } catch (err) {
         console.error('Fallback copy failed:', err);
         return false;
       } finally {
         document.body.removeChild(textArea);
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Copy to clipboard failed:', error);
       return false;
     }
@@ -235,7 +306,7 @@ export class ShareExportService {
       { name: 'title', value: title },
     ];
 
-    fields.forEach(field => {
+    fields.forEach((field) => {
       const input = document.createElement('input');
       input.type = 'hidden';
       input.name = field.name;
@@ -248,21 +319,19 @@ export class ShareExportService {
     document.body.removeChild(form);
   }
 
-  /**
-   * Generate complete HTML file
-   */
   private generateCompleteHTML(
     html: string,
     css: string,
     javascript: string,
     title: string = 'GB Coder Project'
   ): string {
+    const safeJs = javascript.replace(/<\/script/gi, '<\\/script');
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <title>${escapeHtmlTitle(title)}</title>
   <style>
 ${css}
   </style>
@@ -271,27 +340,24 @@ ${css}
 ${html}
 
   <script>
-${javascript}
+${safeJs}
   </` + `script>
 </body>
 </html>`;
   }
 
-  /**
-   * Generate README file
-   */
   private generateReadme(projectName: string): string {
     return `# ${projectName}
 
-Generated with [GB Coder](https://gb-coder.vercel.app) - AI-Powered Code Playground
+Generated with [GB Coder](https://gb-coder.vercel.app)
 
 ## Project Structure
 
 \`\`\`
 ${projectName}/
-├── index.html    # Main HTML file
-├── style.css     # Stylesheet
-└── script.js     # JavaScript code
+|-- index.html    # Main HTML file
+|-- style.css     # Stylesheet
+|-- script.js     # JavaScript code
 \`\`\`
 
 ## How to Use
@@ -300,19 +366,11 @@ ${projectName}/
 2. Edit the files as needed
 3. Refresh the browser to see changes
 
-## Created with GB Coder
-
-This project was created using GB Coder, an AI-powered online code playground.
-Check it out at: https://gb-coder.vercel.app
-
 ---
 Generated on: ${new Date().toLocaleDateString()}
 `;
   }
 
-  /**
-   * Get share statistics
-   */
   public getCodeStats(html: string, css: string, javascript: string) {
     return {
       htmlLines: html.split('\n').length,
@@ -334,6 +392,11 @@ export const generatePreviewShareURL = async (
   css: string,
   javascript: string
 ): Promise<{ url: string; id: string }> => {
+  const secrets = detectPotentialSecrets(`${html}\n${css}\n${javascript}`);
+  if (secrets.length > 0) {
+    throw new Error(`SECRET_DETECTED:${secrets.join(', ')}`);
+  }
+
   const response = await fetch('/api/share', {
     method: 'POST',
     headers: {
@@ -358,6 +421,10 @@ export const generatePreviewShareURL = async (
     throw new Error('EMPTY_PROJECT');
   }
 
+  if (response.status === 503) {
+    throw new Error('SHARE_NOT_CONFIGURED');
+  }
+
   throw new Error('SHARE_FAILED');
 };
 
@@ -369,9 +436,9 @@ export const fetchPreviewByID = async (
   if (response.ok) {
     const data = await response.json();
     return {
-      html: data.html || '',
-      css: data.css || '',
-      javascript: data.javascript || '',
+      html: typeof data.html === 'string' ? data.html : '',
+      css: typeof data.css === 'string' ? data.css : '',
+      javascript: typeof data.javascript === 'string' ? data.javascript : '',
       createdAt: data.createdAt,
     };
   }
@@ -387,13 +454,13 @@ export const decodePreviewURL = (
   encodedString: string
 ): { html: string; css: string; javascript: string } => {
   try {
-    const decodedString = decodeURIComponent(escape(atob(encodedString)));
-    const decoded = JSON.parse(decodedString) as Partial<ShareableCode>;
-
+    const decodedString = decodeUtf8Base64(encodedString);
+    const decoded = validateShareableTriple(JSON.parse(decodedString));
+    if (!decoded) return { html: '', css: '', javascript: '' };
     return {
-      html: decoded.html || '',
-      css: decoded.css || '',
-      javascript: decoded.javascript || '',
+      html: decoded.html,
+      css: decoded.css,
+      javascript: decoded.javascript,
     };
   } catch {
     return { html: '', css: '', javascript: '' };

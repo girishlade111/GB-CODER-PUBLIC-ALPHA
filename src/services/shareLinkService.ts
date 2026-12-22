@@ -1,23 +1,26 @@
 /**
  * Client-side share links.
  *
- * The previous `?code=` link had no consumer — `loadFromUrl` was never called —
- * so every generated link was a dead end. This uses the URL **hash**, which is
- * never sent to the server, and is decoded on startup so links actually restore
- * a project.
- *
- * Backend-backed short links (`/preview/:id` via Upstash) remain the preferred
- * option for single-file projects; this is the no-backend fallback.
+ * Uses the URL hash (never sent to the server) encoded with UTF-8 Base64url
+ * (no compression). Supports HTML-only, CSS-only, JS-only, and mixed plain
+ * projects, blocks detected secrets, and remains backward compatible with
+ * legacy `?code=` UTF-8 Base64 URLs.
  */
 
 import { MultiFileProject, ProjectType, createPlainProject, projectToTriple } from '../types/files';
+import {
+  decodeUtf8Base64,
+  detectPotentialSecrets,
+  encodeUtf8Base64,
+  validateShareableTriple,
+} from './shareExportService';
 
 /** Hash key holding an encoded project. */
 const HASH_KEY = 'project';
 
 /**
- * Practical ceiling for a shareable URL. Browsers tolerate more, but chat apps
- * and mail clients routinely truncate beyond ~8k, which silently corrupts links.
+ * Practical ceiling for a shareable URL. Chat apps and mail clients routinely
+ * truncate beyond ~8k, which silently corrupts links.
  */
 export const MAX_SHARE_URL_LENGTH = 8000;
 
@@ -30,39 +33,21 @@ export interface SharePayload {
   j?: string;
 }
 
-// ─── Base64url (UTF-8 safe) ───────────────────────────────────────────────────
+const toBase64Url = (text: string): string =>
+  encodeUtf8Base64(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-const toBase64Url = (text: string): string => {
-  const bytes = new TextEncoder().encode(text);
-  let binary = '';
-  bytes.forEach((byte) => {
-    binary += String.fromCharCode(byte);
-  });
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-};
-
-const fromBase64Url = (encoded: string): string => {
-  const padded = encoded.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-};
-
-// ─── Encoding ─────────────────────────────────────────────────────────────────
+const fromBase64Url = (encoded: string): string => decodeUtf8Base64(encoded);
 
 export type ShareLinkResult =
-  | { ok: true; url: string; length: number }
-  | { ok: false; reason: 'empty' | 'multi-file' | 'too-large'; message: string };
+  | { ok: true; url: string; length: number; encoding: 'base64url-utf8' }
+  | { ok: false; reason: 'empty' | 'multi-file' | 'too-large' | 'secret-detected'; message: string };
 
 export const MULTI_FILE_SHARE_MESSAGE =
   'Share URL requires project storage. Export as ZIP or use Sandbox mode for live sharing.';
 
 /**
- * Builds a self-contained share URL for a plain project.
- *
- * Multi-file projects are refused deliberately: encoding an entire file tree
- * into a URL produces links that exceed what messaging apps carry, and it would
- * silently truncate. They get the message pointing at ZIP export / Sandbox mode.
+ * Builds a self-contained share URL for a plain project using UTF-8 Base64url
+ * encoding (uncompressed). Supports HTML-only, CSS-only, JS-only, and mixed projects.
  */
 export const buildShareLink = (
   project: MultiFileProject,
@@ -80,7 +65,16 @@ export const buildShareLink = (
     return {
       ok: false,
       reason: 'empty',
-      message: 'Nothing to share yet — write some code first.',
+      message: 'Nothing to share yet: write some code first.',
+    };
+  }
+
+  const secrets = detectPotentialSecrets(`${html}\n${css}\n${javascript}`);
+  if (secrets.length > 0) {
+    return {
+      ok: false,
+      reason: 'secret-detected',
+      message: `Share link blocked: detected potential secret (${secrets.join(', ')}). Remove credentials before sharing.`,
     };
   }
 
@@ -92,16 +86,14 @@ export const buildShareLink = (
       ok: false,
       reason: 'too-large',
       message:
-        'This project is too large for a share link. Export as ZIP, or use "Share Live Preview" which stores it server-side.',
+        'This project is too large for an uncompressed Base64 share link. Export as ZIP, or use "Share Live Preview" when hosted storage is configured.',
     };
   }
 
-  return { ok: true, url, length: url.length };
+  return { ok: true, url, length: url.length, encoding: 'base64url-utf8' };
 };
 
-// ─── Decoding ─────────────────────────────────────────────────────────────────
-
-/** Reads an encoded project out of a URL hash, if present and valid. */
+/** Reads an encoded project out of a URL hash (`#project=...`), if present and valid. */
 export const readShareLink = (
   hash: string = typeof window !== 'undefined' ? window.location.hash : '',
 ): MultiFileProject | null => {
@@ -113,12 +105,30 @@ export const readShareLink = (
   if (!encoded) return null;
 
   try {
-    const payload = JSON.parse(fromBase64Url(encoded)) as SharePayload;
-    if (payload.v !== 1 || payload.t !== 'plain') return null;
+    const parsed = JSON.parse(fromBase64Url(encoded)) as Partial<SharePayload>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.v !== 1 || parsed.t !== 'plain') return null;
 
-    return createPlainProject(payload.h ?? '', payload.c ?? '', payload.j ?? '');
+    const h = parsed.h === undefined ? '' : parsed.h;
+    const c = parsed.c === undefined ? '' : parsed.c;
+    const j = parsed.j === undefined ? '' : parsed.j;
+    if (typeof h !== 'string' || typeof c !== 'string' || typeof j !== 'string') return null;
+    if (!h.trim() && !c.trim() && !j.trim()) return null;
+
+    return createPlainProject(h, c, j);
   } catch {
-    // A corrupted or truncated link should be ignored, not crash startup.
+    return null;
+  }
+};
+
+/** Reads a legacy `?code=` UTF-8 Base64 share payload for backward compatibility. */
+export const readLegacyShareCode = (codeParam: string): MultiFileProject | null => {
+  try {
+    if (!codeParam) return null;
+    const parsed = validateShareableTriple(JSON.parse(decodeUtf8Base64(codeParam)));
+    if (!parsed) return null;
+    return createPlainProject(parsed.html, parsed.css, parsed.javascript);
+  } catch {
     return null;
   }
 };
@@ -130,8 +140,6 @@ export const clearShareHash = (): void => {
   window.history.replaceState(null, '', `${origin}${pathname}${search}`);
 };
 
-// ─── CodePen / JSFiddle ───────────────────────────────────────────────────────
-
 interface ExternalTarget {
   html: string;
   css: string;
@@ -139,13 +147,6 @@ interface ExternalTarget {
   title: string;
 }
 
-/**
- * Flattens a project for the third-party playgrounds, which only accept an
- * HTML/CSS/JS triple.
- *
- * A framework project cannot be represented faithfully, so instead of shipping
- * something broken we surface a note. The caller decides whether to proceed.
- */
 export const prepareExternalExport = (
   project: MultiFileProject,
   title = 'GB Coder Project',
@@ -163,13 +164,12 @@ export const prepareExternalExport = (
   }
 
   if (!html.trim() && !css.trim() && !javascript.trim()) {
-    return { ok: false, message: 'Nothing to export yet — write some code first.' };
+    return { ok: false, message: 'Nothing to export yet: write some code first.' };
   }
 
   return { ok: true, payload: { html, css, javascript, title } };
 };
 
-/** Posts a hidden form to a playground, opening the result in a new tab. */
 const postToNewTab = (action: string, fields: Record<string, string>): void => {
   const form = document.createElement('form');
   form.method = 'POST';
@@ -190,7 +190,6 @@ const postToNewTab = (action: string, fields: Record<string, string>): void => {
   document.body.removeChild(form);
 };
 
-/** Opens the project in CodePen via its documented Prefill API. */
 export const openInCodePen = (payload: ExternalTarget): void => {
   postToNewTab('https://codepen.io/pen/define', {
     data: JSON.stringify({
@@ -203,7 +202,6 @@ export const openInCodePen = (payload: ExternalTarget): void => {
   });
 };
 
-/** Opens the project in JSFiddle via its form-post API. */
 export const openInJsFiddle = (payload: ExternalTarget): void => {
   postToNewTab('https://jsfiddle.net/api/post/library/pure/', {
     title: payload.title,

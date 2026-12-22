@@ -352,6 +352,9 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
     try {
       const result = await fn((sql, params) => this.execute(sql, { params, allowDestructive: true }));
       await this.conn.query('COMMIT;');
+      if (this.persistence.persistent) {
+        try { await this.persist(); } catch {}
+      }
       return result;
     } catch (err) {
       try { await this.conn.query('ROLLBACK;'); } catch {}
@@ -475,6 +478,13 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
   }
 
   public async close(): Promise<void> {
+    if (this.isOpen() && this.persistence.persistent) {
+      try {
+        await this.persist();
+      } catch {
+        // Non-fatal shutdown save error
+      }
+    }
     if (this.conn) {
       try { await this.conn.close(); } catch {}
       this.conn = null;
