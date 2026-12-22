@@ -38,8 +38,8 @@ const WP_SQLITE_SHA256 = '746ab8f34c88354cf3d41f30b81d88c5df16560f6831ed3f357e86
 export const PHP_CAPABILITIES: NativeRuntimeCapabilities = {
   id: 'php',
   label: 'PHP 8.3 (WASM)',
-  runtimeName: '@php-wasm/web 3.1.68 (PHP 8.3.37 WebAssembly)',
-  license: 'GPL-2.0-or-later / PHP License',
+  runtimeName: '@php-wasm/universal@3.1.68 + @php-wasm/web-8-3@3.1.68 (PHP 8.3.37 WebAssembly)',
+  license: 'GPL-2.0-or-later AND PHP-3.01',
   supportsTerminalOutput: true,
   supportsHtmlPreview: true,
   supportsInteractiveForms: true,

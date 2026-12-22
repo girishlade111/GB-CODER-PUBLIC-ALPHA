@@ -66,6 +66,8 @@ export interface NativeExecutionRequest {
   query?: string;
   packageRef?: string;
   wasmBase64?: string;
+  /** Optional in-memory binary assets (e.g. .NET WASM/DLL `_framework/` files) keyed by workspace-relative path. */
+  binaryAssets?: Record<string, Uint8Array>;
   maxSolutions?: number;
   memoryLimitBytes?: number;
   interruptMs?: number;

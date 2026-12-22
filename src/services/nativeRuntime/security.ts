@@ -236,7 +236,7 @@ export function buildSandboxIframeCsp(allowedUrlPrefixes: string[]): string {
     .filter((prefix) => /^https:\/\/[a-z0-9.-]+/i.test(prefix))
     .map((prefix) => prefix.replace(/['"\s;]/g, ''));
   const scriptSrc = ["'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", 'blob:', ...safePrefixes].join(' ');
-  const connectSrc = [...safePrefixes, 'data:'].join(' ');
+  const connectSrc = [...safePrefixes, 'blob:', 'data:'].join(' ');
   return `default-src 'none'; script-src ${scriptSrc}; connect-src ${connectSrc}; worker-src blob:;`;
 }
 

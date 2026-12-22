@@ -4,9 +4,9 @@ import type { ProjectFile } from '../../types/files';
  * PHP, WordPress & Ruby Ecosystem Compatibility, Dependency Parsers & Diagnostics (MR-09).
  *
  * Pinned upstream metadata:
- * - PHP-WASM: @php-wasm/universal@3.1.68 + @php-wasm/web-8-3@3.1.68 (PHP 8.3.37, GPL-2.0-or-later / PHP-3.01)
+ * - PHP-WASM: @php-wasm/universal@3.1.68 + @php-wasm/web-8-3@3.1.68 (PHP 8.3.37, GPL-2.0-or-later AND PHP-3.01)
  * - WordPress Playground: @wp-playground/wordpress@3.1.68 (WP 6.7 + SQLite, SHA-256 verified, GPL-2.0-or-later)
- * - Ruby.wasm: @ruby/wasm-wasi@2.10.1 + @ruby/3.4-wasm-wasi@2.10.1 + @bjorn3/browser_wasi_shim@0.4.2 (MIT, SHA-256 verified)
+ * - Ruby.wasm: @ruby/wasm-wasi@2.10.1 + @ruby/3.4-wasm-wasi@2.10.1 (MIT; CRuby BSD-2-Clause OR Ruby) + @bjorn3/browser_wasi_shim@0.4.2 (MIT OR Apache-2.0), SHA-256 verified
  *
  * Pure and passive: never boots runtimes, downloads assets, or falls back to remote cloud execution.
  */

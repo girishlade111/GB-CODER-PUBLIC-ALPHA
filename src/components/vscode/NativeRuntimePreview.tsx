@@ -84,7 +84,11 @@ export const NativeRuntimePreview: React.FC<NativeRuntimePreviewProps> = ({
     const onMessage = (event: MessageEvent) => {
       if (event.source !== iframeRef.current?.contentWindow) return;
       const data = event.data as Record<string, unknown> | null;
-      if (!data || data.__gbNativeNav !== true) return;
+      if (!data) return;
+      if (data.__gbDotNetEvent === true) {
+        return;
+      }
+      if (data.__gbNativeNav !== true) return;
       const rawPath = typeof data.path === 'string' ? data.path : '/';
       if (!rawPath.startsWith('/')) return;
       const method = data.method === 'POST' ? 'POST' : 'GET';
@@ -376,7 +380,11 @@ export const NativeRuntimePreview: React.FC<NativeRuntimePreviewProps> = ({
             <iframe
               ref={iframeRef}
               title="Sandboxed native preview"
-              srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; script-src 'unsafe-inline'; form-action 'none';">${res.html}`}
+              srcDoc={
+                snapshot.runtimeId === 'dotnet' && res.metadata?.sandboxPolicy === 'blazor-wasm-local'
+                  ? res.html
+                  : `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; script-src 'unsafe-inline'; form-action 'none';">${res.html}`
+              }
               sandbox="allow-scripts allow-forms"
               style={{
                 width:

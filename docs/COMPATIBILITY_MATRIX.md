@@ -10,13 +10,13 @@ Generated from `src/services/runtime/compatibilityMatrix.ts`. Covers 17 runtime/
 |---|---|---|---|---|---|---|---|
 | `webcontainer` | WebContainer | container | 1.6.4 | experimental | source-inspection | Proprietary / StackBlitz Terms | review-required |
 | `pyodide` | Pyodide | language-runtime | 0.27.8 | experimental | source-inspection | MPL-2.0 AND PSF-2.0 | approved |
-| `php-wasm` | PHP-WASM | language-runtime | 3.1.68 | experimental | source-inspection | GPL-2.0-or-later AND PHP-3.01 | review-required |
+| `php-wasm` | PHP-WASM | language-runtime | 3.1.68 (PHP 8.3.37) | experimental | source-inspection | GPL-2.0-or-later AND PHP-3.01 | review-required |
 | `wordpress-playground` | WordPress Playground | language-runtime | 3.1.68 | experimental | source-inspection | GPL-2.0-or-later | review-required |
-| `jq-wasm` | jq WASM | data-tool | 3.0.0-jq-1.8.2 | experimental | source-inspection | MIT | approved |
+| `jq-wasm` | jq WASM | data-tool | 3.0.0-jq-1.8.2 (jq 1.8.2) | experimental | source-inspection | MIT | approved |
 | `wasmer-js` | Wasmer JS SDK | wasm-vm | 0.8.0 | experimental | source-inspection | MIT | approved |
 | `micropython-wasm` | MicroPython WASM | language-runtime | 1.29.0-6 | experimental | source-inspection | MIT | approved |
-| `ruby-wasm` | Ruby.wasm | language-runtime | 2.10.1 | experimental | source-inspection | MIT | approved |
-| `dotnet-wasm` | .NET WASM | language-runtime | 8.0-10.0-host-bundle | experimental | source-inspection | MIT | approved |
+| `ruby-wasm` | Ruby.wasm | language-runtime | 2.10.1 (Ruby 3.4) | experimental | source-inspection | MIT AND (BSD-2-Clause OR Ruby) AND (MIT OR Apache-2.0) | approved |
+| `dotnet-wasm` | .NET WASM | language-runtime | 8.0-10.0-host-bundle (8.0.34 verified) | experimental | browser-e2e | MIT | approved |
 | `webr` | webR | language-runtime | 0.6.1 | experimental | source-inspection | GPL-2.0-or-later AND GPL-3.0-or-later AND MIT | review-required |
 | `wasmoon` | Wasmoon | language-runtime | 1.16.0 | experimental | source-inspection | MIT | approved |
 | `fengari` | Fengari | language-runtime | 0.1.4 | experimental | source-inspection | MIT | approved |
@@ -66,8 +66,8 @@ Generated from `src/services/runtime/compatibilityMatrix.ts`. Covers 17 runtime/
 | `rb-rails` | Rails | ruby | `ruby-wasm` | unsupported | unsupported | manifest-audit | `src/services/nativeRuntime/phpWordPressRubyEcosystem.ts` |
 | `rb-sinatra` | Sinatra | ruby | `ruby-wasm` | vendor-only | limited | manifest-audit | `src/services/nativeRuntime/phpWordPressRubyEcosystem.ts` |
 | `rb-hanami` | Hanami | ruby | `ruby-wasm` | unsupported | unsupported | manifest-audit | `src/services/nativeRuntime/phpWordPressRubyEcosystem.ts` |
-| `dotnet-blazor-wasm` | Blazor WebAssembly | dotnet | `dotnet-wasm` | 8.0 / 9.0 / 10.0 | precompiled-only | manifest-audit | `src/services/nativeRuntime/adapters/dotnetWorkerAdapter.ts` |
-| `dotnet-razor-components` | Razor Components | dotnet | `dotnet-wasm` | 8.0 / 9.0 / 10.0 | precompiled-only | manifest-audit | `src/services/compiler/manifest.ts` |
+| `dotnet-blazor-wasm` | Blazor WebAssembly | dotnet | `dotnet-wasm` | 8.0.34 verified (8.0 / 9.0 / 10.0) | precompiled-only | browser-smoke | `scripts/fx02-dotnet-browser-smoke.mjs` |
+| `dotnet-razor-components` | Razor Components | dotnet | `dotnet-wasm` | 8.0.34 verified (8.0 / 9.0 / 10.0) | precompiled-only | browser-smoke | `scripts/fx02-dotnet-browser-smoke.mjs` |
 | `r-ggplot2` | ggplot2 | r | `webr` | 4.0.3 (webR 0.6.1) | experimental | browser-smoke | `scripts/mr13-browser-orchestration-smoke.mjs` |
 | `r-dplyr` | dplyr | r | `webr` | 1.2.1 (webR 0.6.1) | experimental | browser-smoke | `scripts/mr13-browser-orchestration-smoke.mjs` |
 | `r-tidyr` | tidyr | r | `webr` | 1.3.2 (webR 0.6.1) | experimental | browser-smoke | `scripts/mr13-browser-orchestration-smoke.mjs` |
@@ -88,9 +88,9 @@ Generated from `src/services/runtime/compatibilityMatrix.ts`. Covers 17 runtime/
 | `javascript` | JavaScript | supported | interpreted | verified-browser | diagnostics-only | webcontainer / quickjs-emscripten-core | 1.6.4 / 0.32.0 | MIT wrapper / Proprietary runtime; MIT |
 | `typescript` | TypeScript | supported | verified-browser | verified-browser | diagnostics-only | typescript / esbuild-wasm | ^5.5.3 / 0.25.10 | Apache-2.0 / MIT |
 | `python` | Python | supported | interpreted | verified-browser | diagnostics-only | pyodide / micropython-wasm | 0.27.8 / 1.29.0-6 | MPL-2.0 / MIT |
-| `php` | PHP | supported | interpreted | verified-browser | diagnostics-only | @php-wasm/web-8-3 | 8.3 | MIT / PHP-3.01 |
-| `ruby` | Ruby | supported | interpreted | verified-browser | diagnostics-only | @ruby/3.4-wasm-wasi | 2.10.1 | MIT / Ruby |
-| `csharp` | C# (.NET) | supported | unsupported | precompiled-only | none | dotnet/runtime (host-bundle) | n/a | MIT |
+| `php` | PHP | supported | interpreted | verified-browser | diagnostics-only | @php-wasm/universal / @php-wasm/web-8-3 | 3.1.68 (PHP 8.3.37) | GPL-2.0-or-later AND PHP-3.01 |
+| `ruby` | Ruby | supported | interpreted | verified-browser | diagnostics-only | @ruby/wasm-wasi / @ruby/3.4-wasm-wasi | 2.10.1 (Ruby 3.4) | MIT AND (BSD-2-Clause OR Ruby) AND (MIT OR Apache-2.0) |
+| `csharp` | C# (.NET) | supported | unsupported | precompiled-only | none | dotnet/runtime (Mono browser-wasm) | 8.0.34 (verified precompiled host) | MIT |
 | `fsharp` | F# (.NET) | syntax-only | unsupported | precompiled-only | none | none | n/a | n/a |
 | `vbnet` | VB.NET (.NET) | syntax-only | unsupported | precompiled-only | none | none | n/a | n/a |
 | `r` | R | supported | interpreted | verified-browser | diagnostics-only | webR | 0.6.1 | MIT / GPL-2.0-or-later |
@@ -115,10 +115,10 @@ Generated from `src/services/runtime/compatibilityMatrix.ts`. Covers 17 runtime/
 |---|---|---|---|---|---|---|---|
 | `py-wsgi-stdlib` | Python WSGI (PEP 3333) | python | `pyodide` | pyodide@0.27.8 | supported | browser-smoke | `scripts/mr08-browser-python-smoke.mjs` |
 | `py-asgi-stdlib` | Python ASGI (ASGI 3.0) | python | `pyodide` | pyodide@0.27.8 | supported | browser-smoke | `scripts/mr08-browser-python-smoke.mjs` |
-| `php-stdlib` | PHP 8.3 (MVC / PSR-4) | php | `php-wasm` | 8.3 | supported | browser-smoke | `scripts/mr09-browser-php-wp-ruby-smoke.mjs` |
-| `rb-rack-stdlib` | Ruby Rack Handler | ruby | `ruby-wasm` | 2.10.1 | supported | browser-smoke | `scripts/mr09-browser-php-wp-ruby-smoke.mjs` |
+| `php-stdlib` | PHP 8.3.37 (MVC / PSR-4) | php | `php-wasm` | 3.1.68 (PHP 8.3.37) | supported | browser-smoke | `scripts/mr09-browser-php-wp-ruby-smoke.mjs` |
+| `rb-rack-stdlib` | Ruby Rack Handler | ruby | `ruby-wasm` | 2.10.1 (Ruby 3.4) | supported | browser-smoke | `scripts/mr09-browser-php-wp-ruby-smoke.mjs` |
 | `db-sqlite-fts5` | SQLite FTS5 / SQL Studio | database-orm | `sqlite-wasm` | 3.55.0-build1 | experimental | browser-smoke | `scripts/mr11-browser-db-smoke.mjs` |
-| `wasm-jq-filter` | jq JSON Processor | wasm-misc | `jq-wasm` | 0.6.3 | supported | browser-smoke | `src/services/nativeRuntime/adapters/jqWorkerAdapter.ts` |
+| `wasm-jq-filter` | jq JSON Processor | wasm-misc | `jq-wasm` | 3.0.0-jq-1.8.2 (jq 1.8.2) | supported | browser-smoke | `src/services/nativeRuntime/adapters/jqWorkerAdapter.ts` |
 | `wasm-wasmer-wasi-p1` | Wasmer WASI Preview 1 | wasm-misc | `wasmer-js` | 0.8.0 | precompiled-only | browser-smoke | `scripts/mr10-browser-smoke.mjs` |
 
 ## 5. Additional Language Toolchains (3)

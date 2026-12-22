@@ -584,8 +584,9 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       spdx: 'MIT',
       commercialUseStatus: 'approved',
       redistributionStatus: 'cdn-fetched',
-      upstreamSource: 'https://github.com/jqlang/jq',
+      upstreamSource: 'https://github.com/owenthereal/jq-wasm',
       reviewDate: REVIEW_DATE,
+      notes: 'npm package jq-wasm@3.0.0-jq-1.8.2 (MIT, Copyright (c) 2024 Owen Ou) bundling upstream jq 1.8.2 (https://github.com/jqlang/jq, MIT).',
     },
     evidence: {
       testedVersions: ['3.0.0-jq-1.8.2'],
@@ -780,11 +781,12 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       ],
     },
     license: {
-      spdx: 'MIT',
+      spdx: 'MIT AND (BSD-2-Clause OR Ruby) AND (MIT OR Apache-2.0)',
       commercialUseStatus: 'approved',
       redistributionStatus: 'cdn-fetched',
       upstreamSource: 'https://github.com/ruby/ruby.wasm',
       reviewDate: REVIEW_DATE,
+      notes: '@ruby/wasm-wasi@2.10.1 and @ruby/3.4-wasm-wasi@2.10.1 are MIT; bundled CRuby 3.4 is BSD-2-Clause OR Ruby; @bjorn3/browser_wasi_shim@0.4.2 is MIT OR Apache-2.0.',
     },
     evidence: {
       testedVersions: ['2.10.1 (Ruby 3.4 + stdlib)'],
@@ -835,9 +837,13 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
     },
     isolation: 'opaque-iframe-worker',
     assetIntegrity: {
-      pinningStrategy: 'not-integrated',
+      pinningStrategy: 'immutable-version-url',
+      hashAlgorithm: 'sri',
       hashesVerified: false,
-      pinnedAssets: ['User-supplied _framework/blazor.boot.json + dotnet.js + dotnet.native.wasm'],
+      pinnedAssets: [
+        'Microsoft.NETCore.App.Runtime.Mono.browser-wasm@8.0.34 (reference host target)',
+        'User-supplied _framework/blazor.boot.json or dotnet.boot.json + dotnet.js + dotnet.native.wasm (SHA-256/384/512 byte-verified at load time)',
+      ],
     },
     license: {
       spdx: 'MIT',
@@ -845,13 +851,19 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       redistributionStatus: 'review-required',
       upstreamSource: 'https://github.com/dotnet/runtime',
       reviewDate: REVIEW_DATE,
-      notes: 'MIT-licensed .NET runtime; precompiled browser-targeted bundles execute user-supplied _framework/ artifacts.',
+      notes: 'MIT-licensed .NET runtime; precompiled browser-targeted bundles execute user-supplied _framework/ artifacts verified via SHA-256/384/512 before boot.',
     },
     evidence: {
-      testedVersions: ['8.0-10.0-host-bundle'],
-      testedBrowsers: [],
-      verificationMethod: 'source-inspection',
-      evidenceRefs: ['src/services/nativeRuntime/adapters/dotnetWorkerAdapter.ts'],
+      testedVersions: ['8.0.34 (Mono browser-wasm)', '8.0-10.0-host-bundle'],
+      testedBrowsers: ['Chromium'],
+      verificationMethod: 'browser-e2e',
+      lastVerifiedDate: '2026-12-22',
+      evidenceRefs: [
+        'src/services/nativeRuntime/adapters/dotnetWorkerAdapter.ts',
+        'src/services/nativeRuntime/dotnetBundle.ts',
+        'scripts/fx02-dotnet-wasm-tests.mjs',
+        'scripts/fx02-dotnet-browser-smoke.mjs',
+      ],
     },
     constraints: [
       {
@@ -861,8 +873,9 @@ export const RUNTIME_DESCRIPTORS: readonly RuntimeDescriptor[] = [
       },
     ],
     limitations: [
-      'Separates precompiled execution from source compilation (C#/Razor compiler toolchains deferred to MR-12).',
-      'Requires published _framework/blazor.boot.json (or dotnet.boot.json) + dotnet.js + managed .dll/.wasm assemblies.',
+      'Separates editor support, precompiled execution, and source compilation (C#/Razor compiler toolchains deferred to MR-12).',
+      'Requires published _framework/blazor.boot.json (or dotnet.boot.json) + dotnet.js + managed .wasm/.dll assemblies; all declared SRI hashes are byte-verified prior to boot.',
+      'Browser-verified in Chromium with .NET 8.0.34 (headless worker console + interactive Blazor WASM iframe). Firefox/Safari and .NET 9/10 remain unverified.',
     ],
     adapterKey: 'dotnet-wasm',
   },

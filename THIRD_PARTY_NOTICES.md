@@ -54,12 +54,12 @@ All WASM runtimes below are lazy-loaded only on explicit user execution intent i
 | Fengari (Lua 5.3, `fengari-web`) | 0.1.4 | MIT | approved | SHA-256 verified pure-JS UMD bundle. |
 | webR (R WASM) | 0.6.1 | MIT / GPL-2.0-or-later (R core) | review-required | Loaded from `webr.r-wasm.org`; curated packages from `repo.r-wasm.org`. |
 | SWI-Prolog WASM (`swipl-wasm`) | 8.3.1 | BSD-2-Clause | approved | SHA-256 verified `.wasm` and `.data` bundles. |
-| Ruby WASM (`@ruby/3.4-wasm-wasi`) | 3.4 | MIT / Ruby License | approved | SHA-256 verified stdlib WASM bundle. |
-| PHP WASM (`@php-wasm/universal`, `@php-wasm/web-8-3`) | 8.3 | MIT / PHP License | approved | Runs in-process inside sandboxed Web Worker. |
+| Ruby WASM (`@ruby/wasm-wasi`, `@ruby/3.4-wasm-wasi`, `@bjorn3/browser_wasi_shim`) | 2.10.1 (Ruby 3.4; shim 0.4.2) | MIT AND (BSD-2-Clause OR Ruby) AND (MIT OR Apache-2.0) | approved | SHA-256 verified `ruby+stdlib.wasm` (30,635,497 bytes). |
+| PHP WASM (`@php-wasm/universal`, `@php-wasm/web-8-3`) | 3.1.68 (PHP 8.3.37) | GPL-2.0-or-later AND PHP-3.01 | review-required | Runs in-process inside sandboxed Web Worker. Upstream npm packages are GPL-2.0-or-later (`WordPress/wordpress-playground` gitHead `5a816ff19c73305fcb917c56abdb7d048440a825`); bundled PHP engine is PHP-3.01. |
 | WordPress Playground (`@wp-playground/wordpress`) | 6.7 / 3.1.68 | GPL-2.0-or-later | review-required | Pinned WP 6.7 core + SQLite integration at commit `5a816ff19c73305fcb917c56abdb7d048440a825`. |
-| jq-web (`jq-web`) | 0.6.3 | MIT | approved | Loaded inside isolated Web Worker. |
+| jq WASM (`jq-wasm`) | 3.0.0-jq-1.8.2 (jq 1.8.2) | MIT | approved | Loaded inside isolated Web Worker (`https://github.com/owenthereal/jq-wasm`, Copyright (c) 2024 Owen Ou; engine `https://github.com/jqlang/jq`). |
 | Wasmer JS SDK (`@wasmer/sdk`) | 0.8.0 | MIT | approved | SHA-256 verified `wasmer_js_bg.wasm`. Executes precompiled WASI Preview 1 binaries only. |
-| .NET WebAssembly host-bundle (`dotnet/runtime`) | 8.0 / 9.0 / 10.0 | MIT | approved | User-supplied precompiled `_framework/` bundles only. |
+| .NET WebAssembly host-bundle (`dotnet/runtime`, `Microsoft.NETCore.App.Runtime.Mono.browser-wasm`) | 8.0.34 (supported: 8.0 / 9.0 / 10.0) | MIT | approved | User-supplied precompiled `_framework/` bundles verified via SHA-256/384/512 before browser-only execution (Chromium-verified on .NET 8.0.34). |
 
 ## 3. Embedded Browser Databases and ORM Drivers
 
@@ -95,7 +95,7 @@ Template source files in `girishlade111/GB-CODER-TEMPLATES` include per-template
 - **CC-BY-4.0**: `@vscode/codicons` (Copyright (c) Microsoft Corporation). Text: `https://creativecommons.org/licenses/by/4.0/`
 - **BSD-2-Clause / BSD-3-Clause**: `swipl-wasm`, `diff` (Copyright (c) 2009-2015 Kevin Decker).
 - **ISC**: `lucide-react`, `qrcode.react`.
-- **GPL-2.0-or-later**: `wordpress-playground` (`@wp-playground/wordpress`), R core (`webr`).
+- **GPL-2.0-or-later**: `wordpress-playground` (`@wp-playground/wordpress`), PHP-WASM (`@php-wasm/universal`, `@php-wasm/web-8-3`), R core (`webr`).
 
 ## 7. MR-15.1 Official Licensing Verification and Commercial Release Gates (2026-12-20)
 
@@ -110,3 +110,9 @@ Template source files in `girishlade111/GB-CODER-TEMPLATES` include per-template
 3. **webR (R compiled to WebAssembly)** — **Copyleft Redistribution Gate**
    - Source: `https://docs.r-wasm.org/webr/latest/` and `https://github.com/r-wasm/webr`
    - Core compiled R engine inherits **GPL-2.0-or-later** (some builds/distributions under GPLv3); companion JS tooling carries MIT notices. Dynamic CDN loading maintains a runtime boundary, while self-hosting/bundling modified WASM requires GPL source compliance.
+4. **PHP-WASM (`@php-wasm/universal@3.1.68`, `@php-wasm/web-8-3@3.1.68`)** — **Copyleft Redistribution Gate**
+   - Source: npm registry metadata (verified 2026-12-22) and `https://github.com/WordPress/wordpress-playground` (gitHead `5a816ff19c73305fcb917c56abdb7d048440a825`).
+   - Both npm packages declare **GPL-2.0-or-later**; the bundled PHP 8.3.37 engine carries **PHP-3.01**. Preserved as `commercialUseStatus: 'review-required'` in `RUNTIME_DESCRIPTORS`.
+5. **FX-02 Metadata Reconciliation (2026-12-22)**
+   - `jq-wasm@3.0.0-jq-1.8.2` (MIT, `owenthereal/jq-wasm`, engine jq 1.8.2) replaces stale `jq-web@0.6.3` references.
+   - `@ruby/wasm-wasi@2.10.1` + `@ruby/3.4-wasm-wasi@2.10.1` (MIT; CRuby 3.4 `BSD-2-Clause OR Ruby`) + `@bjorn3/browser_wasi_shim@0.4.2` (`MIT OR Apache-2.0`) reconciled across catalog, compatibility matrix, and notices.

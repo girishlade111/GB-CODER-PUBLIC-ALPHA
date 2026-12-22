@@ -37,8 +37,8 @@ const RUBY_ALLOWED_PREFIXES = [
 export const RUBY_CAPABILITIES: NativeRuntimeCapabilities = {
   id: 'ruby',
   label: `Ruby ${RUBY_STDLIB_VERSION} (ruby.wasm)`,
-  runtimeName: `@ruby/3.4-wasm-wasi@${RUBY_WASM_VERSION} (MIT, SHA-256 verified)`,
-  license: 'MIT',
+  runtimeName: `@ruby/wasm-wasi@${RUBY_WASM_VERSION} + @ruby/3.4-wasm-wasi@${RUBY_WASM_VERSION} + @bjorn3/browser_wasi_shim@${RUBY_WASI_SHIM_VERSION} (SHA-256 verified)`,
+  license: 'MIT AND (BSD-2-Clause OR Ruby) AND (MIT OR Apache-2.0)',
   supportsTerminalOutput: true,
   supportsHtmlPreview: true,
   supportsInteractiveForms: false,

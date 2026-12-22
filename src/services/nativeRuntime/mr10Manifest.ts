@@ -105,6 +105,8 @@ export const SWIPL_DATA_SHA256 = '90d41c055fed87ae1c6542c8b3863abd8cee8b1e5fc974
 // 8. .NET WebAssembly (precompiled browser-targeted bundles & Blazor WASM)
 // ---------------------------------------------------------------------------
 export const DOTNET_WASM_SUPPORTED_MAJORS = ['8.0', '9.0', '10.0'] as const;
+export const DOTNET_WASM_PINNED_HOST_PACKAGE = 'Microsoft.NETCore.App.Runtime.Mono.browser-wasm' as const;
+export const DOTNET_WASM_PINNED_HOST_VERSION = '8.0.34' as const;
 
 // ---------------------------------------------------------------------------
 // Pure Ecosystem Evaluators & Dialect Selectors

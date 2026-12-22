@@ -192,7 +192,7 @@ try {
     assert.equal(rt.inferTerminalModeForEngine('dotnet-wasm'), 'line-oriented');
   });
 
-  await test('T10: DotNetWasmAdapter enforces MR-12 boundary and counts SRI hashes', async () => {
+  await test('T10: DotNetWasmAdapter enforces MR-12 boundary and rejects unverified/malformed SRI hashes', async () => {
     const adapter = new dotnetMod.DotNetWasmAdapter();
     const logs = [];
     const onLog = (e) => logs.push(e);
@@ -202,9 +202,10 @@ try {
     assert.equal(srcRes.ok, false);
     assert.match(srcRes.stderr, /MR-12/);
 
-    const bundleFiles = [
+    const badBundleFiles = [
       { path: 'index.html', language: 'html', content: '<html></html>' },
       { path: '_framework/blazor.webassembly.js', language: 'javascript', content: '//' },
+      { path: '_framework/dotnet.js', language: 'javascript', content: 'export const dotnet = {};' },
       {
         path: '_framework/blazor.boot.json',
         language: 'json',
@@ -214,10 +215,9 @@ try {
         }),
       },
     ];
-    const okRes = await adapter.execute({ _files: bundleFiles }, onLog);
-    assert.equal(okRes.ok, true);
-    assert.equal(okRes.metadata.sriVerifiedEntries, 1);
-    assert.equal(okRes.metadata.sriUnverifiedEntries, 1);
+    const badRes = await adapter.execute({ _files: badBundleFiles }, onLog);
+    assert.equal(badRes.ok, false);
+    assert.match(badRes.stderr, /Invalid SRI/i);
     adapter.cancel(onLog);
     adapter.dispose();
   });

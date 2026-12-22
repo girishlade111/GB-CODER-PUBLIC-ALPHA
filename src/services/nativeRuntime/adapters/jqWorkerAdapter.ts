@@ -22,7 +22,7 @@ const JQ_WASM_URL = `${JQ_CDN_PREFIX}dist/build/jq.wasm`;
 export const JQ_CAPABILITIES: NativeRuntimeCapabilities = {
   id: 'jq',
   label: 'jq 1.8.2 (WASM)',
-  runtimeName: 'jq-wasm 3.0.0 (jq 1.8.2 WebAssembly)',
+  runtimeName: 'jq-wasm 3.0.0-jq-1.8.2 (jq 1.8.2 WebAssembly)',
   license: 'MIT',
   supportsTerminalOutput: true,
   supportsHtmlPreview: false,
