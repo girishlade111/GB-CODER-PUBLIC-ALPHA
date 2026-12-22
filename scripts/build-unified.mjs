@@ -394,7 +394,7 @@ const getDirSize = (dir) => {
 let gitCommit = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').trim();
 if (!gitCommit) {
   try {
-    gitCommit = execSync('git rev-parse HEAD', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] })
+    gitCommit = execSync('git rev-parse HEAD', { cwd: ROOT_DIR, stdio: ['ignore', 'pipe', 'ignore'] })
       .toString()
       .trim();
   } catch {
