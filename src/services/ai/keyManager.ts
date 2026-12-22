@@ -9,7 +9,7 @@
  * - Enforces explicit endpoint origin binding per provider credential.
  */
 
-import { AiProviderId } from './types.ts';
+import { AiProviderId, isMockProviderAllowed } from './types.ts';
 
 const SESSION_PREFIX = 'gbcoder_ai_key_session_';
 
@@ -303,7 +303,7 @@ class KeyManager {
    * Checks whether an API key is available for a provider.
    */
   public hasApiKey(provider: AiProviderId): boolean {
-    if (provider === 'mock') return true;
+    if (provider === 'mock') return isMockProviderAllowed();
     const key = this.getApiKey(provider);
     return Boolean(key && key.length > 0);
   }
@@ -384,7 +384,7 @@ class KeyManager {
    * Verifies if a target endpoint URL/origin is authorized for a provider.
    */
   public isOriginAuthorized(provider: AiProviderId, targetUrlOrOrigin: string): boolean {
-    if (provider === 'mock') return true;
+    if (provider === 'mock') return isMockProviderAllowed();
     const targetOrigin = extractOrigin(targetUrlOrOrigin);
     if (!targetOrigin) return false;
 
@@ -430,7 +430,7 @@ class KeyManager {
       return true;
     }
 
-    if (providerId === 'mock') return true;
+    if (providerId === 'mock') return isMockProviderAllowed();
 
     // Check provider-level authorization
     if (providerId) {

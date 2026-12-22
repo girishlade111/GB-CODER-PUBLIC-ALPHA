@@ -14,6 +14,7 @@ import {
   ProviderCatalogEntry,
   CustomProviderDefinition,
   DiscoveredModel,
+  isMockProviderAllowed,
 } from './types.ts';
 import { IAiProvider } from './providers/baseProvider.ts';
 import { OpenAiCompatibleProvider, validateEndpointUrl } from './providers/openaiCompatibleProvider.ts';
@@ -174,7 +175,9 @@ class ProviderRegistry {
       }
     }
 
-    this.registerProvider(new MockProvider());
+    if (isMockProviderAllowed()) {
+      this.registerProvider(new MockProvider());
+    }
     this.loadCustomProviders();
 
     for (const p of this.providers.values()) {
@@ -265,7 +268,8 @@ class ProviderRegistry {
   }
 
   public getProviderCatalog(): ProviderCatalogEntry[] {
-    const catalog = [...BUILT_IN_CATALOG];
+    const allowMock = isMockProviderAllowed();
+    const catalog = BUILT_IN_CATALOG.filter((c) => allowMock || c.id !== 'mock');
     const customList = customProviderStore.getAll();
     for (const cp of customList) {
       if (!catalog.some((c) => c.id === cp.id)) {
@@ -296,10 +300,16 @@ class ProviderRegistry {
   }
 
   public registerProvider(provider: IAiProvider): void {
+    if (provider.id === 'mock' && !isMockProviderAllowed()) {
+      return;
+    }
     this.providers.set(provider.id, provider);
   }
 
   public setActiveProvider(id: AiProviderId): void {
+    if (id === 'mock' && !isMockProviderAllowed()) {
+      throw new Error('MockProvider is disabled in production builds.');
+    }
     if (this.providers.has(id)) {
       this.activeProviderId = id;
     }
@@ -322,6 +332,9 @@ class ProviderRegistry {
   }
 
   public getProvider(id: AiProviderId): IAiProvider {
+    if (id === 'mock' && !isMockProviderAllowed()) {
+      throw new Error('MockProvider is disabled in production builds.');
+    }
     const provider = this.providers.get(id);
     if (!provider) {
       throw new Error(`Unknown AI provider "${id}".`);
@@ -330,11 +343,14 @@ class ProviderRegistry {
   }
 
   public getAllProviders(): Array<{ id: AiProviderId; name: string; defaultBaseUrl: string }> {
-    return Array.from(this.providers.values()).map((p) => ({
-      id: p.id,
-      name: p.name,
-      defaultBaseUrl: p.defaultBaseUrl,
-    }));
+    const allowMock = isMockProviderAllowed();
+    return Array.from(this.providers.values())
+      .filter((p) => allowMock || p.id !== 'mock')
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        defaultBaseUrl: p.defaultBaseUrl,
+      }));
   }
 
   public getModelsForProvider(id: AiProviderId): AiModelInfo[] {
@@ -343,8 +359,10 @@ class ProviderRegistry {
   }
 
   public getAllModels(): AiModelInfo[] {
+    const allowMock = isMockProviderAllowed();
     const result: AiModelInfo[] = [];
     for (const provider of this.providers.values()) {
+      if (!allowMock && provider.id === 'mock') continue;
       result.push(...provider.getAvailableModels());
     }
     return result;

@@ -9,6 +9,7 @@ import {
   AiModelInfo,
   ChatCompletionChunk,
   ConnectionDiagnosticResult,
+  isMockProviderAllowed,
 } from '../types.ts';
 import { IAiProvider, StreamChatOptions } from './baseProvider.ts';
 
@@ -56,6 +57,9 @@ export class MockProvider implements IAiProvider {
     options: StreamChatOptions,
     onChunk: (chunk: ChatCompletionChunk) => void
   ): Promise<{ fullContent: string; reasoning?: string; toolCalls?: import('../tools/types').ToolCallRecord[] }> {
+    if (!isMockProviderAllowed()) {
+      throw new Error('MockProvider is restricted to development and test environments.');
+    }
     // Check if a custom test scenario handler is configured
     if (MockProvider.scenarioHandler) {
       const rawRes = await Promise.resolve(MockProvider.scenarioHandler(messages, options));
@@ -318,6 +322,14 @@ export class MockProvider implements IAiProvider {
     _customHeaders?: Record<string, string>,
     _consentToInference?: boolean
   ): Promise<ConnectionDiagnosticResult> {
+    if (!isMockProviderAllowed()) {
+      return {
+        success: false,
+        latencyMs: 0,
+        message: 'MockProvider is disabled in production builds.',
+        errorCategory: 'config',
+      };
+    }
     return {
       success: true,
       latencyMs: 5,

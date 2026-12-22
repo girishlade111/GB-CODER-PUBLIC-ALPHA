@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Terminal as XTerm } from 'xterm';
 import { FitAddon } from 'xterm-addon-fit';
 import 'xterm/css/xterm.css';
@@ -22,6 +22,7 @@ import { defaultRuntimeSupervisor } from '../../services/runtime/runtimeSupervis
 import {
   defaultTerminalRouter,
   inferTerminalModeForEngine,
+  type TerminalEntry,
 } from '../../services/runtime/terminalRouter';
 
 export type TerminalExecutionMode = 'webcontainer' | 'local';
@@ -40,6 +41,26 @@ interface TerminalTabProps {
 const PROMPT = `${ANSI.brightGreen}gb${ANSI.reset}${ANSI.gray}:${ANSI.reset}${ANSI.brightCyan}~${ANSI.reset}${ANSI.gray}$${ANSI.reset} `;
 const FONT_SIZE = 13;
 const FONT_FAMILY = 'JetBrains Mono, Menlo, Consolas, "Courier New", monospace';
+
+function formatRoutedPrompt(engineId: string): string {
+  return `${ANSI.brightCyan}${engineId}${ANSI.reset}${ANSI.gray}>${ANSI.reset} `;
+}
+
+function formatRouterEntry(entry: TerminalEntry): string {
+  const normalized = entry.text.replace(/\r?\n/g, '\r\n');
+  const needsNewline = !normalized.endsWith('\r\n');
+  const suffix = needsNewline ? '\r\n' : '';
+  if (entry.stream === 'stderr') {
+    return `${ANSI.brightRed}${normalized}${ANSI.reset}${suffix}`;
+  }
+  if (entry.stream === 'system') {
+    return `${ANSI.gray}${normalized}${ANSI.reset}${suffix}`;
+  }
+  if (entry.stream === 'stdin') {
+    return `${ANSI.brightCyan}> ${normalized}${ANSI.reset}${suffix}`;
+  }
+  return `${normalized}${suffix}`;
+}
 
 function patchXTermDimensions(term: XTerm): void {
   try {
@@ -142,6 +163,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   });
 
   const [, setWcState] = useState(() => webcontainerService.getState());
+  const [routerVersion, setRouterVersion] = useState(0);
+  const [activeRoutedSessionId, setActiveRoutedSessionId] = useState<string | null>(null);
 
   const sessions = useSyncExternalStore(
     (cb) => terminalSessionManager.subscribe(cb),
@@ -152,7 +175,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   const activeSessionId = terminalSessionManager.getActiveSessionId();
   const splitSessionId = terminalSessionManager.getSplitSessionId();
 
-  /** Current input line and cursor offset within it (Local mode only). */
+  /** Current input line, cursor offset, and history recall state. */
   const lineRef = useRef('');
   const cursorRef = useRef(0);
   const historyRef = useRef<string[]>([]);
@@ -167,11 +190,46 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   const idleNoticeShownRef = useRef(false);
   const supervisorSessionIdRef = useRef<string | null>(null);
   const isWebContainerSupported = webcontainerService.isSupported();
+
+  const effectiveProjectId = projectId || (project as unknown as { id?: string }).id;
+
+  // Subscribe to TerminalRouter updates for non-WebContainer runtime sessions
+  useEffect(() => {
+    return defaultTerminalRouter.subscribe(() => {
+      setRouterVersion((v) => v + 1);
+    });
+  }, []);
+
+  const nonWcSessions = useMemo(() => {
+    void routerVersion;
+    return defaultTerminalRouter
+      .listSessions()
+      .filter(
+        (s) =>
+          s.engineId !== 'webcontainer' &&
+          (!effectiveProjectId || s.projectId === effectiveProjectId),
+      );
+  }, [routerVersion, effectiveProjectId]);
+
+  useEffect(() => {
+    if (
+      activeRoutedSessionId &&
+      !nonWcSessions.some((s) => s.sessionId === activeRoutedSessionId)
+    ) {
+      setActiveRoutedSessionId(null);
+    }
+  }, [activeRoutedSessionId, nonWcSessions]);
+
+  const activeRoutedSession = useMemo(
+    () => nonWcSessions.find((s) => s.sessionId === activeRoutedSessionId) ?? null,
+    [nonWcSessions, activeRoutedSessionId],
+  );
+
   const fit = useCallback(() => {
     try {
       if (hostRef.current && hostRef.current.clientWidth > 0 && hostRef.current.clientHeight > 0) {
         fitAddonRef.current?.fit();
-        if (termRef.current && activeSessionId) {
+        if (termRef.current && activeSessionId && !activeRoutedSessionId) {
           terminalSessionManager.resizeSession(activeSessionId, termRef.current.cols, termRef.current.rows);
         }
       }
@@ -184,13 +242,43 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     } catch {
       // Ignore fit before render
     }
-  }, [activeSessionId, splitSessionId]);
+  }, [activeSessionId, activeRoutedSessionId, splitSessionId]);
 
-  const redrawLine = useCallback((term: XTerm) => {
-    term.write(`\r\x1b[K${PROMPT}${lineRef.current}`);
+  const redrawLine = useCallback((term: XTerm, promptText = PROMPT) => {
+    term.write(`\r\x1b[K${promptText}${lineRef.current}`);
     const offset = lineRef.current.length - cursorRef.current;
     if (offset > 0) term.write(`\x1b[${offset}D`);
   }, []);
+
+  const applyHistoryRecall = useCallback(
+    (term: XTerm, direction: 'up' | 'down', history: string[], promptText: string) => {
+      if (history.length === 0) return;
+      if (direction === 'up') {
+        const nextIdx =
+          historyIndexRef.current === -1
+            ? history.length - 1
+            : Math.max(0, historyIndexRef.current - 1);
+        historyIndexRef.current = nextIdx;
+        lineRef.current = history[nextIdx];
+        cursorRef.current = lineRef.current.length;
+        redrawLine(term, promptText);
+      } else {
+        if (historyIndexRef.current === -1) return;
+        const nextIdx = historyIndexRef.current + 1;
+        if (nextIdx >= history.length) {
+          historyIndexRef.current = -1;
+          lineRef.current = '';
+          cursorRef.current = 0;
+        } else {
+          historyIndexRef.current = nextIdx;
+          lineRef.current = history[nextIdx];
+          cursorRef.current = lineRef.current.length;
+        }
+        redrawLine(term, promptText);
+      }
+    },
+    [redrawLine],
+  );
 
   const writePrompt = useCallback((term: XTerm) => {
     term.write(PROMPT);
@@ -217,8 +305,13 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           history: historyRef.current,
         };
         const result = runLocalCommand(trimmed, ctx);
-        if (result.output) {
-          term.write(`${result.output}\r\n`);
+        if (result.clear) {
+          term.clear();
+        } else if (result.output.length > 0) {
+          term.write(`${result.output.join('\r\n')}\r\n`);
+        }
+        if (typeof result.exitCode === 'number' && result.exitCode !== 0) {
+          term.write(`${ANSI.gray}[exit ${result.exitCode}]${ANSI.reset}\r\n`);
         }
       }
       writePrompt(term);
@@ -226,7 +319,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     [projectId, resolvedPackages, unresolvedPackages, isResolvingPackages, writePrompt],
   );
 
-  const effectiveProjectId = projectId || (project as unknown as { id?: string }).id;
   const isExecutionAllowed = useSyncExternalStore(
     useCallback((cb) => runtimeTrustRegistry.subscribe(cb), []),
     () => runtimeTrustRegistry.canExecute(effectiveProjectId).allowed,
@@ -245,11 +337,10 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
   // Attach project scope to webcontainerService
   useEffect(() => {
-    const effectiveId = projectId || (project as unknown as { id?: string }).id;
-    if (effectiveId) {
-      webcontainerService.attachProject(effectiveId);
+    if (effectiveProjectId) {
+      webcontainerService.attachProject(effectiveProjectId);
     }
-  }, [projectId, (project as unknown as { id?: string }).id]);
+  }, [effectiveProjectId]);
 
   /**
    * Authorizes and boots WebContainer lazily via RuntimeSupervisor, then binds the
@@ -269,7 +360,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     setRuntimeBootError(null);
 
     try {
-      // Route lifecycle, trust, and licensing checks through RuntimeSupervisor.
       const managed = await defaultRuntimeSupervisor.start({
         projectId: effectiveId,
         targetId: 'terminal',
@@ -282,8 +372,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
       const container = await webcontainerService.boot();
 
-      // Attach and mount project files when running standalone OR when lazy Terminal start
-      // boots WebContainer before VSCodeMode has mounted this project's workspace.
       const needsMount =
         autoStartProject || !webcontainerService.isProjectMounted(effectiveId);
       if (needsMount) {
@@ -302,7 +390,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         }
       }
 
-      // Deduplicate initial Terminal 1 creation per project across concurrent mounts
       const session = await terminalSessionManager.getOrCreateSession(container, {
         title: 'Terminal 1',
         cols: termRef.current?.cols || 80,
@@ -311,7 +398,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         epoch: webcontainerService.getSessionEpoch(),
       });
 
-      // Register PTY session with TerminalRouter for explicit routing & interrupts
       defaultTerminalRouter.registerSession({
         sessionId: session.id,
         projectId: effectiveId,
@@ -329,9 +415,9 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       });
       defaultTerminalRouter.selectSession(session.id);
 
+      setActiveRoutedSessionId(null);
       terminalSessionManager.setActiveSessionId(session.id);
       const currentStage = webcontainerService.getState().startupStage;
-      // Do not clobber mounting_files or active installation/server lifecycle
       if (currentStage === 'idle' || currentStage === 'booting') {
         webcontainerService.setStartupStage('runtime_ready');
       }
@@ -355,6 +441,110 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   const onDataHandlerRef = useRef<(data: string) => void>();
   useEffect(() => {
     onDataHandlerRef.current = (data: string) => {
+      const term = termRef.current;
+
+      // Non-WebContainer routed runtime session (REPL or line-oriented)
+      if (activeRoutedSessionId && activeRoutedSession) {
+        if (!term) return;
+        const routedPrompt = formatRoutedPrompt(activeRoutedSession.engineId);
+        if (data === '\u0003') {
+          const trustCheck = runtimeTrustRegistry.canExecute(effectiveProjectId);
+          if (!trustCheck.allowed) {
+            term.write(`\r\n${ANSI.yellow}${trustCheck.reason || 'Terminal blocked until repository is trusted.'}${ANSI.reset}\r\n`);
+            term.write(routedPrompt);
+            return;
+          }
+          lineRef.current = '';
+          cursorRef.current = 0;
+          historyIndexRef.current = -1;
+          term.write('^C\r\n');
+          if (activeRoutedSession.supportsInterrupt) {
+            void defaultTerminalRouter.interrupt(activeRoutedSessionId, 'Ctrl+C');
+          } else {
+            term.write(`${ANSI.gray}Interrupt is not supported by ${activeRoutedSession.engineId}.${ANSI.reset}\r\n`);
+          }
+          term.write(routedPrompt);
+          return;
+        }
+        if (data === '\u000c') {
+          defaultTerminalRouter.clearOutput(activeRoutedSessionId);
+          term.clear();
+          term.write(routedPrompt + lineRef.current);
+          return;
+        }
+        if (data === '\x1b[A') {
+          applyHistoryRecall(term, 'up', defaultTerminalRouter.getHistory(activeRoutedSessionId), routedPrompt);
+          return;
+        }
+        if (data === '\x1b[B') {
+          applyHistoryRecall(term, 'down', defaultTerminalRouter.getHistory(activeRoutedSessionId), routedPrompt);
+          return;
+        }
+        if (data === '\x1b[D') {
+          if (cursorRef.current > 0) {
+            cursorRef.current -= 1;
+            term.write('\x1b[D');
+          }
+          return;
+        }
+        if (data === '\x1b[C') {
+          if (cursorRef.current < lineRef.current.length) {
+            cursorRef.current += 1;
+            term.write('\x1b[C');
+          }
+          return;
+        }
+        if (data === '\r') {
+          const input = lineRef.current;
+          lineRef.current = '';
+          cursorRef.current = 0;
+          historyIndexRef.current = -1;
+          term.write('\r\n');
+          const trustCheck = runtimeTrustRegistry.canExecute(effectiveProjectId);
+          if (!trustCheck.allowed) {
+            term.write(`${ANSI.yellow}${trustCheck.reason || 'Terminal blocked until repository is trusted.'}${ANSI.reset}\r\n`);
+            term.write(routedPrompt);
+            return;
+          }
+          if (input.trim()) {
+            void defaultTerminalRouter.sendInput(activeRoutedSessionId, input).then((res) => {
+              if (!res.ok && res.error && termRef.current) {
+                termRef.current.write(`${ANSI.brightRed}${res.error.message}${ANSI.reset}\r\n`);
+              }
+              if (termRef.current) {
+                termRef.current.write(routedPrompt);
+              }
+            });
+          } else {
+            term.write(routedPrompt);
+          }
+          return;
+        }
+        if (data === '\u007f') {
+          if (cursorRef.current === 0) return;
+          lineRef.current =
+            lineRef.current.slice(0, cursorRef.current - 1) +
+            lineRef.current.slice(cursorRef.current);
+          cursorRef.current -= 1;
+          redrawLine(term, routedPrompt);
+          return;
+        }
+        let printable = '';
+        for (const character of data) {
+          const code = character.codePointAt(0) ?? 0;
+          if (code >= 0x20 && code !== 0x7f) printable += character;
+        }
+        if (!printable) return;
+        lineRef.current =
+          lineRef.current.slice(0, cursorRef.current) +
+          printable +
+          lineRef.current.slice(cursorRef.current);
+        cursorRef.current += printable.length;
+        if (cursorRef.current === lineRef.current.length) term.write(printable);
+        else redrawLine(term, routedPrompt);
+        return;
+      }
+
       if (mode === 'webcontainer') {
         const activeId = terminalSessionManager.getActiveSessionId();
         if (activeId) {
@@ -372,19 +562,42 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         }
 
         // Lazy WebContainer mode: buffer command until Enter, then boot via RuntimeSupervisor
-        const term = termRef.current;
         if (!term) return;
         if (data === '\u0003') {
           lineRef.current = '';
           cursorRef.current = 0;
+          historyIndexRef.current = -1;
           term.write('^C');
           writePrompt(term);
+          return;
+        }
+        if (data === '\x1b[A') {
+          applyHistoryRecall(term, 'up', historyRef.current, PROMPT);
+          return;
+        }
+        if (data === '\x1b[B') {
+          applyHistoryRecall(term, 'down', historyRef.current, PROMPT);
+          return;
+        }
+        if (data === '\x1b[D') {
+          if (cursorRef.current > 0) {
+            cursorRef.current -= 1;
+            term.write('\x1b[D');
+          }
+          return;
+        }
+        if (data === '\x1b[C') {
+          if (cursorRef.current < lineRef.current.length) {
+            cursorRef.current += 1;
+            term.write('\x1b[C');
+          }
           return;
         }
         if (data === '\r') {
           const cmd = lineRef.current;
           lineRef.current = '';
           cursorRef.current = 0;
+          historyIndexRef.current = -1;
           term.write('\r\n');
           const trimmed = cmd.trim();
           if (!trimmed) {
@@ -397,6 +610,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
             writePrompt(term);
             return;
           }
+          historyRef.current.push(trimmed);
           term.write(`${ANSI.gray}Starting WebContainer via RuntimeSupervisor for: ${trimmed}${ANSI.reset}\r\n`);
           void initWebContainerSession('terminal', trimmed);
           return;
@@ -426,8 +640,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         return;
       }
 
-      // Local Mode handling
-      const term = termRef.current;
+      // Workspace Operations (Local Mode) handling
       if (!term) return;
 
       if (data === '\u0003') {
@@ -442,6 +655,29 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       if (data === '\u000c') {
         term.clear();
         term.write(`\x1b[2K\r${PROMPT}${lineRef.current}`);
+        return;
+      }
+
+      if (data === '\x1b[A') {
+        applyHistoryRecall(term, 'up', historyRef.current, PROMPT);
+        return;
+      }
+      if (data === '\x1b[B') {
+        applyHistoryRecall(term, 'down', historyRef.current, PROMPT);
+        return;
+      }
+      if (data === '\x1b[D') {
+        if (cursorRef.current > 0) {
+          cursorRef.current -= 1;
+          term.write('\x1b[D');
+        }
+        return;
+      }
+      if (data === '\x1b[C') {
+        if (cursorRef.current < lineRef.current.length) {
+          cursorRef.current += 1;
+          term.write('\x1b[C');
+        }
         return;
       }
 
@@ -483,7 +719,17 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       if (cursorRef.current === lineRef.current.length) term.write(printable);
       else redrawLine(term);
     };
-  }, [mode, effectiveProjectId, initWebContainerSession, redrawLine, submitLocal, writePrompt]);
+  }, [
+    mode,
+    activeRoutedSessionId,
+    activeRoutedSession,
+    effectiveProjectId,
+    initWebContainerSession,
+    applyHistoryRecall,
+    redrawLine,
+    submitLocal,
+    writePrompt,
+  ]);
 
   // Primary XTerm setup: only opens when component is active and mounted
   useEffect(() => {
@@ -539,7 +785,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       onDataHandlerRef.current?.(data);
     });
 
-    // Replay active session output if available
     const activeId = terminalSessionManager.getActiveSessionId();
     if (activeId) {
       const session = terminalSessionManager.getSession(activeId);
@@ -557,10 +802,50 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     };
   }, [isActive]);
 
+  // Connect active non-WebContainer routed session to primary xterm
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term || !activeRoutedSessionId || !isActive) return;
+
+    const snapshot = defaultTerminalRouter
+      .listSessions()
+      .find((s) => s.sessionId === activeRoutedSessionId);
+    if (!snapshot) return;
+
+    lineRef.current = '';
+    cursorRef.current = 0;
+    historyIndexRef.current = -1;
+    term.clear();
+    term.write(
+      `${ANSI.bold}${snapshot.label}${ANSI.reset} ${ANSI.gray}(${snapshot.engineId}, ${snapshot.mode}${
+        snapshot.supportsStdin ? ', stdin' : ''
+      }${snapshot.supportsInterrupt ? ', interrupt' : ''})${ANSI.reset}\r\n`,
+    );
+    const existing = defaultTerminalRouter.getEntries(activeRoutedSessionId);
+    for (const entry of existing) {
+      term.write(formatRouterEntry(entry));
+    }
+    term.write(formatRoutedPrompt(snapshot.engineId));
+
+    const unsub = defaultTerminalRouter.subscribe((ev) => {
+      if (!termRef.current || ev.sessionId !== activeRoutedSessionId) return;
+      if (ev.type === 'output' && ev.entry) {
+        termRef.current.write(formatRouterEntry(ev.entry));
+      } else if (ev.type === 'cleared') {
+        termRef.current.clear();
+        termRef.current.write(formatRoutedPrompt(snapshot.engineId));
+      }
+    });
+
+    return () => {
+      unsub();
+    };
+  }, [activeRoutedSessionId, isActive]);
+
   // Connect active WebContainer session to primary term
   useEffect(() => {
     const term = termRef.current;
-    if (!term || mode !== 'webcontainer' || !activeSessionId || !isActive) return;
+    if (!term || activeRoutedSessionId || mode !== 'webcontainer' || !activeSessionId || !isActive) return;
 
     term.clear();
     const session = terminalSessionManager.getSession(activeSessionId);
@@ -608,7 +893,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       }
       unsub();
     };
-  }, [mode, activeSessionId, isActive]);
+  }, [mode, activeSessionId, activeRoutedSessionId, isActive]);
 
   // Split XTerm setup when splitSessionId is set and panel is active
   useEffect(() => {
@@ -700,7 +985,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   // Only boot automatically when autoStartProject=true is explicitly passed.
   useEffect(() => {
     const term = termRef.current;
-    if (!term || !termReady) return;
+    if (!term || !termReady || activeRoutedSessionId) return;
 
     if (!isExecutionAllowed) {
       return;
@@ -709,7 +994,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     if (mode === 'webcontainer') {
       if (!webcontainerService.isSupported()) {
         term.write(
-          `\r\n${ANSI.yellow}WebContainers require Cross-Origin Isolation headers. Falling back to Local mode.${ANSI.reset}\r\n`,
+          `\r\n${ANSI.yellow}WebContainers require Cross-Origin Isolation headers. Falling back to Workspace Operations mode.${ANSI.reset}\r\n`,
         );
         setMode('local');
         return;
@@ -721,7 +1006,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         term.write(
           [
             '',
-            `${ANSI.bold}GB Coder Terminal${ANSI.reset} ${ANSI.gray}— Runtime Idle (Lazy Activation)${ANSI.reset}`,
+            `${ANSI.bold}GB Coder Terminal${ANSI.reset} ${ANSI.gray}: Runtime Idle (Lazy Activation)${ANSI.reset}`,
             `${ANSI.gray}No engine booted. Enter a command or click ${ANSI.brightCyan}Start WebContainer${ANSI.reset}${ANSI.gray} to authorize boot.${ANSI.reset}`,
             '',
           ].join('\r\n'),
@@ -732,14 +1017,14 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       term.write(
         [
           '',
-          `${ANSI.bold}GB Coder Terminal${ANSI.reset} ${ANSI.gray}— Local Simulated Shell${ANSI.reset}`,
-          `${ANSI.gray}Type ${ANSI.brightCyan}help${ANSI.reset}${ANSI.gray} for available commands or switch to WebContainer.${ANSI.reset}`,
+          `${ANSI.bold}GB Coder Terminal${ANSI.reset} ${ANSI.gray}: Workspace Operations (No Runtime Booted)${ANSI.reset}`,
+          `${ANSI.gray}Type ${ANSI.brightCyan}help${ANSI.reset}${ANSI.gray} for read and manifest commands. Switch to WebContainer for a real shell.${ANSI.reset}`,
           '',
         ].join('\r\n'),
       );
       term.write(PROMPT);
     }
-  }, [mode, termReady, isExecutionAllowed, autoStartProject, initWebContainerSession]);
+  }, [mode, termReady, activeRoutedSessionId, isExecutionAllowed, autoStartProject, initWebContainerSession]);
 
   // Refit when tab becomes active
   useEffect(() => {
@@ -798,6 +1083,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       });
       registerRouterSession(newSession, effectiveId);
       defaultTerminalRouter.selectSession(newSession.id);
+      setActiveRoutedSessionId(null);
       terminalSessionManager.setActiveSessionId(newSession.id);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -834,6 +1120,10 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   };
 
   const clearTerminal = () => {
+    if (activeRoutedSessionId) {
+      defaultTerminalRouter.clearOutput(activeRoutedSessionId);
+      return;
+    }
     if (activeSessionId) {
       terminalSessionManager.clearSession(activeSessionId);
     }
@@ -850,9 +1140,13 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
               <button
                 key={s.id}
                 type="button"
-                onClick={() => terminalSessionManager.setActiveSessionId(s.id)}
+                onClick={() => {
+                  setActiveRoutedSessionId(null);
+                  terminalSessionManager.setActiveSessionId(s.id);
+                  defaultTerminalRouter.selectSession(s.id);
+                }}
                 className={`group flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] font-sans text-[11px] transition-colors shrink-0 ${
-                  activeSessionId === s.id
+                  !activeRoutedSessionId && activeSessionId === s.id
                     ? 'bg-[#2a2d2e] text-white font-medium'
                     : 'text-[#999999] hover:text-[#cccccc] hover:bg-white/5'
                 }`}
@@ -899,11 +1193,62 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
               </button>
             ))
           ) : (
-            <div className="flex items-center gap-1.5 px-2 py-0.5 text-[11px] text-[#cccccc]">
+            <button
+              type="button"
+              onClick={() => setActiveRoutedSessionId(null)}
+              data-testid="terminal-workspace-tab"
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] text-[11px] shrink-0 ${
+                !activeRoutedSessionId
+                  ? 'bg-[#2a2d2e] text-white font-medium'
+                  : 'text-[#999999] hover:text-[#cccccc] hover:bg-white/5'
+              }`}
+            >
               <Codicon name="terminal" className="text-[12px]" />
-              <span>1: bash</span>
-            </div>
+              <span>1: workspace</span>
+            </button>
           )}
+
+          {/* Non-WebContainer active runtime sessions registered via RuntimeSupervisor/TerminalRouter */}
+          {nonWcSessions.map((rs) => (
+            <button
+              key={rs.sessionId}
+              type="button"
+              onClick={() => {
+                setActiveRoutedSessionId(rs.sessionId);
+                defaultTerminalRouter.selectSession(rs.sessionId);
+              }}
+              data-testid={`terminal-routed-tab-${rs.sessionId}`}
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] font-sans text-[11px] transition-colors shrink-0 ${
+                activeRoutedSessionId === rs.sessionId
+                  ? 'bg-[#2a2d2e] text-white font-medium'
+                  : 'text-[#999999] hover:text-[#cccccc] hover:bg-white/5'
+              }`}
+              title={`${rs.engineId} (${rs.mode})`}
+            >
+              <Codicon name="terminal" className="text-[12px] text-[#75beff]" />
+              <span className="truncate max-w-[120px]">{rs.label}</span>
+              <span className="rounded border border-[#3c3c3c] px-1 text-[9px] text-[#999999]">
+                {rs.mode}
+              </span>
+              {rs.isBusy && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#cca700] shrink-0" title="Busy" />
+              )}
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  defaultTerminalRouter.unregisterSession(rs.sessionId);
+                  if (activeRoutedSessionId === rs.sessionId) {
+                    setActiveRoutedSessionId(null);
+                  }
+                }}
+                className="ml-0.5 hover:text-[#f14c4c] rounded p-0.5"
+                title="Close routed session tab"
+              >
+                <Codicon name="close" className="text-[10px]" />
+              </span>
+            </button>
+          ))}
+
           {mode === 'webcontainer' && sessions.length === 0 && (
             <button
               type="button"
@@ -966,7 +1311,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
             <Codicon name="clear-all" className="text-[12px]" />
           </button>
 
-          {activeSessionId && sessions.length > 1 && (
+          {!activeRoutedSessionId && activeSessionId && sessions.length > 1 && (
             <button
               type="button"
               onClick={() => {
@@ -997,7 +1342,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
       {/* Terminal Viewport(s) */}
       <div className="flex-1 min-h-0 flex overflow-hidden bg-[#181818]">
-        {/* Primary Terminal */}
         <div
           ref={hostRef}
           className={`h-full min-h-0 overflow-hidden px-2 py-1 bg-[#181818] ${
@@ -1006,7 +1350,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           data-testid="terminal-primary-viewport"
         />
 
-        {/* Split Terminal Pane */}
         {splitSessionId && (
           <div
             ref={splitHostRef}

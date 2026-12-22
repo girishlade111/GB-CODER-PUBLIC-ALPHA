@@ -56,6 +56,29 @@ export interface DebugAdapter {
 }
 
 /**
+ * Returns a specific, actionable explanation for runtimes that do not expose
+ * browser-local interactive step debugging.
+ */
+export function getDebugUnsupportedReason(runtimeId: string): string {
+  switch (runtimeId) {
+    case 'webcontainer':
+      return 'WebContainer Node.js processes do not expose a CDP inspector socket inside browser-only cross-origin isolation. Use javascript-local for client-side JS/TS step debugging, or console output and Problems diagnostics for Node server code.';
+    case 'pyodide':
+    case 'micropython-wasm':
+      return `${runtimeId} does not expose a DAP/pdb stepping transport to the IDE UI. Use console output, traceback diagnostics, or run targeted unit assertions in the runtime terminal.`;
+    case 'php-wasm':
+    case 'wordpress-playground':
+      return `${runtimeId} does not include an Xdebug socket inside browser WASM. Use error_log output, runtime console output, and Problems panel diagnostics.`;
+    case 'ruby-wasm':
+      return 'ruby-wasm does not expose a remote debug/rdbg socket in browser WASM. Use runtime console output and unit test output.';
+    case 'dotnet-wasm':
+      return 'Browser .NET WASM debugging requires a DevTools Mono debug proxy server, which violates zero-backend browser-only execution. Use console stdout/stderr and diagnostic logs.';
+    default:
+      return `Interactive step debugging is unavailable on browser runtime "${runtimeId}". Use javascript-local for JS/TS step debugging, or inspect runtime console output and Problems diagnostics.`;
+  }
+}
+
+/**
  * Creates a capability-honest DebugAdapter for runtimes without live step-debugging
  * (returns typed errors for unsupported stepping ops while still tracking breakpoints
  * and diagnostics metadata cleanly).

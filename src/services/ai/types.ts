@@ -29,6 +29,43 @@ export type BuiltInAiProviderId =
   | 'mock';
 export type AiProviderId = BuiltInAiProviderId | (string & {});
 
+/**
+ * Returns true only in development or test environments.
+ * MockProvider is strictly forbidden in production builds.
+ */
+export function isMockProviderAllowed(envOverride?: {
+  DEV?: boolean;
+  PROD?: boolean;
+  MODE?: string;
+  NODE_ENV?: string;
+  GB_ALLOW_MOCK_AI?: string;
+}): boolean {
+  if (envOverride) {
+    if (envOverride.PROD === true || envOverride.MODE === 'production' || envOverride.NODE_ENV === 'production') {
+      return false;
+    }
+    return Boolean(
+      envOverride.DEV === true ||
+        envOverride.MODE === 'test' ||
+        envOverride.NODE_ENV === 'test' ||
+        envOverride.GB_ALLOW_MOCK_AI === '1',
+    );
+  }
+  const metaEnv = (import.meta as unknown as { env?: { DEV?: boolean; PROD?: boolean; MODE?: string } })?.env;
+  if (metaEnv) {
+    if (metaEnv.PROD === true || metaEnv.MODE === 'production') return false;
+    if (metaEnv.DEV === true || metaEnv.MODE === 'test' || metaEnv.MODE === 'development') return true;
+  }
+  const procEnv = typeof process !== 'undefined' ? process.env : undefined;
+  if (procEnv) {
+    if (procEnv.NODE_ENV === 'production') return false;
+    if (procEnv.NODE_ENV === 'test' || procEnv.NODE_ENV === 'development' || procEnv.GB_ALLOW_MOCK_AI === '1') {
+      return true;
+    }
+  }
+  return false;
+}
+
 export type ProviderIntegrationTier = 'tier_a' | 'tier_b' | 'tier_c' | 'tier_d';
 export type ProviderCapabilityStatus = 'supported' | 'unsupported' | 'unknown' | 'not_verified';
 

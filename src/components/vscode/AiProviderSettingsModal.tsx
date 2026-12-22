@@ -12,6 +12,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { isMockProviderAllowed } from '../../services/ai/types';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -416,7 +417,7 @@ export const AiProviderSettingsModal: React.FC<AiProviderSettingsModalProps> = (
   };
 
   const renderProviderCard = (entry: ProviderCatalogEntry, isConfiguredSection = false) => {
-    const isConnected = entry.id === 'mock' || keyManager.hasApiKey(entry.id);
+    const isConnected = (entry.id === 'mock' && isMockProviderAllowed()) || keyManager.hasApiKey(entry.id);
     const isSelected = state.selectedProvider === entry.id;
 
     return (

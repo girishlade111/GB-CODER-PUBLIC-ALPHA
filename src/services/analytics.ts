@@ -1,101 +1,111 @@
-// Analytics Service
-// This is a simple abstraction for analytics tracking
-// You can integrate with Google Analytics, Mixpanel, or any other analytics service
+// Privacy-gated Analytics Service
+// Disabled by default without valid GA4 configuration, DNT=off, and explicit user consent.
+
+import {
+  GA_MEASUREMENT_ID,
+  hasAnalyticsConsent,
+  isAnalyticsEnabled,
+  isDoNotTrackEnabled,
+  isValidGaMeasurementId,
+} from '../utils/analytics';
 
 type AnalyticsEvent = {
-    category: string;
-    action: string;
-    label?: string;
-    value?: number;
+  category: string;
+  action: string;
+  label?: string;
+  value?: number;
 };
 
 class AnalyticsService {
-    private isInitialized = false;
+  private isInitialized = false;
+  private activeTrackingId = '';
 
-    // Initialize analytics (e.g., Google Analytics)
-    initialize(trackingId?: string) {
-        if (this.isInitialized) return;
+  initialize(trackingId?: string): boolean {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+    const candidate = (trackingId ?? GA_MEASUREMENT_ID).trim();
+    if (!isValidGaMeasurementId(candidate)) return false;
+    if (isDoNotTrackEnabled() || !hasAnalyticsConsent()) return false;
+    if (this.isInitialized && this.activeTrackingId === candidate) return true;
 
-        // Example: Initialize GA4
-        if (trackingId && typeof window !== 'undefined') {
-            // Load gtag script
-            const script = document.createElement('script');
-            script.async = true;
-            script.src = `https://www.googletagmanager.com/gtag/js?id=${trackingId}`;
-            document.head.appendChild(script);
-
-            // Initialize gtag
-            (window as any).dataLayer = (window as any).dataLayer || [];
-            function gtag(...args: any[]) {
-                (window as any).dataLayer.push(args);
-            }
-            gtag('js', new Date());
-            gtag('config', trackingId);
-
-            this.isInitialized = true;
-        }
+    const scriptId = 'ga-script';
+    if (!document.getElementById(scriptId)) {
+      const script = document.createElement('script');
+      script.id = scriptId;
+      script.async = true;
+      script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(candidate)}`;
+      document.head.appendChild(script);
     }
 
-    // Track page view
-    trackPageView(path: string, title?: string) {
-        if (typeof window === 'undefined') return;
-
-        if ((window as any).gtag) {
-            (window as any).gtag('event', 'page_view', {
-                page_path: path,
-                page_title: title,
-            });
-        }
+    const w = window as unknown as { dataLayer: unknown[]; gtag: (...args: unknown[]) => void };
+    w.dataLayer = w.dataLayer || [];
+    function gtag(...args: unknown[]) {
+      w.dataLayer.push(args);
     }
+    w.gtag = gtag;
+    gtag('js', new Date());
+    gtag('config', candidate, { anonymize_ip: true });
 
-    // Track custom event
-    trackEvent({ category, action, label, value }: AnalyticsEvent) {
-        if (typeof window === 'undefined') return;
+    this.activeTrackingId = candidate;
+    this.isInitialized = true;
+    return true;
+  }
 
-        if ((window as any).gtag) {
-            (window as any).gtag('event', action, {
-                event_category: category,
-                event_label: label,
-                value: value,
-            });
-        }
-    }
+  private canTrack(): boolean {
+    if (typeof window === 'undefined') return false;
+    if (!this.isInitialized || !this.activeTrackingId) return false;
+    return isAnalyticsEnabled(this.activeTrackingId);
+  }
 
-    // Track code execution
-    trackCodeExecution(language: string) {
-        this.trackEvent({
-            category: 'Code',
-            action: 'execute',
-            label: language,
-        });
-    }
+  trackPageView(path: string, title?: string): void {
+    if (!this.canTrack()) return;
+    const w = window as unknown as { gtag?: (...args: unknown[]) => void };
+    w.gtag?.('event', 'page_view', {
+      page_path: path,
+      page_title: title,
+    });
+  }
 
-    // Track code save
-    trackCodeSave(method: 'auto' | 'manual') {
-        this.trackEvent({
-            category: 'Code',
-            action: 'save',
-            label: method,
-        });
-    }
+  trackEvent({ category, action, label, value }: AnalyticsEvent): void {
+    if (!this.canTrack()) return;
+    const w = window as unknown as { gtag?: (...args: unknown[]) => void };
+    w.gtag?.('event', action, {
+      event_category: category,
+      event_label: label,
+      value,
+    });
+  }
 
-    // Track feature usage
-    trackFeatureUsage(feature: string) {
-        this.trackEvent({
-            category: 'Feature',
-            action: 'use',
-            label: feature,
-        });
-    }
+  trackCodeExecution(language: string): void {
+    this.trackEvent({
+      category: 'Code',
+      action: 'execute',
+      label: language,
+    });
+  }
 
-    // Track errors
-    trackError(error: Error, context?: string) {
-        this.trackEvent({
-            category: 'Error',
-            action: 'exception',
-            label: context || error.message,
-        });
-    }
+  trackCodeSave(method: 'auto' | 'manual'): void {
+    this.trackEvent({
+      category: 'Code',
+      action: 'save',
+      label: method,
+    });
+  }
+
+  trackFeatureUsage(feature: string): void {
+    this.trackEvent({
+      category: 'Feature',
+      action: 'use',
+      label: feature,
+    });
+  }
+
+  trackError(error: Error, context?: string): void {
+    this.trackEvent({
+      category: 'Error',
+      action: 'exception',
+      label: context || error.message,
+    });
+  }
 }
 
 export const analyticsService = new AnalyticsService();

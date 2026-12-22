@@ -25,6 +25,7 @@ import {
   Copy,
   ShieldAlert,
   Terminal,
+  Image as ImageIcon,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { MultiFileProject } from '../../types/files';
@@ -39,6 +40,7 @@ import { ContextBuilder } from '../../services/ai/contextBuilder';
 import { AssistContextComposer } from './AssistContextComposer';
 import { AiProviderSettingsModal } from './AiProviderSettingsModal';
 import { AiMonacoDiffModal } from './AiMonacoDiffModal';
+import { VisionToCodeModal } from './VisionToCodeModal';
 import Codicon from '../ui/Codicon';
 
 interface CodeAssistPanelProps {
@@ -113,6 +115,7 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
   const [modelSearch, setModelSearch] = useState('');
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isVisionModalOpen, setIsVisionModalOpen] = useState(false);
   const [diffModalState, setDiffModalState] = useState<{
     isOpen: boolean;
     proposals: ProposedFileEdit[];
@@ -1154,6 +1157,16 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
 
             {/* Right Action Icons & Send Button */}
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setIsVisionModalOpen(true)}
+                data-testid="vision-to-code-btn"
+                title="Vision to Code (upload screenshot with BYOK Gemini)"
+                aria-label="Vision to Code"
+                className="flex h-6 w-6 items-center justify-center rounded text-[#999999] hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+              </button>
               {/* Send / Stop Button */}
               {state.isGenerating ? (
                 <button
@@ -1198,15 +1211,67 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
         onClose={() => setIsSettingsModalOpen(false)}
       />
 
+      {/* ── Vision-to-Code Modal (BYOK, diff approval required) ── */}
+      <VisionToCodeModal
+        isOpen={isVisionModalOpen}
+        onClose={() => setIsVisionModalOpen(false)}
+        onOpenSettings={() => {
+          setIsVisionModalOpen(false);
+          setIsSettingsModalOpen(true);
+        }}
+        getExistingContent={(p) => getEditorContent?.(p) ?? project.files.find((f) => f.path === p)?.content}
+        onReviewDiff={(proposal) => {
+          setDiffModalState({
+            isOpen: true,
+            proposals: [proposal],
+            messageId: `vision-${proposal.id}`,
+            fileIndex: 0,
+          });
+        }}
+      />
+
       {/* ── Monaco Diff Preview Modal ── */}
       <AiMonacoDiffModal
         isOpen={diffModalState.isOpen}
         onClose={() => setDiffModalState((prev) => ({ ...prev, isOpen: false }))}
         proposals={diffModalState.proposals}
         initialFileIndex={diffModalState.fileIndex}
-        onApplyProposal={(editId) => handleApplySingleEdit(diffModalState.messageId, editId)}
-        onRejectProposal={(editId) => handleRejectSingleEdit(diffModalState.messageId, editId)}
-        onApplyAll={() => handleApplyAllForMessage(diffModalState.messageId, diffModalState.proposals)}
+        onApplyProposal={async (editId) => {
+          if (diffModalState.messageId.startsWith('vision-')) {
+            const p = diffModalState.proposals.find((x) => x.id === editId);
+            if (!p) return false;
+            onApplyFiles?.([{ path: p.path, content: p.newContent }]);
+            toast.success(`Applied Vision-to-Code output to ${p.path}`);
+            setDiffModalState((prev) => ({
+              ...prev,
+              proposals: prev.proposals.map((item) => (item.id === editId ? { ...item, status: 'applied' } : item)),
+            }));
+            return true;
+          }
+          return handleApplySingleEdit(diffModalState.messageId, editId);
+        }}
+        onRejectProposal={(editId) => {
+          if (diffModalState.messageId.startsWith('vision-')) {
+            setDiffModalState((prev) => ({
+              ...prev,
+              proposals: prev.proposals.map((item) => (item.id === editId ? { ...item, status: 'rejected' } : item)),
+            }));
+            toast('Vision-to-Code proposal rejected');
+            return;
+          }
+          handleRejectSingleEdit(diffModalState.messageId, editId);
+        }}
+        onApplyAll={async () => {
+          if (diffModalState.messageId.startsWith('vision-')) {
+            const pending = diffModalState.proposals.filter((x) => x.status === 'pending');
+            if (pending.length > 0 && onApplyFiles) {
+              onApplyFiles(pending.map((p) => ({ path: p.path, content: p.newContent })));
+              toast.success(`Applied ${pending.length} Vision-to-Code file(s)`);
+            }
+            return;
+          }
+          await handleApplyAllForMessage(diffModalState.messageId, diffModalState.proposals);
+        }}
       />
     </div>
   );

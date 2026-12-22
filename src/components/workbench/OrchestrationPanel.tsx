@@ -11,7 +11,12 @@ import {
 import {
   createUnsupportedDebugAdapter,
   discoverTestsFromFiles,
+  getDebugUnsupportedReason,
 } from '../../services/orchestration/debugAndTest';
+import {
+  createJsDebugAdapter,
+  type JsDebugSnapshot,
+} from '../../services/orchestration/jsDebugAdapter';
 import { defaultToolchainManager } from '../../services/compiler/toolchainManager';
 import { detectToolchainFromFiles } from '../../services/compiler/manifest';
 import type {
@@ -48,7 +53,49 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
   const [compileArtifacts, setCompileArtifacts] = useState<BuildArtifact[]>([]);
   const [abiReport, setAbiReport] = useState<Record<string, WasmAbiInspection>>({});
   const [compileStdout, setCompileStdout] = useState('');
-  const [selectedDebugRuntime, setSelectedDebugRuntime] = useState<string>('webcontainer');
+
+  const debuggableFiles = useMemo(
+    () =>
+      files.filter((f) => /\.(?:[mc]?[jt]sx?)$/i.test(f.path)),
+    [files],
+  );
+
+  const [selectedDebugRuntime, setSelectedDebugRuntime] = useState<string>(() =>
+    files.some((f) => /\.(?:[mc]?[jt]sx?)$/i.test(f.path)) ? 'javascript-local' : 'webcontainer',
+  );
+  const [debugEntryFile, setDebugEntryFile] = useState<string>('');
+  const [bpLineInput, setBpLineInput] = useState<string>('');
+  const [bpConditionInput, setBpConditionInput] = useState<string>('');
+  const [watchInput, setWatchInput] = useState<string>('');
+  const [debugError, setDebugError] = useState<string | null>(null);
+
+  const jsDebugAdapter = useMemo(() => createJsDebugAdapter(), []);
+  const [jsDebugSnap, setJsDebugSnap] = useState<JsDebugSnapshot>(() => jsDebugAdapter.getSnapshot());
+
+  useEffect(() => {
+    const unsub = jsDebugAdapter.subscribe(setJsDebugSnap);
+    return () => {
+      unsub();
+      void jsDebugAdapter.stop();
+    };
+  }, [jsDebugAdapter]);
+
+  useEffect(() => {
+    if (debuggableFiles.length === 0) {
+      setDebugEntryFile('');
+      return;
+    }
+    if (!debuggableFiles.some((f) => f.path === debugEntryFile)) {
+      setDebugEntryFile(debuggableFiles[0].path);
+    }
+  }, [debuggableFiles, debugEntryFile]);
+
+  useEffect(() => {
+    if (selectedDebugRuntime !== 'javascript-local' || !debugEntryFile) return;
+    const f = debuggableFiles.find((item) => item.path === debugEntryFile);
+    if (!f) return;
+    void jsDebugAdapter.verifyBreakpointsForSource(f.path, f.content).catch(() => {});
+  }, [selectedDebugRuntime, debugEntryFile, debuggableFiles, jsDebugAdapter]);
 
   useEffect(() => {
     const unsub = defaultTaskOrchestrator.subscribe(() => setTaskTick((t) => t + 1));
@@ -126,12 +173,15 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
   const discoveredTests = useMemo(() => discoverTestsFromFiles(files), [files]);
 
   const debugAdapter = useMemo(
-    () => createUnsupportedDebugAdapter(selectedDebugRuntime),
-    [selectedDebugRuntime],
+    () =>
+      selectedDebugRuntime === 'javascript-local'
+        ? jsDebugAdapter
+        : createUnsupportedDebugAdapter(selectedDebugRuntime),
+    [selectedDebugRuntime, jsDebugAdapter],
   );
 
   const debugRuntimeOptions = useMemo(() => {
-    const engines = new Set<string>(['webcontainer']);
+    const engines = new Set<string>(['javascript-local', 'webcontainer']);
     for (const s of snapshot.sessions) engines.add(s.engineId);
     for (const g of snapshot.groups) {
       for (const t of g.targets) {
@@ -143,9 +193,63 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
 
   useEffect(() => {
     if (!debugRuntimeOptions.includes(selectedDebugRuntime)) {
-      setSelectedDebugRuntime(debugRuntimeOptions[0] ?? 'webcontainer');
+      setSelectedDebugRuntime(debugRuntimeOptions[0] ?? 'javascript-local');
     }
   }, [debugRuntimeOptions, selectedDebugRuntime]);
+
+  const handleAddBreakpoint = async () => {
+    const lineNum = Number.parseInt(bpLineInput, 10);
+    if (!debugEntryFile || Number.isNaN(lineNum) || lineNum < 1) return;
+    setDebugError(null);
+    jsDebugAdapter.setBreakpoint(debugEntryFile, lineNum, bpConditionInput || undefined);
+    const f = debuggableFiles.find((item) => item.path === debugEntryFile);
+    if (f) {
+      await jsDebugAdapter.verifyBreakpointsForSource(f.path, f.content).catch(() => {});
+    }
+    setBpLineInput('');
+    setBpConditionInput('');
+  };
+
+  const handleDebugStart = async () => {
+    const f = debuggableFiles.find((item) => item.path === debugEntryFile);
+    if (!f) {
+      setDebugError('Select a JavaScript or TypeScript file to debug.');
+      return;
+    }
+    setDebugError(null);
+    try {
+      await jsDebugAdapter.start({
+        projectId,
+        entryFile: f.path,
+        source: f.content,
+      });
+    } catch (err) {
+      setDebugError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleDebugControl = async (
+    op: 'continue' | 'pause' | 'stepOver' | 'stepInto' | 'stepOut' | 'stop',
+  ) => {
+    setDebugError(null);
+    try {
+      if (op === 'stop') await jsDebugAdapter.stop();
+      else if (op === 'continue') await jsDebugAdapter.continue();
+      else if (op === 'pause') await jsDebugAdapter.pause();
+      else if (op === 'stepOver') await jsDebugAdapter.stepOver();
+      else if (op === 'stepInto') await jsDebugAdapter.stepInto();
+      else if (op === 'stepOut') await jsDebugAdapter.stepOut();
+    } catch (err) {
+      setDebugError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleEvaluateWatch = async () => {
+    if (!watchInput.trim()) return;
+    setDebugError(null);
+    await jsDebugAdapter.evaluateWatch(watchInput);
+    setWatchInput('');
+  };
 
   const handleRunAll = async () => {
     if (runningAll || registeredTaskIds.length === 0) return;
@@ -459,6 +563,7 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
                 key={rid}
                 type="button"
                 onClick={() => setSelectedDebugRuntime(rid)}
+                data-testid={`debug-runtime-${rid}`}
                 className={`rounded border px-1.5 py-0.5 text-[10px] cursor-pointer ${
                   selectedDebugRuntime === rid
                     ? 'border-[var(--vscode-focusBorder)] bg-[var(--vscode-button-background)] text-[var(--vscode-button-foreground)]'
@@ -469,22 +574,287 @@ export const OrchestrationPanel: React.FC<OrchestrationPanelProps> = ({
               </button>
             ))}
           </div>
-          <div className="rounded border border-[var(--vscode-widget-border)] p-1.5 text-[10px] text-[var(--vscode-descriptionForeground)]">
-            Interactive step debugging is unavailable on browser runtime {selectedDebugRuntime}. Use Problems panel diagnostics, console output, and source maps where supported.
-          </div>
-          <div className="grid grid-cols-2 gap-1 text-[10px]">
-            {Object.entries(debugAdapter.capabilities).map(([cap, enabled]) => (
-              <button
-                key={cap}
-                type="button"
-                disabled={!enabled}
-                className="flex items-center justify-between rounded border border-[var(--vscode-widget-border)] px-2 py-1 text-[10px] disabled:opacity-45 disabled:cursor-not-allowed"
+
+          {selectedDebugRuntime === 'javascript-local' ? (
+            <div className="flex flex-col gap-2" data-testid="js-debugger-controls">
+              <div className="flex items-center justify-between gap-2 text-[10px]">
+                <span className="text-[var(--vscode-descriptionForeground)]">
+                  Browser-local JS/TS debugger (isolated Web Worker)
+                </span>
+                <span
+                  data-testid="debug-status-badge"
+                  className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--vscode-foreground)]"
+                >
+                  {jsDebugSnap.status}
+                  {jsDebugSnap.pausedFrame
+                    ? ` @ ${jsDebugSnap.pausedFrame.file}:${jsDebugSnap.pausedFrame.line}`
+                    : ''}
+                </span>
+              </div>
+
+              {debuggableFiles.length === 0 ? (
+                <div className="rounded border border-[var(--vscode-widget-border)] p-1.5 text-[10px] text-[var(--vscode-descriptionForeground)]">
+                  No JavaScript or TypeScript files in workspace to debug.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Debug entry file">
+                  {debuggableFiles.map((f) => (
+                    <button
+                      key={f.path}
+                      type="button"
+                      onClick={() => setDebugEntryFile(f.path)}
+                      data-testid={`debug-entry-${f.path}`}
+                      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer ${
+                        debugEntryFile === f.path
+                          ? 'border-[var(--vscode-focusBorder)] bg-[var(--vscode-list-activeSelectionBackground)] text-[var(--vscode-list-activeSelectionForeground)]'
+                          : 'border-[var(--vscode-widget-border)] text-[var(--vscode-descriptionForeground)] hover:bg-[var(--vscode-list-hoverBackground)]'
+                      }`}
+                    >
+                      {f.path}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  disabled={!debugEntryFile || jsDebugSnap.status === 'running' || jsDebugSnap.status === 'paused'}
+                  onClick={() => void handleDebugStart()}
+                  data-testid="debug-start-btn"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--vscode-widget-border)] bg-[var(--vscode-button-background)] px-2 py-0.5 text-[10px] text-[var(--vscode-button-foreground)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Codicon name="debug-start" className="text-[11px]" />
+                  <span>Start</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={jsDebugSnap.status !== 'paused'}
+                  onClick={() => void handleDebugControl('continue')}
+                  data-testid="debug-continue-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[10px] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-[var(--vscode-list-hoverBackground)]"
+                >
+                  Continue
+                </button>
+                <button
+                  type="button"
+                  disabled={jsDebugSnap.status !== 'running'}
+                  onClick={() => void handleDebugControl('pause')}
+                  data-testid="debug-pause-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[10px] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-[var(--vscode-list-hoverBackground)]"
+                >
+                  Pause
+                </button>
+                <button
+                  type="button"
+                  disabled={jsDebugSnap.status !== 'paused'}
+                  onClick={() => void handleDebugControl('stepOver')}
+                  data-testid="debug-step-over-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[10px] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-[var(--vscode-list-hoverBackground)]"
+                >
+                  Step Over
+                </button>
+                <button
+                  type="button"
+                  disabled={jsDebugSnap.status !== 'paused'}
+                  onClick={() => void handleDebugControl('stepInto')}
+                  data-testid="debug-step-into-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[10px] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-[var(--vscode-list-hoverBackground)]"
+                >
+                  Step Into
+                </button>
+                <button
+                  type="button"
+                  disabled={jsDebugSnap.status !== 'paused'}
+                  onClick={() => void handleDebugControl('stepOut')}
+                  data-testid="debug-step-out-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[10px] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-[var(--vscode-list-hoverBackground)]"
+                >
+                  Step Out
+                </button>
+                <button
+                  type="button"
+                  disabled={jsDebugSnap.status !== 'running' && jsDebugSnap.status !== 'paused'}
+                  onClick={() => void handleDebugControl('stop')}
+                  data-testid="debug-stop-btn"
+                  className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[10px] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-[var(--vscode-list-hoverBackground)]"
+                >
+                  Stop
+                </button>
+              </div>
+
+              {(debugError || jsDebugSnap.lastError) && (
+                <div
+                  role="alert"
+                  data-testid="debug-error"
+                  className="rounded border border-[var(--vscode-errorForeground)] p-1.5 text-[10px] font-mono text-[var(--vscode-errorForeground)]"
+                >
+                  {debugError || jsDebugSnap.lastError}
+                </div>
+              )}
+
+              {/* Breakpoints */}
+              <div className="flex flex-col gap-1 rounded border border-[var(--vscode-widget-border)] p-1.5 text-[10px]">
+                <div className="font-semibold text-[var(--vscode-foreground)]">Breakpoints</div>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    value={bpLineInput}
+                    onChange={(e) => setBpLineInput(e.target.value)}
+                    placeholder="Line"
+                    aria-label="Breakpoint line number"
+                    data-testid="debug-bp-line-input"
+                    className="w-16 rounded border border-[var(--vscode-input-border)] bg-[var(--vscode-input-background)] px-1.5 py-0.5 text-[10px] text-[var(--vscode-input-foreground)]"
+                  />
+                  <input
+                    type="text"
+                    value={bpConditionInput}
+                    onChange={(e) => setBpConditionInput(e.target.value)}
+                    placeholder="Condition (optional)"
+                    aria-label="Breakpoint condition"
+                    data-testid="debug-bp-condition-input"
+                    className="flex-1 min-w-0 rounded border border-[var(--vscode-input-border)] bg-[var(--vscode-input-background)] px-1.5 py-0.5 text-[10px] text-[var(--vscode-input-foreground)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!debugEntryFile || !bpLineInput}
+                    onClick={() => void handleAddBreakpoint()}
+                    data-testid="debug-add-bp-btn"
+                    className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[10px] disabled:opacity-40 cursor-pointer hover:bg-[var(--vscode-list-hoverBackground)]"
+                  >
+                    Add
+                  </button>
+                </div>
+                {jsDebugSnap.breakpoints.length === 0 ? (
+                  <div className="text-[9px] text-[var(--vscode-descriptionForeground)]">
+                    No breakpoints set.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-0.5">
+                    {jsDebugSnap.breakpoints.map((bp) => (
+                      <div key={bp.id} className="flex items-center justify-between gap-2 font-mono text-[9px]">
+                        <span className="truncate text-[var(--vscode-foreground)]">
+                          {bp.file}:{bp.line}
+                          {bp.condition ? ` [${bp.condition}]` : ''}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="rounded border border-[var(--vscode-widget-border)] px-1">
+                            {bp.verified ? 'verified' : 'unverified'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => jsDebugAdapter.removeBreakpoint(bp.id)}
+                            className="rounded border border-[var(--vscode-widget-border)] px-1 cursor-pointer hover:bg-[var(--vscode-list-hoverBackground)]"
+                            aria-label={`Remove breakpoint ${bp.file}:${bp.line}`}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Call Stack & Variables */}
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 text-[10px]">
+                <div className="rounded border border-[var(--vscode-widget-border)] p-1.5" data-testid="debug-callstack">
+                  <div className="font-semibold text-[var(--vscode-foreground)] mb-1">Call Stack</div>
+                  {jsDebugSnap.callStack.length === 0 ? (
+                    <div className="text-[9px] text-[var(--vscode-descriptionForeground)]">Not paused.</div>
+                  ) : (
+                    <div className="flex flex-col gap-0.5 font-mono text-[9px]">
+                      {jsDebugSnap.callStack.map((fr) => (
+                        <div key={fr.id} className="truncate">
+                          {fr.name} ({fr.file}:{fr.line})
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded border border-[var(--vscode-widget-border)] p-1.5" data-testid="debug-variables">
+                  <div className="font-semibold text-[var(--vscode-foreground)] mb-1">Variables</div>
+                  {jsDebugSnap.variables.length === 0 ? (
+                    <div className="text-[9px] text-[var(--vscode-descriptionForeground)]">
+                      {jsDebugSnap.status === 'paused' ? 'No locals captured.' : 'Not paused.'}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-0.5 font-mono text-[9px] max-h-24 overflow-y-auto">
+                      {jsDebugSnap.variables.map((v) => (
+                        <div key={v.name} className="truncate">
+                          {v.name}: {v.value} ({v.type})
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Watch Expressions */}
+              <div className="flex flex-col gap-1 rounded border border-[var(--vscode-widget-border)] p-1.5 text-[10px]" data-testid="debug-watches">
+                <div className="font-semibold text-[var(--vscode-foreground)]">Watch Expressions</div>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={watchInput}
+                    onChange={(e) => setWatchInput(e.target.value)}
+                    placeholder="Expression (e.g. a + b)"
+                    aria-label="Watch expression"
+                    data-testid="debug-watch-input"
+                    className="flex-1 min-w-0 rounded border border-[var(--vscode-input-border)] bg-[var(--vscode-input-background)] px-1.5 py-0.5 text-[10px] text-[var(--vscode-input-foreground)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={jsDebugSnap.status !== 'paused' || !watchInput.trim()}
+                    onClick={() => void handleEvaluateWatch()}
+                    data-testid="debug-eval-watch-btn"
+                    className="rounded border border-[var(--vscode-widget-border)] px-1.5 py-0.5 text-[10px] disabled:opacity-40 cursor-pointer hover:bg-[var(--vscode-list-hoverBackground)]"
+                  >
+                    Evaluate
+                  </button>
+                </div>
+                {jsDebugSnap.watches.map((w) => (
+                  <div key={w.expression} className="font-mono text-[9px] truncate">
+                    {w.expression} = {w.ok ? w.value : `Error: ${w.error}`}
+                  </div>
+                ))}
+              </div>
+
+              {/* Output */}
+              {(jsDebugSnap.stdout.length > 0 || jsDebugSnap.stderr.length > 0) && (
+                <pre
+                  data-testid="debug-console-output"
+                  className="max-h-24 overflow-y-auto rounded border border-[var(--vscode-widget-border)] p-1.5 text-[10px] font-mono whitespace-pre-wrap text-[var(--vscode-foreground)]"
+                >
+                  {[...jsDebugSnap.stdout, ...jsDebugSnap.stderr.map((l) => `[stderr] ${l}`)].join('\n')}
+                </pre>
+              )}
+            </div>
+          ) : (
+            <>
+              <div
+                data-testid="debug-unsupported-reason"
+                className="rounded border border-[var(--vscode-widget-border)] p-1.5 text-[10px] text-[var(--vscode-descriptionForeground)]"
               >
-                <span>{cap}</span>
-                <span className="font-mono text-[9px]">{enabled ? 'on' : 'off'}</span>
-              </button>
-            ))}
-          </div>
+                {getDebugUnsupportedReason(selectedDebugRuntime)}
+              </div>
+              <div className="grid grid-cols-2 gap-1 text-[10px]">
+                {Object.entries(debugAdapter.capabilities).map(([cap, enabled]) => (
+                  <button
+                    key={cap}
+                    type="button"
+                    disabled={!enabled}
+                    className="flex items-center justify-between rounded border border-[var(--vscode-widget-border)] px-2 py-1 text-[10px] disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <span>{cap}</span>
+                    <span className="font-mono text-[9px]">{enabled ? 'on' : 'off'}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
     </section>

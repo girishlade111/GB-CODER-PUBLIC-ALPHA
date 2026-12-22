@@ -17,6 +17,7 @@ import {
   CodeAssistSession,
   CodeAssistState,
   ProposedFileEdit,
+  isMockProviderAllowed,
 } from './types.ts';
 import { keyManager } from './keyManager.ts';
 import { providerRegistry } from './providerRegistry.ts';
@@ -44,17 +45,25 @@ class AssistAgentService {
     const sessions = ConversationStore.loadSessions(projectId);
     const activeSessionId = sessions[0]?.id || `session-${Date.now()}`;
 
-    // Prefer gemini by default if available, or openrouter/mock
+    // Prefer configured BYOK provider; never fall back to MockProvider in production.
     const defaultProvider: AiProviderId = keyManager.hasApiKey('gemini')
       ? 'gemini'
       : keyManager.hasApiKey('openrouter')
       ? 'openrouter'
-      : 'mock';
+      : isMockProviderAllowed()
+      ? 'mock'
+      : 'gemini';
 
     let selectedProvider = defaultProvider;
     try {
       const saved = localStorage.getItem('gb-assist-active-provider');
-      if (saved && providerRegistry.getAllProviders().some((p) => p.id === saved)) selectedProvider = saved;
+      if (
+        saved &&
+        (saved !== 'mock' || isMockProviderAllowed()) &&
+        providerRegistry.getAllProviders().some((p) => p.id === saved)
+      ) {
+        selectedProvider = saved;
+      }
     } catch { /* optional non-secret preference */ }
     const defaultModel = providerRegistry.getActiveModel(selectedProvider);
 
