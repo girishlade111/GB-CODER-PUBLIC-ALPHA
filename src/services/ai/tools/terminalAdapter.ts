@@ -307,11 +307,18 @@ export class TerminalAdapter {
     let recordedExitCode: number | undefined = undefined;
     let terminationPromise: Promise<ProcessTerminationResult> | null = null;
 
+    let isSettled = false;
+    let timeoutTimer: NodeJS.Timeout | null = null;
+    let abortListener: (() => void) | null = null;
+    let resolveDirectCancel: ((result: ProcessTerminationResult, reason: string) => void) | null = null;
+    let internalCancelInProgress = false;
+
     const terminate = async (cancelReason: string = 'Cancelled'): Promise<ProcessTerminationResult> => {
       if (terminationPromise) {
         return terminationPromise;
       }
 
+      const shouldSettleDirect = !internalCancelInProgress;
       terminationPromise = (async () => {
         // 1. If already exited normally:
         if (processStatus === 'exited') {
@@ -327,12 +334,14 @@ export class TerminalAdapter {
         if (!rawProcess) {
           processStatus = 'terminated';
           terminationStatus = 'confirmed';
-          return {
+          const result: ProcessTerminationResult = {
             status: 'confirmed',
             exitCode: -1,
             reason: cancelReason,
             detail: 'Process was terminated before spawn completed.',
           };
+          if (shouldSettleDirect) resolveDirectCancel?.(result, cancelReason);
+          return result;
         }
 
         processStatus = 'terminating';
@@ -344,26 +353,32 @@ export class TerminalAdapter {
           const msg = err instanceof Error ? err.message : String(err);
           processStatus = 'terminated';
           terminationStatus = 'failed';
-          return {
+          const result: ProcessTerminationResult = {
             status: 'failed',
             reason: cancelReason,
             detail: `Termination failed: call to process.kill() threw error: ${msg}. Process may still be running.`,
           };
+          if (shouldSettleDirect) resolveDirectCancel?.(result, cancelReason);
+          return result;
         }
 
         // 4. Await process exit confirmation with safety timeout (2500ms)
+        let exitWaitTimer: ReturnType<typeof setTimeout> | null = null;
         try {
           const exitPromise = rawProcess.exit ?? Promise.resolve(0);
           const exitRes = await Promise.race([
             exitPromise,
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+            new Promise<null>((resolve) => {
+              exitWaitTimer = setTimeout(() => resolve(null), 2500);
+            }),
           ]);
 
+          let result: ProcessTerminationResult;
           if (exitRes !== null) {
             processStatus = 'terminated';
             terminationStatus = 'confirmed';
             recordedExitCode = exitRes;
-            return {
+            result = {
               status: 'confirmed',
               exitCode: exitRes,
               reason: cancelReason,
@@ -372,21 +387,30 @@ export class TerminalAdapter {
           } else {
             processStatus = 'terminated';
             terminationStatus = 'unconfirmed';
-            return {
+            result = {
               status: 'unconfirmed',
               reason: cancelReason,
               detail: 'Termination unconfirmed: Process did not exit within 2.5s of kill signal. It may continue running in the background.',
             };
           }
+          if (shouldSettleDirect) resolveDirectCancel?.(result, cancelReason);
+          return result;
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
           processStatus = 'terminated';
           terminationStatus = 'failed';
-          return {
+          const result: ProcessTerminationResult = {
             status: 'failed',
             reason: cancelReason,
             detail: `Termination error: process.exit promise rejected with: ${msg}.`,
           };
+          if (shouldSettleDirect) resolveDirectCancel?.(result, cancelReason);
+          return result;
+        } finally {
+          if (exitWaitTimer) {
+            clearTimeout(exitWaitTimer);
+            exitWaitTimer = null;
+          }
         }
       })();
 
@@ -416,10 +440,6 @@ export class TerminalAdapter {
 
     this.activeProcesses.set(executionId, handle);
 
-    let isSettled = false;
-    let timeoutTimer: NodeJS.Timeout | null = null;
-    let abortListener: (() => void) | null = null;
-
     return new Promise<ToolExecutionResult<TerminalExecutionResult>>((resolve) => {
       const settleOnce = (result: ToolExecutionResult<TerminalExecutionResult>) => {
         if (isSettled) return;
@@ -440,11 +460,44 @@ export class TerminalAdapter {
         resolve(result);
       };
 
+      resolveDirectCancel = (termRes: ProcessTerminationResult, cancelReason: string) => {
+        if (isSettled) return;
+        const cleanStdout = TerminalAdapter.redactSecrets(stdoutBuffer);
+        const cleanStderr = TerminalAdapter.redactSecrets(stderrBuffer);
+        const executionTimeMs = Math.round(performance.now() - startTime);
+        let errorMessage = cancelReason;
+        if (termRes.status === 'confirmed') {
+          errorMessage = `Command was cancelled. Process terminated (exit code: ${termRes.exitCode ?? 'none'}).`;
+        } else if (termRes.status === 'unconfirmed') {
+          errorMessage = `Command was cancelled, but process termination is unconfirmed: ${termRes.detail}`;
+        } else {
+          errorMessage = `Command was cancelled, but process termination failed: ${termRes.detail}`;
+        }
+        settleOnce({
+          success: false,
+          error: errorMessage,
+          errorCode: 'EXECUTION_CANCELLED',
+          durationMs: executionTimeMs,
+          result: {
+            command: execBinary,
+            args: execArgs,
+            exitCode: termRes.exitCode ?? -1,
+            stdout: cleanStdout,
+            stderr: cleanStderr,
+            executionTimeMs,
+            riskLevel,
+            terminationStatus: termRes.status,
+            terminationDetail: termRes.detail,
+          },
+        });
+      };
+
       // 1. Setup AbortSignal listener
       if (signal) {
         abortListener = async () => {
           if (isSettled) return;
           const abortReason = (signal as any).reason || 'Command execution was cancelled by user.';
+          internalCancelInProgress = true;
           const termRes = await handle.terminate(abortReason);
 
           const cleanStdout = TerminalAdapter.redactSecrets(stdoutBuffer);
@@ -486,6 +539,7 @@ export class TerminalAdapter {
       timeoutTimer = setTimeout(async () => {
         if (isSettled) return;
         const timeoutReason = `Command timed out after ${Math.round(timeoutMs / 1000)}s.`;
+        internalCancelInProgress = true;
         const termRes = await handle.terminate(timeoutReason);
 
         const cleanStdout = TerminalAdapter.redactSecrets(stdoutBuffer);

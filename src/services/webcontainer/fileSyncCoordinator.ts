@@ -401,4 +401,13 @@ export class FileSyncCoordinator {
   public hasPendingWrites(): boolean {
     return this.pendingWrites.size > 0 || this.inFlightPaths.size > 0;
   }
+
+  public dispose(): void {
+    this.cancelAll();
+    this.lastWriteResults.clear();
+    this.inFlightPaths.clear();
+    this.inFlightPromises.clear();
+    this.renamePaths.clear();
+    this.fileOperations.clear();
+  }
 }

@@ -349,7 +349,8 @@ export async function sha256Hex(input: Uint8Array | string): Promise<string> {
 /** Parses standard GCC/Clang/AssemblyScript/WABT `file:line:col: severity: message` diagnostics. */
 export function parseCompilerDiagnostics(text: string, source: string, defaultFile = 'main'): CompilerDiagnostic[] {
   const diags: CompilerDiagnostic[] = [];
-  const clean = String(text || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const ansiColorRe = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*m`, 'g');
+  const clean = String(text || '').replace(ansiColorRe, '');
   const lines = clean.split(/\r?\n/);
   const gccRe = /^([^:\s][^:]*):(\d+):(\d+):\s*(?:fatal\s+)?(error|warning|note):\s*(.+)$/i;
   const asRe = /^(ERROR|WARNING)\s+([A-Z0-9]+):\s*(.+?)(?:\s+in\s+([^:]+)\((\d+),(\d+)\))?$/;

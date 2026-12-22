@@ -60,7 +60,15 @@ try {
   const record = (name) => { results.push({ name, status: 'PASS' }); console.log(`PASS ${name}`); };
   await page.goto(`${base}/app/projects/codex-ops/ide`);
   await page.getByTestId('vscode-mode').waitFor({ timeout: 60000 });
+  // MR-06 lazy activation: explicitly start WebContainer before physical fs rejection checks.
+  const startBtn = page.getByTestId('terminal-start-runtime-btn');
+  if ((await startBtn.count()) > 0 && (await startBtn.isEnabled().catch(() => false))) {
+    await startBtn.click();
+  }
   await poll(async () => /[$#❯]\s*$/m.test(await page.locator('.xterm-rows').first().innerText()), 'real shell prompt', 90000);
+  await poll(async () => page.evaluate(() => Boolean(globalThis.__GBCODER_WEBCONTAINER_INSTANCE__)), 'webcontainer instance', 90000);
+  await page.getByTestId('activity-bar-explorer').click();
+  await page.getByTestId('explorer-new-file').waitFor({ state: 'visible', timeout: 15000 });
   await page.getByRole('button', { name: 'New File', exact: true }).click();
   const treeInput = page.getByTestId('vscode-file-tree').locator('input');
   await treeInput.fill('fresh.js'); await treeInput.press('Enter');
@@ -139,6 +147,17 @@ try {
   results.push({ name: 'browser acceptance', status: 'FAIL', error: error.stack });
   console.error(error); process.exitCode = 1;
 } finally {
-  await context?.close(); await browser?.close(); child.kill();
+  await context?.close();
+  await browser?.close();
+  if (child && !child.killed) {
+    try {
+      if (process.platform === 'win32' && child.pid) {
+        const { execSync } = await import('node:child_process');
+        execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: 'ignore' });
+      } else {
+        child.kill('SIGTERM');
+      }
+    } catch {}
+  }
   await fs.writeFile(`reports/${evidenceName}.json`, JSON.stringify(results, null, 2));
 }

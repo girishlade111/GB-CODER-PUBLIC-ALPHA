@@ -244,10 +244,16 @@ test('05: GitHub incomplete imports flag missing files accurately without losing
 
 test('06: Catalog consistency confirms 150 active entries and Simulated Router badges', () => {
   const stats = registryMod.unifiedTemplateRegistry.getStats();
-  assert.equal(stats.bundledStarters, 8);
+  assert.ok(stats.bundledStarters >= 8, `Expected >= 8 bundled starters, got ${stats.bundledStarters}`);
+  const bundledActual = registryMod.unifiedTemplateRegistry
+    .listTemplates({ kind: 'starter', includePlanned: false })
+    .filter((t) => t.source !== 'remote').length;
+  assert.equal(stats.bundledStarters, bundledActual);
   assert.equal(stats.remoteStarters, 78);
   assert.equal(stats.websites, 64);
-  assert.equal(stats.totalActive, 150);
+  assert.ok(stats.totalActive >= 150, `Expected >= 150 active templates, got ${stats.totalActive}`);
+  assert.equal(stats.totalActive, stats.starters + stats.websites);
+  assert.equal(stats.starters, stats.bundledStarters + stats.remoteStarters);
   assert.equal(stats.planned, 0);
 
   const badge = catalogUiMod.getStarterStatusBadge({

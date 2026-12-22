@@ -275,7 +275,7 @@ export class IdeRuntimeBridge {
    * filesystem persist into IndexedDB/project state without duplicating storage.
    */
   public attachPersistenceHooks(options: {
-    onPersistFile?: (projectId: string, entry: { path: string; content: string; encoding: FileEncoding }) => Promise<void>;
+    onPersistFile?: (projectId: string, entry: { path: string; content: string; encoding: FileEncoding; updatedByOrigin?: string }) => Promise<void>;
     onDeleteFile?: (projectId: string, path: string) => Promise<void>;
   }): void {
     this.fileSync.setPersistenceHooks({

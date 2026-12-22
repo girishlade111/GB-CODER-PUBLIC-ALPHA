@@ -122,6 +122,16 @@ try {
   await page.getByTestId('new-project-create').click();
   await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 90000 });
   await page.getByTestId('native-runtime-preview').waitFor({ state: 'visible', timeout: 30000 });
+  // MR-00/MR-06 lazy activation check: opening IDE must NOT auto-boot Pyodide.
+  const idleSnap = await page.evaluate(() => window.__GBCODER_NATIVE_RUNTIME__?.getSnapshot?.());
+  assert.equal(idleSnap?.status, 'idle', 'Passive IDE open must leave native runtime idle');
+  assert.equal(
+    await page.locator('iframe[data-testid="native-worker-sandbox-iframe"]').count(),
+    0,
+    'Passive IDE open must not spawn sandbox iframe before explicit Run',
+  );
+  // Explicit user action activates Pyodide runtime.
+  await page.getByTestId('native-run-btn').click();
   try {
     await page.getByTestId('native-stdout').waitFor({ state: 'visible', timeout: 60000 });
   } catch (err) {

@@ -27,11 +27,39 @@ import { chromium } from 'playwright';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { spawn, execSync } from 'node:child_process';
+
 const TARGET_URL = 'http://localhost:4175';
+const APP_URL = `${TARGET_URL}/app/projects`;
+const IDE_URL = `${TARGET_URL}/app/ide`;
 
 let browser;
+let previewServer = null;
+
+async function isServerReady(url) {
+  try {
+    const res = await fetch(`${url}/app/`, { signal: AbortSignal.timeout(1500) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 before(async () => {
+  if (!(await isServerReady(TARGET_URL))) {
+    previewServer = spawn('node', ['scripts/preview-combined.mjs', '--port=4175'], {
+      stdio: 'ignore',
+      cwd: process.cwd(),
+    });
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      if (await isServerReady(TARGET_URL)) break;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    if (!(await isServerReady(TARGET_URL))) {
+      throw new Error(`Preview server failed to start at ${TARGET_URL}`);
+    }
+  }
   browser = await chromium.launch({
     headless: true,
     args: ['--enable-features=SharedArrayBuffer', '--no-sandbox'],
@@ -40,31 +68,46 @@ before(async () => {
 
 after(async () => {
   if (browser) await browser.close();
+  if (previewServer) {
+    try {
+      if (process.platform === 'win32' && previewServer.pid) {
+        execSync(`taskkill /pid ${previewServer.pid} /T /F`, { stdio: 'ignore' });
+      } else {
+        previewServer.kill('SIGTERM');
+      }
+    } catch {}
+  }
 });
 
 async function ensureEditorOpen(page) {
-  await page.goto(`${TARGET_URL}/`, { waitUntil: 'domcontentloaded' });
-  // Event-based readiness (not a fixed sleep): the dashboard renders
-  // asynchronously, and a too-short sleep skips project creation entirely.
-  // Unified-build note: `/` serves the IDE shell whose dashboard owns the
-  // New Project flow (marketing lives at dist/index.html, not here).
+  await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(
     () =>
       document.body.innerText.includes('Your projects') ||
+      document.querySelector('[data-testid="dashboard-new-project"]') !== null ||
       document.querySelector('.monaco-editor') !== null,
     undefined,
     { timeout: 30000, polling: 500 },
   );
 
-  const newProjBtn = page.locator('button', { hasText: 'New Project' }).first();
-  if (await newProjBtn.isVisible()) {
+  const newProjBtn = page.getByTestId('dashboard-new-project');
+  if (await newProjBtn.isVisible().catch(() => false)) {
     await newProjBtn.click();
     await page.waitForSelector('[data-testid="new-project-modal"]', { timeout: 15000 });
-    const createBtn = page.locator('button', { hasText: 'Create project' }).first();
+    const createBtn = page.getByTestId('new-project-create');
     await createBtn.click();
   }
 
   await page.waitForSelector('.monaco-editor', { timeout: 30000 });
+}
+
+async function openProjectFile(page, relPath) {
+  const explorerBtn = page.getByTestId('activity-bar-explorer');
+  if ((await explorerBtn.getAttribute('aria-pressed')) !== 'true') {
+    await explorerBtn.click();
+  }
+  await page.locator(`[data-testid="tree-file"][data-path="${relPath}"]`).click();
+  await page.waitForTimeout(300);
 }
 
 describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
@@ -95,7 +138,8 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
     const page = await context.newPage();
 
     await ensureEditorOpen(page);
-    await page.waitForTimeout(1000);
+    await openProjectFile(page, 'style.css');
+    await page.waitForTimeout(800);
 
     const result = await page.evaluate(async () => {
       const models = window.monaco.editor.getModels();
@@ -116,7 +160,8 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
     const page = await context.newPage();
 
     await ensureEditorOpen(page);
-    await page.waitForTimeout(1000);
+    await openProjectFile(page, 'script.js');
+    await page.waitForTimeout(800);
 
     const result = await page.evaluate(async () => {
       const models = window.monaco.editor.getModels();
@@ -157,7 +202,8 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
   test('05. MonacoEnvironment.getWorker is registered and returns valid Worker instances', async () => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await page.goto(`${TARGET_URL}/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof window.MonacoEnvironment?.getWorker === 'function', undefined, { timeout: 15000 });
 
     const envState = await page.evaluate(() => {
       const env = window.MonacoEnvironment;
@@ -226,6 +272,8 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
     const page = await context.newPage();
 
     await ensureEditorOpen(page);
+    await openProjectFile(page, 'style.css');
+    await openProjectFile(page, 'script.js');
 
     const modelsStatus = await page.evaluate(() => {
       const models = window.monaco.editor.getModels();
@@ -243,6 +291,7 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
     const page = await context.newPage();
 
     await ensureEditorOpen(page);
+    await openProjectFile(page, 'script.js');
 
     const timing = await page.evaluate(() => {
       const jsModel = window.monaco.editor.getModels().find(m => m.getLanguageId() === 'javascript');
@@ -276,8 +325,8 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
   test('10. VS Code mode manages multiple files with independent models', async () => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await page.goto(`${TARGET_URL}/ide`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2000);
+    await page.goto(IDE_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof window.MonacoEnvironment?.getWorker === 'function', undefined, { timeout: 15000 });
 
     const hasEnvInIde = await page.evaluate(() => {
       return {
@@ -296,8 +345,8 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    await page.goto(`${TARGET_URL}/ide`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2000);
+    await page.goto(IDE_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof window.MonacoEnvironment?.getWorker === 'function', undefined, { timeout: 15000 });
 
     const env = await page.evaluate(() => {
       const getWorker = window.MonacoEnvironment?.getWorker;
@@ -312,15 +361,21 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
     await context.close();
   });
 
-  // TEST 12: Normal Mode (/) three-panel editor loading
-  test('12. Normal Mode mounts three panels with distinct syntax modes', async () => {
+  // TEST 12: Single-IDE workbench mounts Monaco editor cleanly with syntax modes
+  test('12. Single-IDE workbench mounts Monaco editor with syntax modes', async () => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
     await ensureEditorOpen(page);
-    const editorCount = await page.locator('.monaco-editor').count();
+    const editorState = await page.evaluate(() => ({
+      count: document.querySelectorAll('.monaco-editor').length,
+      hasMonaco: Boolean(window.monaco?.editor),
+      models: window.monaco?.editor?.getModels?.().map((m) => m.getLanguageId()) ?? [],
+    }));
 
-    assert.equal(editorCount, 3, 'Normal Mode must render exactly 3 Monaco editor panels');
+    assert.ok(editorState.count >= 1, 'Single-IDE workbench must mount at least 1 Monaco editor');
+    assert.equal(editorState.hasMonaco, true, 'window.monaco.editor must be available');
+    assert.ok(editorState.models.length >= 1, 'At least one syntax-typed Monaco model must exist');
     await context.close();
   });
 
@@ -360,8 +415,8 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
   test('14. Full browser reload cleanly restores MonacoEnvironment', async () => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await page.goto(`${TARGET_URL}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof window.MonacoEnvironment?.getWorker === 'function', undefined, { timeout: 15000 });
 
     // First check
     const initialCheck = await page.evaluate(() => typeof window.MonacoEnvironment?.getWorker === 'function');
@@ -369,7 +424,7 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
 
     // Reload page
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    await page.waitForFunction(() => typeof window.MonacoEnvironment?.getWorker === 'function', undefined, { timeout: 15000 });
 
     // Second check after reload
     const reloadedCheck = await page.evaluate(() => typeof window.MonacoEnvironment?.getWorker === 'function');
@@ -381,7 +436,7 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
   test('15. Same-origin workers operate under crossOriginIsolated COOP/COEP headers', async () => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await page.goto(`${TARGET_URL}/ide`, { waitUntil: 'domcontentloaded' });
+    await page.goto(IDE_URL, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1000);
 
     const isolation = await page.evaluate(() => {

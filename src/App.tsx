@@ -1283,7 +1283,7 @@ function App() {
       if (!prev) return prev;
       const fileToRename = prev.files.find((f) => f.path === oldPath);
       if (fileToRename) {
-        return {
+        const next = {
           ...prev,
           files: prev.files.map((f) =>
             f.path === oldPath
@@ -1291,11 +1291,13 @@ function App() {
               : f,
           ),
         };
+        fullStackProjectRef.current = next;
+        return next;
       }
       // Folder rename: prefix match
       const oldPrefix = oldPath.endsWith('/') ? oldPath : `${oldPath}/`;
       const newPrefix = safeNewPath.endsWith('/') ? safeNewPath : `${safeNewPath}/`;
-      return {
+      const next = {
         ...prev,
         files: prev.files.map((f) => {
           if (f.path.startsWith(oldPrefix)) {
@@ -1305,6 +1307,8 @@ function App() {
           return f;
         }),
       };
+      fullStackProjectRef.current = next;
+      return next;
     });
     return true;
   }, []);
@@ -1360,13 +1364,15 @@ function App() {
       }
 
       syncWebContainerFile(newPath, original.content);
-      return {
+      const next = {
         ...current,
         files: [
           ...current.files,
           { path: newPath, content: original.content, language: languageForPath(newPath) },
         ],
       };
+      fullStackProjectRef.current = next;
+      return next;
     });
   }, []);
 

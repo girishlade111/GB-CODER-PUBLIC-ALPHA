@@ -1518,20 +1518,6 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
           ? 'solid-js with vite-plugin-solid'
           : 'solid-js dependency',
     });
-  } else if (isStandaloneVite) {
-    primaryFramework = 'vite';
-    displayName = 'Vite';
-    technologies.push('vite');
-    if (hasTsConfig || hasExtension(lowerPaths, ['.ts'])) technologies.push('typescript');
-    confidence = 'high';
-    runtimeSupport = 'verified';
-    projectType = 'plain';
-    requiresAdvancedMode = true;
-
-    evidence.push({
-      label: 'Vite build tool',
-      detail: hasViteConfig ? 'vite.config configuration' : 'vite dependency',
-    });
   } else if (isWebContainerApi) {
     primaryFramework = 'webcontainer-api';
     displayName = 'WebContainer API';
@@ -1548,6 +1534,20 @@ export function detectFramework(entries: ManifestEntry[]): FrameworkDetectionRes
     warnings.push(
       'Nested WebContainer.boot() inside an active WebContainer preview iframe is unsupported. Export and run on a top-level COOP/COEP host for nested container execution.',
     );
+  } else if (isStandaloneVite) {
+    primaryFramework = 'vite';
+    displayName = 'Vite';
+    technologies.push('vite');
+    if (hasTsConfig || hasExtension(lowerPaths, ['.ts'])) technologies.push('typescript');
+    confidence = 'high';
+    runtimeSupport = 'verified';
+    projectType = 'plain';
+    requiresAdvancedMode = true;
+
+    evidence.push({
+      label: 'Vite build tool',
+      detail: hasViteConfig ? 'vite.config configuration' : 'vite dependency',
+    });
   } else if (isNestJs) {
     primaryFramework = 'nestjs';
     displayName = 'NestJS';

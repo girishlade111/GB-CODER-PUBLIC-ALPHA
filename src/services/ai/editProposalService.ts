@@ -244,8 +244,10 @@ export class EditProposalService {
         onChangeFile(edit.path, edit.newContent);
       }
 
-      // Sync to in-browser WebContainer filesystem
-      void webcontainerService.syncFile(edit.path, edit.newContent);
+      // Sync to in-browser WebContainer filesystem only when mounted or active
+      if (webcontainerService.getInstance() || webcontainerService.getActiveProjectId()) {
+        void webcontainerService.syncFile(edit.path, edit.newContent);
+      }
 
       edit.status = 'applied';
       edit.appliedAt = Date.now();

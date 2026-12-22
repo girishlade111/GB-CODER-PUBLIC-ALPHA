@@ -401,12 +401,16 @@ runTest('Suite 4', '4.4 Redacts API keys and tokens from terminal logs', () => {
     Authorization: Bearer abcdef1234567890abcdef1234567890
     OpenAI error: invalid_key for sk-1234567890abcdef1234567890abcdef
     Gemini key AIzaSy1234567890abcdef1234567890abcdef exposed
+    npm token npm_1234567890abcdef1234567890 leaked
   `;
 
   const clean = TerminalAdapter.redactSecrets(noisyLog);
   assert.ok(!clean.includes('abcdef1234567890abcdef1234567890'));
   assert.ok(!clean.includes('sk-1234567890abcdef1234567890abcdef'));
   assert.ok(!clean.includes('AIzaSy1234567890abcdef1234567890abcdef'));
+  assert.ok(!clean.includes('npm_1234567890abcdef1234567890'));
+  assert.ok(clean.includes('[REDACTED_TOKEN]'));
+  assert.ok(clean.includes('[REDACTED_API_KEY]'));
   assert.ok(clean.includes('[REDACTED_SECRET]'));
 });
 

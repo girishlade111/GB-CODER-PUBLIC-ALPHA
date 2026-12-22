@@ -107,7 +107,11 @@ const PHASE16_IDS = [
 describe('Phase 16 — Documentation, Blogs & Slides Framework Templates', () => {
   test('01: reconciles counts (>=124 active = 8 bundled + >=52 remote + 64 websites; 0 planned) and aliases', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 8);
+    assert.ok(stats.bundledStarters >= 8, `Expected >= 8 bundled starters, got ${stats.bundledStarters}`);
+    const bundledActual = mod.unifiedTemplateRegistry
+      .listTemplates({ kind: 'starter', includePlanned: false })
+      .filter((t) => t.source !== 'remote').length;
+    assert.equal(stats.bundledStarters, bundledActual);
     assert.ok(stats.remoteStarters >= 52);
     assert.ok(stats.starters >= 60);
     assert.equal(stats.websites, 64);

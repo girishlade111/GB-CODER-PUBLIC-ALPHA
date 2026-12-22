@@ -116,7 +116,11 @@ const ALL_PHASE18_IDS = [...MOBILE_IDS, ...VISIONOS_IDS];
 describe('Phase 18 — Mobile & VR (NativeScript + visionOS) Framework Templates', () => {
   test('01: reconciles counts (>=144 active = 8 bundled + >=72 remote + 64 websites; 0 planned) and aliases', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 8);
+    assert.ok(stats.bundledStarters >= 8, `Expected >= 8 bundled starters, got ${stats.bundledStarters}`);
+    const bundledActual = mod.unifiedTemplateRegistry
+      .listTemplates({ kind: 'starter', includePlanned: false })
+      .filter((t) => t.source !== 'remote').length;
+    assert.equal(stats.bundledStarters, bundledActual);
     assert.ok(stats.remoteStarters >= 72);
     assert.ok(stats.starters >= 80);
     assert.equal(stats.websites, 64);

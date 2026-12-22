@@ -83,7 +83,7 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
   const filteredAndSortedRows = useMemo(() => {
     const rows = dbState.lastResult?.rows ?? [];
     const q = filterText.trim().toLowerCase();
-    let list = q
+    const list = q
       ? rows.filter((r) => Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q)))
       : [...rows];
     if (sortCol) {

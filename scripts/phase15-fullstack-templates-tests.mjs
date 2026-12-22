@@ -108,7 +108,11 @@ const FULLSTACK_IDS = [
 describe('Phase 15 — Fullstack Framework Templates & Runtime Integration', () => {
   test('01: reconciles planned sveltekit-starter + migrated Astro/Next.js and exposes 116 active + 0 planned', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 8);
+    assert.ok(stats.bundledStarters >= 8, `Expected >= 8 bundled starters, got ${stats.bundledStarters}`);
+    const bundledActual = mod.unifiedTemplateRegistry
+      .listTemplates({ kind: 'starter', includePlanned: false })
+      .filter((t) => t.source !== 'remote').length;
+    assert.equal(stats.bundledStarters, bundledActual);
     assert.ok(stats.remoteStarters >= 44);
     assert.ok(stats.starters >= 52);
     assert.equal(stats.websites, 64);

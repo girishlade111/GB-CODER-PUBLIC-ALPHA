@@ -82,7 +82,7 @@ import {
 import { codeAssistService } from '../../services/ai/codeAssistService';
 import { Snapshot } from '../../services/snapshotService';
 import { editorConflictService, type ExternalFileConflict } from '../../services/editor/editorConflictService';
-import { saveProjectFiles } from '../../services/projects/projectDatabase';
+import { saveProjectFiles, snapshotOf } from '../../services/projects/projectDatabase';
 import { registerRecoveryGuard } from '../../utils/loadChunk';
 import { useAuth } from '../../features/auth/useAuth';
 import {
@@ -1795,6 +1795,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     [closeTab, openToSide, closeSplitTab, openFile],
   );
 
+  const activeFileContentRef = useRef<string | undefined>(undefined);
+  activeFileContentRef.current = activeFile?.content;
+
   const handleEditorMount = useCallback<OnMount>(
     (editor, monaco) => {
       editorRef.current = editor;
@@ -1826,12 +1829,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       });
 
       void ataService.init(monaco).then(() => {
-        if (activeFile?.content) {
-          ataService.acquireTypes(activeFile.content, 0);
+        const content = activeFileContentRef.current;
+        if (content) {
+          ataService.acquireTypes(content, 0);
         }
       });
     },
-    [activeFile?.content, activeProjectId, effectiveProjectId, persistWorkspaceNow],
+    [activeProjectId, effectiveProjectId, persistWorkspaceNow],
   );
 
   const handleSplitEditorMount = useCallback<OnMount>((editor) => {
@@ -2316,22 +2320,28 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     defaultIdeRuntimeBridge.attachPersistenceHooks({
       onPersistFile: async (pid, entry) => {
         if (!pid || pid !== effectiveProjectId) return;
-        const nextFiles: ProjectFile[] = project.files.some((f) => f.path === entry.path)
-          ? project.files.map((f) => (f.path === entry.path ? { ...f, content: entry.content } : f))
-          : [...project.files, { path: entry.path, content: entry.content, language: 'javascript' }];
-        await saveProjectFiles(pid, nextFiles).catch(() => {});
+        // Editor-origin writes already flow through App's snapshot-diffing autosave
+        // (saveProjectFiles with savedFilesRef). Bypassing savedFilesRef here leaves
+        // orphaned records in IndexedDB when a file is renamed or deleted before debounce settles.
+        if (entry.updatedByOrigin === 'editor') return;
+        const currentFiles = projectFilesMirrorRef.current;
+        const nextFiles: ProjectFile[] = currentFiles.some((f) => f.path === entry.path)
+          ? currentFiles.map((f) => (f.path === entry.path ? { ...f, content: entry.content } : f))
+          : [...currentFiles, { path: entry.path, content: entry.content, language: 'javascript' }];
+        await saveProjectFiles(pid, nextFiles, snapshotOf(currentFiles)).catch(() => {});
         onChangeFile(entry.path, entry.content);
       },
       onDeleteFile: async (pid, path) => {
         if (!pid || pid !== effectiveProjectId) return;
-        const nextFiles = project.files.filter((f) => f.path !== path);
-        await saveProjectFiles(pid, nextFiles).catch(() => {});
+        const currentFiles = projectFilesMirrorRef.current;
+        const nextFiles = currentFiles.filter((f) => f.path !== path);
+        await saveProjectFiles(pid, nextFiles, snapshotOf(currentFiles)).catch(() => {});
       },
     });
     defaultIdeRuntimeBridge.registerDirtyBufferFlusher(effectiveProjectId, async () => {
       handleFlushEditor?.();
     });
-  }, [effectiveProjectId, project.files, project.dependencies, onChangeFile, handleFlushEditor]);
+  }, [effectiveProjectId, onChangeFile, handleFlushEditor]);
 
   useEffect(() => {
     defaultIdeRuntimeBridge.hydrateWorkspace(effectiveProjectId, project.files);
@@ -3066,7 +3076,38 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               projectFiles={project.files}
               activeFilePath={activePath}
               onRunNative={(req?: NativeExecutionRequest) => {
-                void nativeRuntimeManager.execute(req ?? {}, projectFilesMirrorRef.current);
+                void (async () => {
+                  const snap = nativeRuntimeManager.getSnapshot();
+                  if (snap.status === 'initializing' || snap.status === 'running') return;
+                  const needsActivation =
+                    Boolean(detectedNativeRuntime) &&
+                    (snap.status === 'idle' ||
+                      snap.status === 'error' ||
+                      snap.projectId !== effectiveProjectId ||
+                      snap.runtimeId !== detectedNativeRuntime);
+                  if (needsActivation && detectedNativeRuntime) {
+                    if (devServerManager.getState().projectId) {
+                      await devServerManager.stop();
+                    }
+                    mountedProjectIdRef.current = null;
+                    await nativeRuntimeManager.activateProject({
+                      projectId: effectiveProjectId,
+                      runtimeId: detectedNativeRuntime,
+                      files: projectFilesMirrorRef.current,
+                      trustLevel: trustLevelRef.current,
+                      importSource: importSourceRef.current,
+                      autoRun: false,
+                    });
+                    if (nativeRuntimeManager.getSnapshot().status !== 'ready') return;
+                  }
+                  const result = await nativeRuntimeManager.execute(
+                    req ?? {},
+                    projectFilesMirrorRef.current,
+                  );
+                  if (!result.ok && result.stderr) {
+                    toast.error(result.stderr);
+                  }
+                })();
               }}
               onCancelNative={() => nativeRuntimeManager.cancel()}
               onResetNative={() => {

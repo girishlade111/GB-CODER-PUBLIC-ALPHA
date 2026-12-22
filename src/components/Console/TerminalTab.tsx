@@ -282,8 +282,11 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
       const container = await webcontainerService.boot();
 
-      // Only attach and mount if running standalone with autoStartProject=true
-      if (autoStartProject) {
+      // Attach and mount project files when running standalone OR when lazy Terminal start
+      // boots WebContainer before VSCodeMode has mounted this project's workspace.
+      const needsMount =
+        autoStartProject || !webcontainerService.isProjectMounted(effectiveId);
+      if (needsMount) {
         if (effectiveId) {
           webcontainerService.attachProject(effectiveId);
         }

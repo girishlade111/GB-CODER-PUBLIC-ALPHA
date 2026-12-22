@@ -105,6 +105,64 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
 }) => {
   const isSplitDraggingRef = useRef(false);
   const dirtySet = Array.isArray(dirtyPaths) ? new Set(dirtyPaths) : dirtyPaths;
+  // Uncontrolled Monaco sync: prevent stale React echoes from overwriting live typing
+  // and resetting cursor position to EOF during rapid keystrokes.
+  const editorInstancesRef = useRef<Map<string, monacoEditor.editor.IStandaloneCodeEditor>>(new Map());
+  const localEchoesRef = useRef<Map<string, Set<string>>>(new Map());
+  const isApplyingExternalRef = useRef(false);
+
+  const recordLocalEcho = (path: string, value: string) => {
+    let set = localEchoesRef.current.get(path);
+    if (!set) {
+      set = new Set();
+      localEchoesRef.current.set(path, set);
+    }
+    set.add(value);
+    if (set.size > 32) {
+      const oldest = set.values().next().value;
+      if (oldest !== undefined) set.delete(oldest);
+    }
+  };
+
+  useEffect(() => {
+    for (const [groupId, editor] of editorInstancesRef.current.entries()) {
+      const group = layout.groups.find((g) => g?.id === groupId);
+      const path = group?.activePath;
+      if (!path) continue;
+      const file = files.find((f) => f.path === path);
+      if (!file) continue;
+      const model = editor.getModel();
+      if (!model || model.isDisposed()) continue;
+      if (model.uri.path.replace(/^\/+/, '') !== path.replace(/^\/+/, '')) continue;
+      const currentValue = model.getValue();
+      const echoes = localEchoesRef.current.get(path);
+      if (file.content === currentValue) {
+        echoes?.clear();
+        continue;
+      }
+      if (echoes?.has(file.content)) {
+        echoes.delete(file.content);
+        continue;
+      }
+      // Genuine external update: preserve selection/cursor across replacement.
+      const selection = editor.getSelection();
+      isApplyingExternalRef.current = true;
+      try {
+        editor.pushUndoStop();
+        editor.executeEdits('external-sync', [
+          {
+            range: model.getFullModelRange(),
+            text: file.content,
+            forceMoveMarkers: true,
+          },
+        ]);
+        editor.pushUndoStop();
+        if (selection) editor.setSelection(selection);
+      } finally {
+        isApplyingExternalRef.current = false;
+      }
+    }
+  }, [files, layout.groups]);
 
   // Tab right-click context menu state
   const [tabContextMenu, setTabContextMenu] = useState<TabContextMenuState | null>(null);
@@ -469,10 +527,32 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
               <Editor
                 path={activeFile.path}
                 language={monacoLanguageForPath(activeFile.path)}
-                value={activeFile.content}
-                onChange={(val) => onFileChange(activeFile.path, val ?? '')}
+                defaultValue={activeFile.content}
+                onChange={(val) => {
+                  if (isApplyingExternalRef.current) return;
+                  const next = val ?? '';
+                  recordLocalEcho(activeFile.path, next);
+                  onFileChange(activeFile.path, next);
+                }}
                 beforeMount={defineGbCoderTheme}
-                onMount={isSecondary ? onSplitEditorMount : onEditorMount}
+                onMount={(editor, monaco) => {
+                  editorInstancesRef.current.set(group.id, editor);
+                  localEchoesRef.current.delete(activeFile.path);
+                  const model = editor.getModel();
+                  if (model && !model.isDisposed() && model.getValue() !== activeFile.content) {
+                    isApplyingExternalRef.current = true;
+                    try {
+                      model.setValue(activeFile.content);
+                    } finally {
+                      isApplyingExternalRef.current = false;
+                    }
+                  }
+                  if (isSecondary) {
+                    onSplitEditorMount?.(editor, monaco);
+                  } else {
+                    onEditorMount(editor, monaco);
+                  }
+                }}
                 theme={monacoThemeFor(isDark)}
                 options={monacoOptions}
               />

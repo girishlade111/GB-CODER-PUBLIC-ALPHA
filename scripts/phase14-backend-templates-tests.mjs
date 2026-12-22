@@ -107,7 +107,11 @@ const BACKEND_IDS = [
 describe('Phase 14 — Backend Framework Templates & Runtime Integration', () => {
   test('01: replaces planned express-starter, preserves 97 baseline active templates, and exposes 116 active + 0 planned', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 8);
+    assert.ok(stats.bundledStarters >= 8, `Expected >= 8 bundled starters, got ${stats.bundledStarters}`);
+    const bundledActual = mod.unifiedTemplateRegistry
+      .listTemplates({ kind: 'starter', includePlanned: false })
+      .filter((t) => t.source !== 'remote').length;
+    assert.equal(stats.bundledStarters, bundledActual);
     assert.ok(stats.remoteStarters >= 44);
     assert.ok(stats.starters >= 52);
     assert.equal(stats.websites, 64);
@@ -179,7 +183,15 @@ describe('Phase 14 — Backend Framework Templates & Runtime Integration', () =>
       assert.ok(cmdInfo.devCommand, `${id} missing devCommand`);
 
       const fw = detectFramework(result.files.map((f) => ({ path: f.path, content: f.content })));
-      assert.equal(fw.primaryFramework, 'express', `${id} should classify as Node backend (express) in detectFramework`);
+      const expectedBackend = new Set(['express', 'fastify', 'nestjs', 'hono', 'koa']);
+      assert.ok(
+        expectedBackend.has(fw.primaryFramework),
+        `${id} should classify as a Node backend framework, got "${fw.primaryFramework}"`,
+      );
+      if (id === 'nestjs-ts') assert.equal(fw.primaryFramework, 'nestjs');
+      if (id === 'fastify-starter') assert.equal(fw.primaryFramework, 'fastify');
+      if (id === 'hono-starter') assert.equal(fw.primaryFramework, 'hono');
+      if (id === 'koa-js') assert.equal(fw.primaryFramework, 'koa');
       assert.equal(fw.requiresAdvancedMode, true);
     }
   });

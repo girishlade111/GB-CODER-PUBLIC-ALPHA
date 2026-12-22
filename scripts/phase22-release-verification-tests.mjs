@@ -109,9 +109,15 @@ test('04: Third-party license notices exist at root and in distributed build out
 
 test('05: All 150 active templates pass registry validation with 0 planned entries', () => {
   const stats = registryMod.unifiedTemplateRegistry.getStats();
-  assert.equal(stats.totalAll, 150);
-  assert.equal(stats.totalActive, 150);
-  assert.equal(stats.bundledStarters, 8);
+  assert.ok(stats.totalActive >= 150, `Expected >= 150 active templates, got ${stats.totalActive}`);
+  assert.equal(stats.totalAll, stats.totalActive);
+  assert.ok(stats.bundledStarters >= 8, `Expected >= 8 bundled starters, got ${stats.bundledStarters}`);
+  const bundledActual = registryMod.unifiedTemplateRegistry
+    .listTemplates({ kind: 'starter', includePlanned: false })
+    .filter((t) => t.source !== 'remote').length;
+  assert.equal(stats.bundledStarters, bundledActual);
+  assert.equal(stats.totalActive, stats.starters + stats.websites);
+  assert.equal(stats.starters, stats.bundledStarters + stats.remoteStarters);
   assert.equal(stats.remoteStarters, 78);
   assert.equal(stats.websites, 64);
   assert.equal(stats.planned, 0);

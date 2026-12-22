@@ -297,7 +297,8 @@ export class ClangWasmCompilerAdapter implements CompilerAdapter {
             stderr: (chunk) => { errChunks.push(chunk); },
           });
           const runMs = Math.round(performance.now() - tRun);
-          const cleanAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+          const ansiRe = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*[A-Za-z]`, 'g');
+          const cleanAnsi = (s: string) => s.replace(ansiRe, '');
           execution = {
             ran: true,
             ok: execRes.exitCode === 0,

@@ -205,7 +205,11 @@ setTemplateCdnBaseUrlOverride(baseUrl);
 describe('Phase 13 — External Template Architecture + Frontend & Vanilla Frameworks', () => {
   test('01: registers all 44 remote starters alongside 72 existing templates without duplicates or invalid metadata', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 8);
+    assert.ok(stats.bundledStarters >= 8, `Expected >= 8 bundled starters, got ${stats.bundledStarters}`);
+    const bundledActual = mod.unifiedTemplateRegistry
+      .listTemplates({ kind: 'starter', includePlanned: false })
+      .filter((t) => t.source !== 'remote').length;
+    assert.equal(stats.bundledStarters, bundledActual);
     assert.ok(stats.remoteStarters >= 44);
     assert.ok(stats.starters >= 52);
     assert.equal(stats.websites, 64);

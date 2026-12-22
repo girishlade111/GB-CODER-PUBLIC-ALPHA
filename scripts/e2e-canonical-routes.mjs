@@ -498,6 +498,11 @@ try {
       await page.waitForTimeout(500);
       const box = await page.locator('.monaco-editor .view-lines').first().boundingBox();
       await page.mouse.click(box.x + 20, box.y + 10);
+      await page.keyboard.press('Control+f');
+      await page.waitForTimeout(200);
+      await page.keyboard.type('RTHOT-V1', { delay: 10 });
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
       await page.keyboard.type('RTHOT-V2', { delay: 10 });
       await page.waitForTimeout(1000);
       await previewHas(page, 'RTHOT-V2');

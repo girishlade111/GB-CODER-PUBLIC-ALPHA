@@ -5,7 +5,24 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-staging', 'apps/marketing/.astro', 'apps/marketing/dist'] },
+  {
+    ignores: [
+      'dist',
+      'dist-staging',
+      'apps/marketing/.astro',
+      'apps/marketing/dist',
+      'apps/marketing/node_modules',
+      'server/node_modules',
+      'standalone',
+      'node_modules',
+      '.tmp-*',
+      'scripts/.tmp-*',
+      'reports',
+      'diagnostics',
+      'supabase/.temp',
+      '.perch',
+    ],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

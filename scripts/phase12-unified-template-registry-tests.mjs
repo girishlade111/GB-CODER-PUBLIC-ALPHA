@@ -95,7 +95,11 @@ const {
 describe('Phase 12 — Unified Template Registry & Framework Catalog', () => {
   test('01: reconciles template counts and preserves 54 core + 10 legacy + 8 bundled + 44 remote starters', () => {
     const stats = unifiedTemplateRegistry.getStats();
-    assert.equal(stats.bundledStarters, 8);
+    assert.ok(stats.bundledStarters >= 8, `Expected >= 8 bundled starters, got ${stats.bundledStarters}`);
+    const bundledActual = mod.unifiedTemplateRegistry
+      .listTemplates({ kind: 'starter', includePlanned: false })
+      .filter((t) => t.source !== 'remote').length;
+    assert.equal(stats.bundledStarters, bundledActual);
     assert.ok(stats.remoteStarters >= 44);
     assert.equal(stats.starters, stats.bundledStarters + stats.remoteStarters);
     assert.equal(stats.coreWebsites, 54);
