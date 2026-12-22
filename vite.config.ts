@@ -277,16 +277,15 @@ export default defineConfig({
     }),
     VitePWA({
       registerType: 'autoUpdate',
+      // Only include small essential app-shell icons; large branding PNGs cache lazily on demand.
       includeAssets: [
         'favicon.ico',
         'favicon-16x16.png',
         'favicon-32x32.png',
         'apple-touch-icon.png',
         'android-chrome-192x192.png',
-        'android-chrome-512x512.png',
         'favicon.svg',
         'robots.txt',
-        'gbcoder-logo.png',
       ],
       manifest: {
         name: 'GB Coder',
@@ -316,15 +315,47 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,jpeg,jpg}'],
-        globIgnores: ['**/gbcoder-logo*.png', '**/sitemap.xml'],
-        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        // Precache essential application-shell assets only. Heavy editors, compilers,
+        // workers, templates, and WASM runtimes are cached lazily via runtimeCaching.
+        globPatterns: [
+          'index.html',
+          'manifest.webmanifest',
+          'assets/index-*.{js,css}',
+          'assets/react-core-*.js',
+        ],
+        globIgnores: [
+          '**/gbcoder-logo*.png',
+          '**/android-chrome-512x512.png',
+          '**/sitemap.xml',
+          'assets/*.worker-*.js',
+          'assets/editor.main-*.js',
+          'assets/typescript-compiler-*.js',
+          'assets/vue-compiler-*.js',
+          'assets/fullstackFeature-*.js',
+        ],
+        maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
+        cleanupOutdatedCaches: true,
         runtimeCaching: [
+          {
+            // Lazy hashed JS/CSS chunks (Monaco, compilers, templates, workers, modals)
+            urlPattern: /\/app\/assets\/.*\.(?:js|css)$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'gbcoder-app-chunks-cache',
+              expiration: {
+                maxEntries: 150,
+                maxAgeSeconds: 60 * 60 * 24 * 14,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'google-fonts-cache',
+              cacheName: 'gbcoder-google-fonts-cache',
               expiration: {
                 maxEntries: 10,
                 maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -338,7 +369,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i,
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'cdn-jsdelivr-cache',
+              cacheName: 'gbcoder-cdn-jsdelivr-cache',
               expiration: {
                 maxEntries: 50,
                 maxAgeSeconds: 60 * 60 * 24 * 7,
@@ -349,7 +380,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/unpkg\.com\/.*/i,
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'unpkg-cache',
+              cacheName: 'gbcoder-unpkg-cache',
               expiration: {
                 maxEntries: 50,
                 maxAgeSeconds: 60 * 60 * 24 * 7,
@@ -357,10 +388,10 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/,
+            urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'images-cache',
+              cacheName: 'gbcoder-images-cache',
               expiration: {
                 maxEntries: 100,
                 maxAgeSeconds: 60 * 60 * 24 * 30,

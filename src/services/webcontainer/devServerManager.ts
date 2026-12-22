@@ -27,8 +27,8 @@ export interface DevServerState {
   selectedPort: number | null;
 }
 
-const STARTUP_IDLE_TIMEOUT_MS = 45_000;
-const STARTUP_MAX_TIMEOUT_MS = 150_000;
+const STARTUP_IDLE_TIMEOUT_MS = 90_000;
+const STARTUP_MAX_TIMEOUT_MS = 240_000;
 
 export class DevServerManager {
   private state: DevServerState = {
@@ -273,10 +273,10 @@ export class DevServerManager {
         if (this.devSessionId) {
           terminalSessionManager.writeToSession(this.devSessionId, '\x03\r');
         }
-        console.warn('[DevServerManager] Startup exceeded 150s maximum startup budget.');
+        console.warn(`[DevServerManager] Startup exceeded ${Math.round(STARTUP_MAX_TIMEOUT_MS / 1000)}s maximum startup budget.`);
         this.updateState({
           status: 'error',
-          error: 'Dev server startup exceeded 150s limit. Check terminal logs or restart the server.',
+          error: `Dev server startup exceeded ${Math.round(STARTUP_MAX_TIMEOUT_MS / 1000)}s limit. Check terminal logs or restart the server.`,
         });
         webcontainerService.setDevServerStarting(false);
       }

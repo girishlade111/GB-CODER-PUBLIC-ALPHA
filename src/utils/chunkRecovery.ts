@@ -67,10 +67,19 @@ const SNAPSHOT_PREFIX = 'gbcoder_recovery_state:';
  * fonts and images are left alone so offline behaviour survives recovery.
  */
 const GBCODER_CACHE_PREFIXES = ['workbox-precache', 'gbcoder'];
+const GBCODER_SHELL_CACHE_PREFIXES = ['workbox-precache', 'gbcoder-app-chunks-cache'];
 
 /** True when a Cache Storage key belongs to GB Coder. */
 export const isGBCoderCacheName = (name: string): boolean =>
   GBCODER_CACHE_PREFIXES.some((prefix) => name.startsWith(prefix));
+
+/**
+ * True when a Cache Storage key holds GB Coder's versioned app shell or hashed
+ * JS/CSS chunks that must be evicted during stale-chunk recovery. Runtime caches
+ * for fonts, images, and pinned CDN packages are preserved for offline use.
+ */
+export const isGBCoderStaleShellCache = (name: string): boolean =>
+  GBCODER_SHELL_CACHE_PREFIXES.some((prefix) => name.startsWith(prefix));
 
 /**
  * True when a service worker registration belongs to GB Coder.
@@ -230,7 +239,7 @@ const purgeAndReload = async (): Promise<{ reloaded: boolean; reason?: string }>
   try {
     if ('caches' in window) {
       const keys = await caches.keys();
-      const ours = keys.filter((key) => isGBCoderCacheName(key));
+      const ours = keys.filter((key) => isGBCoderStaleShellCache(key));
       await Promise.all(ours.map((key) => caches.delete(key)));
     }
   } catch {

@@ -130,7 +130,7 @@
   --text-faint: #858585;
 }
 
-@theme inline {
+:root {
   --color-card: var(--card);
   --color-ring: var(--ring);
   --color-input: var(--input);

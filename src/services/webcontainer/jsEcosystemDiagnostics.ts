@@ -277,7 +277,10 @@ export const JS_TS_ECOSYSTEM_MATRIX: readonly JsEcosystemEntry[] = [
       sourceMaps: 'limited', workspaces: 'unsupported', packageManagers: DEFAULT_PM_TIERS,
     },
     nativeConstraints: ['lmdb and sharp/gatsby-plugin-sharp native C++ bindings are unsupported in WebContainer.'],
-    knownLimitations: ['Most real-world Gatsby starters depend on sharp and lmdb; run locally or migrate static sites to Astro/Vite.'],
+    knownLimitations: [
+      'Most real-world Gatsby starters depend on sharp and lmdb; native addon execution is unsupported in browser WebContainer.',
+      'Browser-compatible alternatives: Astro 5 (astro/assets/services/noop), Vite + React SSG, or SvelteKit with adapter-static.',
+    ],
     templateRef: 'gatsby-starter',
     verificationStatus: 'source-inspection',
   },

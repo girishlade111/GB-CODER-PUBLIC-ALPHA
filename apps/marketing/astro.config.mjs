@@ -38,4 +38,12 @@ export default defineConfig({
   server: {
     port: 4321,
   },
+  vite: {
+    // Prevent Astro from walking up to the root IDE postcss.config.js (Tailwind v3).
+    css: {
+      postcss: {
+        plugins: [],
+      },
+    },
+  },
 });
