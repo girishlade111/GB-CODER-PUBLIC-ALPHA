@@ -116,6 +116,7 @@
     "isomorphic-git": "^1.44.12",
     "jszip": "^3.10.1",
     "lucide-react": "^0.344.0",
+    "monaco-editor": "0.52.2",
     "prettier": "^3.6.2",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
@@ -152,9 +153,11 @@
     "vite": "^7.3.8"
   },
   "overrides": {
-    "svgo": {
-      "css-what": "8.1.0",
-      "css-select": "7.0.0"
+    "astro": {
+      "svgo": {
+        "css-what": "8.1.0",
+        "css-select": "7.0.0"
+      }
     },
     "workbox-build": {
       "glob": "14.0.9"
