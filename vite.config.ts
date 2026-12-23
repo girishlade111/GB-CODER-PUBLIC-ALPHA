@@ -322,6 +322,8 @@ export default defineConfig({
           'manifest.webmanifest',
           'assets/index-*.{js,css}',
           'assets/react-core-*.js',
+          'assets/SessionRecoveryModal-*.js',
+          'assets/authService-*.js',
         ],
         globIgnores: [
           '**/gbcoder-logo*.png',
@@ -338,7 +340,7 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Lazy hashed JS/CSS chunks and local icon fonts (Monaco, codicons, compilers, templates, workers)
-            urlPattern: /\/app\/assets\/.*\.(?:js|css|ttf|woff2?)$/i,
+            urlPattern: /\/app\/assets\/.*\.(?:js|css|ttf|woff2?)(?:\?.*)?$/i,
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'gbcoder-app-chunks-cache',

@@ -169,9 +169,9 @@ test('03: DevServerManager progress-aware startup timer extends during live outp
       sessionEpoch: epoch,
       startedAt: Date.now(),
     });
-    devServerManager['startupDeadlineAt'] = Date.now() + 150_000;
+    devServerManager['startupDeadlineAt'] = Date.now() + 240_000;
     devServerManager.recordLog('[vite] compiling slide deck...');
-    assert.ok(captured.some((t) => t.ms >= 44_000 && t.ms <= 45_000), 'Schedules 45s idle timer on progress');
+    assert.ok(captured.some((t) => t.ms >= 89_000 && t.ms <= 90_000), 'Schedules 90s idle timer on progress');
 
     await devServerManager.stop(10);
     assert.equal(devServerManager.getState().status, 'stopped');
@@ -191,7 +191,7 @@ test('04: Native runtime security enforces entry path validation, non-configurab
   const csp = nativeSecMod.buildSandboxIframeCsp(['https://cdn.jsdelivr.net/pyodide/v0.27.8/full/']);
   assert.match(csp, /default-src 'none'/);
   assert.match(csp, /worker-src blob:/);
-  assert.match(csp, /connect-src https:\/\/cdn\.jsdelivr\.net\/pyodide\/v0\.27\.8\/full\/ data:/);
+  assert.match(csp, /connect-src https:\/\/cdn\.jsdelivr\.net\/pyodide\/v0\.27\.8\/full\/ blob: data:/);
 
   const preamble = nativeSecMod.buildWorkerSecurityPreamble(['https://cdn.jsdelivr.net/pyodide/v0.27.8/full/']);
   const loadedScripts = [];

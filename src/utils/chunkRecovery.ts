@@ -220,7 +220,40 @@ export const consumeRecoverySnapshot = <T>(key: string): T | null => {
  * whose chunks have gone. Guards run first: when unsaved work cannot be
  * preserved the reload is refused and the caller surfaces an actionable error.
  */
+const isBrowserOffline = (): boolean =>
+  typeof navigator !== 'undefined' && navigator.onLine === false;
+
+/**
+ * Verifies the origin is genuinely reachable over the network before purging
+ * the Service Worker or caches. `navigator.onLine` can report true transiently
+ * after a SW-served offline reload; a cache-busted HEAD probe catches real
+ * disconnects so offline mode never wipes its own app shell.
+ */
+const isOriginReachable = async (): Promise<boolean> => {
+  if (isBrowserOffline()) return false;
+  if (typeof fetch !== 'function') return true;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+  try {
+    const res = await fetch(`/app/index.html?__gb_probe=${Date.now()}`, {
+      method: 'HEAD',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      signal: controller?.signal,
+    });
+    return res.status > 0;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
 const purgeAndReload = async (): Promise<{ reloaded: boolean; reason?: string }> => {
+  if (!(await isOriginReachable())) {
+    return { reloaded: false, reason: 'You are currently offline.' };
+  }
+
   const verdict = await runRecoveryGuards();
   if (!verdict.ok) {
     return { reloaded: false, reason: verdict.reason };
@@ -265,6 +298,15 @@ export const loadChunk = async <T>(
   } catch (firstError) {
     // An error from inside the module must not be mistaken for a load failure.
     if (!isChunkLoadError(firstError)) throw firstError;
+
+    // Never unregister the service worker or purge caches while offline.
+    if (isBrowserOffline()) {
+      const offline = new Error(
+        `${label} is unavailable offline. Reconnect to the internet once to load it.`,
+      );
+      (offline as { code?: string }).code = 'CHUNK_LOAD_OFFLINE';
+      throw offline;
+    }
 
     await delay(RETRY_DELAY_MS);
 
