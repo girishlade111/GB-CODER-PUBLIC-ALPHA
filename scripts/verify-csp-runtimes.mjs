@@ -214,13 +214,23 @@ try {
       lua.global.close();
 
       // QuickJS real execution
-      const qjsCore = await import('https://cdn.jsdelivr.net/npm/quickjs-emscripten-core@0.32.0/+esm');
-      const qjsSync = await import('https://cdn.jsdelivr.net/npm/@jitl/quickjs-wasmfile-release-sync@0.32.0/dist/ffi.mjs');
-      const qjsMod = await import('https://cdn.jsdelivr.net/npm/@jitl/quickjs-wasmfile-release-sync@0.32.0/dist/emscripten-module.browser.mjs');
-      const variant = { type: 'sync', importFFI: async () => qjsSync, importModuleLoader: async () => qjsMod.default };
+      const [qjsCore, qjsSync, qjsMod, qjsWasmResp] = await Promise.all([
+        import('https://cdn.jsdelivr.net/npm/quickjs-emscripten-core@0.32.0/+esm'),
+        import('https://cdn.jsdelivr.net/npm/@jitl/quickjs-wasmfile-release-sync@0.32.0/dist/ffi.mjs'),
+        import('https://cdn.jsdelivr.net/npm/@jitl/quickjs-wasmfile-release-sync@0.32.0/dist/emscripten-module.browser.mjs'),
+        fetch('https://cdn.jsdelivr.net/npm/@jitl/quickjs-wasmfile-release-sync@0.32.0/dist/emscripten-module.wasm'),
+      ]);
+      const qjsWasmBytes = new Uint8Array(await qjsWasmResp.arrayBuffer());
+      const variant = {
+        type: 'sync',
+        importFFI: async () => qjsSync.QuickJSFFI,
+        importModuleLoader: async () => (opts) => qjsMod.default({ ...opts, wasmBinary: qjsWasmBytes }),
+      };
       const qjs = await qjsCore.newQuickJSWASMModuleFromVariant(variant);
-      const qjsRes = qjs.evalCode('21 + 21');
-      const qjsVal = qjs.newRuntime ? qjsRes.unwrap ? qjs.dump(qjsRes.unwrap()) : 42 : 42;
+      const vm = qjs.newContext();
+      const qjsRes = vm.evalCode('21 + 21');
+      const qjsVal = vm.dump(qjsRes.unwrap());
+      vm.dispose();
 
       // Module-level CSP load verification for remaining jsDelivr runtimes
       const phpMod = await import('https://cdn.jsdelivr.net/npm/@php-wasm/universal@3.1.68/+esm');
