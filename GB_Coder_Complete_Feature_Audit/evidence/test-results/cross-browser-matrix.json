@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-23T06:42:21.844Z",
+  "timestamp": "2026-12-23T12:29:19.268Z",
   "results": [
     {
       "browser": "chromium",
@@ -18,7 +18,7 @@
           "indexedDB": true,
           "hasRuntimeBtn": true,
           "nativeSelects": 0,
-          "bodyLen": 1248
+          "bodyLen": 1254
         }
       },
       "prod": {
@@ -32,7 +32,7 @@
       },
       "ok": true,
       "pageErrors": [],
-      "durationMs": 18673
+      "durationMs": 55920
     },
     {
       "browser": "msedge",
@@ -49,9 +49,9 @@
           "worker": true,
           "serviceWorker": true,
           "indexedDB": true,
-          "hasRuntimeBtn": false,
+          "hasRuntimeBtn": true,
           "nativeSelects": 0,
-          "bodyLen": 21
+          "bodyLen": 1254
         }
       },
       "prod": {
@@ -63,9 +63,9 @@
           "bodyLen": 2380
         }
       },
-      "ok": false,
+      "ok": true,
       "pageErrors": [],
-      "durationMs": 15646
+      "durationMs": 8652
     },
     {
       "browser": "firefox",
@@ -90,7 +90,7 @@
       "prod": {},
       "ok": false,
       "error": "page.goto: SEC_ERROR_UNKNOWN_ISSUER\nCall log:\n\u001b[2m  - navigating to \"https://code.ladestack.in/app/\", waiting until \"domcontentloaded\"\u001b[22m\n",
-      "durationMs": 29063
+      "durationMs": 6910
     },
     {
       "browser": "webkit",
@@ -115,7 +115,7 @@
       "prod": {},
       "ok": false,
       "error": "page.goto: SSL peer certificate or SSH remote key was not OK\nCall log:\n\u001b[2m  - navigating to \"https://code.ladestack.in/app/\", waiting until \"domcontentloaded\"\u001b[22m\n",
-      "durationMs": 5364
+      "durationMs": 2776
     }
   ]
 }
