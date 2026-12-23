@@ -1,0 +1,96 @@
+{
+  "timestamp": "2026-12-23T11:29:18.590Z",
+  "total": 6,
+  "passed": 3,
+  "failed": 3,
+  "results": [
+    {
+      "id": "REG-HEADERS",
+      "name": "Security headers, COOP/COEP, CSP, nosniff, 404 assets & /api/sandbox/execute",
+      "status": "PASS",
+      "durationMs": 27,
+      "detail": {
+        "rootStatus": 200,
+        "apiStatus": 200,
+        "sandboxExecStatus": 404,
+        "missingChunkStatus": 404
+      }
+    },
+    {
+      "id": "REG-MARKETING",
+      "name": "Marketing / and /features render with 0 CSP violations and no QR preview claims",
+      "status": "PASS",
+      "durationMs": 5203,
+      "detail": {
+        "cspErrors": 0,
+        "pageErrors": 0
+      }
+    },
+    {
+      "id": "REG-LAZYBOOT",
+      "name": "Passive /app/ and /app/ide load makes 0 WASM/CDN/WebContainer requests; /mpreview retired",
+      "status": "FAIL",
+      "durationMs": 5965,
+      "error": "AssertionError [ERR_ASSERTION]: /mpreview/:id did not show retired message\n    at file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:220:12\n    at async runCheck (file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:126:20)\n    at async file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:201:3"
+    },
+    {
+      "id": "REG-AUTOSAVE-OVERLAP",
+      "name": "BUG-016: Newer edit survives overlapping failed save, retries to IDB, and persists across reload",
+      "status": "FAIL",
+      "durationMs": 31324,
+      "error": "page.waitForFunction: Timeout 30000ms exceeded.\n    at C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\GB_Coder_Complete_Feature_Audit\\verify-final-regression.mjs:273:16\n    at async runCheck (C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\GB_Coder_Complete_Feature_Audit\\verify-final-regression.mjs:126:20)\n    at async file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:226:3"
+    },
+    {
+      "id": "REG-SESSION-MODAL",
+      "name": "BUG-005: SessionRecoveryModal has dialog semantics and Escape dismisses without discarding data",
+      "status": "FAIL",
+      "durationMs": 15695,
+      "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[role=\"dialog\"][aria-modal=\"true\"]') to be visible\u001b[22m\n\n    at C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\GB_Coder_Complete_Feature_Audit\\verify-final-regression.mjs:341:18\n    at async runCheck (C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\GB_Coder_Complete_Feature_Audit\\verify-final-regression.mjs:126:20)\n    at async file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:316:3"
+    },
+    {
+      "id": "REG-A11Y-RESP",
+      "name": "BUG-009 & BUG-018: 0 unlabeled inputs, 0 native selects, mobile bottom Activity Bar & no overflow",
+      "status": "PASS",
+      "durationMs": 4337,
+      "detail": {
+        "a11y": {
+          "totalInputs": 5,
+          "unlabeled": [],
+          "nativeSelects": 0
+        },
+        "viewports": {
+          "desktop": {
+            "innerWidth": 1440,
+            "scrollWidth": 1440,
+            "abOrientation": "vertical",
+            "abSize": {
+              "w": 8,
+              "h": 833
+            },
+            "editorWidth": 734
+          },
+          "tablet": {
+            "innerWidth": 768,
+            "scrollWidth": 768,
+            "abOrientation": "vertical",
+            "abSize": {
+              "w": 8,
+              "h": 957
+            },
+            "editorWidth": 426
+          },
+          "mobile": {
+            "innerWidth": 390,
+            "scrollWidth": 390,
+            "abOrientation": "horizontal",
+            "abSize": {
+              "w": 380,
+              "h": 8
+            },
+            "editorWidth": 380
+          }
+        }
+      }
+    }
+  ]
+}
