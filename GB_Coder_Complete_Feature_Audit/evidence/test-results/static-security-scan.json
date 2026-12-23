@@ -1,0 +1,1293 @@
+{
+  "timestamp": "2026-12-23T06:20:48.051Z",
+  "totalFilesScanned": 686,
+  "fileCounts": {
+    "src": 417,
+    "api": 14,
+    "server": 1,
+    "apps/marketing/src": 67,
+    "standalone/static-editor/src": 185,
+    "supabase/functions": 2
+  },
+  "distFilesScanned": 247,
+  "distSecretMatches": [],
+  "serverRefsInSrc": [],
+  "summary": {
+    "targetBlankNoRel": {
+      "severity": "low-check",
+      "totalHits": 54,
+      "fileCount": 21
+    },
+    "directEval": {
+      "severity": "review",
+      "totalHits": 19,
+      "fileCount": 12
+    },
+    "dangerouslySetInnerHTML": {
+      "severity": "review",
+      "totalHits": 6,
+      "fileCount": 5
+    },
+    "deprecatedModelRef": {
+      "severity": "info",
+      "totalHits": 7,
+      "fileCount": 4
+    },
+    "httpInsecureUrl": {
+      "severity": "low-check",
+      "totalHits": 14,
+      "fileCount": 9
+    },
+    "postMessageWildcard": {
+      "severity": "review",
+      "totalHits": 3,
+      "fileCount": 3
+    },
+    "newFunction": {
+      "severity": "review",
+      "totalHits": 2,
+      "fileCount": 2
+    },
+    "remoteExecRef": {
+      "severity": "review",
+      "totalHits": 1,
+      "fileCount": 1
+    },
+    "innerHTML": {
+      "severity": "review",
+      "totalHits": 100,
+      "fileCount": 30
+    },
+    "todoPlaceholder": {
+      "severity": "info",
+      "totalHits": 1,
+      "fileCount": 1
+    }
+  },
+  "findings": {
+    "targetBlankNoRel": {
+      "severity": "low-check",
+      "totalHits": 54,
+      "files": [
+        {
+          "file": "src/components/DependenciesPanel.tsx",
+          "count": 2,
+          "samples": [
+            {
+              "line": 524,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 649,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/DeployModal.tsx",
+          "count": 4,
+          "samples": [
+            {
+              "line": 399,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 537,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 568,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/github/GitHubCreateRepoModal.tsx",
+          "count": 2,
+          "samples": [
+            {
+              "line": 238,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 267,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/github/GitHubRepoBrowserModal.tsx",
+          "count": 5,
+          "samples": [
+            {
+              "line": 853,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 885,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 924,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/github/OpenInGbCoderModal.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 120,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/github/RepositoryTrustDialog.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 200,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/GitHubSyncModal.tsx",
+          "count": 3,
+          "samples": [
+            {
+              "line": 515,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 716,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 854,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/pages/AboutPage.tsx",
+          "count": 3,
+          "samples": [
+            {
+              "line": 197,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 405,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 437,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/pages/ContactPage.tsx",
+          "count": 4,
+          "samples": [
+            {
+              "line": 254,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 267,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 280,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/PreviewSharePage.tsx",
+          "count": 2,
+          "samples": [
+            {
+              "line": 160,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 169,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/vscode/AiProviderSettingsModal.tsx",
+          "count": 3,
+          "samples": [
+            {
+              "line": 1306,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 1332,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 1361,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/vscode/VSCodeMode.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 3204,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "src/components/workbench/GitPullRequestModal.tsx",
+          "count": 2,
+          "samples": [
+            {
+              "line": 283,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 309,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/DependenciesPanel.tsx",
+          "count": 2,
+          "samples": [
+            {
+              "line": 456,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 581,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/DeployModal.tsx",
+          "count": 4,
+          "samples": [
+            {
+              "line": 399,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 537,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 568,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/github/GitHubCreateRepoModal.tsx",
+          "count": 2,
+          "samples": [
+            {
+              "line": 238,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 267,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/github/GitHubRepoBrowserModal.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 459,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/GitHubSyncModal.tsx",
+          "count": 3,
+          "samples": [
+            {
+              "line": 514,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 724,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 862,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/pages/AboutPage.tsx",
+          "count": 3,
+          "samples": [
+            {
+              "line": 197,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 405,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 437,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/pages/ContactPage.tsx",
+          "count": 4,
+          "samples": [
+            {
+              "line": 254,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 267,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 280,
+              "text": "target=\"_blank\""
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/PreviewSharePage.tsx",
+          "count": 2,
+          "samples": [
+            {
+              "line": 163,
+              "text": "target=\"_blank\""
+            },
+            {
+              "line": 172,
+              "text": "target=\"_blank\""
+            }
+          ]
+        }
+      ]
+    },
+    "directEval": {
+      "severity": "review",
+      "totalHits": 19,
+      "files": [
+        {
+          "file": "src/components/PreviewSharePage.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 83,
+              "text": "eval(sanitizedJs);"
+            }
+          ]
+        },
+        {
+          "file": "src/services/codeValidationService.ts",
+          "count": 3,
+          "samples": [
+            {
+              "line": 343,
+              "text": "if (code.includes('eval(')) {"
+            },
+            {
+              "line": 344,
+              "text": "const lineNum = code.split('eval(')[0].split('\\n').length;"
+            },
+            {
+              "line": 348,
+              "text": "message: 'Avoid eval() - security risk',"
+            }
+          ]
+        },
+        {
+          "file": "src/services/debugToolsService.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 422,
+              "text": "const value = eval(expression);"
+            }
+          ]
+        },
+        {
+          "file": "src/services/nativeRuntime/adapters/micropythonWorkerAdapter.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 181,
+              "text": "'try:\\\\n _gb_r = eval(' + JSON.stringify(last) + ')\\\\n if _gb_r is not None:\\\\n  print(\"__GB_EXPR__:\" + repr(_gb_r))\\\\nexcept Exception:\\\\n ' + last,"
+            },
+            {
+              "line": 189,
+              "text": "'try:\\\\n _gb_r = eval(' + JSON.stringify(last) + ')\\\\n if _gb_r is not None:\\\\n  print(\"__GB_EXPR__:\" + repr(_gb_r))\\\\nexcept Exception:\\\\n pass',"
+            }
+          ]
+        },
+        {
+          "file": "src/services/nativeRuntime/adapters/pyodideWorkerAdapter.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 442,
+              "text": "_val = eval(compile(ast.Expression(_last.value), '<cell>', 'eval'), _ns)"
+            }
+          ]
+        },
+        {
+          "file": "src/services/nativeRuntime/adapters/rubyWorkerAdapter.ts",
+          "count": 5,
+          "samples": [
+            {
+              "line": 85,
+              "text": "vm.eval(\\`"
+            },
+            {
+              "line": 139,
+              "text": "vm.eval(\"require 'stringio'; require 'json'; require 'fileutils'; $__gb_binding__ = binding\");"
+            },
+            {
+              "line": 141,
+              "text": "self.postMessage({ kind: 'response', id, ok: true, result: { ready: true, rubyVersion: vm.eval('RUBY_VERSION').toString() } });"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/utility/calculator.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 5,
+              "text": "// recursive-descent parser — there is no eval() and no Function() anywhere."
+            }
+          ]
+        },
+        {
+          "file": "src/services/validationService.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 479,
+              "text": "message: 'eval() is a security risk and should be avoided.',"
+            }
+          ]
+        },
+        {
+          "file": "src/services/webcontainer/staticServerAdapter.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 147,
+              "text": "return `node -e \"eval(Buffer.from('${encoded}','base64').toString('utf8'))\"`;"
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/PreviewPanel.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 422,
+              "text": "eval(sanitizedJs);"
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/components/PreviewSharePage.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 83,
+              "text": "eval(sanitizedJs);"
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/services/validationService.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 479,
+              "text": "message: 'eval() is a security risk and should be avoided.',"
+            }
+          ]
+        }
+      ]
+    },
+    "dangerouslySetInnerHTML": {
+      "severity": "review",
+      "totalHits": 6,
+      "files": [
+        {
+          "file": "src/components/status/StatusPage.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 21,
+              "text": "return <svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" strokeWidth=\"1.75\" strokeLinecap=\"round\" strokeLinejoin=\"round\" aria-hidden=\"true\" focusabl"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/nextjs/blog.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 1379,
+              "text": "* The deliberate absence of \\`dangerouslySetInnerHTML\\` is the whole point. Inline"
+            },
+            {
+              "line": 2004,
+              "text": "*     is a real tree. There is no \\`dangerouslySetInnerHTML\\` anywhere in this"
+            }
+          ]
+        },
+        {
+          "file": "src/utils/safeMarkup.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 6,
+              "text": "* The AI assistant renders replies with `dangerouslySetInnerHTML` so it can apply"
+            }
+          ]
+        },
+        {
+          "file": "apps/marketing/src/components/ui/icon.tsx",
+          "count": 1,
+          "samples": [
+            {
+              "line": 34,
+              "text": "dangerouslySetInnerHTML={{ __html: ICON_PATHS[name] }}"
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/utils/safeMarkup.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 6,
+              "text": "* The AI assistant renders replies with `dangerouslySetInnerHTML` so it can apply"
+            }
+          ]
+        }
+      ]
+    },
+    "deprecatedModelRef": {
+      "severity": "info",
+      "totalHits": 7,
+      "files": [
+        {
+          "file": "src/services/ai/providerCatalog.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 101,
+              "text": "id: 'gemini-1.5-flash',"
+            },
+            {
+              "line": 111,
+              "text": "id: 'gemini-1.5-pro',"
+            }
+          ]
+        },
+        {
+          "file": "src/services/ai/providers/geminiProvider.ts",
+          "count": 3,
+          "samples": [
+            {
+              "line": 41,
+              "text": "id: 'gemini-1.5-flash',"
+            },
+            {
+              "line": 50,
+              "text": "id: 'gemini-1.5-pro',"
+            },
+            {
+              "line": 277,
+              "text": "const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });"
+            }
+          ]
+        },
+        {
+          "file": "api/ai/inline-completion.js",
+          "count": 1,
+          "samples": [
+            {
+              "line": 58,
+              "text": "const MODEL = 'gemini-1.5-flash';"
+            }
+          ]
+        },
+        {
+          "file": "api/vision-to-code.js",
+          "count": 1,
+          "samples": [
+            {
+              "line": 43,
+              "text": "// Live-verified default vision model (gemini-1.5-flash / gemini-1.5-pro retired on Gemini API)."
+            }
+          ]
+        }
+      ]
+    },
+    "httpInsecureUrl": {
+      "severity": "low-check",
+      "totalHits": 14,
+      "files": [
+        {
+          "file": "src/services/auth/authService.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 135,
+              "text": "if (baseOriginOrReturnPath.startsWith('http://') || baseOriginOrReturnPath.startsWith('https://')) {"
+            },
+            {
+              "line": 141,
+              "text": "} else if (legacyOrigin && (legacyOrigin.startsWith('http://') || legacyOrigin.startsWith('https://'))) {"
+            }
+          ]
+        },
+        {
+          "file": "src/services/deployService.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 291,
+              "text": "value.startsWith('http://') || value.startsWith('https://') ? value : `https://${value}`;"
+            }
+          ]
+        },
+        {
+          "file": "src/services/nativeRuntime/adapters/phpWorkerAdapter.ts",
+          "count": 4,
+          "samples": [
+            {
+              "line": 101,
+              "text": "const SITE_URL = MODE === 'wordpress' ? 'http://playground.local' : 'http://php.local';"
+            },
+            {
+              "line": 317,
+              "text": "if ((href.indexOf('http://') === 0 || href.indexOf('https://') === 0) && href.indexOf(\\${JSON.stringify(SITE_URL)}) !== 0) return;"
+            },
+            {
+              "line": 321,
+              "text": "var u = new URL(href, 'http://local.invalid' + currentPath);"
+            }
+          ]
+        },
+        {
+          "file": "server/index.js",
+          "count": 1,
+          "samples": [
+            {
+              "line": 173,
+              "text": "requestUrl = new URL(request.url, `http://${request.headers.host || 'localhost'}`);"
+            }
+          ]
+        },
+        {
+          "file": "apps/marketing/src/data/sitemap.mjs",
+          "count": 1,
+          "samples": [
+            {
+              "line": 50,
+              "text": "return `<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\\n${entries.map((entry) => ` "
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/services/auth/authService.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 80,
+              "text": "if (baseOriginOrReturnPath.startsWith('http://') || baseOriginOrReturnPath.startsWith('https://')) {"
+            },
+            {
+              "line": 86,
+              "text": "} else if (legacyOrigin && (legacyOrigin.startsWith('http://') || legacyOrigin.startsWith('https://'))) {"
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/services/deployService.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 291,
+              "text": "value.startsWith('http://') || value.startsWith('https://') ? value : `https://${value}`;"
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/services/mobilePreviewService.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 219,
+              "text": "return `http://${host}:${port}${MOBILE_PREVIEW_PATH}/${id}`;"
+            }
+          ]
+        },
+        {
+          "file": "supabase/functions/github-app-git-proxy/index.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 326,
+              "text": "pathParam.startsWith('http://') ||"
+            }
+          ]
+        }
+      ]
+    },
+    "postMessageWildcard": {
+      "severity": "review",
+      "totalHits": 3,
+      "files": [
+        {
+          "file": "src/services/consoleBridge.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 317,
+              "text": "window.parent.postMessage(payload, '*');"
+            }
+          ]
+        },
+        {
+          "file": "src/services/nativeRuntime/dotnetBundle.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 1339,
+              "text": "window.parent.postMessage({ __gbDotNetEvent: true, kind: kind, payload: payload }, '*');"
+            }
+          ]
+        },
+        {
+          "file": "standalone/static-editor/src/services/consoleBridge.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 317,
+              "text": "window.parent.postMessage(payload, '*');"
+            }
+          ]
+        }
+      ]
+    },
+    "newFunction": {
+      "severity": "review",
+      "totalHits": 2,
+      "files": [
+        {
+          "file": "src/services/nativeRuntime/adapters/fengariWorkerAdapter.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 176,
+              "text": "const fn = new Function('module', 'exports', 'self', 'window', src + '\\\\n;return (typeof fengari !== \"undefined\" ? fengari : module.exports);');"
+            }
+          ]
+        },
+        {
+          "file": "src/services/nativeRuntime/adapters/swiPrologWorkerAdapter.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 132,
+              "text": "const factory = new Function(jsText + '\\\\n;return SWIPL;')();"
+            }
+          ]
+        }
+      ]
+    },
+    "remoteExecRef": {
+      "severity": "review",
+      "totalHits": 1,
+      "files": [
+        {
+          "file": "src/services/sandboxTerminal.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 7,
+              "text": "* Legacy remote HTTP execution (`/api/sandbox/exec`) has been permanently"
+            }
+          ]
+        }
+      ]
+    },
+    "innerHTML": {
+      "severity": "review",
+      "totalHits": 100,
+      "files": [
+        {
+          "file": "src/services/templates/ai-agents/agentStudio.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 695,
+              "text": "streamContent.innerHTML = streamViews[viewKey];"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/ai-agents/agentWorkflow.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 751,
+              "text": "document.getElementById('inspectorBody').innerHTML ="
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/ai-agents/chatbot.ts",
+          "count": 14,
+          "samples": [
+            {
+              "line": 1129,
+              "text": "threadList.innerHTML = '';"
+            },
+            {
+              "line": 1227,
+              "text": "av.innerHTML = BOT_SVG;"
+            },
+            {
+              "line": 1267,
+              "text": "copy.innerHTML = ACT_COPY + '<span>Copy</span>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/ai-agents/ragKnowledge.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 340,
+              "text": "if (answerBody) answerBody.innerHTML = data.answer;"
+            },
+            {
+              "line": 342,
+              "text": "chunksList.innerHTML = data.chunks.map(c =>"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/business/architectureStudio.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 668,
+              "text": "form.innerHTML = '<div style=\"color:#ffffff;font-size:13px;text-align:center;padding:24px 0;\">✓ Thank you. Atelier Forma partner desk will contact you within 24 hours.</div>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/dashboard/analytics.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 842,
+              "text": "entry.innerHTML = '<span class=\"log-time\">' + timeStr + '</span>' +"
+            },
+            {
+              "line": 872,
+              "text": "if (logContainer) logContainer.innerHTML = '';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/dashboard/healthcareOps.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 834,
+              "text": "bedGrid.innerHTML = '';"
+            },
+            {
+              "line": 839,
+              "text": "card.innerHTML ="
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/ecommerce/boutique.ts",
+          "count": 3,
+          "samples": [
+            {
+              "line": 431,
+              "text": "grid.innerHTML = filtered.map(p =>"
+            },
+            {
+              "line": 477,
+              "text": "list.innerHTML = '<div style=\"text-align:center; color:var(--text-muted); padding:40px 0;\">Your shopping bag is empty.</div>';"
+            },
+            {
+              "line": 479,
+              "text": "list.innerHTML = cart.map(item =>"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/ecommerce/digitalMarketplace.ts",
+          "count": 6,
+          "samples": [
+            {
+              "line": 712,
+              "text": "packsGrid.innerHTML = '';"
+            },
+            {
+              "line": 717,
+              "text": "card.innerHTML ="
+            },
+            {
+              "line": 821,
+              "text": "btn.innerHTML = '<svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"currentColor\"><rect x=\"6\" y=\"4\" width=\"4\" height=\"16\"/><rect x=\"14\" y=\"4\" width=\"4\" height=\"16\"/></svg>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/ecommerce/store.ts",
+          "count": 8,
+          "samples": [
+            {
+              "line": 1584,
+              "text": "el.innerHTML = icon(kind === 'bad' ? 'alert' : 'check', 17) + '<span>' + esc(message) + '</span>';"
+            },
+            {
+              "line": 1692,
+              "text": "host.innerHTML = html;"
+            },
+            {
+              "line": 1798,
+              "text": "host.innerHTML = list.length ? list.map(cardHTML).join('') : emptyGridHTML();"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/landing/devPlatform.ts",
+          "count": 6,
+          "samples": [
+            {
+              "line": 681,
+              "text": "copyBtn.innerHTML = '<span style=\"color:#10b981;font-size:11px;font-weight:bold;\">Copied!</span>';"
+            },
+            {
+              "line": 683,
+              "text": "copyBtn.innerHTML = '<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"9\" y=\"9\" width=\"13\" height=\"13\" rx=\"2\" ry=\"2\"/><pat"
+            },
+            {
+              "line": 723,
+              "text": "termBody.innerHTML = '<div class=\"term-line\"><span class=\"term-cyan\">$</span> hyperedge deploy --env production</div>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/landing/mobileApp.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 425,
+              "text": "phoneScreen.innerHTML = screens[key];"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/landing/omniflow.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 914,
+              "text": "previewBody.innerHTML = previews[tabKey];"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/legacy/legacyStaticTemplates.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 20,
+              "text": "\"javascript\": \"// Todo App Functionality\\nlet todos = JSON.parse(localStorage.getItem('todos')) || [];\\nlet currentFilter = 'all';\\n\\nconst todoInput = document.getElementById('tod"
+            },
+            {
+              "line": 55,
+              "text": "\"javascript\": \"// Modal Dialog Functionality\\nconst modalOverlay = document.getElementById('modal-overlay');\\nconst modal = document.getElementById('modal');\\nconst modalClose = do"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/plain/animation.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 1277,
+              "text": "iconWrap.innerHTML = '<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"fal"
+            },
+            {
+              "line": 1294,
+              "text": "close.innerHTML = '<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/plain/kanbanBoard.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 462,
+              "text": "newCard.innerHTML ="
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/portfolio/architect.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 581,
+              "text": "content.innerHTML ="
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/portfolio/developer.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 1584,
+              "text": "pmBody.innerHTML = html;"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/portfolio/photographerVisual.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 604,
+              "text": "gallery.innerHTML = '';"
+            },
+            {
+              "line": 609,
+              "text": "card.innerHTML ="
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/saas/cloudCostFinops.ts",
+          "count": 2,
+          "samples": [
+            {
+              "line": 530,
+              "text": "if (wasteAmt) wasteAmt.innerHTML = '$' + totalWaste.toLocaleString() + '<small>/mo</small>';"
+            },
+            {
+              "line": 545,
+              "text": "if (wasteAmt) wasteAmt.innerHTML = '$0<small>/mo</small>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/saas/dashboard.ts",
+          "count": 7,
+          "samples": [
+            {
+              "line": 1128,
+              "text": "searchResults.innerHTML = '';"
+            },
+            {
+              "line": 1240,
+              "text": "areaGrid.innerHTML = '';"
+            },
+            {
+              "line": 1254,
+              "text": "areaXLabels.innerHTML = '';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/saas/telemetry.ts",
+          "count": 3,
+          "samples": [
+            {
+              "line": 308,
+              "text": "nodeGrid.innerHTML = html;"
+            },
+            {
+              "line": 338,
+              "text": "incidentFeed.innerHTML ="
+            },
+            {
+              "line": 369,
+              "text": "incidentFeed.innerHTML ="
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/starters/builtinStarters.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 481,
+              "text": "app.innerHTML = '<h1>Vite + TypeScript</h1><p>Browser-verified build and HMR starter.</p>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/startup/climateTech.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 297,
+              "text": "totEl.innerHTML = total.toLocaleString() + ' <span class=\"unit\">MT CO2e</span>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/startup/healthtechBio.ts",
+          "count": 3,
+          "samples": [
+            {
+              "line": 812,
+              "text": "bmGrid.innerHTML = '';"
+            },
+            {
+              "line": 817,
+              "text": "card.innerHTML ="
+            },
+            {
+              "line": 859,
+              "text": "form.innerHTML = '<div style=\"color:#34d399;font-weight:700;padding:20px 0;text-align:center;\">✓ NDA & Confidential Data Room link dispatched to your work email.</div>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/utility/calculator.ts",
+          "count": 6,
+          "samples": [
+            {
+              "line": 1628,
+              "text": "line.innerHTML = esc(expr.slice(0, caret)) + '<span class=\"caret\"></span>' + esc(expr.slice(caret));"
+            },
+            {
+              "line": 1964,
+              "text": "host.innerHTML = '<p class=\"empty-note\">Press <kbd>=</kbd> and whatever you work out lands here. Click any entry to reuse its result.</p>';"
+            },
+            {
+              "line": 1968,
+              "text": "host.innerHTML = history.map(function (h, i) {"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/utility/devpulse.ts",
+          "count": 6,
+          "samples": [
+            {
+              "line": 272,
+              "text": "container.innerHTML ="
+            },
+            {
+              "line": 349,
+              "text": "container.innerHTML ="
+            },
+            {
+              "line": 401,
+              "text": "box.innerHTML = highlighted;"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/utility/markdownStudio.ts",
+          "count": 4,
+          "samples": [
+            {
+              "line": 578,
+              "text": "preview.innerHTML = html;"
+            },
+            {
+              "line": 591,
+              "text": "tocNav.innerHTML = '';"
+            },
+            {
+              "line": 646,
+              "text": "copyBtn.innerHTML = '<span style=\"color:#2ea043;font-weight:bold;\">Copied HTML!</span>';"
+            }
+          ]
+        },
+        {
+          "file": "src/services/templates/utility/securityAuditor.ts",
+          "count": 1,
+          "samples": [
+            {
+              "line": 325,
+              "text": "headersList.innerHTML = p.headers.map(h => {"
+            }
+          ]
+        },
+        {
+          "file": "apps/marketing/src/i18n/blog.ts",
+          "count": 9,
+          "samples": [
+            {
+              "line": 127,
+              "text": "\"codeSnippet\": \"// Detected vulnerability: Unsafe innerHTML assignment\\n// element.innerHTML = userInput;\\n\\n// Automated remediation proposed by Code Review:\\nconst cleanNode = do"
+            },
+            {
+              "line": 1131,
+              "text": "\"codeSnippet\": \"// Vulnerabilidad detectada: Asignación insegura de innerHTML\\n// element.innerHTML = userInput;\\n\\n// Corrección automática propuesta:\\nconst cleanNode = document."
+            },
+            {
+              "line": 2135,
+              "text": "\"codeSnippet\": \"// Gedetecteerde kwetsbaarheid: Onveilige innerHTML-toewijzing\\n// element.innerHTML = userInput;\\n\\n// Geautomatiseerde oplossing voorgesteld door Code Review:\\nco"
+            }
+          ]
+        }
+      ]
+    },
+    "todoPlaceholder": {
+      "severity": "info",
+      "totalHits": 1,
+      "files": [
+        {
+          "file": "api/vision-to-code.js",
+          "count": 1,
+          "samples": [
+            {
+              "line": 86,
+              "text": "- No TODO comments, no placeholder stubs, no \"rest of implementation here\"."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
