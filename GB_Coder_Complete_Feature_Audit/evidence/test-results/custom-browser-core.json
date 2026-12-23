@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-23T06:40:50.257Z",
+  "timestamp": "2026-12-23T12:30:24.289Z",
   "consoleErrorCount": 2,
   "pageErrorCount": 0,
   "failedRequestCount": 0,
@@ -43,7 +43,7 @@
       "name": "IDE cold startup & cross-origin isolation",
       "status": "PASS",
       "details": {
-        "coldDashMs": 2942,
+        "coldDashMs": 1232,
         "isolation": {
           "crossOriginIsolated": true,
           "isSecureContext": true,
@@ -166,7 +166,7 @@
       "name": "Create project opens unified VS Code IDE",
       "status": "PASS",
       "details": {
-        "projectUrl": "http://localhost:4189/app/projects/5e31cb8b-51d7-4895-8db2-61711285977f/ide"
+        "projectUrl": "http://localhost:4189/app/projects/f15d711d-b07e-400f-b495-7da7cbfe64c4/ide"
       },
       "evidence": "ide-workspace-1440.png"
     },
@@ -191,7 +191,7 @@
         "undoOk": true,
         "redoOk": true,
         "findVisible": true,
-        "editorLatencyMs": 3327
+        "editorLatencyMs": 3254
       },
       "evidence": ""
     },
@@ -203,7 +203,7 @@
       "details": {
         "ok": true,
         "lines": 5000,
-        "ms": 14
+        "ms": 16
       },
       "evidence": ""
     },
@@ -307,12 +307,12 @@
       "id": "A11Y-01",
       "category": "Accessibility",
       "name": "IDE DOM accessibility baseline (labels, landmarks, selects)",
-      "status": "PARTIAL",
+      "status": "PASS",
       "details": {
-        "totalButtons": 75,
+        "totalButtons": 56,
         "unlabeledBtns": 0,
-        "totalInputs": 5,
-        "unlabeledInputs": 2,
+        "totalInputs": 3,
+        "unlabeledInputs": 0,
         "landmarks": {
           "main": 1,
           "nav": 2,
@@ -397,14 +397,13 @@
       "details": {
         "localStorageKeys": [
           "gb-coder-vscode-view",
-          "gbcoder_autosave_current",
+          "gbcoder_ai_sessions_f15d711d-b07e-400f-b495-7da7cbfe64c4",
           "gbcoder_live_preview_last_state",
           "gb-coder-active-project-id",
           "gb-coder-active-project",
           "gbcoder_storage_persist_checked",
           "gbcoder_ai_sessions_default",
           "gb-coder-workbench-layout-v2",
-          "gbcoder_ai_sessions_5e31cb8b-51d7-4895-8db2-61711285977f",
           "gb-coder-projects"
         ],
         "indexedDBs": [
@@ -413,7 +412,15 @@
             "version": 1
           },
           {
+            "name": "gb-coder-databases-v1",
+            "version": 1
+          },
+          {
             "name": "gb-coder-editor-conflicts",
+            "version": 1
+          },
+          {
+            "name": "gb-coder-git-fs",
             "version": 1
           },
           {
