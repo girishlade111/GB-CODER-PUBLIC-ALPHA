@@ -402,6 +402,8 @@ async function main() {
     const stillDirty = dirtyDotCount > 0;
     if (!stillDirty) {
       const committedFiles = await getIdbFiles(page, testId);
+      const activeTabs = await page.evaluate(() => [...document.querySelectorAll('[data-testid="vscode-tab"]')].map((el) => ({ path: el.getAttribute('data-path'), sel: el.getAttribute('aria-selected') })));
+      console.error('DIAG:', JSON.stringify({ dirtyDotCount, activeTabs, bufferHasMarker: bufferAfterToggles.includes('WORKBENCH_DIRTY_CHANGES'), testFile, idbKeys: Object.keys(committedFiles), idbSnippet: Object.fromEntries(Object.entries(committedFiles).map(([k, v]) => [k, String(v).slice(-120)])) }));
       assert.ok(
         String(committedFiles[testFile] || '').includes('WORKBENCH_DIRTY_CHANGES'),
         'If dirty dot cleared during layout toggles, edit must already be persisted in IndexedDB',
