@@ -381,6 +381,8 @@ export default function App() {
       waitUntil: 'domcontentloaded',
       timeout: 30000,
     });
+    await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
+    await startRuntime();
     const switchedStaticBody = await waitForIframeText(page, 'Static Smoke OK', 60000);
     assert.ok(!switchedStaticBody.includes('Phase 08'), 'Stale React preview must never leak into Static project');
 
