@@ -32,7 +32,7 @@ Severity Summary: **P0 Critical: 0** | **P1 High: 3** | **P2 Medium: 7** | **P3 
 - **Affected Feature:** astro -> svgo -> css-select -> domutils <= 4.0.2
 - **Status:** Resolved & Verified (2026-12-22)
 - **Environment:** npm audit (2026-12-22)
-- **Files:** `package-lock.json`, `apps/marketing/package-lock.json`
+- **Files:** `package.json`, `package-lock.json`, `apps/marketing/package.json`, `apps/marketing/package-lock.json`, `src/services/backup/backupCrypto.ts`
 - **Steps to Reproduce:** Run npm audit in repo root and apps/marketing.
 - **Root Cause:** Verified: domutils <= 4.0.2 carries 2 high (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) and 4 moderate DoS advisories. Build-time marketing dependency only; zero browser-bundle exposure. Do NOT run npm audit fix --force (downgrades astro to 5.15.9).
 - **Recommended Fix:** Track upstream astro/svgo/css-select releases that upgrade domutils > 4.0.2 and apply targeted lockfile overrides only after regression test.

@@ -65,7 +65,7 @@
       "complexity": "Medium",
       "phase": "A",
       "resolvedAt": "2026-12-22",
-      "resolution": "Added compatible overrides (css-what: 8.1.0, css-select: 7.0.0 -> domutils: 4.1.2) in root package.json and apps/marketing/package.json; synced full verified svgo@4.1.0 dependency closure into root package-lock.json. Verified 0 vulnerabilities across all 5 workspaces, root svgo optimize() passes, npm ci --dry-run passes, and unified Astro+Vite build passes."
+      "resolution": "Replaced flat overrides with scoped astro.svgo overrides (css-what: 8.1.0, css-select: 7.0.0 -> domutils: 4.1.2, dom-serializer: 3.2.0, entities: 9.0.0) in root package.json and apps/marketing/package.json; pinned direct monaco-editor: 0.52.2 in root package.json to match standalone/static-editor and prevent peer bump to 0.58.0 (dompurify advisories); regenerated root package-lock.json cleanly via npm (no manual lockfile edits); fixed TS 5.9 BufferSource typing in src/services/backup/backupCrypto.ts. Verified: clean npm ci in isolated dir (828 pkgs) and repo root (exit 0), apps/marketing standalone clean npm ci (213 pkgs, exit 0), full npm ls --all (0 problems, exit 0; css-select@7.0.0 and css-what@8.1.0 marked overridden), SVGO ESM+CJS plugin suites pass, typecheck exit 0, backup suite 40/40, build:ide exit 0, build:marketing exit 0 (240 pages), and all 5 npm audits report 0 vulnerabilities."
     },
     {
       "id": "BUG-004",
