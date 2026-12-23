@@ -1,6 +1,6 @@
 # GB Coder Runtime, Database, Compiler & Workflow Guide
 
-Last updated: 2026-12-19 (MR-14).
+Last updated: 2026-12-23 (Phase 2 Remediation).
 
 GB Coder executes every supported runtime, database, and compiler strictly inside your browser using WebAssembly, Web Workers, and optional StackBlitz WebContainers. There is zero hidden cloud execution or remote compilation.
 
@@ -21,7 +21,7 @@ Open **Runtime Manager** in the Activity Bar to:
   - **Tasks**: Run All / Stop All executes workspace targets in deterministic topological waves using `TaskOrchestrator`, with cycle detection and partial-failure isolation.
   - **Compiler**: Detects `.as`, `.wat`, `.c`, and `.cpp` entry files, compiles client-side via `ToolchainManager`, sends real diagnostics to the **Problems** panel, and validates emitted `.wasm` ABI headers (`validateWasmArtifact`).
   - **Tests**: Passively discovers `*.test.*`, `*.spec.*`, `test_*.py`, and `*_test.rb` tests. JS/TS tests execute via the active WebContainer terminal (`npm test`).
-  - **Debug**: Reports honest runtime debug capabilities. Interactive step debugging (breakpoints, stepping, call stack, live watch evaluation) is disabled because browser WASM runtimes expose diagnostics and stdout/stderr only.
+  - **Debug**: JavaScript/TypeScript supports browser-local step debugging (verified breakpoints, pause/step into/over/out, call stack, variables, and watch expressions) via `jsDebugAdapter.ts` inside an isolated Web Worker with network globals disabled (`connect-src 'none'`). Other browser WASM runtimes expose diagnostics and stdout/stderr only rather than fabricated step debugging.
 - **Multi-Runtime Preview Router**: When two or more distinct runtimes expose active previews (for example, a WebContainer dev server plus a local virtual HTTP handler), **WorkbenchLivePreview** renders a route switcher tab bar backed by `PreviewRouter`. Only local and verified `*.webcontainer-api.io` origins are accepted.
 
 ## 3. Terminal & Package Management

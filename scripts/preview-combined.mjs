@@ -60,6 +60,10 @@ export const createPreviewServer = ({ beforeRequest } = {}) => http.createServer
   const pathname = decodeURIComponent(urlObj.pathname);
 
   // Set Security Headers matching Vercel vercel.json configuration
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
+
   // Scoped to IDE and WebContainer execution environments
   const isIsolatedRoute =
     pathname === '/app' ||
@@ -75,6 +79,20 @@ export const createPreviewServer = ({ beforeRequest } = {}) => http.createServer
   if (isIsolatedRoute) {
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: ws: blob: data:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
+    );
+  } else if (pathname.startsWith('/api/')) {
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+    );
+  } else {
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: blob: data:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
+    );
   }
 
   // 1. API Route Handling (/api/*)

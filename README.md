@@ -3,9 +3,9 @@
 <div align="center">
 
 ![React](https://img.shields.io/badge/React-18.3-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-7.3-646CFF?style=for-the-badge&logo=vite&logoColor=white)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![BYOK AI](https://img.shields.io/badge/Multi--Provider_BYOK-AI-8E75B2?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
 
@@ -110,7 +110,7 @@ All core IDE, template, and IndexedDB features work in privacy-first guest mode 
 
 ## Technology Stack
 
-*   **Frontend & Editor**: React 18, TypeScript 5.5, Vite 5.4, Tailwind CSS 3.4, Astro (`apps/marketing`), `@monaco-editor/react`, `lucide-react`, `xterm`
+*   **Frontend & Editor**: React 18, TypeScript 5.9 (`^5.5.3` range), Vite 7.3, Tailwind CSS 3.4, Astro (`apps/marketing`), `@monaco-editor/react`, `lucide-react`, `xterm`
 *   **Runtimes**: `@webcontainer/api`, Pyodide, WordPress Playground, Wasmer/CheerpJ WASM adapters
 *   **AI & Storage**: Multi-provider BYOK (`api/ai.js`), IndexedDB, optional Supabase (`@supabase/supabase-js`), `jszip`
 

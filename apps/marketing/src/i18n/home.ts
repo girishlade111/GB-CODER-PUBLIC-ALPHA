@@ -54,7 +54,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: 'Instant Live Preview',
-        desc: 'Synchronized DOM rendering as you type with detached popout windows and mobile QR code testing for real-device inspection.',
+        desc: 'Synchronized DOM rendering as you type with detached popout windows and responsive Mobile, Tablet, and Desktop viewport presets.',
       },
       {
         title: 'React & Vue Starters',
@@ -104,7 +104,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: 'Vista Previa en Tiempo Real',
-        desc: 'Renderizado DOM interactivo al escribir con ventana emergente desacoplada y previsualización móvil mediante código QR en dispositivos reales.',
+        desc: 'Renderizado DOM interactivo al escribir con ventana emergente desacoplada y vistas adaptables para móvil, tablet y escritorio.',
       },
       {
         title: 'Plantillas React y Vue',
@@ -154,7 +154,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: 'Directe Live Preview',
-        desc: 'Synchrone weergave tijdens het typen met een los venster en QR-codefunctionaliteit voor testen op mobiele apparaten.',
+        desc: 'Synchrone weergave tijdens het typen met een los venster en responsieve mobiele, tablet- en desktopweergaven.',
       },
       {
         title: 'React & Vue Starters',
@@ -204,7 +204,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: 'Aperçu en Direct Synchronisé',
-        desc: 'Mise à jour immédiate du DOM pendant la frappe avec fenêtre détachable et aperçu mobile par scan de QR code sur appareils réels.',
+        desc: 'Mise à jour immédiate du DOM pendant la frappe avec fenêtre détachable et formats réactifs mobile, tablette et bureau.',
       },
       {
         title: 'Modèles React & Vue',
@@ -254,7 +254,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: '同期ライブプレビュー',
-        desc: '入力と同時に更新されるプレビュー表示に加え、別ウィンドウ表示やQRコードによる実機モバイルテストに対応。',
+        desc: '入力と同時に更新されるプレビュー表示に加え、別ウィンドウ表示やモバイル・タブレット・PCのレスポンシブ表示切替に対応。',
       },
       {
         title: 'React・Vueスターター',
@@ -304,7 +304,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: '실시간 반응형 미리보기',
-        desc: '입력과 동시에 업데이트되는 DOM 미리보기, 독립 팝아웃 창, 모바일 QR 코드 실기기 테스트를 지원합니다.',
+        desc: '입력과 동시에 업데이트되는 DOM 미리보기, 독립 팝아웃 창, 모바일·태블릿·데스크톱 반응형 해상도 프리셋을 지원합니다.',
       },
       {
         title: 'React 및 Vue 스타터',
@@ -354,7 +354,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: '毫秒级实时动态预览',
-        desc: '随打随看的双向渲染引擎，支持独立弹窗预览以及扫描二维码在真实移动端设备上进行同步调试。',
+        desc: '随打随看的双向渲染引擎，支持独立弹窗预览以及手机、平板与桌面预设视口切换调试。',
       },
       {
         title: 'React 与 Vue 快速模板',
@@ -404,7 +404,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: 'Синхронный Живой Предпросмотр',
-        desc: 'Обновление интерфейса в реальном времени при вводе текста, отдельное окно предпросмотра и тестирование на смартфонах через QR-код.',
+        desc: 'Обновление интерфейса в реальном времени при вводе текста, отдельное окно предпросмотра и режимы смартфона, планшета и ПК.',
       },
       {
         title: 'Шаблоны React и Vue',
@@ -454,7 +454,7 @@ export const HOME_TRANSLATIONS: Record<string, HomeTranslations> = {
       },
       {
         title: 'Pré-Visualização em Tempo Real',
-        desc: 'Renderização do DOM conforme você digita, com suporte a janela destacada e testes móveis em aparelhos reais via QR code.',
+        desc: 'Renderização do DOM conforme você digita, com suporte a janela destacada e resoluções responsivas para celular, tablet e computador.',
       },
       {
         title: 'Modelos React & Vue',

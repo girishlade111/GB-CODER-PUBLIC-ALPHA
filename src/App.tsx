@@ -160,6 +160,7 @@ const CommandPalette = lazyWithRecovery(() => import('./components/CommandPalett
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useAutoSave } from './hooks/useAutoSave';
 import { useSnapshots } from './hooks/useSnapshots';
+import { registerRecoveryGuard } from './utils/chunkRecovery';
 const SessionRecoveryModal = lazyWithRecovery(() => import('./components/SessionRecoveryModal'));
 const SnapshotManagerModal = lazyWithRecovery(() => import('./components/SnapshotManagerModal'));
 import { snapshotService, SnapshotProjectState } from './services/snapshotService';
@@ -592,6 +593,9 @@ function App() {
     projectState: snapshotProjectState,
     intervalMs: 2000,
     enabled: autoSaveEnabled && Boolean(activeProjectId || isVSCodeRoute),
+    // Skip writing a localStorage recovery copy when an IndexedDB project has
+    // no pending unsaved edits; prevents false-positive recovery prompts on reload.
+    shouldSave: () => !activeProjectId || pendingProjectSaveRef.current !== null,
   });
 
   useEffect(() => {
@@ -832,8 +836,29 @@ function App() {
       return { ok: false, projectId: pendingSave.projectId, files: pendingSave.files };
     }
     savedFilesRef.current = snapshot;
+    // Clear the localStorage crash-recovery slot once IndexedDB confirms persistence
+    // so reloading does not show a false-positive "Session Recovered" modal.
+    snapshotService.clearAutoSave();
     return { ok: true, projectId: pendingSave.projectId, files: pendingSave.files };
   }, [activeProjectId]);
+
+  // Register a stale-chunk recovery guard so unsaved Monaco/editor edits are
+  // flushed to IndexedDB before any automatic recovery reload can proceed.
+  useEffect(() => {
+    return registerRecoveryGuard(async () => {
+      if (!activeProjectId && !pendingProjectSaveRef.current) {
+        return { ok: true };
+      }
+      const result = await flushProjectSave();
+      if (result && !result.ok) {
+        return {
+          ok: false,
+          reason: 'pending editor changes could not be saved to IndexedDB',
+        };
+      }
+      return { ok: true };
+    });
+  }, [activeProjectId, flushProjectSave]);
 
   /**
    * Generation counter for project transitions (open / create / import /
@@ -3465,8 +3490,13 @@ function App() {
               onRestore={() => {
                 setFileProject(sessionRecoveryData.project);
                 setFullStackProject(sessionRecoveryData.project);
+                snapshotService.clearAutoSave();
                 setSessionRecoveryData(null);
                 toast.success('Session restored');
+              }}
+              onDismiss={() => {
+                // Safe dismissal: close the modal without deleting saved recovery data.
+                setSessionRecoveryData(null);
               }}
               onStartFresh={() => {
                 const backedUp = snapshotService.backupAutoSave();

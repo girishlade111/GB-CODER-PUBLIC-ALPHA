@@ -249,14 +249,30 @@ const isOriginReachable = async (): Promise<boolean> => {
   }
 };
 
-const purgeAndReload = async (): Promise<{ reloaded: boolean; reason?: string }> => {
-  if (!(await isOriginReachable())) {
-    return { reloaded: false, reason: 'You are currently offline.' };
-  }
+type PurgeOutcome = {
+  reloaded: boolean;
+  code?: 'CHUNK_LOAD_BLOCKED_UNSAVED' | 'CHUNK_LOAD_OFFLINE' | 'CHUNK_LOAD_FAILED';
+  reason?: string;
+};
 
+const purgeAndReload = async (): Promise<PurgeOutcome> => {
+  // Always flush/check recovery guards before probing the network or reloading
+  // so unsaved editor buffers are preserved regardless of connectivity state.
   const verdict = await runRecoveryGuards();
   if (!verdict.ok) {
-    return { reloaded: false, reason: verdict.reason };
+    return {
+      reloaded: false,
+      code: 'CHUNK_LOAD_BLOCKED_UNSAVED',
+      reason: verdict.reason,
+    };
+  }
+
+  if (!(await isOriginReachable())) {
+    return {
+      reloaded: false,
+      code: 'CHUNK_LOAD_OFFLINE',
+      reason: 'You are currently offline.',
+    };
   }
 
   try {
@@ -279,8 +295,16 @@ const purgeAndReload = async (): Promise<{ reloaded: boolean; reason?: string }>
     /* ignore */
   }
 
-  window.location.reload();
-  return { reloaded: true };
+  try {
+    window.location.reload();
+    return { reloaded: true };
+  } catch (err) {
+    return {
+      reloaded: false,
+      code: 'CHUNK_LOAD_FAILED',
+      reason: err instanceof Error ? err.message : 'Page reload failed.',
+    };
+  }
 };
 
 /**
@@ -317,12 +341,37 @@ export const loadChunk = async <T>(
 
       if (canRecover()) {
         markRecoveryAttempted();
-        const outcome = await purgeAndReload();
+        let outcome: PurgeOutcome;
+        try {
+          outcome = await purgeAndReload();
+        } catch (err) {
+          outcome = {
+            reloaded: false,
+            code: 'CHUNK_LOAD_FAILED',
+            reason: err instanceof Error ? err.message : 'Recovery failed unexpectedly.',
+          };
+        }
         if (outcome.reloaded) {
           // Reload is in flight; this promise never usefully settles.
           const error = new Error(`${label} is being updated. Reloading…`);
           (error as { code?: string }).code = 'CHUNK_LOAD_RECOVERING';
           throw error;
+        }
+        if (outcome.code === 'CHUNK_LOAD_OFFLINE') {
+          const offline = new Error(
+            `${label} is unavailable offline. Cached offline assets and your saved work were preserved. ` +
+              `Reconnect to the internet and try again.`,
+          );
+          (offline as { code?: string }).code = 'CHUNK_LOAD_OFFLINE';
+          throw offline;
+        }
+        if (outcome.code === 'CHUNK_LOAD_FAILED') {
+          const failed = new Error(
+            `${label} could not be loaded because automatic recovery failed` +
+              `${outcome.reason ? ` (${outcome.reason})` : ''}. Please refresh the page manually.`,
+          );
+          (failed as { code?: string }).code = 'CHUNK_LOAD_FAILED';
+          throw failed;
         }
         // The reload was refused because unsaved work could not be preserved.
         const blocked = new Error(

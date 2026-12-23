@@ -390,6 +390,17 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /^https:\/\/esm\.sh\/.*/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'gbcoder-esm-sh-cache',
+              expiration: {
+                maxEntries: 50,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
+            },
+          },
+          {
             urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/i,
             handler: 'CacheFirst',
             options: {

@@ -42,11 +42,21 @@ export const PGLITE_LICENSE_SPDX = 'Apache-2.0 AND PostgreSQL';
 // ---------------------------------------------------------------------------
 export const DUCKDB_VERSION = '1.32.0';
 export const DUCKDB_CDN_PREFIX = `https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@${DUCKDB_VERSION}/`;
+export const DUCKDB_UNPKG_PREFIX = `https://unpkg.com/@duckdb/duckdb-wasm@${DUCKDB_VERSION}/`;
 export const DUCKDB_ESM_URL = `${DUCKDB_CDN_PREFIX}+esm`;
+export const DUCKDB_ESM_FALLBACK_URLS: readonly string[] = [
+  `https://esm.sh/@duckdb/duckdb-wasm@${DUCKDB_VERSION}`,
+];
 export const DUCKDB_WASM_URL = `${DUCKDB_CDN_PREFIX}dist/duckdb-eh.wasm`;
+export const DUCKDB_WASM_FALLBACK_URLS: readonly string[] = [
+  `${DUCKDB_UNPKG_PREFIX}dist/duckdb-eh.wasm`,
+];
 export const DUCKDB_WASM_BYTES = 34_242_586;
 export const DUCKDB_WASM_SHA256 = '4c221bfa59c11f24dbd750e70c90b9252eca6eec5633936e6a2ec766e55fd879';
 export const DUCKDB_WORKER_URL = `${DUCKDB_CDN_PREFIX}dist/duckdb-browser-eh.worker.js`;
+export const DUCKDB_WORKER_FALLBACK_URLS: readonly string[] = [
+  `${DUCKDB_UNPKG_PREFIX}dist/duckdb-browser-eh.worker.js`,
+];
 export const DUCKDB_WORKER_BYTES = 772_759;
 export const DUCKDB_WORKER_SHA256 = 'f8ab72b6b90b3ad83077d47426d4a99d5d9a4c7e07cba1a2be37d655adc7c1ab';
 export const DUCKDB_LICENSE_SPDX = 'MIT';

@@ -6,6 +6,8 @@ interface UseAutoSaveProps {
   projectState: SnapshotProjectState | null;
   intervalMs?: number; // E.g. 2000 for 2 seconds
   enabled?: boolean;
+  /** Optional predicate to skip writing a recovery slot when primary storage is already clean. */
+  shouldSave?: () => boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export const useAutoSave = ({
   projectState,
   intervalMs = 2000,
   enabled = true,
+  shouldSave,
 }: UseAutoSaveProps) => {
   const [lastSaveTime, setLastSaveTime] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -40,6 +43,7 @@ export const useAutoSave = ({
 
   const performAutoSave = useCallback((): boolean => {
     if (!enabled || !projectState) return false;
+    if (shouldSave && !shouldSave()) return true;
 
     const currentHash = createContentHash(projectState);
 
@@ -82,7 +86,7 @@ export const useAutoSave = ({
     } finally {
       setIsSaving(false);
     }
-  }, [enabled, projectState]);
+  }, [enabled, projectState, shouldSave]);
 
   // Handle continuous auto-save on inactivity (debounce)
   useEffect(() => {

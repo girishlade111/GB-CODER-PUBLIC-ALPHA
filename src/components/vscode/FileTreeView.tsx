@@ -277,6 +277,7 @@ const TreeRow: React.FC<RowProps> = ({
           <input
             ref={renameInputRef}
             type="text"
+            aria-label={node.isDirectory ? `Rename folder ${node.name}` : `Rename file ${node.name}`}
             value={renameVal}
             onChange={(e) => setRenameVal(e.target.value)}
             onKeyDown={handleRenameKeyDown}
@@ -398,6 +399,7 @@ const InlineDraftInput: React.FC<InlineDraftInputProps> = ({
       <input
         ref={inputRef}
         type="text"
+        aria-label={type === 'folder' ? 'New folder name' : 'New file name'}
         value={val}
         placeholder={type === 'folder' ? 'folder name' : 'file.ext'}
         onChange={(e) => setVal(e.target.value)}

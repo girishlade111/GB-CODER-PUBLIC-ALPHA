@@ -103,4 +103,47 @@ describe('COOP / COEP Security Header Invariants (Section 21)', () => {
     assert.equal(res.headers['cross-origin-opener-policy'], 'same-origin');
     assert.equal(res.headers['cross-origin-embedder-policy'], 'require-corp');
   });
+
+  test('08. vercel.json defines baseline CSP and nosniff for /(.*) and /api/(.*)', () => {
+    const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
+    const rules = config.headers ?? [];
+    const rootRule = rules.find((r) => r.source === '/(.*)');
+    const apiRule = rules.find((r) => r.source === '/api/(.*)');
+    assert.ok(rootRule, 'Missing /(.*) baseline header rule in vercel.json');
+    assert.ok(apiRule, 'Missing /api/(.*) header rule in vercel.json');
+    assert.ok(
+      rootRule.headers.some((h) => h.key === 'X-Content-Type-Options' && h.value === 'nosniff'),
+      'Missing nosniff on /(.*)',
+    );
+    assert.ok(
+      rootRule.headers.some((h) => h.key === 'Content-Security-Policy' && !h.value.includes('unsafe-eval')),
+      'Marketing /(.*) CSP must exist without unsafe-eval',
+    );
+    assert.ok(
+      !rootRule.headers.some((h) => h.key === 'Cross-Origin-Embedder-Policy'),
+      'Marketing /(.*) must not force COEP',
+    );
+    assert.ok(
+      apiRule.headers.some((h) => h.key === 'X-Content-Type-Options' && h.value === 'nosniff'),
+      'Missing nosniff on /api/(.*)',
+    );
+    assert.ok(
+      apiRule.headers.some((h) => h.key === 'Content-Security-Policy' && h.value.includes("default-src 'none'")),
+      'API /api/(.*) CSP must default-src none',
+    );
+  });
+
+  test('09. Served response on / delivers CSP and nosniff without COEP', async () => {
+    const res = await fetchHeaders('/');
+    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.ok(res.headers['content-security-policy'], 'Missing CSP on /');
+    assert.ok(!res.headers['content-security-policy'].includes('unsafe-eval'));
+    assert.equal(res.headers['cross-origin-embedder-policy'], undefined);
+  });
+
+  test('10. Served response on /api/health delivers strict CSP and nosniff', async () => {
+    const res = await fetchHeaders('/api/health');
+    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.match(res.headers['content-security-policy'] || '', /default-src 'none'/);
+  });
 });

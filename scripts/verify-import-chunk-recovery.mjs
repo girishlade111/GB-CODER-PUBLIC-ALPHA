@@ -203,6 +203,44 @@ describe('A. chunk-load error recovery', () => {
       unregister();
     }
   });
+
+  test('05d: passing guards + unreachable origin reports CHUNK_LOAD_OFFLINE and preserves runtime caches', async () => {
+    globalThis.sessionStorage.removeItem('gbcoder_chunk_recovery_at');
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => {
+      throw new TypeError('NetworkError when attempting to fetch resource.');
+    };
+    let guardRan = false;
+    const unregister = mod.registerRecoveryGuard(() => {
+      guardRan = true;
+      return { ok: true };
+    });
+    try {
+      await assert.rejects(
+        () =>
+          mod.loadChunk(async () => {
+            throw new TypeError('Failed to fetch dynamically imported module: /app/assets/stale.js');
+          }, 'The test engine'),
+        (err) => {
+          assert.equal(err.code, 'CHUNK_LOAD_OFFLINE');
+          assert.match(err.message, /offline/i);
+          return true;
+        },
+      );
+      assert.equal(guardRan, true, 'recovery guard must run before the offline probe');
+      // Shell caches are evicted on reload; runtime asset & CDN caches must be preserved.
+      assert.equal(mod.isGBCoderStaleShellCache('workbox-precache-v2-https://gbcoder.app/app/'), true);
+      assert.equal(mod.isGBCoderStaleShellCache('gbcoder-app-chunks-cache'), true);
+      assert.equal(mod.isGBCoderStaleShellCache('gb-coder-runtime-assets-v1'), false);
+      assert.equal(mod.isGBCoderStaleShellCache('gbcoder-cdn-jsdelivr-cache'), false);
+      assert.equal(mod.isGBCoderStaleShellCache('gbcoder-unpkg-cache'), false);
+      assert.equal(mod.isGBCoderStaleShellCache('gbcoder-esm-sh-cache'), false);
+      assert.equal(mod.isGBCoderStaleShellCache('marketing-site-v3'), false);
+    } finally {
+      unregister();
+      globalThis.fetch = origFetch;
+    }
+  });
 });
 
 describe('B. universal repository import', () => {

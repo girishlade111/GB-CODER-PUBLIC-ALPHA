@@ -10,16 +10,19 @@ import {
   type DatabaseSchemaInfo,
   type DatabaseTableInfo,
 } from '../contracts';
+import { fetchVerifiedBinaryAsset, importEsmWithFallback } from '../assetLoader';
 import {
   classifySqlStatement,
-  computeSha256Hex,
+  DUCKDB_ESM_FALLBACK_URLS,
   DUCKDB_ESM_URL,
   DUCKDB_LICENSE_SPDX,
   DUCKDB_VERSION,
   DUCKDB_WASM_BYTES,
+  DUCKDB_WASM_FALLBACK_URLS,
   DUCKDB_WASM_SHA256,
   DUCKDB_WASM_URL,
   DUCKDB_WORKER_BYTES,
+  DUCKDB_WORKER_FALLBACK_URLS,
   DUCKDB_WORKER_SHA256,
   DUCKDB_WORKER_URL,
   escapeSqlLiteral,
@@ -127,58 +130,57 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
   public async open(options: DatabaseOpenOptions): Promise<DatabasePersistenceStatus> {
     this.databaseId = options.databaseId;
     this.databaseName = options.databaseName;
-    options.onProgress?.(`Downloading & verifying DuckDB-WASM ${DUCKDB_VERSION}...`);
+    options.onProgress?.(`Loading & verifying DuckDB-WASM ${DUCKDB_VERSION}...`);
 
-    const [mod, wasmResp, workerResp] = await Promise.all([
-      import(/* @vite-ignore */ DUCKDB_ESM_URL) as Promise<DuckDbModule>,
-      fetch(DUCKDB_WASM_URL),
-      fetch(DUCKDB_WORKER_URL),
+    const [esmResult, wasmAsset, workerAsset] = await Promise.all([
+      importEsmWithFallback<DuckDbModule>({
+        engineId: this.id,
+        label: `DuckDB-WASM ${DUCKDB_VERSION}`,
+        urls: [DUCKDB_ESM_URL, ...DUCKDB_ESM_FALLBACK_URLS],
+        onProgress: options.onProgress,
+      }),
+      fetchVerifiedBinaryAsset({
+        engineId: this.id,
+        runtimeId: 'duckdb-wasm',
+        version: DUCKDB_VERSION,
+        label: 'duckdb-eh.wasm',
+        urls: [DUCKDB_WASM_URL, ...DUCKDB_WASM_FALLBACK_URLS],
+        expectedBytes: DUCKDB_WASM_BYTES,
+        expectedSha256: DUCKDB_WASM_SHA256,
+        contentType: 'application/wasm',
+        onProgress: options.onProgress,
+      }),
+      fetchVerifiedBinaryAsset({
+        engineId: this.id,
+        runtimeId: 'duckdb-wasm',
+        version: DUCKDB_VERSION,
+        label: 'duckdb-browser-eh.worker.js',
+        urls: [DUCKDB_WORKER_URL, ...DUCKDB_WORKER_FALLBACK_URLS],
+        expectedBytes: DUCKDB_WORKER_BYTES,
+        expectedSha256: DUCKDB_WORKER_SHA256,
+        contentType: 'application/javascript',
+        onProgress: options.onProgress,
+      }),
     ]);
-    if (!wasmResp.ok) {
-      throw new DatabaseError(`Failed to fetch duckdb-eh.wasm: HTTP ${wasmResp.status}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-      });
-    }
-    if (!workerResp.ok) {
-      throw new DatabaseError(`Failed to fetch duckdb worker: HTTP ${workerResp.status}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-      });
-    }
-    const [wasmBuf, workerBuf] = await Promise.all([wasmResp.arrayBuffer(), workerResp.arrayBuffer()]);
-    if (wasmBuf.byteLength !== DUCKDB_WASM_BYTES) {
-      throw new DatabaseError(
-        `duckdb-eh.wasm byte length mismatch: expected ${DUCKDB_WASM_BYTES}, got ${wasmBuf.byteLength}`,
-        'DB_ASSET_INTEGRITY_FAILED',
-        { engineId: this.id, recoverable: false },
-      );
-    }
-    if (workerBuf.byteLength !== DUCKDB_WORKER_BYTES) {
-      throw new DatabaseError(
-        `duckdb worker byte length mismatch: expected ${DUCKDB_WORKER_BYTES}, got ${workerBuf.byteLength}`,
-        'DB_ASSET_INTEGRITY_FAILED',
-        { engineId: this.id, recoverable: false },
-      );
-    }
-    const [wasmSha, workerSha] = await Promise.all([
-      computeSha256Hex(new Uint8Array(wasmBuf)),
-      computeSha256Hex(new Uint8Array(workerBuf)),
-    ]);
-    if (wasmSha !== DUCKDB_WASM_SHA256) {
-      throw new DatabaseError(`duckdb-eh.wasm SHA-256 mismatch: ${wasmSha}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-        recoverable: false,
-      });
-    }
-    if (workerSha !== DUCKDB_WORKER_SHA256) {
-      throw new DatabaseError(`duckdb worker SHA-256 mismatch: ${workerSha}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-        recoverable: false,
-      });
+
+    const mod = esmResult.mod;
+    const wasmBuf = wasmAsset.bytes;
+    const workerBuf = workerAsset.bytes;
+
+    if (wasmAsset.fromCache && workerAsset.fromCache) {
+      options.onLog?.('info', `DuckDB-WASM ${DUCKDB_VERSION} loaded from verified offline runtime cache.`);
+    } else {
+      const wasmHost = (() => {
+        try { return new URL(wasmAsset.sourceUrl).host; } catch { return wasmAsset.sourceUrl; }
+      })();
+      if (wasmAsset.sourceUrl !== DUCKDB_WASM_URL || workerAsset.sourceUrl !== DUCKDB_WORKER_URL || esmResult.sourceUrl !== DUCKDB_ESM_URL) {
+        options.onLog?.('warn', `DuckDB-WASM ${DUCKDB_VERSION} recovered via fallback CDN mirror (${wasmHost}).`);
+      }
     }
 
     await this.close();
-    this.workerBlobUrl = URL.createObjectURL(new Blob([workerBuf], { type: 'application/javascript' }));
-    this.wasmBlobUrl = URL.createObjectURL(new Blob([wasmBuf], { type: 'application/wasm' }));
+    this.workerBlobUrl = URL.createObjectURL(new Blob([workerBuf as BlobPart], { type: 'application/javascript' }));
+    this.wasmBlobUrl = URL.createObjectURL(new Blob([wasmBuf as BlobPart], { type: 'application/wasm' }));
     this.worker = new Worker(this.workerBlobUrl);
     this.db = new mod.AsyncDuckDB(new mod.VoidLogger(), this.worker);
     options.onProgress?.('Instantiating DuckDB-WASM worker...');

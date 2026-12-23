@@ -179,6 +179,7 @@ export type DatabaseErrorCode =
   | 'DB_CORRUPT_BACKUP'
   | 'DB_UNSUPPORTED_OPERATION'
   | 'DB_ASSET_INTEGRITY_FAILED'
+  | 'DB_ASSET_FETCH_FAILED'
   | 'DB_POLICY_BLOCKED';
 
 export class DatabaseError extends Error {

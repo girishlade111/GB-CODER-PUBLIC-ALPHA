@@ -157,8 +157,9 @@ export const WorkbenchSettingsModal: React.FC<WorkbenchSettingsModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Font Size */}
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-[var(--vscode-tab-inactiveForeground)]">Font Size (px)</label>
+                <label htmlFor="wb-setting-font-size" className="text-[11px] font-medium text-[var(--vscode-tab-inactiveForeground)]">Font Size (px)</label>
                 <input
+                  id="wb-setting-font-size"
                   type="number"
                   min={10}
                   max={24}
@@ -170,8 +171,9 @@ export const WorkbenchSettingsModal: React.FC<WorkbenchSettingsModalProps> = ({
 
               {/* Line Height */}
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-[var(--vscode-tab-inactiveForeground)]">Line Height (px)</label>
+                <label htmlFor="wb-setting-line-height" className="text-[11px] font-medium text-[var(--vscode-tab-inactiveForeground)]">Line Height (px)</label>
                 <input
+                  id="wb-setting-line-height"
                   type="number"
                   min={16}
                   max={36}
@@ -199,8 +201,9 @@ export const WorkbenchSettingsModal: React.FC<WorkbenchSettingsModalProps> = ({
 
               {/* Terminal Font Size */}
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-[var(--vscode-tab-inactiveForeground)]">Terminal Font Size</label>
+                <label htmlFor="wb-setting-terminal-font-size" className="text-[11px] font-medium text-[var(--vscode-tab-inactiveForeground)]">Terminal Font Size</label>
                 <input
+                  id="wb-setting-terminal-font-size"
                   type="number"
                   min={10}
                   max={22}
@@ -213,10 +216,11 @@ export const WorkbenchSettingsModal: React.FC<WorkbenchSettingsModalProps> = ({
               {/* Word Wrap */}
               <div className="flex items-center justify-between col-span-1 sm:col-span-2 rounded-[4px] border border-[var(--vscode-input-border)] bg-[var(--vscode-editor-background)] px-3 py-2">
                 <div>
-                  <div className="font-medium text-[var(--vscode-editor-foreground)]">Word Wrap</div>
+                  <label htmlFor="wb-setting-word-wrap" className="font-medium text-[var(--vscode-editor-foreground)] cursor-pointer">Word Wrap</label>
                   <div className="text-[10px] text-[var(--vscode-tab-inactiveForeground)]">Wrap long code lines in editor</div>
                 </div>
                 <input
+                  id="wb-setting-word-wrap"
                   type="checkbox"
                   checked={settings.wordWrap}
                   onChange={(e) => onUpdateSettings({ wordWrap: e.target.checked })}
@@ -227,10 +231,11 @@ export const WorkbenchSettingsModal: React.FC<WorkbenchSettingsModalProps> = ({
               {/* Minimap */}
               <div className="flex items-center justify-between col-span-1 sm:col-span-2 rounded-[4px] border border-[var(--vscode-input-border)] bg-[var(--vscode-editor-background)] px-3 py-2">
                 <div>
-                  <div className="font-medium text-[var(--vscode-editor-foreground)]">Editor Minimap</div>
+                  <label htmlFor="wb-setting-minimap" className="font-medium text-[var(--vscode-editor-foreground)] cursor-pointer">Editor Minimap</label>
                   <div className="text-[10px] text-[var(--vscode-tab-inactiveForeground)]">Show code overview scroll preview on right side</div>
                 </div>
                 <input
+                  id="wb-setting-minimap"
                   type="checkbox"
                   checked={settings.minimap}
                   onChange={(e) => onUpdateSettings({ minimap: e.target.checked })}
