@@ -358,11 +358,12 @@ async function main() {
       const srcFolder = page.locator('[data-testid="tree-folder"][data-path="src"]').first();
       if (await srcFolder.isVisible().catch(() => false)) {
         await srcFolder.click();
-        await page.waitForTimeout(200);
+        await testFileRow.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
       }
     }
     if (await testFileRow.isVisible().catch(() => false)) {
       await testFileRow.click();
+      await page.waitForSelector(`[data-testid="vscode-tab"][data-path="${testFile}"][aria-selected="true"]`, { timeout: 5000 }).catch(() => {});
     }
 
     await page.waitForSelector('[data-testid="vscode-tab"]', { timeout: 5000 });
@@ -379,7 +380,10 @@ async function main() {
 
     // [SCENARIO 19, 20 & 21] Edit Document, Switch Layout Presets & Verify Dirty Preservation
     console.log('\n[Scenario 19, 20 & 21] Editing document and verifying survival across layout presets...');
-    await page.locator('.monaco-editor .view-lines').first().click();
+    await page.locator('[data-testid="vscode-pane-single"], [data-testid="vscode-pane-primary"]').first().locator('.monaco-editor .view-lines').first().click().catch(async () => {
+      await page.locator('.monaco-editor .view-lines').first().click();
+    });
+    await page.waitForTimeout(150);
     await page.keyboard.press('PageDown');
     await page.keyboard.type('\n// WORKBENCH_DIRTY_CHANGES', { delay: 10 });
 
