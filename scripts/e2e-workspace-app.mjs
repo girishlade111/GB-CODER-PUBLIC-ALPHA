@@ -177,13 +177,12 @@ async function readStore(page) {
 }
 
 async function ensureExplorerOpen(page) {
-  const tree = page.locator('[data-testid="vscode-file-tree"]');
-  if (await tree.isVisible().catch(() => false)) return;
   const explorerBtn = page.locator('[data-testid="activity-bar-explorer"]');
-  if (await explorerBtn.isVisible({ timeout: 10000 }).catch(() => false)) {
-    await explorerBtn.click();
-  }
-  await tree.waitFor({ timeout: 60000 });
+  const tree = page.locator('[data-testid="vscode-file-tree"]');
+  await explorerBtn.waitFor({ state: 'visible', timeout: 60000 });
+  if (await tree.isVisible().catch(() => false)) return;
+  await explorerBtn.click();
+  await tree.waitFor({ state: 'visible', timeout: 60000 });
 }
 
 async function focusFirstMonaco(page) {
