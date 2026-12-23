@@ -250,7 +250,7 @@ export default function App() {
 
     const startRuntime = async () => {
       const startBtn = page
-        .locator('[data-testid="terminal-start-runtime-btn"], button:has-text("Start Dev Server"), button:has-text("Install & Start"), button:has-text("Start WebContainer")')
+        .locator('[data-testid="loader-start-server-btn"], [data-testid="terminal-start-runtime-btn"], button:has-text("Start Dev Server"), button:has-text("Install & Start"), button:has-text("Start WebContainer")')
         .first();
       if (await startBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
         await startBtn.click();
@@ -260,6 +260,24 @@ export default function App() {
         .first();
       if (await trustBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
         await trustBtn.click();
+      }
+      // If clicking Start WebContainer only booted runtime_ready without launching a server,
+      // trigger the preview loader's Start Dev Server button explicitly.
+      await page.waitForFunction(
+        () => {
+          const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+          const s = svc?.getState?.();
+          return Boolean(s?.serverUrl) || s?.lifecycleState === 'ready';
+        },
+        undefined,
+        { timeout: 90000 },
+      );
+      const serverAlreadyUp = await page.evaluate(() => Boolean(window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.()?.serverUrl));
+      if (!serverAlreadyUp) {
+        const devServerBtn = page.locator('[data-testid="loader-start-server-btn"]').first();
+        if (await devServerBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+          await devServerBtn.click();
+        }
       }
     };
 
