@@ -1,699 +1,699 @@
 {
-  "generatedAt": "2026-12-23T06:56:41.689Z",
-  "total": 133,
+  "generatedAt": "2026-12-23T12:33:03.732Z",
+  "total": 142,
   "cases": [
     {
       "id": "TC-UNIT-001",
       "suite": "existing-unit",
       "target": "scripts/audit-run-tests.mjs",
       "status": "PASS",
-      "durationMs": 8327
+      "durationMs": 5706
     },
     {
       "id": "TC-UNIT-002",
       "suite": "existing-unit",
       "target": "scripts/audit-api-byok-security.mjs",
       "status": "PASS",
-      "durationMs": 636
+      "durationMs": 442
     },
     {
       "id": "TC-UNIT-003",
       "suite": "existing-unit",
       "target": "scripts/audit-sandbox-command-security.mjs",
       "status": "PASS",
-      "durationMs": 216
+      "durationMs": 112
     },
     {
       "id": "TC-UNIT-004",
       "suite": "existing-unit",
       "target": "scripts/audit-package-manager-args.mjs",
       "status": "PASS",
-      "durationMs": 2184
+      "durationMs": 668
     },
     {
       "id": "TC-UNIT-005",
       "suite": "existing-unit",
       "target": "scripts/audit-autosave-concurrency.mjs",
       "status": "PASS",
-      "durationMs": 1806
+      "durationMs": 658
     },
     {
       "id": "TC-UNIT-006",
       "suite": "existing-unit",
       "target": "scripts/audit-headers.mjs",
       "status": "PASS",
-      "durationMs": 540
+      "durationMs": 371
     },
     {
       "id": "TC-UNIT-007",
       "suite": "existing-unit",
       "target": "scripts/audit-pwa-migration.mjs",
       "status": "PASS",
-      "durationMs": 144
+      "durationMs": 85
     },
     {
       "id": "TC-UNIT-008",
       "suite": "existing-unit",
       "target": "scripts/audit-build-output.mjs",
       "status": "PASS",
-      "durationMs": 191
+      "durationMs": 94
     },
     {
       "id": "TC-UNIT-009",
       "suite": "existing-unit",
       "target": "scripts/audit-integration.mjs",
       "status": "PASS",
-      "durationMs": 1695
+      "durationMs": 1302
     },
     {
       "id": "TC-UNIT-010",
       "suite": "existing-unit",
       "target": "scripts/audit-routes.mjs",
       "status": "PASS",
-      "durationMs": 814
+      "durationMs": 550
     },
     {
       "id": "TC-UNIT-011",
       "suite": "existing-unit",
       "target": "scripts/verify-import-chunk-recovery.mjs",
-      "status": "FAIL",
-      "durationMs": 9552
+      "status": "PASS",
+      "durationMs": 8995
     },
     {
       "id": "TC-UNIT-012",
       "suite": "existing-unit",
       "target": "scripts/backup-restore-tests.mjs",
       "status": "PASS",
-      "durationMs": 8838
+      "durationMs": 9644
     },
     {
       "id": "TC-UNIT-013",
       "suite": "existing-unit",
       "target": "scripts/editor-persistence-tests.mjs",
       "status": "PASS",
-      "durationMs": 13680
+      "durationMs": 18897
     },
     {
       "id": "TC-UNIT-014",
       "suite": "existing-unit",
       "target": "scripts/workspace-reliability-tests.mjs",
       "status": "PASS",
-      "durationMs": 7061
+      "durationMs": 7577
     },
     {
       "id": "TC-UNIT-015",
       "suite": "existing-unit",
       "target": "scripts/workspace-coordination-tests.mjs",
       "status": "PASS",
-      "durationMs": 2818
+      "durationMs": 2305
     },
     {
       "id": "TC-UNIT-016",
       "suite": "existing-unit",
       "target": "scripts/project-file-integrity-tests.mjs",
       "status": "PASS",
-      "durationMs": 4417
+      "durationMs": 2335
     },
     {
       "id": "TC-UNIT-017",
       "suite": "existing-unit",
       "target": "scripts/framework-detection-template-tests.mjs",
       "status": "PASS",
-      "durationMs": 3574
+      "durationMs": 4494
     },
     {
       "id": "TC-UNIT-018",
       "suite": "existing-unit",
       "target": "scripts/nextjs-runtime-tests.mjs",
       "status": "PASS",
-      "durationMs": 2958
+      "durationMs": 6699
     },
     {
       "id": "TC-UNIT-019",
       "suite": "existing-unit",
       "target": "scripts/astro-angular-runtime-tests.mjs",
       "status": "PASS",
-      "durationMs": 3309
+      "durationMs": 4033
     },
     {
       "id": "TC-UNIT-020",
       "suite": "existing-unit",
       "target": "scripts/webcontainer-regression-tests.mjs",
       "status": "PASS",
-      "durationMs": 1025
+      "durationMs": 1537
     },
     {
       "id": "TC-UNIT-021",
       "suite": "existing-unit",
       "target": "scripts/webcontainer-lifecycle-hardening-tests.mjs",
-      "status": "FAIL",
-      "durationMs": 1199
+      "status": "PASS",
+      "durationMs": 1578
     },
     {
       "id": "TC-UNIT-022",
       "suite": "existing-unit",
       "target": "scripts/webcontainer-terminal-package-hardening-tests.mjs",
       "status": "PASS",
-      "durationMs": 1869
+      "durationMs": 1584
     },
     {
       "id": "TC-UNIT-023",
       "suite": "existing-unit",
       "target": "scripts/runtime-status-tests.mjs",
       "status": "PASS",
-      "durationMs": 1393
+      "durationMs": 1513
     },
     {
       "id": "TC-UNIT-024",
       "suite": "existing-unit",
       "target": "scripts/reload-recovery-tests.mjs",
       "status": "PASS",
-      "durationMs": 2386
+      "durationMs": 2698
     },
     {
       "id": "TC-UNIT-025",
       "suite": "existing-unit",
       "target": "scripts/preview-refresh-tests.mjs",
       "status": "PASS",
-      "durationMs": 1855
+      "durationMs": 1842
     },
     {
       "id": "TC-UNIT-026",
       "suite": "existing-unit",
       "target": "scripts/open-in-new-tab-tests.mjs",
       "status": "PASS",
-      "durationMs": 160
+      "durationMs": 120
     },
     {
       "id": "TC-UNIT-027",
       "suite": "existing-unit",
       "target": "scripts/coep-resource-tests.mjs",
       "status": "PASS",
-      "durationMs": 5161
+      "durationMs": 4818
     },
     {
       "id": "TC-UNIT-028",
       "suite": "existing-unit",
       "target": "scripts/local-git-tests.mjs",
       "status": "PASS",
-      "durationMs": 1803
+      "durationMs": 1422
     },
     {
       "id": "TC-UNIT-029",
       "suite": "existing-unit",
       "target": "scripts/git-remote-tests.mjs",
       "status": "PASS",
-      "durationMs": 1237
+      "durationMs": 1139
     },
     {
       "id": "TC-UNIT-030",
       "suite": "existing-unit",
       "target": "scripts/phase07-collections-tests.mjs",
       "status": "PASS",
-      "durationMs": 1733
+      "durationMs": 808
     },
     {
       "id": "TC-UNIT-031",
       "suite": "existing-unit",
       "target": "scripts/phase08-runtime-stabilization-tests.mjs",
       "status": "PASS",
-      "durationMs": 8216
+      "durationMs": 7453
     },
     {
       "id": "TC-UNIT-032",
       "suite": "existing-unit",
       "target": "scripts/phase09-public-github-import-tests.mjs",
       "status": "PASS",
-      "durationMs": 901
+      "durationMs": 1811
     },
     {
       "id": "TC-UNIT-033",
       "suite": "existing-unit",
       "target": "scripts/phase10-direct-github-routes-tests.mjs",
       "status": "PASS",
-      "durationMs": 5196
+      "durationMs": 4972
     },
     {
       "id": "TC-UNIT-034",
       "suite": "existing-unit",
       "target": "scripts/phase11-authenticated-github-tests.mjs",
       "status": "PASS",
-      "durationMs": 1778
+      "durationMs": 2276
     },
     {
       "id": "TC-UNIT-035",
       "suite": "existing-unit",
       "target": "scripts/phase12-unified-template-registry-tests.mjs",
       "status": "PASS",
-      "durationMs": 1452
+      "durationMs": 1959
     },
     {
       "id": "TC-UNIT-036",
       "suite": "existing-unit",
       "target": "scripts/phase13-external-templates-tests.mjs",
       "status": "PASS",
-      "durationMs": 4042
+      "durationMs": 3789
     },
     {
       "id": "TC-UNIT-037",
       "suite": "existing-unit",
       "target": "scripts/phase14-backend-templates-tests.mjs",
       "status": "PASS",
-      "durationMs": 7554
+      "durationMs": 8664
     },
     {
       "id": "TC-UNIT-038",
       "suite": "existing-unit",
       "target": "scripts/phase15-fullstack-templates-tests.mjs",
       "status": "PASS",
-      "durationMs": 7753
+      "durationMs": 5215
     },
     {
       "id": "TC-UNIT-039",
       "suite": "existing-unit",
       "target": "scripts/phase16-docs-blogs-slides-tests.mjs",
       "status": "PASS",
-      "durationMs": 5827
+      "durationMs": 7503
     },
     {
       "id": "TC-UNIT-040",
       "suite": "existing-unit",
       "target": "scripts/phase17-creative-templates-tests.mjs",
       "status": "PASS",
-      "durationMs": 7167
+      "durationMs": 6048
     },
     {
       "id": "TC-UNIT-041",
       "suite": "existing-unit",
       "target": "scripts/phase18-mobile-vr-tests.mjs",
       "status": "PASS",
-      "durationMs": 7115
+      "durationMs": 9909
     },
     {
       "id": "TC-UNIT-042",
       "suite": "existing-unit",
       "target": "scripts/phase19-native-languages-tests.mjs",
       "status": "PASS",
-      "durationMs": 3635
+      "durationMs": 3849
     },
     {
       "id": "TC-UNIT-043",
       "suite": "existing-unit",
       "target": "scripts/phase20-stabilization-tests.mjs",
       "status": "PASS",
-      "durationMs": 2210
+      "durationMs": 2037
     },
     {
       "id": "TC-UNIT-044",
       "suite": "existing-unit",
       "target": "scripts/phase21-security-perf-tests.mjs",
       "status": "PASS",
-      "durationMs": 2205
+      "durationMs": 1975
     },
     {
       "id": "TC-UNIT-045",
       "suite": "existing-unit",
       "target": "scripts/phase22-release-verification-tests.mjs",
       "status": "PASS",
-      "durationMs": 848
+      "durationMs": 1180
     },
     {
       "id": "TC-UNIT-046",
       "suite": "existing-unit",
       "target": "scripts/phase1h-security-acceptance-tests.mjs",
       "status": "PASS",
-      "durationMs": 1400
+      "durationMs": 1253
     },
     {
       "id": "TC-UNIT-047",
       "suite": "existing-unit",
       "target": "scripts/phase1h1-security-tests.mjs",
       "status": "PASS",
-      "durationMs": 934
+      "durationMs": 752
     },
     {
       "id": "TC-UNIT-048",
       "suite": "existing-unit",
       "target": "scripts/phase5-auth-unit-tests.mjs",
       "status": "PASS",
-      "durationMs": 432
+      "durationMs": 281
     },
     {
       "id": "TC-UNIT-049",
       "suite": "existing-unit",
       "target": "scripts/phase5-security-hardening-tests.mjs",
       "status": "PASS",
-      "durationMs": 141
+      "durationMs": 111
     },
     {
       "id": "TC-UNIT-050",
       "suite": "existing-unit",
       "target": "scripts/auth-tests.mjs",
       "status": "PASS",
-      "durationMs": 1112
+      "durationMs": 931
     },
     {
       "id": "TC-UNIT-051",
       "suite": "existing-unit",
       "target": "scripts/verify-byok-provider-system.mjs",
       "status": "PASS",
-      "durationMs": 433
+      "durationMs": 366
     },
     {
       "id": "TC-UNIT-052",
       "suite": "existing-unit",
       "target": "scripts/verify-byok-security-gate.mjs",
       "status": "PASS",
-      "durationMs": 448
+      "durationMs": 312
     },
     {
       "id": "TC-UNIT-053",
       "suite": "existing-unit",
       "target": "scripts/verify-phase2-workbench.mjs",
       "status": "PASS",
-      "durationMs": 214
+      "durationMs": 177
     },
     {
       "id": "TC-UNIT-054",
       "suite": "existing-unit",
       "target": "scripts/verify-phase3a-assist.mjs",
       "status": "PASS",
-      "durationMs": 1816
+      "durationMs": 1342
     },
     {
       "id": "TC-UNIT-055",
       "suite": "existing-unit",
       "target": "scripts/verify-phase3b-tools.mjs",
       "status": "PASS",
-      "durationMs": 1446
+      "durationMs": 1565
     },
     {
       "id": "TC-UNIT-056",
       "suite": "existing-unit",
       "target": "scripts/verify-phase3c-agent.mjs",
       "status": "PASS",
-      "durationMs": 6132
+      "durationMs": 5478
     },
     {
       "id": "TC-UNIT-057",
       "suite": "existing-unit",
       "target": "scripts/mr00-browser-only-execution-tests.mjs",
       "status": "PASS",
-      "durationMs": 1087
+      "durationMs": 429
     },
     {
       "id": "TC-UNIT-058",
       "suite": "existing-unit",
       "target": "scripts/mr01-runtime-registry-tests.mjs",
       "status": "PASS",
-      "durationMs": 2046
+      "durationMs": 676
     },
     {
       "id": "TC-UNIT-059",
       "suite": "existing-unit",
       "target": "scripts/mr02-workspace-scanner-tests.mjs",
       "status": "PASS",
-      "durationMs": 1146
+      "durationMs": 604
     },
     {
       "id": "TC-UNIT-060",
       "suite": "existing-unit",
       "target": "scripts/mr03-runtime-resolver-tests.mjs",
       "status": "PASS",
-      "durationMs": 728
+      "durationMs": 386
     },
     {
       "id": "TC-UNIT-061",
       "suite": "existing-unit",
       "target": "scripts/mr04-runtime-supervisor-tests.mjs",
       "status": "PASS",
-      "durationMs": 1023
+      "durationMs": 963
     },
     {
       "id": "TC-UNIT-062",
       "suite": "existing-unit",
       "target": "scripts/mr05-shared-fs-concurrency-tests.mjs",
       "status": "PASS",
-      "durationMs": 668
+      "durationMs": 422
     },
     {
       "id": "TC-UNIT-063",
       "suite": "existing-unit",
       "target": "scripts/mr06-runtime-manager-tests.mjs",
       "status": "PASS",
-      "durationMs": 607
+      "durationMs": 636
     },
     {
       "id": "TC-UNIT-064",
       "suite": "existing-unit",
       "target": "scripts/mr07-js-ts-ecosystem-tests.mjs",
       "status": "PASS",
-      "durationMs": 1307
+      "durationMs": 1060
     },
     {
       "id": "TC-UNIT-065",
       "suite": "existing-unit",
       "target": "scripts/mr08-python-ecosystem-tests.mjs",
       "status": "PASS",
-      "durationMs": 1440
+      "durationMs": 1291
     },
     {
       "id": "TC-UNIT-066",
       "suite": "existing-unit",
       "target": "scripts/mr09-php-wp-ruby-tests.mjs",
       "status": "PASS",
-      "durationMs": 1244
+      "durationMs": 2181
     },
     {
       "id": "TC-UNIT-067",
       "suite": "existing-unit",
       "target": "scripts/mr10-engines-tests.mjs",
       "status": "PASS",
-      "durationMs": 2914
+      "durationMs": 900
     },
     {
       "id": "TC-UNIT-068",
       "suite": "existing-unit",
       "target": "scripts/mr11-database-tests.mjs",
       "status": "PASS",
-      "durationMs": 1063
+      "durationMs": 546
     },
     {
       "id": "TC-UNIT-069",
       "suite": "existing-unit",
       "target": "scripts/mr12-compiler-tests.mjs",
       "status": "PASS",
-      "durationMs": 621
+      "durationMs": 223
     },
     {
       "id": "TC-UNIT-070",
       "suite": "existing-unit",
       "target": "scripts/mr13-orchestration-tests.mjs",
       "status": "PASS",
-      "durationMs": 736
+      "durationMs": 405
     },
     {
       "id": "TC-UNIT-071",
       "suite": "existing-unit",
       "target": "scripts/mr14-certification-tests.mjs",
       "status": "PASS",
-      "durationMs": 3276
+      "durationMs": 1467
     },
     {
       "id": "TC-UNIT-072",
       "suite": "existing-unit",
       "target": "scripts/fx02-dotnet-wasm-tests.mjs",
       "status": "PASS",
-      "durationMs": 2974
+      "durationMs": 914
     },
     {
       "id": "TC-UNIT-073",
       "suite": "existing-unit",
       "target": "scripts/fx03-tests.mjs",
       "status": "PASS",
-      "durationMs": 3682
+      "durationMs": 1324
     },
     {
       "id": "TC-UNIT-074",
       "suite": "existing-unit",
       "target": "scripts/fx04-tests.mjs",
       "status": "PASS",
-      "durationMs": 982
+      "durationMs": 660
     },
     {
       "id": "TC-UNIT-075",
       "suite": "existing-unit",
       "target": "scripts/fx05-tests.mjs",
       "status": "PASS",
-      "durationMs": 652
+      "durationMs": 535
     },
     {
       "id": "TC-UNIT-076",
       "suite": "existing-unit",
       "target": "scripts/fx06-tests.mjs",
-      "status": "TIMEOUT",
-      "durationMs": 60547
+      "status": "PASS",
+      "durationMs": 5054
     },
     {
       "id": "TC-E2E-001",
       "suite": "existing-e2e",
       "target": "scripts/monaco-worker-tests.mjs",
       "status": "PASS",
-      "durationMs": 92472
+      "durationMs": 42366
     },
     {
       "id": "TC-E2E-002",
       "suite": "existing-e2e",
       "target": "scripts/e2e-stale-chunk-recovery.mjs",
       "status": "PASS",
-      "durationMs": 26354
+      "durationMs": 13252
     },
     {
       "id": "TC-E2E-003",
       "suite": "existing-e2e",
       "target": "scripts/e2e-import-trust-gating.mjs",
       "status": "PASS",
-      "durationMs": 26303
+      "durationMs": 13762
     },
     {
       "id": "TC-E2E-004",
       "suite": "existing-e2e",
       "target": "scripts/e2e-empty-repo-import.mjs",
       "status": "PASS",
-      "durationMs": 10663
+      "durationMs": 5261
     },
     {
       "id": "TC-E2E-005",
       "suite": "existing-e2e",
       "target": "scripts/e2e-editor-persistence.mjs",
       "status": "PASS",
-      "durationMs": 17158
+      "durationMs": 10184
     },
     {
       "id": "TC-E2E-006",
       "suite": "existing-e2e",
       "target": "scripts/e2e-backup-restore.mjs",
       "status": "PASS",
-      "durationMs": 12837
+      "durationMs": 8903
     },
     {
       "id": "TC-E2E-007",
       "suite": "existing-e2e",
       "target": "scripts/e2e-workspace-reliability.mjs",
       "status": "PASS",
-      "durationMs": 3537
+      "durationMs": 2386
     },
     {
       "id": "TC-E2E-008",
       "suite": "existing-e2e",
       "target": "scripts/e2e-workspace-app.mjs",
       "status": "TIMEOUT",
-      "durationMs": 240681
+      "durationMs": 240744
     },
     {
       "id": "TC-E2E-009",
       "suite": "existing-e2e",
       "target": "scripts/e2e-phase2-workbench.mjs",
       "status": "FAIL",
-      "durationMs": 21905
+      "durationMs": 13304
     },
     {
       "id": "TC-E2E-010",
       "suite": "existing-e2e",
       "target": "scripts/e2e-phase08-webcontainer-smoke.mjs",
       "status": "FAIL",
-      "durationMs": 12933
+      "durationMs": 144456
     },
     {
       "id": "TC-E2E-011",
       "suite": "existing-e2e",
       "target": "scripts/mr05-browser-concurrency-smoke.mjs",
       "status": "PASS",
-      "durationMs": 106809
+      "durationMs": 45708
     },
     {
       "id": "TC-E2E-012",
       "suite": "existing-e2e",
       "target": "scripts/mr06-browser-ide-smoke.mjs",
       "status": "PASS",
-      "durationMs": 38170
+      "durationMs": 38779
     },
     {
       "id": "TC-E2E-013",
       "suite": "existing-e2e",
       "target": "scripts/mr08-browser-python-smoke.mjs",
       "status": "PASS",
-      "durationMs": 70878
+      "durationMs": 44263
     },
     {
       "id": "TC-E2E-014",
       "suite": "existing-e2e",
       "target": "scripts/mr09-browser-php-wp-ruby-smoke.mjs",
       "status": "PASS",
-      "durationMs": 28014
+      "durationMs": 27783
     },
     {
       "id": "TC-E2E-015",
       "suite": "existing-e2e",
       "target": "scripts/mr10-browser-smoke.mjs",
       "status": "PASS",
-      "durationMs": 12885
+      "durationMs": 16108
     },
     {
       "id": "TC-E2E-016",
       "suite": "existing-e2e",
       "target": "scripts/mr11-browser-db-smoke.mjs",
       "status": "PASS",
-      "durationMs": 12911
+      "durationMs": 15993
     },
     {
       "id": "TC-E2E-017",
       "suite": "existing-e2e",
       "target": "scripts/mr12-browser-compiler-smoke.mjs",
       "status": "PASS",
-      "durationMs": 13084
+      "durationMs": 15700
     },
     {
       "id": "TC-E2E-018",
       "suite": "existing-e2e",
       "target": "scripts/mr13-browser-orchestration-smoke.mjs",
       "status": "PASS",
-      "durationMs": 13016
+      "durationMs": 17397
     },
     {
       "id": "TC-E2E-019",
       "suite": "existing-e2e",
       "target": "scripts/mr15-cross-browser-smoke.mjs",
       "status": "FAIL",
-      "durationMs": 7923
+      "durationMs": 11024
     },
     {
       "id": "TC-E2E-020",
       "suite": "existing-e2e",
       "target": "scripts/fx02-dotnet-browser-smoke.mjs",
       "status": "PASS",
-      "durationMs": 25882
+      "durationMs": 30784
     },
     {
       "id": "TC-E2E-021",
       "suite": "existing-e2e",
       "target": "scripts/fx03-browser-smoke.mjs",
       "status": "PASS",
-      "durationMs": 19968
+      "durationMs": 17082
     },
     {
       "id": "TC-E2E-022",
       "suite": "existing-e2e",
       "target": "scripts/fx04-browser-smoke.mjs",
       "status": "PASS",
-      "durationMs": 36450
+      "durationMs": 30875
     },
     {
       "id": "TC-E2E-023",
       "suite": "existing-e2e",
       "target": "scripts/fx05-browser-smoke.mjs",
       "status": "PASS",
-      "durationMs": 14802
+      "durationMs": 18837
     },
     {
       "id": "TC-CORE-MKT-01",
@@ -777,7 +777,7 @@
       "id": "TC-CORE-A11Y-01",
       "suite": "custom-browser-core",
       "target": "IDE DOM accessibility baseline (labels, landmarks, selects)",
-      "status": "PARTIAL"
+      "status": "PASS"
     },
     {
       "id": "TC-CORE-RSP-01",
@@ -802,91 +802,145 @@
       "suite": "remaining-runtimes",
       "target": "node scripts/mr10-browser-smoke.mjs --engine=micropython",
       "status": "PASS",
-      "durationMs": 49282
+      "durationMs": 36131
     },
     {
       "id": "TC-RT-quickjs",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr10-browser-smoke.mjs --engine=quickjs",
       "status": "PASS",
-      "durationMs": 38139
+      "durationMs": 22963
     },
     {
       "id": "TC-RT-wasmoon",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr10-browser-smoke.mjs --engine=wasmoon",
       "status": "PASS",
-      "durationMs": 36997
+      "durationMs": 22064
     },
     {
       "id": "TC-RT-fengari",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr10-browser-smoke.mjs --engine=fengari",
       "status": "PASS",
-      "durationMs": 44105
+      "durationMs": 21175
     },
     {
       "id": "TC-RT-webr",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr10-browser-smoke.mjs --engine=webr",
       "status": "PASS",
-      "durationMs": 40118
+      "durationMs": 30616
     },
     {
       "id": "TC-RT-swi-prolog",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr10-browser-smoke.mjs --engine=swi-prolog",
       "status": "PASS",
-      "durationMs": 29484
+      "durationMs": 22890
     },
     {
       "id": "TC-RT-pglite",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr11-browser-db-smoke.mjs --engine=pglite",
       "status": "PASS",
-      "durationMs": 44938
+      "durationMs": 33229
     },
     {
       "id": "TC-RT-duckdb",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr11-browser-db-smoke.mjs --engine=duckdb",
-      "status": "FAIL",
-      "durationMs": 74621
+      "status": "PASS",
+      "durationMs": 30793
     },
     {
       "id": "TC-RT-orms",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr11-browser-db-smoke.mjs --engine=orms",
       "status": "PASS",
-      "durationMs": 59030
+      "durationMs": 23269
     },
     {
       "id": "TC-RT-wabt",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr12-browser-compiler-smoke.mjs --toolchain=wabt",
       "status": "PASS",
-      "durationMs": 34917
+      "durationMs": 21419
     },
     {
       "id": "TC-RT-clang",
       "suite": "remaining-runtimes",
       "target": "node scripts/mr12-browser-compiler-smoke.mjs --toolchain=clang",
       "status": "PASS",
-      "durationMs": 41175
+      "durationMs": 35947
     },
     {
       "id": "TC-WC-MR07",
       "suite": "webcontainer-mr07",
       "target": "scripts/mr07-browser-ecosystem-smoke.mjs",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-MR14-FW",
+      "suite": "frameworks-mr14",
+      "target": "scripts/mr14-verify-15-frameworks.mjs",
+      "status": "PARTIAL",
+      "detail": "10/15 verified, 1 native blocker, 2 install fails, 2 60s timeouts"
+    },
+    {
+      "id": "TC-REG-HEADERS",
+      "suite": "final-regression",
+      "target": "Security headers, COOP/COEP, CSP, nosniff, 404 assets & /api/sandbox/execute",
       "status": "PASS",
-      "durationMs": 163000
+      "durationMs": 29
+    },
+    {
+      "id": "TC-REG-MARKETING",
+      "suite": "final-regression",
+      "target": "Marketing / and /features render with 0 CSP violations and no QR preview claims",
+      "status": "PASS",
+      "durationMs": 2192
+    },
+    {
+      "id": "TC-REG-LAZYBOOT",
+      "suite": "final-regression",
+      "target": "Passive /app/ and /app/ide load makes 0 WASM/CDN/WebContainer requests; /mpreview retired",
+      "status": "PASS",
+      "durationMs": 6750
+    },
+    {
+      "id": "TC-REG-AUTOSAVE-OVERLAP",
+      "suite": "final-regression",
+      "target": "BUG-016: Newer edit survives overlapping failed save, retries to IDB, and persists across reload",
+      "status": "PASS",
+      "durationMs": 9925
+    },
+    {
+      "id": "TC-REG-SESSION-MODAL",
+      "suite": "final-regression",
+      "target": "BUG-005: SessionRecoveryModal has dialog semantics and Escape dismisses without discarding data",
+      "status": "PASS",
+      "durationMs": 2219
+    },
+    {
+      "id": "TC-REG-A11Y-RESP",
+      "suite": "final-regression",
+      "target": "BUG-009 & BUG-018: 0 unlabeled inputs, 0 native selects, mobile bottom Activity Bar & no overflow",
+      "status": "PASS",
+      "durationMs": 4602
+    },
+    {
+      "id": "TC-P2-FIX",
+      "suite": "verify-phase2-fixes",
+      "target": "scripts/verify-phase2-fixes.mjs",
+      "status": "PASS"
     },
     {
       "id": "TC-STD-001",
       "suite": "standalone-static-editor",
       "target": "npm --prefix standalone/static-editor test",
       "status": "PASS",
-      "durationMs": 10767
+      "durationMs": 9944
     },
     {
       "id": "TC-GATE-001",
@@ -897,17 +951,23 @@
     {
       "id": "TC-GATE-002",
       "suite": "static-gates",
-      "target": "npm run lint",
+      "target": "npx tsc --noEmit -p tsconfig.node.json",
       "status": "PASS"
     },
     {
       "id": "TC-GATE-003",
       "suite": "static-gates",
-      "target": "npm run verify:deploy",
+      "target": "npm run lint (0 errors, 133 warnings)",
       "status": "PASS"
     },
     {
       "id": "TC-GATE-004",
+      "suite": "static-gates",
+      "target": "npm run verify:deploy",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-GATE-005",
       "suite": "static-gates",
       "target": "npm run verify:bundle",
       "status": "PASS"

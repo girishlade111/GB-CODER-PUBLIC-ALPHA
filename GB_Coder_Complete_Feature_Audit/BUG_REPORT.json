@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T11:20:00.000Z",
+  "generatedAt": "2026-12-23T12:33:03.728Z",
   "severityCounts": {
     "P0": 0,
     "P1": 3,
@@ -16,16 +16,15 @@
       "affected": "api/ai/inline-completion.js",
       "status": "Resolved & Verified",
       "env": "Serverless API",
-      "rootCause": "Verified: line 58 sets const MODEL = \"gemini-1.5-flash\", which Gemini API retired (acknowledged in api/vision-to-code.js:43).",
+      "rootCause": "Updated to env-configurable gemini-3-flash-preview default + retired 1.5-* guard + client model forwarding.",
       "files": [
-        "api/ai/inline-completion.js:58"
+        "api/ai/inline-completion.js",
+        "src/services/inlineCopilotService.ts"
       ],
-      "repro": "Call POST /api/ai/inline-completion with a valid BYOK Gemini API key; upstream receives retired model ID.",
-      "fix": "Update MODEL to a live Gemini Flash model (e.g., gemini-3-flash-preview or env-configurable default) matching api/vision-to-code.js.",
+      "repro": "Mock/unit/security passed; live paid inference not executed.",
+      "fix": "Completed in Phase 1.",
       "complexity": "Small",
-      "phase": "B",
-      "resolvedAt": "2026-12-22",
-      "resolution": "Replaced hardcoded gemini-1.5-flash with configurable DEFAULT_MODEL (GEMINI_INLINE_MODEL || GEMINI_MODEL || gemini-3-flash-preview), safe resolveModel() rejecting retired gemini-1.5-* and malformed IDs, forwarded active Gemini model from inlineCopilotService.ts, and mapped model-not-found errors to actionable 502 responses."
+      "phase": "B"
     },
     {
       "id": "BUG-002",
@@ -35,17 +34,15 @@
       "affected": "GeminiProvider",
       "status": "Resolved & Verified",
       "env": "Browser client",
-      "rootCause": "Verified: src/services/ai/providers/geminiProvider.ts:277 calls getGenerativeModel({ model: \"gemini-1.5-flash\" }); providerCatalog.ts:101,111 and geminiProvider.ts:41,50 list retired models.",
+      "rootCause": "Updated to gemini-3-flash-preview / gemini-3.1-pro-preview; retired 1.5-* removed/guarded.",
       "files": [
         "src/services/ai/providers/geminiProvider.ts",
         "src/services/ai/providerCatalog.ts"
       ],
-      "repro": "Enter a valid Gemini key in BYOK settings and click Test Connection.",
-      "fix": "Replace retired model IDs with live Gemini API models and keep testConnection() aligned with provider default.",
+      "repro": "Unit/mock/security passed; live paid inference not executed.",
+      "fix": "Completed in Phase 1.",
       "complexity": "Small",
-      "phase": "B",
-      "resolvedAt": "2026-12-22",
-      "resolution": "Updated GeminiProvider.defaultModels and BUILT_IN_CATALOG gemini entry to gemini-3-flash-preview (recommended), gemini-3.1-pro-preview, gemini-2.5-flash (legacy), gemini-2.5-pro (legacy); removed retired gemini-1.5-flash/pro and obsolete gemini-2.0-flash-exp; updated testConnection() to use modelId dynamically with fallback and ignore retired stored gemini-1.5-* IDs in providerRegistry.ts."
+      "phase": "B"
     },
     {
       "id": "BUG-003",
@@ -54,18 +51,18 @@
       "category": "Security / Dependencies",
       "affected": "astro -> svgo -> css-select -> domutils <= 4.0.2",
       "status": "Resolved & Verified",
-      "env": "npm audit (2026-12-22)",
-      "rootCause": "Verified: domutils <= 4.0.2 carries 2 high (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) and 4 moderate DoS advisories. Build-time marketing dependency only; zero browser-bundle exposure. Do NOT run npm audit fix --force (downgrades astro to 5.15.9).",
+      "env": "npm audit (2026-12-23)",
+      "rootCause": "Scoped astro.svgo overrides applied; clean npm ci verified (root 828 pkgs, marketing 213 pkgs); 0 vulnerabilities across all 5 workspaces.",
       "files": [
+        "package.json",
         "package-lock.json",
+        "apps/marketing/package.json",
         "apps/marketing/package-lock.json"
       ],
-      "repro": "Run npm audit in repo root and apps/marketing.",
-      "fix": "Track upstream astro/svgo/css-select releases that upgrade domutils > 4.0.2 and apply targeted lockfile overrides only after regression test.",
+      "repro": "npm audit reports 0 vulns in root, root-prod, marketing, standalone, server.",
+      "fix": "Completed in Phase 1.",
       "complexity": "Medium",
-      "phase": "A",
-      "resolvedAt": "2026-12-22",
-      "resolution": "Replaced flat overrides with scoped astro.svgo overrides (css-what: 8.1.0, css-select: 7.0.0 -> domutils: 4.1.2, dom-serializer: 3.2.0, entities: 9.0.0) in root package.json and apps/marketing/package.json; pinned direct monaco-editor: 0.52.2 in root package.json to match standalone/static-editor and prevent peer bump to 0.58.0 (dompurify advisories); regenerated root package-lock.json cleanly via npm (no manual lockfile edits); fixed TS 5.9 BufferSource typing in src/services/backup/backupCrypto.ts. Verified: clean npm ci in isolated dir (828 pkgs) and repo root (exit 0), apps/marketing standalone clean npm ci (213 pkgs, exit 0), full npm ls --all (0 problems, exit 0; css-select@7.0.0 and css-what@8.1.0 marked overridden), SVGO ESM+CJS plugin suites pass, typecheck exit 0, backup suite 40/40, build:ide exit 0, build:marketing exit 0 (240 pages), and all 5 npm audits report 0 vulnerabilities."
+      "phase": "A"
     },
     {
       "id": "BUG-004",
@@ -74,18 +71,16 @@
       "category": "Marketing vs Implementation",
       "affected": "Mobile Preview QR (/mpreview/:id)",
       "status": "Resolved & Verified",
-      "env": "Production & Local",
-      "rootCause": "Verified: apps/marketing/src/i18n/features.ts advertises \"Mobile preview QR code for instant real-device responsive verification\"; src/App.tsx:2848-2872 renders \"Legacy Mobile Preview Retired\".",
+      "env": "Local Dist",
+      "rootCause": "/mpreview/:id shows retired notice; QR preview claims removed across all 9 locales in features.ts and home.ts.",
       "files": [
         "apps/marketing/src/i18n/features.ts",
         "apps/marketing/src/i18n/home.ts"
       ],
-      "repro": "Open /features and compare against visiting /app/mpreview/abc12345 or /mpreview/abc12345.",
-      "fix": "Either remove/update marketing claims across locales or re-introduce a scoped QR live preview flow in /app/.",
+      "repro": "Verified in REG-MARKETING and REG-LAZYBOOT.",
+      "fix": "Completed in Phase 2.",
       "complexity": "Small",
-      "phase": "C",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Kept legacy /mpreview/:id intentionally retired in src/App.tsx (no unsafe LAN/remote execution restored). Removed retired QR mobile live preview claims across all 9 locales in apps/marketing/src/i18n/features.ts and apps/marketing/src/i18n/home.ts, aligning copy with sandboxed iframe preview, detached popout window, read-only share links, and Mobile/Tablet/Desktop viewport presets. Verified via scripts/verify-phase2-fixes.mjs (10/10) and live Playwright /features check (0 QR mentions, 0 CSP violations)."
+      "phase": "C"
     },
     {
       "id": "BUG-005",
@@ -94,19 +89,17 @@
       "category": "Storage / UX",
       "affected": "SessionRecoveryModal",
       "status": "Resolved & Verified",
-      "env": "Chromium (local preview)",
-      "rootCause": "Verified visually in panel-runtime-manager-1440.png and ide-390x844.png: after waiting 1800ms post-edit and reloading, AUDIT_EDIT_OK was already persisted and rendered in preview, yet SessionRecoveryModal blocked the UI and ignored Escape.",
+      "env": "Chromium (local dist)",
+      "rootCause": "Autosave slot cleared on IDB flush; Escape key + dialog semantics preserve unsaved recovery data.",
       "files": [
         "src/App.tsx",
         "src/hooks/useAutoSave.ts",
         "src/components/SessionRecoveryModal.tsx"
       ],
-      "repro": "Create project, edit index.html, wait 1.8s for autosave, reload page, press Escape.",
-      "fix": "Clear snapshotService autosave slot on successful IndexedDB flush and bind Escape key to dismiss without data loss.",
+      "repro": "Verified in REG-AUTOSAVE-OVERLAP (modalCountAfterReload: 0) and REG-SESSION-MODAL.",
+      "fix": "Completed in Phase 2.",
       "complexity": "Small",
-      "phase": "C",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Cleared snapshotService.clearAutoSave() in App.tsx after successful IndexedDB flush and onRestore; added shouldSave guard in useAutoSave.ts so clean IndexedDB projects do not rewrite stale localStorage recovery slots; added dialog semantics, close button, and Escape key listener in SessionRecoveryModal.tsx calling onDismiss without deleting saved recovery data. Verified live in Chromium: AUTOSAVE_PRESENT_AFTER_IDLE=false, zero false-positive modal on reload, genuine unsaved draft displays modal, Escape dismisses while preserving gbcoder_autosave_current."
+      "phase": "C"
     },
     {
       "id": "BUG-006",
@@ -116,41 +109,34 @@
       "affected": "DuckDB-WASM 1.32.0 & CDN-loaded runtimes",
       "status": "Resolved & Verified",
       "env": "Chromium (mr11-browser-db-smoke.mjs)",
-      "rootCause": "Verified: mr11-browser-db-smoke.mjs --engine=duckdb exited 1 with net::ERR_CONNECTION_TIMED_OUT loading https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm (while fx04 succeeded earlier).",
+      "rootCause": "Added pinned mirrors (esm.sh, unpkg.com), shared assetLoader.ts with SHA-256 + CacheStorage, retry backoff.",
       "files": [
         "src/services/database/manifest.ts",
-        "src/services/database/contracts.ts",
         "src/services/database/assetLoader.ts",
-        "src/services/database/adapters/duckdbAdapter.ts",
-        "vite.config.ts"
+        "src/services/database/adapters/duckdbAdapter.ts"
       ],
-      "repro": "Run node scripts/mr11-browser-db-smoke.mjs --engine=duckdb under slow/flaky CDN conditions.",
-      "fix": "Add secondary CDN mirror fallback, retry-with-backoff, and clearer user-facing offline/timeout recovery messaging.",
+      "repro": "verify-phase2-fixes 10/10 PASS; duckdb live Chromium PASS in 30.8s.",
+      "fix": "Completed in Phase 2.",
       "complexity": "Medium",
-      "phase": "C",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Added pinned DuckDB-WASM 1.32.0 secondary mirrors (esm.sh for ESM, unpkg.com for WASM and worker), added DB_ASSET_FETCH_FAILED error code, created shared src/services/database/assetLoader.ts using RuntimeCacheManager namespace gb-coder-runtime-assets-v1 with persistent CacheStorage lookup, byte-length + SHA-256 verification before caching, exponential retry-with-backoff, timeout aborts, and actionable offline error messages; added esm.sh runtimeCaching rule in vite.config.ts. Verified via verify-phase2-fixes.mjs (mirror fallback, offline cache hit, tampered-byte rejection, ESM fallback), mr11-database-tests.mjs (9/9), and live Chromium mr11-browser-db-smoke.mjs --engine=duckdb (PASS: duckdb, Parquet roundtrip, persistence across reload, destructive DROP guard)."
+      "phase": "C"
     },
     {
       "id": "BUG-007",
       "title": "Missing CSP and X-Content-Type-Options headers on marketing root / and /api/*",
       "severity": "P2",
       "category": "Security Headers",
-      "affected": "https://code.ladestack.in/ and /api/*",
+      "affected": "vercel.json & scripts/preview-combined.mjs",
       "status": "Resolved & Verified",
-      "env": "Live Production & Local Preview",
-      "rootCause": "Verified via prod-headers-check.jsonl: /app/*, /ide, /github/* emit COOP/COEP/CSP/nosniff, but / and /api/health omit CSP and X-Content-Type-Options.",
+      "env": "Local Preview (Prod deploy pending)",
+      "rootCause": "Added baseline /(.*) and strict /api/(.*) CSP + nosniff + Referrer-Policy without forcing COEP on marketing assets.",
       "files": [
         "vercel.json",
-        "scripts/preview-combined.mjs",
-        "scripts/audit-headers.mjs"
+        "scripts/preview-combined.mjs"
       ],
-      "repro": "Inspect response headers from GET https://code.ladestack.in/ and GET https://code.ladestack.in/api/health.",
-      "fix": "Add baseline security headers (X-Content-Type-Options: nosniff, Referrer-Policy, Permissions-Policy, CSP) for /(.*) without forcing COEP on marketing assets.",
+      "repro": "audit-headers 10/10 PASS; REG-HEADERS PASS; verify-deploy-config --verify-release local PASS.",
+      "fix": "Completed in Phase 2 (deploy pending authorization).",
       "complexity": "Small",
-      "phase": "C",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Added baseline /(.*) security headers in vercel.json (nosniff, Referrer-Policy, Permissions-Policy, CSP without unsafe-eval/COEP, permitting fonts and consent-gated GA4/Vercel Analytics) and strict /api/(.*) headers (nosniff, Referrer-Policy, CSP default-src 'none' with inline styles/data images for status pages only). Added IDE CSP to /preview-popout and preserved COOP/COEP/WASM/worker CSP on /app*, /ide*, /github*. Mirrored headers in scripts/preview-combined.mjs. Verified via audit-headers.mjs (10/10 PASS), verify-deploy-config.mjs (EXIT 0), and live Playwright checks on / and /features (0 CSP violations)."
+      "phase": "C"
     },
     {
       "id": "BUG-008",
@@ -159,19 +145,16 @@
       "category": "PWA / Chunk Recovery",
       "affected": "src/utils/chunkRecovery.ts",
       "status": "Resolved & Verified",
-      "env": "Node unit test & runtime",
-      "rootCause": "Verified: purgeAndReload() checks isOriginReachable() (relative fetch \"/app/index.html\") before runRecoveryGuards(), returning CHUNK_LOAD_BLOCKED_UNSAVED with \"You are currently offline.\", failing verify-import-chunk-recovery.mjs test 05c.",
+      "env": "Node unit & E2E",
+      "rootCause": "Recovery guards run before offline probe; CHUNK_LOAD_OFFLINE separated from CHUNK_LOAD_BLOCKED_UNSAVED; runtime/CDN caches preserved.",
       "files": [
         "src/utils/chunkRecovery.ts",
-        "src/App.tsx",
-        "scripts/verify-import-chunk-recovery.mjs"
+        "src/App.tsx"
       ],
-      "repro": "Run node scripts/verify-import-chunk-recovery.mjs.",
-      "fix": "Use distinct error code (e.g. CHUNK_LOAD_OFFLINE) for offline probe failure and run/mock probe cleanly in unit tests.",
+      "repro": "verify-import-chunk-recovery.mjs 15/15 PASS; e2e-stale-chunk-recovery.mjs PASS.",
+      "fix": "Completed in Phase 2.",
       "complexity": "Small",
-      "phase": "C",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Reordered purgeAndReload() in src/utils/chunkRecovery.ts to run recovery guards before isOriginReachable(); returned distinct CHUNK_LOAD_OFFLINE vs CHUNK_LOAD_BLOCKED_UNSAVED vs CHUNK_LOAD_FAILED codes; wrapped purgeAndReload() and window.location.reload() to avoid unhandled rejections; registered flushProjectSave() recovery guard in src/App.tsx to preserve unsaved Monaco content before reload; preserved runtime/CDN caches via isGBCoderStaleShellCache(). Added test 05d and verified verify-import-chunk-recovery.mjs (15/15 PASS)."
+      "phase": "C"
     },
     {
       "id": "BUG-009",
@@ -181,18 +164,16 @@
       "affected": "IDE Explorer / Workbench inputs",
       "status": "Resolved & Verified",
       "env": "Chromium (1440x900)",
-      "rootCause": "Verified via A11Y-01 DOM scan and live Chromium inspection: hidden Explorer inputs [data-testid=\"explorer-file-input\"] and [data-testid=\"explorer-folder-input\"] lacked accessible names; FileTreeView rename/draft inputs and WorkbenchSettingsModal controls also lacked explicit labels.",
+      "rootCause": "Added aria-label and htmlFor/id bindings to VSCodeMode, FileTreeView, and WorkbenchSettingsModal inputs.",
       "files": [
         "src/components/vscode/VSCodeMode.tsx",
         "src/components/vscode/FileTreeView.tsx",
         "src/components/workbench/WorkbenchSettingsModal.tsx"
       ],
-      "repro": "Open IDE project and inspect <input> elements with no label/aria-label.",
-      "fix": "Add aria-label to hidden file/folder upload inputs and any unlabeled inputs.",
+      "repro": "A11Y-01 PASS (3/3 inputs labeled, 56/56 buttons labeled, 0 native selects); REG-A11Y-RESP PASS (5/5 inputs labeled).",
+      "fix": "Completed in Phase 2.",
       "complexity": "Small",
-      "phase": "C",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Added aria-label to explorer-file-input ('Import files into workspace') and explorer-folder-input ('Import folder into workspace') in VSCodeMode.tsx, aria-label to rename and draft inputs in FileTreeView.tsx, and explicit htmlFor/id label associations on all 5 inputs in WorkbenchSettingsModal.tsx. Rebuilt IDE and verified live in Chromium at 1440x900: UNLABELED_COUNT=0 / TOTAL=2 in open unified IDE DOM."
+      "phase": "C"
     },
     {
       "id": "BUG-010",
@@ -202,19 +183,16 @@
       "affected": "README.md, marketing, docs/RUNTIME_GUIDE.md",
       "status": "Resolved & Verified",
       "env": "Repo inspection",
-      "rootCause": "Verified: README.md & marketing homepage show Vite v5.4 (actual vite ^7.3.8); features.ts claims zero telemetry (consent-gated Vercel Analytics + GA4 exist) & ZIP file permissions; docs/RUNTIME_GUIDE.md says step debugging is disabled though fx-04 added JS/TS jsDebugAdapter.ts.",
+      "rootCause": "Updated README to Vite 7.3, reconciled analytics & ZIP claims across 9 locales, updated RUNTIME_GUIDE.md for jsDebugAdapter.ts.",
       "files": [
         "README.md",
         "apps/marketing/src/i18n/features.ts",
-        "apps/marketing/src/i18n/home.ts",
         "docs/RUNTIME_GUIDE.md"
       ],
-      "repro": "Compare README.md, /features, and docs/RUNTIME_GUIDE.md against package.json and src/.",
-      "fix": "Reconcile version numbers, telemetry disclosure, ZIP limitations, and JS/TS debugger docs across all locales.",
+      "repro": "verify-phase2-fixes.mjs 10/10 PASS.",
+      "fix": "Completed in Phase 2.",
       "complexity": "Small",
-      "phase": "D",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Updated README.md to report Vite 7.3 and TypeScript 5.9 (matching installed 7.3.8 / 5.9.3); updated all 9 locales in apps/marketing/src/i18n/features.ts to disclose optional consent-gated analytics (GA4/Vercel Analytics with DNT off) and browser ZIP export limitations (no POSIX permissions); removed retired QR mobile preview claims from features.ts and home.ts; updated docs/RUNTIME_GUIDE.md to document real JS/TS step debugging via jsDebugAdapter.ts while keeping WASM diagnostic limitations honest. Verified via verify-phase2-fixes.mjs (10/10) and full unified build."
+      "phase": "D"
     },
     {
       "id": "BUG-011",
@@ -223,17 +201,15 @@
       "category": "Test Infrastructure",
       "affected": "scripts/verify-deploy-config.mjs",
       "status": "Resolved & Verified",
-      "env": "Repo script & local combined server",
-      "rootCause": "Verified: lines 331, 355, 382 check /, /assets/index-*.js, and root /sw.js instead of /app/.",
+      "env": "Local Preview",
+      "rootCause": "Updated --verify-release to /app/, /ide, /github/owner/repo, /app/assets/index-*.js, /app/sw.js, and / baseline CSP/nosniff.",
       "files": [
         "scripts/verify-deploy-config.mjs"
       ],
-      "repro": "Inspect or run node scripts/verify-deploy-config.mjs --verify-release.",
-      "fix": "Update --verify-release paths to /app/, /app/assets/index-*.js, and /app/sw.js.",
+      "repro": "PASS exit 0 against http://127.0.0.1:4231.",
+      "fix": "Completed in Phase 3.",
       "complexity": "Small",
-      "phase": "E",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Updated --verify-release to validate COOP/COEP isolation headers on /app/, /ide, and /github/owner/repo, baseline CSP + nosniff on /, entry bundle under /app/assets/index-*.js, and scoped IDE SW at /app/sw.js. Verified EXIT 0 against combined server (http://127.0.0.1:4231)."
+      "phase": "E"
     },
     {
       "id": "BUG-012",
@@ -243,16 +219,14 @@
       "affected": "scripts/webcontainer-lifecycle-hardening-tests.mjs",
       "status": "Resolved & Verified",
       "env": "Node test",
-      "rootCause": "Verified: expects \"Cheat Sheet\" or \"GB Coder Terminal\", while src/services/localShell.ts:134 prints \"GB Coder Workspace Operations (No Runtime Booted)\".",
+      "rootCause": "Updated T10 assertion to intentional Workspace Operations banner.",
       "files": [
         "scripts/webcontainer-lifecycle-hardening-tests.mjs"
       ],
-      "repro": "Run node scripts/webcontainer-lifecycle-hardening-tests.mjs.",
-      "fix": "Update T10 assertion to match intentional Workspace Operations help heading.",
+      "repro": "PASS exit 0 in 76/76 unit run.",
+      "fix": "Completed in Phase 3.",
       "complexity": "Small",
-      "phase": "E",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Updated T10 assertion to match intentional 'GB Coder Workspace Operations' help banner from src/services/localShell.ts:134 while keeping files output check intact. Verified: 12/12 PASS (EXIT 0)."
+      "phase": "E"
     },
     {
       "id": "BUG-013",
@@ -262,16 +236,14 @@
       "affected": "scripts/fx06-tests.mjs",
       "status": "Resolved & Verified",
       "env": "Node test",
-      "rootCause": "Verified via process.getActiveResourcesInfo(): @google/generative-ai keeps a ref'd 90s timeout handle alive after generateContent resolves in Node, plus esbuild background pipes.",
+      "rootCause": "Added esbuild.stop() and explicit process.exit after cleanup.",
       "files": [
         "scripts/fx06-tests.mjs"
       ],
-      "repro": "Run node scripts/fx06-tests.mjs.",
-      "fix": "Close open handles or explicitly exit after summary.",
+      "repro": "PASS exit 0 in 5054ms.",
+      "fix": "Completed in Phase 3.",
       "complexity": "Small",
-      "phase": "E",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Added await esbuild.stop() and explicit process.exit(failed > 0 ? 1 : 0) after temp directory cleanup in scripts/fx06-tests.mjs finally block. Verified: 4/4 PASS (including live Gemini 3 Flash Vision call) and exits immediately with code 0."
+      "phase": "E"
     },
     {
       "id": "BUG-014",
@@ -281,16 +253,14 @@
       "affected": "scripts/e2e-phase08-webcontainer-smoke.mjs",
       "status": "Resolved & Verified",
       "env": "Chromium E2E",
-      "rootCause": "Verified: historical issue #2 still present — __GBCODER_WEBCONTAINER_INSTANCE__ is undefined because zero-unauthorized-boot keeps runtime idle until explicit click.",
+      "rootCause": "Updated for lazy-boot idle check + explicit Start WebContainer activation.",
       "files": [
         "scripts/e2e-phase08-webcontainer-smoke.mjs"
       ],
-      "repro": "Run node scripts/e2e-phase08-webcontainer-smoke.mjs.",
-      "fix": "Update script to click Start WebContainer / authorize runtime trust before inspecting WebContainer instance.",
+      "repro": "SMOKE 1, 2a, 2b HMR, 3 ALL PASS (exit 0).",
+      "fix": "Completed in Phase 3.",
       "complexity": "Small",
-      "phase": "E",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Updated e2e-phase08-webcontainer-smoke.mjs to verify lazy-boot idle state on passive load, then explicitly trigger WebContainer boot + preview loader Start Dev Server ([data-testid=\"loader-start-server-btn\"]) for Smoke 1, Smoke 2, and Smoke 3 switch-back. Verified live in Chromium: SMOKE 1, 2a, 2b (HMR), and 3 (restart + switch-back) ALL PASS (EXIT 0)."
+      "phase": "E"
     },
     {
       "id": "BUG-015",
@@ -300,56 +270,50 @@
       "affected": "scripts/e2e-workspace-app.mjs",
       "status": "Resolved & Verified",
       "env": "Chromium E2E",
-      "rootCause": "Verified: unified VS Code titlebar home button lacked data-testid=\"nav-home\"; S6/S7/S11/S6b-d checked [data-testid=\"vscode-file-tree\"] without waiting for and clicking Explorer.",
+      "rootCause": "Restored nav-home data-testid, added ensureExplorerOpen(), exact WS_SCENARIO matching, and deterministic S10 one-shot IDB trap + popstate overlap. 13/13 current-policy scenarios PASS; S2b/S3/S8b/S9 noted outdated.",
       "files": [
         "src/components/workbench/WorkbenchTitleBar.tsx",
         "scripts/e2e-workspace-app.mjs"
       ],
-      "repro": "Run node scripts/e2e-workspace-app.mjs.",
-      "fix": "Update selectors to match current unified workbench DOM and explicitly switch to Explorer before S6.",
+      "repro": "Exact WS_SCENARIO=S10,S11 PASS; S6b,S6c,S6d PASS; S1,S2a,S4,S5,S6,S7,S8 PASS.",
+      "fix": "Completed in Phase 3 + final regression audit.",
       "complexity": "Medium",
-      "phase": "E",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Added data-testid=\"nav-home\", aria-label, and Enter/Space keyboard handling to the Projects Dashboard button in WorkbenchTitleBar.tsx; added ensureExplorerOpen(page) waiting properly for activity-bar-explorer before clicking and asserting vscode-file-tree in S6, S7, S11, S6b, S6c, and S6d. Verified live in Chromium: S1, S2a, S6, S6b, S6c, and S6d all PASS."
+      "phase": "E"
     },
     {
       "id": "BUG-016",
-      "title": "e2e-phase2-workbench.mjs dirty-dot assertion races with 1200ms autosave",
+      "title": "e2e-phase2-workbench.mjs dirty-dot assertion & failed-flush data-loss race",
       "severity": "P3",
-      "category": "Test Infrastructure",
-      "affected": "scripts/e2e-phase2-workbench.mjs",
+      "category": "Test Infrastructure / Storage Race",
+      "affected": "scripts/e2e-phase2-workbench.mjs & src/App.tsx",
       "status": "Resolved & Verified",
-      "env": "Chromium E2E & source audit",
-      "rootCause": "Verified two distinct issues: (1) Test race: e2e-phase2-workbench.mjs scenarios 19-21 took >1200ms (PROJECT_SAVE_DEBOUNCE_MS) before asserting dirty dot. (2) Real data-loss race in src/App.tsx flushProjectSave(): when a write failed (!persisted), pendingProjectSaveRef.current was unconditionally overwritten with the older failed snapshot, clobbering any newer R2 edit queued while R1 was in flight.",
+      "env": "Chromium E2E",
+      "rootCause": "Guarded pendingProjectSaveRef on failed flush in src/App.tsx; fixed e2e-phase2-workbench.mjs tree-file selector, active-tab check, and dirtyDot.count() strict-mode bug.",
       "files": [
         "src/App.tsx",
         "scripts/e2e-phase2-workbench.mjs"
       ],
-      "repro": "Run node scripts/e2e-phase2-workbench.mjs.",
-      "fix": "Guard failed-flush restoration so newer queued edits are never overwritten; assert buffer survival (and either dirty state or IndexedDB commit) in scenarios 19-21.",
+      "repro": "e2e-phase2-workbench.mjs 37/37 PASS; REG-AUTOSAVE-OVERLAP injected_fail -> put_ok -> reload PASS.",
+      "fix": "Completed in Phase 3 + final regression audit.",
       "complexity": "Small",
-      "phase": "E",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Fixed failed-flush overwrite bug in src/App.tsx (only restore pendingSave if !pendingProjectSaveRef.current, protecting newer in-flight edits from loss); updated e2e-phase2-workbench.mjs scenarios 19-21 to assert edited Monaco text survival and either dirty dot or committed IndexedDB content. Verified live in Chromium: all 37/37 workbench scenarios PASS (EXIT 0)."
+      "phase": "E"
     },
     {
       "id": "BUG-017",
-      "title": "Local dist/ directory stale (commit 328a1ec5) vs HEAD & prod (b81ca588)",
+      "title": "Local dist/ directory stale (commit 328a1ec5) vs HEAD",
       "severity": "P3",
       "category": "Build / Environment",
       "affected": "dist/build-manifest.json",
       "status": "Resolved & Verified",
       "env": "Local workspace",
-      "rootCause": "Verified: dist/build-manifest.json shows 328a1ec5 built 2026-12-23T05:14Z; prod shows b81ca588 built 05:35Z.",
+      "rootCause": "Rebuilt unified dist/ (65,871,980 bytes, 0 failures) at commit 88b3a5e9 (zero src/api/apps diffs to HEAD).",
       "files": [
         "dist/build-manifest.json"
       ],
-      "repro": "Compare dist/build-manifest.json against https://code.ladestack.in/build-manifest.json.",
-      "fix": "Rebuild locally with npm run build when validating local dist parity.",
+      "repro": "npm run build exit 0; verify:bundle exit 0 (520.3 kB raw / 157.7 kB gzip).",
+      "fix": "Completed in Phase 3 & final regression audit.",
       "complexity": "Small",
-      "phase": "D",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Rebuilt unified output via npm run build (EXIT 0, 155776ms, totalDistBytes 65871980, failuresCount 0). dist/build-manifest.json updated to commit e3140be83aadc7e85571c424d665d2ea99d4a456 at 2026-12-23T11:06:45.082Z with all Phase 1, 2, and 3 fixes."
+      "phase": "D"
     },
     {
       "id": "BUG-018",
@@ -359,45 +323,33 @@
       "affected": "VSCodeMode mobile layout",
       "status": "Resolved & Verified",
       "env": "Chromium 390x844 & 1440x900",
-      "rootCause": "Verified visually in ide-390x844.png: zero horizontal overflow, but fixed 48px vertical activity bar left narrow editing surface.",
+      "rootCause": "Switched Activity Bar below 640px to compact horizontal bottom bar; editorWidth=380px, 0 horizontal overflow.",
       "files": [
         "src/components/workbench/WorkbenchShell.tsx",
         "src/components/workbench/WorkbenchActivityBar.tsx"
       ],
-      "repro": "Open IDE project at 390x844 viewport.",
-      "fix": "Render compact horizontal bottom activity bar on viewports < 640px while preserving desktop vertical rail >= 640px.",
+      "repro": "Verified in REG-A11Y-RESP (390px, 768px, 1440px) and RSP-01 (7 viewports).",
+      "fix": "Completed in Phase 3.",
       "complexity": "Medium",
-      "phase": "D",
-      "resolvedAt": "2026-12-23",
-      "resolution": "Added orientation='horizontal' support to WorkbenchActivityBar and switched layout below 640px in WorkbenchShell to flex-col-reverse with a compact 44px horizontal bottom activity bar (scroll-safe, upward Manage menu). Verified live in Chromium: 390x844 editorWidth=380px (scrollWidth=390===innerWidth), 1440x900 restores orientation='vertical'."
+      "phase": "D"
     },
     {
       "id": "BUG-019",
-      "title": "ESLint warnings reduced from 144 baseline (140 actual) to 133 (0 errors)",
+      "title": "ESLint emits 133 legacy warnings (0 errors)",
       "severity": "P3",
       "category": "Code Quality",
       "affected": "src/ and apps/marketing/",
       "status": "Partially Resolved (Tracking Debt)",
       "env": "npm run lint",
-      "rootCause": "Actual Phase 3 baseline measured 140 warnings / 0 errors (118 @typescript-eslint/no-explicit-any, 9 react-refresh/only-export-components, 8 react-hooks/exhaustive-deps, 4 @typescript-eslint/no-unused-vars, 1 unused eslint-disable directive).",
+      "rootCause": "Reduced from 140 to 133 warnings (0 errors): 118 no-explicit-any, 9 only-export-components, 6 exhaustive-deps. Kept as documented technical debt.",
       "files": [
-        "apps/marketing/src/i18n/utils.ts",
-        "scripts/audit-devserver.mjs",
-        "src/components/DependenciesPanel.tsx",
-        "src/hooks/useAppShortcuts.ts",
-        "src/services/ai/agent/agentEngine.ts"
+        "src/",
+        "apps/marketing/"
       ],
-      "repro": "Run npm run lint.",
-      "fix": "Continue replacing remaining legacy explicit any types and splitting non-component exports without unrelated churn.",
+      "repro": "npm run lint exits 0 with 0 errors, 133 warnings.",
+      "fix": "Gradual typing cleanup in future PRs.",
       "complexity": "Medium",
-      "phase": "E",
-      "resolution": "Cleaned all 4 unused vars, 1 unused eslint-disable directive, and 2 exhaustive-deps warnings safely without altering behavior (140 -> 133 warnings, 0 errors). Remaining 133 warnings (118 no-explicit-any, 9 only-export-components, 6 exhaustive-deps) left untouched to avoid risky refactoring across 30+ legacy files."
+      "phase": "E"
     }
-  ],
-  "openSeverityCounts": {
-    "P0": 0,
-    "P1": 0,
-    "P2": 0,
-    "P3": 1
-  }
+  ]
 }

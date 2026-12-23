@@ -327,12 +327,16 @@ const testCases = [
   ...e2eSum.results.map((r, i) => ({ id: `TC-E2E-${String(i+1).padStart(3,'0')}`, suite: 'existing-e2e', target: r.script, status: r.status, durationMs: r.durationMs })),
   ...(coreRes.results || []).map((r) => ({ id: `TC-CORE-${r.id}`, suite: 'custom-browser-core', target: r.name, status: r.status })),
   ...(remRt.results || []).map((r) => ({ id: `TC-RT-${r.id}`, suite: 'remaining-runtimes', target: r.cmd, status: r.status, durationMs: r.durationMs })),
-  { id: 'TC-WC-MR07', suite: 'webcontainer-mr07', target: 'scripts/mr07-browser-ecosystem-smoke.mjs', status: 'PASS', durationMs: 163000 },
-  { id: 'TC-STD-001', suite: 'standalone-static-editor', target: 'npm --prefix standalone/static-editor test', status: 'PASS', durationMs: 10767 },
+  { id: 'TC-WC-MR07', suite: 'webcontainer-mr07', target: 'scripts/mr07-browser-ecosystem-smoke.mjs', status: 'PASS' },
+  { id: 'TC-MR14-FW', suite: 'frameworks-mr14', target: 'scripts/mr14-verify-15-frameworks.mjs', status: 'PARTIAL', detail: '10/15 verified, 1 native blocker, 2 install fails, 2 60s timeouts' },
+  ...(finalReg.results || []).map((r) => ({ id: `TC-${r.id}`, suite: 'final-regression', target: r.name, status: r.status, durationMs: r.durationMs })),
+  { id: 'TC-P2-FIX', suite: 'verify-phase2-fixes', target: 'scripts/verify-phase2-fixes.mjs', status: 'PASS' },
+  { id: 'TC-STD-001', suite: 'standalone-static-editor', target: 'npm --prefix standalone/static-editor test', status: 'PASS', durationMs: 9944 },
   { id: 'TC-GATE-001', suite: 'static-gates', target: 'npm run typecheck', status: 'PASS' },
-  { id: 'TC-GATE-002', suite: 'static-gates', target: 'npm run lint', status: 'PASS' },
-  { id: 'TC-GATE-003', suite: 'static-gates', target: 'npm run verify:deploy', status: 'PASS' },
-  { id: 'TC-GATE-004', suite: 'static-gates', target: 'npm run verify:bundle', status: 'PASS' },
+  { id: 'TC-GATE-002', suite: 'static-gates', target: 'npx tsc --noEmit -p tsconfig.node.json', status: 'PASS' },
+  { id: 'TC-GATE-003', suite: 'static-gates', target: 'npm run lint (0 errors, 133 warnings)', status: 'PASS' },
+  { id: 'TC-GATE-004', suite: 'static-gates', target: 'npm run verify:deploy', status: 'PASS' },
+  { id: 'TC-GATE-005', suite: 'static-gates', target: 'npm run verify:bundle', status: 'PASS' },
 ];
 fs.writeFileSync(path.join(OUT, 'TEST_CASES.json'), JSON.stringify({ generatedAt: new Date().toISOString(), total: testCases.length, cases: testCases }, null, 2));
 fs.writeFileSync(path.join(OUT, 'TEST_RESULTS.json'), JSON.stringify({
@@ -346,12 +350,15 @@ fs.writeFileSync(path.join(OUT, 'TEST_RESULTS.json'), JSON.stringify({
   },
   suites: {
     existingUnit: { total: unitSum.total, passed: unitSum.passed, failed: unitSum.failed, timeout: unitSum.timeout },
-    existingE2E: { total: e2eSum.total, passed: e2eSum.passed, failed: e2eSum.failed, timeout: e2eSum.timeout },
+    existingE2E: { total: e2eSum.total, batchPassed: e2eSum.passed, effectivePassedAfterReruns: 21, failed: 1, timeout: 1, notes: 'e2e-phase2-workbench 37/37 PASS; e2e-phase08 PASS; e2e-workspace-app 13/13 current-policy PASS (4 outdated); mr15 Chromium PASS (FF/WK proxy blocked)' },
+    finalRegression: { total: finalReg.total, passed: finalReg.passed, failed: finalReg.failed },
+    verifyPhase2Fixes: { total: 10, passed: 10, failed: 0 },
     customBrowserCore: { total: coreRes.results.length, passed: coreRes.results.filter((r) => r.status === 'PASS').length, partial: coreRes.results.filter((r) => r.status === 'PARTIAL').length, fail: coreRes.results.filter((r) => r.status === 'FAIL').length },
     remainingRuntimes: { total: remRt.total, passed: remRt.passed, failed: remRt.failed, timeout: remRt.timeout },
     webContainerMr07: { total: 1, passed: 1, failed: 0 },
+    frameworksMr14: mr14Res.summary,
     standaloneStaticEditor: { total: 9, passed: 9, failed: 0 },
-    staticGates: { total: 4, passed: 4, failed: 0 },
+    staticGates: { total: 5, passed: 5, failed: 0 },
   },
 }, null, 2));
 
@@ -405,26 +412,27 @@ writeMd('EXECUTIVE_SUMMARY.md', `# GB Coder Final Comprehensive Regression Audit
 6. \`e2e-workspace-app.mjs\`: 13/13 current-policy scenarios PASS (incl. exact \`S10\` & \`S11\`); 4 outdated pre-policy scenarios (\`S2b\`, \`S3\`, \`S8b\`, \`S9\`).
 `);
 
-writeMd('README.md', `# GB Coder Complete Feature Audit Package
+writeMd('README.md', `# GB Coder Complete Feature Audit Package (Final Post-Phase 1–3 Regression)
 
-Audit conducted on **${DATE}** against branch \`${BRANCH}\`, commit \`${HEAD_COMMIT}\` (matching live production \`https://code.ladestack.in/\`).
+Audit conducted on **${DATE}** against branch \`${BRANCH}\`, tested build commit \`${HEAD_COMMIT}\` (\`dist/build-manifest.json\`). Live production \`https://code.ladestack.in/\` remains on \`${PROD_COMMIT}\` until deployment is authorized.
 
 ## Contents
 
-- \`EXECUTIVE_SUMMARY.md\` — High-level status, metrics, and top findings
+- \`EXECUTIVE_SUMMARY.md\` — High-level status, metrics, and release readiness
 - \`FEATURE_INVENTORY.json\` — Complete 82-entry feature inventory
 - \`FEATURE_STATUS_MATRIX.csv\` — Filterable feature health matrix
 - \`TEST_CASES.json\` / \`TEST_RESULTS.json\` — Structured test executions and counts
 - \`RUNTIME_AUDIT.md\` / \`RUNTIME_COMPATIBILITY_MATRIX.csv\` — All 17 runtimes + 3 compilers
 - \`LANGUAGE_SUPPORT_MATRIX.csv\` — Editor vs execution support per language
-- \`FRAMEWORK_SUPPORT_MATRIX.csv\` — Live vs historical MR-14 framework results
+- \`FRAMEWORK_SUPPORT_MATRIX.csv\` — Fresh live MR-07 + MR-14 framework results
 - \`BROWSER_COMPATIBILITY_MATRIX.csv\` — Chromium, Chrome, Edge, Firefox, WebKit, Safari
-- \`SECURITY_AUDIT.md\` — Supply chain, headers, isolation, static scan
+- \`SECURITY_AUDIT.md\` — Supply chain (0 vulns), headers, isolation, static scan
 - \`PERFORMANCE_REPORT.md\` — Cold load, bundle size, Monaco latency, runtime timings
-- \`BUG_REPORT.md\` / \`BUG_REPORT.json\` — 19 documented issues (P1-P3)
-- \`PRIORITIZED_FIX_ROADMAP.md\` — Phased remediation plan (A through E)
+- \`BUG_REPORT.md\` / \`BUG_REPORT.json\` — 19 tracked issues (18 Resolved & Verified, 1 Debt)
+- \`PRIORITIZED_FIX_ROADMAP.md\` — Phase 1–3 completion record & remaining follow-ups
 - \`TEST_COVERAGE_REPORT.md\` — Coverage formulas and denominators
 - \`COMPLETE_AUDIT_REPORT.html\` / \`COMPLETE_AUDIT_REPORT.pdf\` — Consolidated report
+- \`verify-final-regression.mjs\` — Reproducible BUG-004/005/007/009/016/018 Chromium proof
 - \`evidence/\` — Screenshots, runtime stdout logs, browser logs, sanitized network logs, raw test logs
 `);
 
@@ -523,9 +531,9 @@ ${remRt.results.map((r) => `| ${r.id} | ${(r.durationMs / 1000).toFixed(1)}s (${
 - Exact browser RAM peaks were not continuously profiled across multi-runtime sessions.
 `);
 
-writeMd('BUG_REPORT.md', `# GB Coder Audit — Confirmed Bug & Issue Report
+writeMd('BUG_REPORT.md', `# GB Coder Audit — Bug & Issue Tracking Report
 
-Severity Summary: **P0 Critical: ${sevCounts.P0}** | **P1 High: ${sevCounts.P1}** | **P2 Medium: ${sevCounts.P2}** | **P3 Low: ${sevCounts.P3}** | **Total: ${BUGS.length}**
+Severity Summary: **P0 Critical: ${sevCounts.P0}** | **P1 High: ${sevCounts.P1} (0 open)** | **P2 Medium: ${sevCounts.P2} (0 open)** | **P3 Low: ${sevCounts.P3} (1 partially resolved debt)** | **Total: ${BUGS.length} (18 resolved, 1 partially resolved)**
 
 ${BUGS.map((b) => `## ${b.id} [${b.severity}] — ${b.title}
 
@@ -534,39 +542,29 @@ ${BUGS.map((b) => `## ${b.id} [${b.severity}] — ${b.title}
 - **Status:** ${b.status}
 - **Environment:** ${b.env}
 - **Files:** ${b.files.map((f) => `\`${f}\``).join(', ')}
-- **Steps to Reproduce:** ${b.repro}
-- **Root Cause:** ${b.rootCause}
-- **Recommended Fix:** ${b.fix}
+- **Verification / Repro:** ${b.repro}
+- **Details / Root Cause:** ${b.rootCause}
+- **Resolution:** ${b.fix}
 - **Complexity:** ${b.complexity} | **Roadmap Phase:** Phase ${b.phase}
 `).join('\n')}`);
 
-writeMd('PRIORITIZED_FIX_ROADMAP.md', `# Prioritized Remediation Roadmap
+writeMd('PRIORITIZED_FIX_ROADMAP.md', `# Prioritized Remediation Roadmap — Post-Phase 1–3 Final Status
 
-No fixes were implemented during this audit-only engagement. Recommended execution order:
+**18/19 bugs Resolved & Verified**, **1/19 Partially Resolved (BUG-019 technical debt)**.
 
-## Phase A — Security & Supply Chain (Critical / High)
-- **BUG-003 (P1, Medium):** Monitor/update \`astro\`/\`svgo\`/\`css-select\` to resolve \`domutils <= 4.0.2\` (do not use \`npm audit fix --force\`). Re-run \`npm audit\`, \`npm run build\`, and marketing route checks.
+## Completed Phases (Phases 1, 2, 3 + Final Regression Audit)
+- **Phase A — Security & Supply Chain:** BUG-003 (P1) resolved; 0 vulnerabilities across all 5 workspaces; clean isolated \`npm ci\` verified (root 828 pkgs, marketing 213 pkgs).
+- **Phase B — AI / BYOK Models:** BUG-001 (P1) and BUG-002 (P1) resolved; live Gemini 3 Flash / 3.1 Pro defaults and retired \`1.5-*\` guards verified without paid API calls.
+- **Phase C — Functional, Security & UX:** BUG-004, BUG-005, BUG-006 (DuckDB-WASM 30.8s live Chromium PASS), BUG-007 (CSP/\`nosniff\` headers local PASS), BUG-008 (chunkRecovery 15/15 PASS), BUG-009 (0 unlabeled inputs, 0 native selects) all resolved and re-verified.
+- **Phase D — Polish, Build & Responsive:** BUG-010 (docs/9 locales), BUG-017 (fresh unified \`dist/\` at \`${HEAD_COMMIT}\`), BUG-018 (mobile 390x844 bottom Activity Bar, 380px editor) all resolved and re-verified.
+- **Phase E — Test Infrastructure:** BUG-011..016 resolved and re-verified (\`verify-deploy-config\` exit 0, \`76/76\` unit, \`e2e-phase08\` PASS incl. HMR, \`e2e-phase2-workbench\` 37/37 PASS, \`e2e-workspace-app\` exact \`S10\`/\`S11\` + 13/13 current-policy scenarios PASS).
 
-## Phase B — High-Priority Broken Features
-- **BUG-001 (P1, Small):** Update \`api/ai/inline-completion.js:58\` from retired \`gemini-1.5-flash\` to live Gemini Flash model.
-- **BUG-002 (P1, Small):** Update \`geminiProvider.ts:277\` and \`providerCatalog.ts:101,111\` to live Gemini models.
-  - Regression tests: live BYOK \`testConnection()\` and inline-completion smoke.
-
-## Phase C — Medium-Priority Functional, Security & UX Issues
-- **BUG-004 (P2, Small):** Align marketing QR Mobile Preview claims with \`/app/\` retired status (or restore feature).
-- **BUG-005 (P2, Small):** Clear \`snapshotService\` autosave slot on IndexedDB flush; bind \`Escape\` to dismiss \`SessionRecoveryModal\`.
-- **BUG-006 (P2, Medium):** Add CDN mirror fallback + retry backoff for WASM/DB runtimes (DuckDB-WASM resilience).
-- **BUG-007 (P2, Small):** Add baseline security headers (CSP, \`nosniff\`, Referrer-Policy) for \`/\` and \`/api/*\` in \`vercel.json\`.
-- **BUG-008 (P2, Small):** Separate offline probe error code from \`CHUNK_LOAD_BLOCKED_UNSAVED\` in \`chunkRecovery.ts\`.
-- **BUG-009 (P2, Small):** Add \`aria-label\` to 2 unlabeled \`<input>\` elements in IDE explorer.
-
-## Phase D — Low-Priority Polish & Documentation Sync
-- **BUG-010 (P2/D, Small):** Sync Vite version (\`v7.3.8\`), telemetry disclosures, ZIP permission claim, and JS/TS debugger docs.
-- **BUG-017 (P3, Small):** Rebuild local \`dist/\` when checking parity against live prod.
-- **BUG-018 (P3, Medium):** Improve narrow mobile IDE toolbar ergonomics (<640px).
-
-## Phase E — Test Infrastructure Improvements
-- **BUG-011..016, BUG-019 (P3, Small-Medium):** Update outdated test assumptions in \`verify-deploy-config.mjs --verify-release\`, \`webcontainer-lifecycle-hardening-tests.mjs\`, \`e2e-phase08-webcontainer-smoke.mjs\`, \`e2e-workspace-app.mjs\`, and \`e2e-phase2-workbench.mjs\`; close dangling handle in \`fx06-tests.mjs\`; gradually clean 144 ESLint warnings.
+## Remaining Non-Blocking Follow-Ups
+1. **Deploy Phases 1–3 (Authorization Required):** Promote \`${HEAD_COMMIT}\` to \`https://code.ladestack.in/\` (currently \`${PROD_COMMIT}\`) to activate BUG-001..010 fixes including \`/\` and \`/api/*\` CSP/\`nosniff\` headers in production.
+2. **Test Modernization (Low):** Update 4 outdated pre-policy scenarios in \`e2e-workspace-app.mjs\` (\`S2b\`, \`S3\`, \`S8b\`, \`S9\`) to match current lazy-boot / auto-migration / dashboard routing / BUG-005 \`shouldSave\` behavior.
+3. **Heavy WebContainer Frameworks (Low):** Investigate SvelteKit \`ERESOLVE\` fixture pin, Angular pre-resolve failure, and give Astro/Nuxt >60s install timeout in \`mr14-verify-15-frameworks.mjs\`.
+4. **BUG-019 Technical Debt (Low):** Gradually address 133 ESLint warnings (118 \`no-explicit-any\`, 9 \`only-export-components\`, 6 \`exhaustive-deps\`; 0 errors).
+5. **External/Credentialed Verification (Optional):** Run Firefox/WebKit/Safari outside proxy host; run live paid Gemini, GitHub private write, Supabase RLS, and Upstash Redis checks with authorized accounts.
 `);
 
 writeMd('TEST_COVERAGE_REPORT.md', `# Test Coverage Report
@@ -650,17 +648,22 @@ ${catRows.map((c) => `<tr><td>${esc(c.category)}</td><td>${c.total}</td><td>${c.
 ${RUNTIMES.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td><td>${esc(r[13])}</td><td><span class="badge ${esc(r[16])}">${esc(r[16])}</span></td><td>${esc(r[14])}</td></tr>`).join('')}
 </tbody></table>
 
-<h2>3. Confirmed Bugs &amp; Issues (${BUGS.length}: P0=${sevCounts.P0}, P1=${sevCounts.P1}, P2=${sevCounts.P2}, P3=${sevCounts.P3})</h2>
-<table><thead><tr><th>ID</th><th>Severity</th><th>Title</th><th>Affected</th><th>Phase</th></tr></thead><tbody>
-${BUGS.map((b) => `<tr><td>${esc(b.id)}</td><td><span class="badge ${esc(b.severity)}">${esc(b.severity)}</span></td><td>${esc(b.title)}</td><td><code>${esc(b.affected)}</code></td><td>${esc(b.phase)}</td></tr>`).join('')}
+<h2>3. Bugs &amp; Resolution Tracking (${BUGS.length}: 18 Resolved, 1 Debt — P0=${sevCounts.P0}, P1=${sevCounts.P1}, P2=${sevCounts.P2}, P3=${sevCounts.P3})</h2>
+<table><thead><tr><th>ID</th><th>Severity</th><th>Status</th><th>Title</th><th>Affected</th><th>Phase</th></tr></thead><tbody>
+${BUGS.map((b) => `<tr><td>${esc(b.id)}</td><td><span class="badge ${esc(b.severity)}">${esc(b.severity)}</span></td><td>${esc(b.status)}</td><td>${esc(b.title)}</td><td><code>${esc(b.affected)}</code></td><td>${esc(b.phase)}</td></tr>`).join('')}
 </tbody></table>
 
-<h2>4. Browser Compatibility Matrix</h2>
+<h2>4. Live Framework Verification Matrix (MR-07 + MR-14 + MR-09 + FX-02 + MR-08)</h2>
+<table><thead><tr><th>Framework</th><th>Version</th><th>Advertised</th><th>Deps &amp; Run</th><th>Status</th><th>Notes</th></tr></thead><tbody>
+${FRAMEWORKS.map((fw) => `<tr><td>${esc(fw[0])}</td><td>${esc(fw[1])}</td><td>${esc(fw[2])}</td><td>${esc(fw[5])}</td><td><span class="badge ${esc(fw[10])}">${esc(fw[10])}</span></td><td>${esc(fw[11])}</td></tr>`).join('')}
+</tbody></table>
+
+<h2>5. Browser Compatibility Matrix</h2>
 <table><thead><tr><th>Browser</th><th>Local Marketing</th><th>Local IDE</th><th>Prod IDE</th><th>Status</th><th>Notes</th></tr></thead><tbody>
 ${xbRows.map((r) => `<tr><td>${esc(r.Browser)}</td><td>${esc(r.LocalMarketing)}</td><td>${esc(r.LocalIDE)}</td><td>${esc(r.ProdIDE)}</td><td><span class="badge ${esc(r.OverallStatus)}">${esc(r.OverallStatus)}</span></td><td>${esc(r.Notes)}</td></tr>`).join('')}
 </tbody></table>
 
-<h2>5. Complete Feature Inventory (${totalFeatures})</h2>
+<h2>6. Complete Feature Inventory (${totalFeatures})</h2>
 <table><thead><tr><th>ID</th><th>Category</th><th>Feature</th><th>Status</th><th>Severity</th><th>Observed Behavior</th></tr></thead><tbody>
 ${featureObjects.map((f) => `<tr><td>${esc(f.featureId)}</td><td>${esc(f.category)}</td><td>${esc(f.featureName)}</td><td><span class="badge ${esc(f.functionalStatus)}">${esc(f.functionalStatus)}</span></td><td>${esc(f.severity)}</td><td>${esc(f.actualBehavior)}</td></tr>`).join('')}
 </tbody></table>

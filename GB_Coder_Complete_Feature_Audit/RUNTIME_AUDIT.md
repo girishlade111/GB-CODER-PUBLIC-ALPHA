@@ -20,7 +20,7 @@ Every registered runtime in `src/services/runtime/runtimeCatalog.ts` (17 engines
 | .NET WASM / Blazor | 8.0.34 verified | **PASS** | PASS (Mono worker) (PASS (Blazor @bind/@onclick)) |
 | SQLite WASM | 3.55.0-build1 | **PASS** | PASS (PASS (tx rollback, FTS5, CSV, 32KB bin)) |
 | PGlite | 0.6.3 | **PASS** | PASS (PASS (IdbFs, tx rollback, CRUD)) |
-| DuckDB-WASM | 1.32.0 | **UNSTABLE** | PASS (fx04) (PASS (CRUD/rollback/snap fx04)) |
+| DuckDB-WASM | 1.32.0 | **PASS** | PASS (30.8s) (PASS (CRUD/rollback/snap)) |
 | AssemblyScript (compiler) | 0.28.21 | **PASS** | PASS (113B .wasm, compute=42) (PASS (type error diag)) |
 | WABT (compiler) | 1.0.39 | **PASS** | PASS (54B .wasm, result=42) (PASS (syntax diag)) |
 | Clang/LLVM WASM (compiler) | 0.3.0 / LLVM 22.1.8 | **PASS** | PASS (C_SUM=42, CPP_SUM=42) (PASS (undeclared sym diag)) |
@@ -30,4 +30,4 @@ Every registered runtime in `src/services/runtime/runtimeCatalog.ts` (17 engines
 - **Browser-only execution:** Confirmed. `/api/sandbox/execute` returns `404` in production and `410` in Vite dev middleware.
 - **Lazy boot:** Confirmed. Opening `/app/` and `/app/ide` makes **0** WASM/CDN/WebContainer requests until explicit user authorization.
 - **Deterministic detection/ranking:** Confirmed. `mr01`, `mr02`, `mr03`, `mr04` suites passed without AI dependency.
-- **CDN dependency risk (BUG-006):** All WASM/DB/compiler runtimes fetch pinned artifacts from `cdn.jsdelivr.net` or `webr.r-wasm.org`. DuckDB-WASM timed out on jsDelivr during `mr11-browser-db-smoke.mjs` after passing in `fx04-browser-smoke.mjs`.
+- **CDN resilience (BUG-006 resolved):** DuckDB-WASM now uses pinned secondary mirrors (`esm.sh`, `unpkg.com`), SHA-256 verification, retry-with-backoff, and CacheStorage persistence; fresh Chromium `mr11-browser-db-smoke.mjs --engine=duckdb` PASSED in 30.8s.

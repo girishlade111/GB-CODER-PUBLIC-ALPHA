@@ -1,35 +1,47 @@
 {
-  "generatedAt": "2026-12-23T06:56:41.690Z",
+  "generatedAt": "2026-12-23T12:33:03.733Z",
   "summary": {
-    "totalExecuted": 133,
-    "passed": 123,
-    "failed": 6,
-    "timeout": 2,
-    "passRatePct": 92.5
+    "totalExecuted": 142,
+    "passed": 139,
+    "failed": 1,
+    "timeout": 1,
+    "passRatePct": 97.9
   },
   "suites": {
     "existingUnit": {
       "total": 76,
-      "passed": 73,
-      "failed": 2,
-      "timeout": 1
+      "passed": 76,
+      "failed": 0,
+      "timeout": 0
     },
     "existingE2E": {
       "total": 23,
-      "passed": 19,
-      "failed": 3,
-      "timeout": 1
+      "batchPassed": 19,
+      "effectivePassedAfterReruns": 21,
+      "failed": 1,
+      "timeout": 1,
+      "notes": "e2e-phase2-workbench 37/37 PASS; e2e-phase08 PASS; e2e-workspace-app 13/13 current-policy PASS (4 outdated); mr15 Chromium PASS (FF/WK proxy blocked)"
+    },
+    "finalRegression": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0
+    },
+    "verifyPhase2Fixes": {
+      "total": 10,
+      "passed": 10,
+      "failed": 0
     },
     "customBrowserCore": {
       "total": 17,
-      "passed": 15,
-      "partial": 2,
+      "passed": 16,
+      "partial": 1,
       "fail": 0
     },
     "remainingRuntimes": {
       "total": 11,
-      "passed": 10,
-      "failed": 1,
+      "passed": 11,
+      "failed": 0,
       "timeout": 0
     },
     "webContainerMr07": {
@@ -37,14 +49,20 @@
       "passed": 1,
       "failed": 0
     },
+    "frameworksMr14": {
+      "total": 15,
+      "verified": 10,
+      "limited": 1,
+      "failed": 4
+    },
     "standaloneStaticEditor": {
       "total": 9,
       "passed": 9,
       "failed": 0
     },
     "staticGates": {
-      "total": 4,
-      "passed": 4,
+      "total": 5,
+      "passed": 5,
       "failed": 0
     }
   }

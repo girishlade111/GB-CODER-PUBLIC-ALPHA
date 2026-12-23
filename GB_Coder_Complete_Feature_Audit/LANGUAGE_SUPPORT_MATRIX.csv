@@ -10,7 +10,7 @@ Ruby,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,Ruby.wasm 3.4.1,After cache,PASS,
 Lua,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,Wasmoon (5.4) / Fengari (5.3),After cache,PASS,N/A
 R,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,webR 0.6.1,After cache,PASS,N/A
 Prolog,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,SWI-Prolog WASM 8.3.1,After cache,PASS,N/A
-SQL,Yes,PASS,Keyword/Schema,Diagnostics,FormatSQL,N/A,PARTIAL (DuckDB CDN flake),SQLite/PGlite/DuckDB,After cache,PARTIAL,BUG-006
+SQL,Yes,PASS,Keyword/Schema,Diagnostics,FormatSQL,N/A,PASS,SQLite/PGlite/DuckDB,After cache,PASS,BUG-006 (resolved)
 JSON / jq,Yes,PASS,PASS,PASS,PASS,N/A,PASS,jq-wasm 1.8.2,After cache,PASS,N/A
 C,Yes,PASS,Limited,Diagnostics,N/A,PASS (Clang 22),PASS (WASI),@live-codes/clang-wasm,After cache,PASS,N/A
 C++,Yes,PASS,Limited,Diagnostics,N/A,PASS (Clang 22),PASS (WASI),@live-codes/clang-wasm,After cache,PASS,N/A

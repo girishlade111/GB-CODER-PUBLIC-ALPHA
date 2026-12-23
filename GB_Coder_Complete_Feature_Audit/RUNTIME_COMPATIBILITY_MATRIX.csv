@@ -15,7 +15,7 @@ SWI-Prolog WASM,8.3.1,Prolog,PASS,PASS (queries),"PASS (DCG, local Pengines)",No
 .NET WASM / Blazor,8.0.34 verified,C# (precompiled),PASS,PASS (Mono worker),PASS (Blazor @bind/@onclick),No Roslyn source compile,No,Yes,No,Yes (Blazor iframe),No,PASS,Local bundle,Requires user-supplied published _framework/ bundle; FX-02 verified,N/A,PASS
 SQLite WASM,3.55.0-build1,SQL (SQLite),PASS,PASS,"PASS (tx rollback, FTS5, CSV, 32KB bin)",Drizzle/Kysely PASS,No,Yes,Limited,No,No,PASS,After cache,In-browser IDB persistence only,N/A,PASS
 PGlite,0.6.3,SQL (PostgreSQL),PASS,PASS,"PASS (IdbFs, tx rollback, CRUD)",Drizzle/Kysely PASS,No,Yes,Limited,No,No,PASS,After cache,"Single connection, no TCP 5432",N/A,PASS
-DuckDB-WASM,1.32.0,SQL (DuckDB),UNSTABLE,PASS (fx04),PASS (CRUD/rollback/snap fx04),No remote S3/HTTP Parquet,No,Yes,Limited,No,No,PASS,After cache,34MB CDN download; timed out in mr11 run on jsDelivr,BUG-006,UNSTABLE
+DuckDB-WASM,1.32.0,SQL (DuckDB),PASS,PASS (30.8s),PASS (CRUD/rollback/snap),No remote S3/HTTP Parquet,No,Yes,Limited,No,No,PASS,After cache,"34MB download; pinned mirrors (esm.sh, unpkg.com) + SHA-256 + CacheStorage",BUG-006 (resolved),PASS
 AssemblyScript (compiler),0.28.21,AssemblyScript,PASS,"PASS (113B .wasm, compute=42)",PASS (type error diag),N/A,Bundled stdlib,Yes,No,No,No,PASS,After cache,Strict typed TS subset,N/A,PASS
 WABT (compiler),1.0.39,WAT / WAST,PASS,"PASS (54B .wasm, result=42)",PASS (syntax diag),N/A,N/A,Yes,No,No,No,PASS,After cache,Low-level text format,N/A,PASS
 Clang/LLVM WASM (compiler),0.3.0 / LLVM 22.1.8,"C, C++20",PASS,"PASS (C_SUM=42, CPP_SUM=42)",PASS (undeclared sym diag),WASI sysroot,No Make/CMake,Yes,No,No,No,PASS,After cache,~29MB download; no POSIX sockets/fork,N/A,PASS

@@ -1,33 +1,17 @@
-# Prioritized Remediation Roadmap
+# Prioritized Remediation Roadmap — Post-Phase 1–3 Final Status
 
-Remediation complete through Phase 3 (18/19 resolved & verified, 1/19 partially resolved tracking lint debt). Execution record:
+**18/19 bugs Resolved & Verified**, **1/19 Partially Resolved (BUG-019 technical debt)**.
 
-## Phase A — Security & Supply Chain (Critical / High)
-- **BUG-003 (P1, Medium) — RESOLVED & VERIFIED (2026-12-22, Phase 1 Complete):** Replaced flat overrides with scoped `astro.svgo` overrides (`css-what: 8.1.0`, `css-select: 7.0.0` resolving `domutils@4.1.2`, `dom-serializer@3.2.0`, `entities@9.0.0`) in root `package.json` and `apps/marketing/package.json`; pinned `monaco-editor: 0.52.2` in root `package.json` (prevents peer bump to `0.58.0`/vulnerable `dompurify`); regenerated root `package-lock.json` cleanly via npm (zero manual edits); fixed TS 5.9 `BufferSource` typing in `src/services/backup/backupCrypto.ts`. Verified clean `npm ci` (isolated + root: 828 pkgs, marketing standalone: 213 pkgs), full `npm ls --all` (`0` problems, `EXIT:0`, both `overridden`), SVGO ESM+CJS suites, `typecheck` (`EXIT:0`), `audit:backup` (`40/40`), `build:ide` (`EXIT:0`), `build:marketing` (`EXIT:0`, 240 pages), and all 5 `npm audit` checks (`0` vulnerabilities).
+## Completed Phases (Phases 1, 2, 3 + Final Regression Audit)
+- **Phase A — Security & Supply Chain:** BUG-003 (P1) resolved; 0 vulnerabilities across all 5 workspaces; clean isolated `npm ci` verified (root 828 pkgs, marketing 213 pkgs).
+- **Phase B — AI / BYOK Models:** BUG-001 (P1) and BUG-002 (P1) resolved; live Gemini 3 Flash / 3.1 Pro defaults and retired `1.5-*` guards verified without paid API calls.
+- **Phase C — Functional, Security & UX:** BUG-004, BUG-005, BUG-006 (DuckDB-WASM 30.8s live Chromium PASS), BUG-007 (CSP/`nosniff` headers local PASS), BUG-008 (chunkRecovery 15/15 PASS), BUG-009 (0 unlabeled inputs, 0 native selects) all resolved and re-verified.
+- **Phase D — Polish, Build & Responsive:** BUG-010 (docs/9 locales), BUG-017 (fresh unified `dist/` at `88b3a5e98796a338c14e4a6ecdc2678851bb548f`), BUG-018 (mobile 390x844 bottom Activity Bar, 380px editor) all resolved and re-verified.
+- **Phase E — Test Infrastructure:** BUG-011..016 resolved and re-verified (`verify-deploy-config` exit 0, `76/76` unit, `e2e-phase08` PASS incl. HMR, `e2e-phase2-workbench` 37/37 PASS, `e2e-workspace-app` exact `S10`/`S11` + 13/13 current-policy scenarios PASS).
 
-## Phase B — High-Priority Broken Features
-- **BUG-001 (P1, Small) — RESOLVED & VERIFIED (2026-12-22):** Replaced hardcoded `gemini-1.5-flash` in `api/ai/inline-completion.js` with env-configurable `DEFAULT_MODEL` (`gemini-3-flash-preview`) + validated `body.model` + retired `1.5-*` guard + client model forwarding in `inlineCopilotService.ts`.
-- **BUG-002 (P1, Small) — RESOLVED & VERIFIED (2026-12-22):** Updated `geminiProvider.ts` and `providerCatalog.ts` to live Gemini models (`gemini-3-flash-preview` default, `gemini-3.1-pro-preview`, legacy `2.5-*`), removed retired `1.5-*` and obsolete `2.0-flash-exp`, made `testConnection()` respect `modelId`, and guarded `providerRegistry.ts` against stored retired `1.5-*` IDs.
-  - Note: No unauthorized paid live Gemini calls executed; mock/unit/security suites passed (`38/38`, `40/40`, `13/13`, `10/10`).
-
-## Phase C — Medium-Priority Functional, Security & UX Issues
-- **BUG-004 (P2, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 2):** Kept legacy `/mpreview/:id` retired in `src/App.tsx`; removed QR mobile live preview claims across all 9 locales in `apps/marketing/src/i18n/features.ts` and `home.ts`.
-- **BUG-005 (P2, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 2):** Cleared `snapshotService` autosave slot on confirmed IndexedDB flush and `onRestore`; added `shouldSave` guard in `useAutoSave.ts`; bound `Escape` + close button + dialog ARIA semantics in `SessionRecoveryModal.tsx` without discarding saved data.
-- **BUG-006 (P2, Medium) — RESOLVED & VERIFIED (2026-12-23, Phase 2):** Added pinned DuckDB-WASM 1.32.0 secondary mirrors (`esm.sh`, `unpkg.com`), shared `src/services/database/assetLoader.ts` with `gb-coder-runtime-assets-v1` CacheStorage persistence, SHA-256 + byte-length verification, retry-with-backoff, `DB_ASSET_FETCH_FAILED`, and `esm.sh` SW caching. Verified live via `mr11-browser-db-smoke.mjs --engine=duckdb` (`PASS: duckdb`).
-- **BUG-007 (P2, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 2):** Added baseline `/(.*)` and strict `/api/(.*)` CSP + `nosniff` + `Referrer-Policy` headers in `vercel.json` and `scripts/preview-combined.mjs` without forcing COEP on marketing assets; preserved COOP/COEP/WASM/worker CSP on IDE routes. Verified via `audit-headers.mjs` (10/10).
-- **BUG-008 (P2, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 2):** Reordered recovery guards before offline probe in `src/utils/chunkRecovery.ts`, separated `CHUNK_LOAD_OFFLINE` from `CHUNK_LOAD_BLOCKED_UNSAVED`, registered `flushProjectSave()` guard in `src/App.tsx`, and preserved runtime/CDN caches. Verified via `verify-import-chunk-recovery.mjs` (15/15).
-- **BUG-009 (P2, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 2):** Added accessible labels to hidden `explorer-file-input` and `explorer-folder-input` in `VSCodeMode.tsx`, rename/draft inputs in `FileTreeView.tsx`, and 5 inputs in `WorkbenchSettingsModal.tsx`. Verified live in Chromium (`UNLABELED_COUNT=0 / TOTAL=2`).
-
-## Phase D — Low-Priority Polish & Documentation Sync
-- **BUG-010 (P2/D, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 2):** Updated `README.md` (Vite 7.3, TypeScript 5.9), reconciled consent-gated analytics & ZIP export permissions across all 9 locales in `apps/marketing/src/i18n/features.ts`, and updated `docs/RUNTIME_GUIDE.md` for `jsDebugAdapter.ts`.
-- **BUG-017 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Rebuilt unified output (`npm run build`, `EXIT 0`, `65871980` bytes, `0` failures); `dist/build-manifest.json` updated to `2026-12-23T11:06:45.082Z`.
-- **BUG-018 (P3, Medium) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Compact `44px` horizontal bottom Activity Bar below `640px` (`WorkbenchShell.tsx`, `WorkbenchActivityBar.tsx`). Verified `390x844` `editorWidth=380px`, zero horizontal overflow; `1440x900` vertical rail preserved.
-
-## Phase E — Test Infrastructure Improvements
-- **BUG-011 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Updated `verify-deploy-config.mjs --verify-release` to `/app/`, `/ide`, `/github/owner/repo`, `/app/assets/index-*.js`, `/app/sw.js`, and `/` baseline CSP/`nosniff` (`EXIT 0`).
-- **BUG-012 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Updated T10 help banner check in `webcontainer-lifecycle-hardening-tests.mjs` (`12/12 PASS`).
-- **BUG-013 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Added `esbuild.stop()` + explicit exit in `fx06-tests.mjs` to bypass `@google/generative-ai` ref'd 90s timeout handle (`4/4 PASS`, exits immediately).
-- **BUG-014 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Updated `e2e-phase08-webcontainer-smoke.mjs` for lazy-boot + explicit `Start WebContainer` and `loader-start-server-btn` activation (`SMOKE 1, 2a, 2b, 3 PASS`, `EXIT 0`).
-- **BUG-015 (P3, Medium) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Restored accessible `data-testid="nav-home"` on `WorkbenchTitleBar.tsx` and added `ensureExplorerOpen()` in `e2e-workspace-app.mjs` (`S1, S2a, S6, S6b, S6c, S6d PASS`).
-- **BUG-016 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Fixed real failed-flush data-loss race in `src/App.tsx` (`if (!pendingProjectSaveRef.current)`) and updated `e2e-phase2-workbench.mjs` scenarios 19–21 (`37/37 PASS`, `EXIT 0`).
-- **BUG-019 (P3, Medium) — PARTIALLY RESOLVED (2026-12-23, Phase 3):** Cleaned unused vars (`4->0`), unused directive (`1->0`), and 2 `exhaustive-deps` warnings (`140 -> 133` warnings, `0` errors); remaining `118` `no-explicit-any`, `9` `only-export-components`, and `6` `exhaustive-deps` tracked as ongoing debt.
+## Remaining Non-Blocking Follow-Ups
+1. **Deploy Phases 1–3 (Authorization Required):** Promote `88b3a5e98796a338c14e4a6ecdc2678851bb548f` to `https://code.ladestack.in/` (currently `b81ca588047d0b567e450d6f9b2cc2d56e33be35`) to activate BUG-001..010 fixes including `/` and `/api/*` CSP/`nosniff` headers in production.
+2. **Test Modernization (Low):** Update 4 outdated pre-policy scenarios in `e2e-workspace-app.mjs` (`S2b`, `S3`, `S8b`, `S9`) to match current lazy-boot / auto-migration / dashboard routing / BUG-005 `shouldSave` behavior.
+3. **Heavy WebContainer Frameworks (Low):** Investigate SvelteKit `ERESOLVE` fixture pin, Angular pre-resolve failure, and give Astro/Nuxt >60s install timeout in `mr14-verify-15-frameworks.mjs`.
+4. **BUG-019 Technical Debt (Low):** Gradually address 133 ESLint warnings (118 `no-explicit-any`, 9 `only-export-components`, 6 `exhaustive-deps`; 0 errors).
+5. **External/Credentialed Verification (Optional):** Run Firefox/WebKit/Safari outside proxy host; run live paid Gemini, GitHub private write, Supabase RLS, and Upstash Redis checks with authorized accounts.
