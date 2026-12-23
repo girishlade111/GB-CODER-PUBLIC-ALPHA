@@ -1,0 +1,119 @@
+{
+  "timestamp": "2026-12-23T06:51:24.781Z",
+  "total": 11,
+  "passed": 10,
+  "failed": 1,
+  "timeout": 0,
+  "results": [
+    {
+      "id": "micropython",
+      "cmd": "node scripts/mr10-browser-smoke.mjs --engine=micropython",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 49282,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\micropython.log",
+      "tail": "    \"metadata\": {\n      \"engine\": \"micropython-wasm\",\n      \"version\": \"1.29.0\",\n      \"cpythonCompatible\": false\n    }\n  }\n}\nPASS: micropython"
+    },
+    {
+      "id": "quickjs",
+      "cmd": "node scripts/mr10-browser-smoke.mjs --engine=quickjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 38139,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\quickjs.log",
+      "tail": "    \"metadata\": {\n      \"engine\": \"quickjs-wasm\",\n      \"version\": \"0.32.0\",\n      \"jobsDrained\": 0\n    }\n  }\n}\nPASS: quickjs"
+    },
+    {
+      "id": "wasmoon",
+      "cmd": "node scripts/mr10-browser-smoke.mjs --engine=wasmoon",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 36997,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\wasmoon.log",
+      "tail": "    \"metadata\": {\n      \"engine\": \"wasmoon\",\n      \"version\": \"1.16.0\",\n      \"luaVersion\": \"5.4\"\n    }\n  }\n}\nPASS: wasmoon"
+    },
+    {
+      "id": "fengari",
+      "cmd": "node scripts/mr10-browser-smoke.mjs --engine=fengari",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 44105,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\fengari.log",
+      "tail": "    \"metadata\": {\n      \"engine\": \"fengari\",\n      \"version\": \"0.1.4\",\n      \"luaVersion\": \"5.3\"\n    }\n  }\n}\nPASS: fengari"
+    },
+    {
+      "id": "webr",
+      "cmd": "node scripts/mr10-browser-smoke.mjs --engine=webr",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 40118,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\webr.log",
+      "tail": "  \"plotCount\": 1,\n  \"artifactPaths\": [\n    \"out.csv\"\n  ],\n  \"replOk\": true,\n  \"replOut\": \"[1] 55\\n\"\n}\nPASS: webr"
+    },
+    {
+      "id": "swi-prolog",
+      "cmd": "node scripts/mr10-browser-smoke.mjs --engine=swi-prolog",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 29484,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\swi-prolog.log",
+      "tail": "    \"metadata\": {\n      \"engine\": \"swi-prolog-wasm\",\n      \"version\": \"8.3.1\",\n      \"penginesLocal\": true\n    }\n  }\n}\nPASS: swi-prolog"
+    },
+    {
+      "id": "pglite",
+      "cmd": "node scripts/mr11-browser-db-smoke.mjs --engine=pglite",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 44938,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\pglite.log",
+      "tail": "    \"totalRows\": 1,\n    \"rowsAffected\": 0,\n    \"durationMs\": 77,\n    \"truncated\": false,\n    \"statementType\": \"SELECT\"\n  }\n}\nPASS: pglite"
+    },
+    {
+      "id": "duckdb",
+      "cmd": "node scripts/mr11-browser-db-smoke.mjs --engine=duckdb",
+      "status": "FAIL",
+      "exitCode": 1,
+      "timedOut": false,
+      "durationMs": 74621,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\duckdb.log",
+      "tail": "    ^\n\npage.evaluate: TypeError: Failed to fetch dynamically imported module: https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm\n    at C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\scripts\\mr11-browser-db-smoke.mjs:153:30 {\n  log: []\n}\n\nNode.js v26.4.0"
+    },
+    {
+      "id": "orms",
+      "cmd": "node scripts/mr11-browser-db-smoke.mjs --engine=orms",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 59030,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\orms.log",
+      "tail": "    {\n      \"id\": 1,\n      \"name\": \"DrizzlePg\"\n    }\n  ],\n  \"kyPgCount\": 2\n}\nPASS: orms"
+    },
+    {
+      "id": "wabt",
+      "cmd": "node scripts/mr12-browser-compiler-smoke.mjs --toolchain=wabt",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 34917,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\wabt.log",
+      "tail": "  \"compileMs\": 374,\n  \"wasmSize\": 54,\n  \"wasmValid\": true,\n  \"exportedResult\": 42,\n  \"errOk\": false,\n  \"errDiagCount\": 1\n}\nPASS: wabt"
+    },
+    {
+      "id": "clang",
+      "cmd": "node scripts/mr12-browser-compiler-smoke.mjs --toolchain=clang",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 41175,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\runtime-outputs\\clang.log",
+      "tail": "    \"line\": 1,\n    \"column\": 25,\n    \"severity\": \"error\",\n    \"message\": \"use of undeclared identifier 'missing_sym'\",\n    \"source\": \"clang-wasm\"\n  }\n}\nPASS: clang"
+    }
+  ]
+}
