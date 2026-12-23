@@ -1,6 +1,6 @@
 # GB Coder Audit — Confirmed Bug & Issue Report
 
-Severity Summary: **P0 Critical: 0** | **P1 High: 3** | **P2 Medium: 7** | **P3 Low: 9** | **Total: 19**
+Severity Summary: **P0 Critical: 0** | **P1 High: 3** (0 open) | **P2 Medium: 7** (0 open) | **P3 Low: 9** (9 open) | **Total: 19** (9 open)
 
 ## BUG-001 [P1] — Inline AI completion endpoint hardcodes retired gemini-1.5-flash model
 
@@ -42,84 +42,70 @@ Severity Summary: **P0 Critical: 0** | **P1 High: 3** | **P2 Medium: 7** | **P3 
 
 - **Category:** Marketing vs Implementation
 - **Affected Feature:** Mobile Preview QR (/mpreview/:id)
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 2)
 - **Environment:** Production & Local
-- **Files:** `apps/marketing/src/i18n/features.ts`, `src/App.tsx:2848`
-- **Steps to Reproduce:** Open /features and compare against visiting /app/mpreview/abc12345 or /mpreview/abc12345.
-- **Root Cause:** Verified: apps/marketing/src/i18n/features.ts advertises "Mobile preview QR code for instant real-device responsive verification"; src/App.tsx:2848-2872 renders "Legacy Mobile Preview Retired".
-- **Recommended Fix:** Either remove/update marketing claims across locales or re-introduce a scoped QR live preview flow in /app/.
+- **Files:** `apps/marketing/src/i18n/features.ts`, `apps/marketing/src/i18n/home.ts`
+- **Resolution:** Kept legacy `/mpreview/:id` retired in `src/App.tsx`; removed misleading QR mobile preview claims across all 9 locales in `features.ts` and `home.ts`, aligning with sandboxed iframe preview, detached popout window, read-only share links, and viewport presets. Verified by `verify-phase2-fixes.mjs` and Playwright `/features` check.
 - **Complexity:** Small | **Roadmap Phase:** Phase C
 
 ## BUG-005 [P2] — False-positive Session Recovered modal after IndexedDB save; Escape does not dismiss
 
 - **Category:** Storage / UX
 - **Affected Feature:** SessionRecoveryModal
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 2)
 - **Environment:** Chromium (local preview)
-- **Files:** `src/App.tsx:513-530`, `src/components/SessionRecoveryModal.tsx`
-- **Steps to Reproduce:** Create project, edit index.html, wait 1.8s for autosave, reload page, press Escape.
-- **Root Cause:** Verified visually in panel-runtime-manager-1440.png and ide-390x844.png: after waiting 1800ms post-edit and reloading, AUDIT_EDIT_OK was already persisted and rendered in preview, yet SessionRecoveryModal blocked the UI and ignored Escape.
-- **Recommended Fix:** Clear snapshotService autosave slot on successful IndexedDB flush and bind Escape key to dismiss without data loss.
+- **Files:** `src/App.tsx`, `src/hooks/useAutoSave.ts`, `src/components/SessionRecoveryModal.tsx`
+- **Resolution:** Cleared `snapshotService.clearAutoSave()` after confirmed IndexedDB flush and `onRestore`; added `shouldSave` guard in `useAutoSave.ts`; added dialog semantics, close button, and Escape key dismissal preserving unsaved data. Verified live in Chromium (`AUTOSAVE_PRESENT_AFTER_IDLE=false`, zero false positives on reload, Escape dismisses while keeping autosave slot).
 - **Complexity:** Small | **Roadmap Phase:** Phase C
 
 ## BUG-006 [P2] — DuckDB-WASM (and all WASM runtimes) lack local fallback when jsDelivr times out
 
 - **Category:** Runtime Reliability / Offline
 - **Affected Feature:** DuckDB-WASM 1.32.0 & CDN-loaded runtimes
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 2)
 - **Environment:** Chromium (mr11-browser-db-smoke.mjs)
-- **Files:** `src/services/database/manifest.ts`, `src/services/nativeRuntime/mr10Manifest.ts`
-- **Steps to Reproduce:** Run node scripts/mr11-browser-db-smoke.mjs --engine=duckdb under slow/flaky CDN conditions.
-- **Root Cause:** Verified: mr11-browser-db-smoke.mjs --engine=duckdb exited 1 with net::ERR_CONNECTION_TIMED_OUT loading https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm (while fx04 succeeded earlier).
-- **Recommended Fix:** Add secondary CDN mirror fallback, retry-with-backoff, and clearer user-facing offline/timeout recovery messaging.
+- **Files:** `src/services/database/manifest.ts`, `src/services/database/contracts.ts`, `src/services/database/assetLoader.ts`, `src/services/database/adapters/duckdbAdapter.ts`, `vite.config.ts`
+- **Resolution:** Added pinned secondary mirrors (`esm.sh` ESM, `unpkg.com` WASM/worker), `DB_ASSET_FETCH_FAILED`, and shared `assetLoader.ts` with `gb-coder-runtime-assets-v1` CacheStorage persistence, SHA-256 + byte-length verification, retry-with-backoff, and `esm.sh` SW caching. Verified via `verify-phase2-fixes.mjs`, `mr11-database-tests.mjs` (9/9), and live Chromium `mr11-browser-db-smoke.mjs --engine=duckdb` (`PASS: duckdb`).
 - **Complexity:** Medium | **Roadmap Phase:** Phase C
 
 ## BUG-007 [P2] — Missing CSP and X-Content-Type-Options headers on marketing root / and /api/*
 
 - **Category:** Security Headers
 - **Affected Feature:** https://code.ladestack.in/ and /api/*
-- **Status:** Confirmed
-- **Environment:** Live Production
-- **Files:** `vercel.json`
-- **Steps to Reproduce:** Inspect response headers from GET https://code.ladestack.in/ and GET https://code.ladestack.in/api/health.
-- **Root Cause:** Verified via prod-headers-check.jsonl: /app/*, /ide, /github/* emit COOP/COEP/CSP/nosniff, but / and /api/health omit CSP and X-Content-Type-Options.
-- **Recommended Fix:** Add baseline security headers (X-Content-Type-Options: nosniff, Referrer-Policy, Permissions-Policy, CSP) for /(.*) without forcing COEP on marketing assets.
+- **Status:** Resolved & Verified (2026-12-23, Phase 2)
+- **Environment:** Live Production & Local Preview
+- **Files:** `vercel.json`, `scripts/preview-combined.mjs`, `scripts/audit-headers.mjs`
+- **Resolution:** Added baseline `/(.*)` headers (nosniff, Referrer-Policy, Permissions-Policy, CSP without `unsafe-eval`/COEP) and strict `/api/(.*)` headers (`default-src 'none'` + inline styles/data images for status pages) in `vercel.json` and `scripts/preview-combined.mjs`. Preserved COOP/COEP/WASM/worker CSP on `/app*`, `/ide*`, `/github*`, and added IDE CSP to `/preview-popout`. Verified via `audit-headers.mjs` (10/10), `verify-deploy-config.mjs`, and live Playwright checks (0 CSP violations).
 - **Complexity:** Small | **Roadmap Phase:** Phase C
 
 ## BUG-008 [P2] — chunkRecovery offline probe runs before recovery guards and reports wrong error code
 
 - **Category:** PWA / Chunk Recovery
 - **Affected Feature:** src/utils/chunkRecovery.ts
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 2)
 - **Environment:** Node unit test & runtime
-- **Files:** `src/utils/chunkRecovery.ts:232-260`, `scripts/verify-import-chunk-recovery.mjs:167`
-- **Steps to Reproduce:** Run node scripts/verify-import-chunk-recovery.mjs.
-- **Root Cause:** Verified: purgeAndReload() checks isOriginReachable() (relative fetch "/app/index.html") before runRecoveryGuards(), returning CHUNK_LOAD_BLOCKED_UNSAVED with "You are currently offline.", failing verify-import-chunk-recovery.mjs test 05c.
-- **Recommended Fix:** Use distinct error code (e.g. CHUNK_LOAD_OFFLINE) for offline probe failure and run/mock probe cleanly in unit tests.
+- **Files:** `src/utils/chunkRecovery.ts`, `src/App.tsx`, `scripts/verify-import-chunk-recovery.mjs`
+- **Resolution:** Reordered `purgeAndReload()` to run recovery guards before `isOriginReachable()`, separated `CHUNK_LOAD_OFFLINE` from `CHUNK_LOAD_BLOCKED_UNSAVED`, prevented unhandled recovery errors, registered `flushProjectSave()` guard in `src/App.tsx`, and verified runtime/CDN cache preservation. `verify-import-chunk-recovery.mjs` passed 15/15 (including 05c and 05d).
 - **Complexity:** Small | **Roadmap Phase:** Phase C
 
 ## BUG-009 [P2] — 2 unlabeled <input> elements inside unified IDE DOM
 
 - **Category:** Accessibility
 - **Affected Feature:** IDE Explorer / Workbench inputs
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 2)
 - **Environment:** Chromium (1440x900)
-- **Files:** `src/components/vscode/FileTreeView.tsx`
-- **Steps to Reproduce:** Open IDE project and inspect <input> elements with no label/aria-label.
-- **Root Cause:** Verified via A11Y-01 DOM scan: 75/75 buttons labeled, 0 native selects, but 2 of 5 inputs lacked aria-label, aria-labelledby, associated <label>, or placeholder.
-- **Recommended Fix:** Add aria-label to hidden file/folder upload inputs and any unlabeled inputs.
+- **Files:** `src/components/vscode/VSCodeMode.tsx`, `src/components/vscode/FileTreeView.tsx`, `src/components/workbench/WorkbenchSettingsModal.tsx`
+- **Resolution:** Added `aria-label` to hidden `explorer-file-input` and `explorer-folder-input` in `VSCodeMode.tsx`, `aria-label` to rename/draft inputs in `FileTreeView.tsx`, and `htmlFor`/`id` bindings in `WorkbenchSettingsModal.tsx`. Verified live in Chromium at 1440x900 after rebuild: `UNLABELED_COUNT=0 / TOTAL=2`.
 - **Complexity:** Small | **Roadmap Phase:** Phase C
 
 ## BUG-010 [P2] — Documentation and marketing claims drift (Vite v5.4, zero telemetry, ZIP permissions, debugger docs)
 
 - **Category:** Docs / Marketing Accuracy
 - **Affected Feature:** README.md, marketing, docs/RUNTIME_GUIDE.md
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 2)
 - **Environment:** Repo inspection
-- **Files:** `README.md`, `apps/marketing/src/i18n/features.ts`, `docs/RUNTIME_GUIDE.md`
-- **Steps to Reproduce:** Compare README.md, /features, and docs/RUNTIME_GUIDE.md against package.json and src/.
-- **Root Cause:** Verified: README.md & marketing homepage show Vite v5.4 (actual vite ^7.3.8); features.ts claims zero telemetry (consent-gated Vercel Analytics + GA4 exist) & ZIP file permissions; docs/RUNTIME_GUIDE.md says step debugging is disabled though fx-04 added JS/TS jsDebugAdapter.ts.
-- **Recommended Fix:** Reconcile version numbers, telemetry disclosure, ZIP limitations, and JS/TS debugger docs across all locales.
+- **Files:** `README.md`, `apps/marketing/src/i18n/features.ts`, `apps/marketing/src/i18n/home.ts`, `docs/RUNTIME_GUIDE.md`
+- **Resolution:** Updated `README.md` to Vite 7.3 / TypeScript 5.9 (installed 7.3.8 / 5.9.3), reconciled consent-gated analytics and browser ZIP export limitations across all 9 locales in `features.ts` (plus QR removal in `features.ts` and `home.ts`), and updated `docs/RUNTIME_GUIDE.md` for `jsDebugAdapter.ts`. Verified via `verify-phase2-fixes.mjs` (10/10) and full unified build.
 - **Complexity:** Small | **Roadmap Phase:** Phase D
 
 ## BUG-011 [P3] — verify-deploy-config.mjs --verify-release checks pre-marketing / layout

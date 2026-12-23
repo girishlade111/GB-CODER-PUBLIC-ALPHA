@@ -73,17 +73,19 @@
       "severity": "P2",
       "category": "Marketing vs Implementation",
       "affected": "Mobile Preview QR (/mpreview/:id)",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Production & Local",
       "rootCause": "Verified: apps/marketing/src/i18n/features.ts advertises \"Mobile preview QR code for instant real-device responsive verification\"; src/App.tsx:2848-2872 renders \"Legacy Mobile Preview Retired\".",
       "files": [
         "apps/marketing/src/i18n/features.ts",
-        "src/App.tsx:2848"
+        "apps/marketing/src/i18n/home.ts"
       ],
       "repro": "Open /features and compare against visiting /app/mpreview/abc12345 or /mpreview/abc12345.",
       "fix": "Either remove/update marketing claims across locales or re-introduce a scoped QR live preview flow in /app/.",
       "complexity": "Small",
-      "phase": "C"
+      "phase": "C",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Kept legacy /mpreview/:id intentionally retired in src/App.tsx (no unsafe LAN/remote execution restored). Removed retired QR mobile live preview claims across all 9 locales in apps/marketing/src/i18n/features.ts and apps/marketing/src/i18n/home.ts, aligning copy with sandboxed iframe preview, detached popout window, read-only share links, and Mobile/Tablet/Desktop viewport presets. Verified via scripts/verify-phase2-fixes.mjs (10/10) and live Playwright /features check (0 QR mentions, 0 CSP violations)."
     },
     {
       "id": "BUG-005",
@@ -91,17 +93,20 @@
       "severity": "P2",
       "category": "Storage / UX",
       "affected": "SessionRecoveryModal",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Chromium (local preview)",
       "rootCause": "Verified visually in panel-runtime-manager-1440.png and ide-390x844.png: after waiting 1800ms post-edit and reloading, AUDIT_EDIT_OK was already persisted and rendered in preview, yet SessionRecoveryModal blocked the UI and ignored Escape.",
       "files": [
-        "src/App.tsx:513-530",
+        "src/App.tsx",
+        "src/hooks/useAutoSave.ts",
         "src/components/SessionRecoveryModal.tsx"
       ],
       "repro": "Create project, edit index.html, wait 1.8s for autosave, reload page, press Escape.",
       "fix": "Clear snapshotService autosave slot on successful IndexedDB flush and bind Escape key to dismiss without data loss.",
       "complexity": "Small",
-      "phase": "C"
+      "phase": "C",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Cleared snapshotService.clearAutoSave() in App.tsx after successful IndexedDB flush and onRestore; added shouldSave guard in useAutoSave.ts so clean IndexedDB projects do not rewrite stale localStorage recovery slots; added dialog semantics, close button, and Escape key listener in SessionRecoveryModal.tsx calling onDismiss without deleting saved recovery data. Verified live in Chromium: AUTOSAVE_PRESENT_AFTER_IDLE=false, zero false-positive modal on reload, genuine unsaved draft displays modal, Escape dismisses while preserving gbcoder_autosave_current."
     },
     {
       "id": "BUG-006",
@@ -109,17 +114,22 @@
       "severity": "P2",
       "category": "Runtime Reliability / Offline",
       "affected": "DuckDB-WASM 1.32.0 & CDN-loaded runtimes",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Chromium (mr11-browser-db-smoke.mjs)",
       "rootCause": "Verified: mr11-browser-db-smoke.mjs --engine=duckdb exited 1 with net::ERR_CONNECTION_TIMED_OUT loading https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm (while fx04 succeeded earlier).",
       "files": [
         "src/services/database/manifest.ts",
-        "src/services/nativeRuntime/mr10Manifest.ts"
+        "src/services/database/contracts.ts",
+        "src/services/database/assetLoader.ts",
+        "src/services/database/adapters/duckdbAdapter.ts",
+        "vite.config.ts"
       ],
       "repro": "Run node scripts/mr11-browser-db-smoke.mjs --engine=duckdb under slow/flaky CDN conditions.",
       "fix": "Add secondary CDN mirror fallback, retry-with-backoff, and clearer user-facing offline/timeout recovery messaging.",
       "complexity": "Medium",
-      "phase": "C"
+      "phase": "C",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Added pinned DuckDB-WASM 1.32.0 secondary mirrors (esm.sh for ESM, unpkg.com for WASM and worker), added DB_ASSET_FETCH_FAILED error code, created shared src/services/database/assetLoader.ts using RuntimeCacheManager namespace gb-coder-runtime-assets-v1 with persistent CacheStorage lookup, byte-length + SHA-256 verification before caching, exponential retry-with-backoff, timeout aborts, and actionable offline error messages; added esm.sh runtimeCaching rule in vite.config.ts. Verified via verify-phase2-fixes.mjs (mirror fallback, offline cache hit, tampered-byte rejection, ESM fallback), mr11-database-tests.mjs (9/9), and live Chromium mr11-browser-db-smoke.mjs --engine=duckdb (PASS: duckdb, Parquet roundtrip, persistence across reload, destructive DROP guard)."
     },
     {
       "id": "BUG-007",
@@ -127,16 +137,20 @@
       "severity": "P2",
       "category": "Security Headers",
       "affected": "https://code.ladestack.in/ and /api/*",
-      "status": "Confirmed",
-      "env": "Live Production",
+      "status": "Resolved & Verified",
+      "env": "Live Production & Local Preview",
       "rootCause": "Verified via prod-headers-check.jsonl: /app/*, /ide, /github/* emit COOP/COEP/CSP/nosniff, but / and /api/health omit CSP and X-Content-Type-Options.",
       "files": [
-        "vercel.json"
+        "vercel.json",
+        "scripts/preview-combined.mjs",
+        "scripts/audit-headers.mjs"
       ],
       "repro": "Inspect response headers from GET https://code.ladestack.in/ and GET https://code.ladestack.in/api/health.",
       "fix": "Add baseline security headers (X-Content-Type-Options: nosniff, Referrer-Policy, Permissions-Policy, CSP) for /(.*) without forcing COEP on marketing assets.",
       "complexity": "Small",
-      "phase": "C"
+      "phase": "C",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Added baseline /(.*) security headers in vercel.json (nosniff, Referrer-Policy, Permissions-Policy, CSP without unsafe-eval/COEP, permitting fonts and consent-gated GA4/Vercel Analytics) and strict /api/(.*) headers (nosniff, Referrer-Policy, CSP default-src 'none' with inline styles/data images for status pages only). Added IDE CSP to /preview-popout and preserved COOP/COEP/WASM/worker CSP on /app*, /ide*, /github*. Mirrored headers in scripts/preview-combined.mjs. Verified via audit-headers.mjs (10/10 PASS), verify-deploy-config.mjs (EXIT 0), and live Playwright checks on / and /features (0 CSP violations)."
     },
     {
       "id": "BUG-008",
@@ -144,17 +158,20 @@
       "severity": "P2",
       "category": "PWA / Chunk Recovery",
       "affected": "src/utils/chunkRecovery.ts",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Node unit test & runtime",
       "rootCause": "Verified: purgeAndReload() checks isOriginReachable() (relative fetch \"/app/index.html\") before runRecoveryGuards(), returning CHUNK_LOAD_BLOCKED_UNSAVED with \"You are currently offline.\", failing verify-import-chunk-recovery.mjs test 05c.",
       "files": [
-        "src/utils/chunkRecovery.ts:232-260",
-        "scripts/verify-import-chunk-recovery.mjs:167"
+        "src/utils/chunkRecovery.ts",
+        "src/App.tsx",
+        "scripts/verify-import-chunk-recovery.mjs"
       ],
       "repro": "Run node scripts/verify-import-chunk-recovery.mjs.",
       "fix": "Use distinct error code (e.g. CHUNK_LOAD_OFFLINE) for offline probe failure and run/mock probe cleanly in unit tests.",
       "complexity": "Small",
-      "phase": "C"
+      "phase": "C",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Reordered purgeAndReload() in src/utils/chunkRecovery.ts to run recovery guards before isOriginReachable(); returned distinct CHUNK_LOAD_OFFLINE vs CHUNK_LOAD_BLOCKED_UNSAVED vs CHUNK_LOAD_FAILED codes; wrapped purgeAndReload() and window.location.reload() to avoid unhandled rejections; registered flushProjectSave() recovery guard in src/App.tsx to preserve unsaved Monaco content before reload; preserved runtime/CDN caches via isGBCoderStaleShellCache(). Added test 05d and verified verify-import-chunk-recovery.mjs (15/15 PASS)."
     },
     {
       "id": "BUG-009",
@@ -162,16 +179,20 @@
       "severity": "P2",
       "category": "Accessibility",
       "affected": "IDE Explorer / Workbench inputs",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Chromium (1440x900)",
-      "rootCause": "Verified via A11Y-01 DOM scan: 75/75 buttons labeled, 0 native selects, but 2 of 5 inputs lacked aria-label, aria-labelledby, associated <label>, or placeholder.",
+      "rootCause": "Verified via A11Y-01 DOM scan and live Chromium inspection: hidden Explorer inputs [data-testid=\"explorer-file-input\"] and [data-testid=\"explorer-folder-input\"] lacked accessible names; FileTreeView rename/draft inputs and WorkbenchSettingsModal controls also lacked explicit labels.",
       "files": [
-        "src/components/vscode/FileTreeView.tsx"
+        "src/components/vscode/VSCodeMode.tsx",
+        "src/components/vscode/FileTreeView.tsx",
+        "src/components/workbench/WorkbenchSettingsModal.tsx"
       ],
       "repro": "Open IDE project and inspect <input> elements with no label/aria-label.",
       "fix": "Add aria-label to hidden file/folder upload inputs and any unlabeled inputs.",
       "complexity": "Small",
-      "phase": "C"
+      "phase": "C",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Added aria-label to explorer-file-input ('Import files into workspace') and explorer-folder-input ('Import folder into workspace') in VSCodeMode.tsx, aria-label to rename and draft inputs in FileTreeView.tsx, and explicit htmlFor/id label associations on all 5 inputs in WorkbenchSettingsModal.tsx. Rebuilt IDE and verified live in Chromium at 1440x900: UNLABELED_COUNT=0 / TOTAL=2 in open unified IDE DOM."
     },
     {
       "id": "BUG-010",
@@ -179,18 +200,21 @@
       "severity": "P2",
       "category": "Docs / Marketing Accuracy",
       "affected": "README.md, marketing, docs/RUNTIME_GUIDE.md",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Repo inspection",
       "rootCause": "Verified: README.md & marketing homepage show Vite v5.4 (actual vite ^7.3.8); features.ts claims zero telemetry (consent-gated Vercel Analytics + GA4 exist) & ZIP file permissions; docs/RUNTIME_GUIDE.md says step debugging is disabled though fx-04 added JS/TS jsDebugAdapter.ts.",
       "files": [
         "README.md",
         "apps/marketing/src/i18n/features.ts",
+        "apps/marketing/src/i18n/home.ts",
         "docs/RUNTIME_GUIDE.md"
       ],
       "repro": "Compare README.md, /features, and docs/RUNTIME_GUIDE.md against package.json and src/.",
       "fix": "Reconcile version numbers, telemetry disclosure, ZIP limitations, and JS/TS debugger docs across all locales.",
       "complexity": "Small",
-      "phase": "D"
+      "phase": "D",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Updated README.md to report Vite 7.3 and TypeScript 5.9 (matching installed 7.3.8 / 5.9.3); updated all 9 locales in apps/marketing/src/i18n/features.ts to disclose optional consent-gated analytics (GA4/Vercel Analytics with DNT off) and browser ZIP export limitations (no POSIX permissions); removed retired QR mobile preview claims from features.ts and home.ts; updated docs/RUNTIME_GUIDE.md to document real JS/TS step debugging via jsDebugAdapter.ts while keeping WASM diagnostic limitations honest. Verified via verify-phase2-fixes.mjs (10/10) and full unified build."
     },
     {
       "id": "BUG-011",
@@ -350,7 +374,7 @@
   "openSeverityCounts": {
     "P0": 0,
     "P1": 0,
-    "P2": 7,
+    "P2": 0,
     "P3": 9
   }
 }
