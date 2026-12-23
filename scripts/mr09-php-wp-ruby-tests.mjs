@@ -155,7 +155,7 @@ try {
     assert.equal(desc.version, '2.10.1');
     assert.equal(desc.supportLevel, 'experimental');
     assert.equal(desc.assetIntegrity.hashesVerified, true);
-    assert.equal(desc.license.spdx, 'MIT');
+    assert.equal(desc.license.spdx, 'MIT AND (BSD-2-Clause OR Ruby) AND (MIT OR Apache-2.0)');
     assert.equal(rt.defaultRuntimeRegistry.hasAdapter('ruby-wasm'), true);
     assert.equal(eco.RUBY_STDLIB_WASM_SHA256.length, 64);
   });

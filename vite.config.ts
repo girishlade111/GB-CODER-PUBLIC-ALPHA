@@ -337,8 +337,8 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
-            // Lazy hashed JS/CSS chunks (Monaco, compilers, templates, workers, modals)
-            urlPattern: /\/app\/assets\/.*\.(?:js|css)$/i,
+            // Lazy hashed JS/CSS chunks and local icon fonts (Monaco, codicons, compilers, templates, workers)
+            urlPattern: /\/app\/assets\/.*\.(?:js|css|ttf|woff2?)$/i,
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'gbcoder-app-chunks-cache',

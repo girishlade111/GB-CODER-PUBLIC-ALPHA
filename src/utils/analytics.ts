@@ -8,6 +8,7 @@ declare global {
 }
 
 const CONSENT_STORAGE_KEY = 'gb-coder-analytics-consent-v1';
+export const ANALYTICS_CONSENT_EVENT = 'gb-coder-analytics-consent-changed';
 const GA_MEASUREMENT_ID_RE = /^G-[A-Z0-9]{6,12}$/;
 
 function readConfiguredGaId(): string {
@@ -51,6 +52,7 @@ export function setAnalyticsConsent(granted: boolean): void {
     } else {
       window.localStorage.setItem(CONSENT_STORAGE_KEY, 'denied');
     }
+    window.dispatchEvent(new CustomEvent(ANALYTICS_CONSENT_EVENT, { detail: { granted } }));
   } catch {
     // Storage unavailable; analytics stays disabled.
   }

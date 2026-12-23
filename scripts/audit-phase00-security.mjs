@@ -73,7 +73,10 @@ test('legacy settings move to tab memory and custom session bindings rehydrate',
   const sessionStorage = storage();
   globalThis.window = { localStorage, sessionStorage };
   const keyPath = 'src/services/ai/keyManager.ts';
-  const text = source(keyPath).replace(/^import \{ AiProviderId \}.*$/m, '');
+  const text = source(keyPath).replace(
+    /^import \{ AiProviderId(?:, isMockProviderAllowed)? \}.*$/m,
+    'const isMockProviderAllowed = () => false;',
+  );
   const { keyManager, migrateLegacyAiSettings, LEGACY_AI_SETTINGS_KEY } = await moduleFromTs(text);
   localStorage.setItem(LEGACY_AI_SETTINGS_KEY, '{');
   assert.doesNotThrow(migrateLegacyAiSettings);

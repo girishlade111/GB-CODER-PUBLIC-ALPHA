@@ -16,6 +16,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
+// Explicitly opt into MockProvider for this Node test harness only (production remains excluded).
+process.env.GB_ALLOW_MOCK_AI = '1';
+
 // Set up browser storage & window mocks for Node environment
 const localStore = new Map();
 const sessionStore = new Map();
