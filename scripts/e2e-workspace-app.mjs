@@ -256,13 +256,15 @@ async function main() {
   const { server, base } = await startServer();
   console.log(`[workspace-app] serving dist at ${base}`);
   const browser = await chromium.launch({ headless: true });
-  // WS_SCENARIO limits execution to scenarios whose name includes the value
-  // (comma-separated). Used to iterate on one scenario without rerunning boot.
+  // WS_SCENARIO limits execution to exact scenario names or exact IDs (e.g., S1,S10,S11),
+  // comma-separated. Uses exact matching so "S1" never accidentally matches "S10" or "S11".
   const only = (process.env.WS_SCENARIO || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const want = (name) => only.length === 0 || only.some((o) => name.includes(o));
+  const want = (name) =>
+    only.length === 0 ||
+    only.some((o) => name === o || name.split(/\s+/)[0] === o);
   const run = async (_b, _base, name, fn, opts) => {
     if (!want(name)) {
       console.log(`skip - ${name}`);
@@ -710,6 +712,13 @@ async function main() {
       proto.open = function (...args) {
         const ms = window.__GB_IDB_DELAY_MS__ || 0;
         if (!ms) return origOpen.apply(this, args);
+        // One-shot trap: consume the delay on the first open (A's load after lazy
+        // module import) so B's subsequent open proceeds immediately without racing.
+        if (window.__GB_IDB_DELAY_ONESHOT__) {
+          window.__GB_IDB_DELAY_MS__ = 0;
+          window.__GB_IDB_DELAY_ONESHOT__ = false;
+          window.__GB_IDB_TRAP_FIRED__ = true;
+        }
         const handlers = {};
         const fake = {};
         for (const k of ['onupgradeneeded', 'onsuccess', 'onerror', 'onblocked']) {
@@ -747,15 +756,15 @@ async function main() {
     const t0 = Date.now();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('text=S10-Slow').first().waitFor({ timeout: 30000 });
-    // Trap A's opens, dispatch its load, release the trap, then load B.
-    // Microtask ordering guarantees A's opens are trapped before disarming.
+    // Trap A's first IDB open (one-shot), click A, wait until the trap actually
+    // fires (after loadWebContainerService resolves), then click B while A is in flight.
     await page.evaluate(() => {
       window.__GB_IDB_DELAY_MS__ = 4000;
+      window.__GB_IDB_DELAY_ONESHOT__ = true;
+      window.__GB_IDB_TRAP_FIRED__ = false;
     });
     await page.locator('text=S10-Slow').first().click();
-    await page.evaluate(() => {
-      window.__GB_IDB_DELAY_MS__ = 0;
-    });
+    await page.waitForFunction(() => window.__GB_IDB_TRAP_FIRED__ === true, undefined, { timeout: 15000, polling: 50 });
     await page.locator('text=S10-Fast').first().click();
     await page.waitForFunction(() => document.body.innerText.includes('MARKER_S10_FAST'), undefined, { timeout: 60000, polling: 500 });
     // Let A's delayed load finish attempting (its touch lands regardless).

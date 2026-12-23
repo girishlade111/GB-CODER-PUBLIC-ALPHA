@@ -1,14 +1,14 @@
 {
-  "timestamp": "2026-12-23T11:29:18.590Z",
+  "timestamp": "2026-12-23T11:31:17.089Z",
   "total": 6,
-  "passed": 3,
-  "failed": 3,
+  "passed": 6,
+  "failed": 0,
   "results": [
     {
       "id": "REG-HEADERS",
       "name": "Security headers, COOP/COEP, CSP, nosniff, 404 assets & /api/sandbox/execute",
       "status": "PASS",
-      "durationMs": 27,
+      "durationMs": 29,
       "detail": {
         "rootStatus": 200,
         "apiStatus": 200,
@@ -20,7 +20,7 @@
       "id": "REG-MARKETING",
       "name": "Marketing / and /features render with 0 CSP violations and no QR preview claims",
       "status": "PASS",
-      "durationMs": 5203,
+      "durationMs": 2192,
       "detail": {
         "cspErrors": 0,
         "pageErrors": 0
@@ -29,29 +29,53 @@
     {
       "id": "REG-LAZYBOOT",
       "name": "Passive /app/ and /app/ide load makes 0 WASM/CDN/WebContainer requests; /mpreview retired",
-      "status": "FAIL",
-      "durationMs": 5965,
-      "error": "AssertionError [ERR_ASSERTION]: /mpreview/:id did not show retired message\n    at file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:220:12\n    at async runCheck (file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:126:20)\n    at async file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:201:3"
+      "status": "PASS",
+      "durationMs": 6750,
+      "detail": {
+        "isolated": {
+          "coi": true,
+          "sab": true
+        },
+        "eagerRuntimeRequests": 0
+      }
     },
     {
       "id": "REG-AUTOSAVE-OVERLAP",
       "name": "BUG-016: Newer edit survives overlapping failed save, retries to IDB, and persists across reload",
-      "status": "FAIL",
-      "durationMs": 31324,
-      "error": "page.waitForFunction: Timeout 30000ms exceeded.\n    at C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\GB_Coder_Complete_Feature_Audit\\verify-final-regression.mjs:273:16\n    at async runCheck (C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\GB_Coder_Complete_Feature_Audit\\verify-final-regression.mjs:126:20)\n    at async file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:226:3"
+      "status": "PASS",
+      "durationMs": 9925,
+      "detail": {
+        "log": [
+          {
+            "event": "injected_fail",
+            "snippet": "export const BASE_AUTOSAVE = 1;\n\n// EDIT_FAIL_V1",
+            "at": 1798025463355
+          },
+          {
+            "event": "put_ok",
+            "snippet": "export const BASE_AUTOSAVE = 1;\n\n// EDIT_FAIL_V1\n// EDIT_SURVIVE_V2",
+            "at": 1798025465254
+          }
+        ],
+        "persistedLength": 67,
+        "modalCountAfterReload": 0
+      }
     },
     {
       "id": "REG-SESSION-MODAL",
       "name": "BUG-005: SessionRecoveryModal has dialog semantics and Escape dismisses without discarding data",
-      "status": "FAIL",
-      "durationMs": 15695,
-      "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[role=\"dialog\"][aria-modal=\"true\"]') to be visible\u001b[22m\n\n    at C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\GB_Coder_Complete_Feature_Audit\\verify-final-regression.mjs:341:18\n    at async runCheck (C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\GB_Coder_Complete_Feature_Audit\\verify-final-regression.mjs:126:20)\n    at async file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/GB_Coder_Complete_Feature_Audit/verify-final-regression.mjs:316:3"
+      "status": "PASS",
+      "durationMs": 2219,
+      "detail": {
+        "dismissedByEscape": true,
+        "dataPreserved": true
+      }
     },
     {
       "id": "REG-A11Y-RESP",
       "name": "BUG-009 & BUG-018: 0 unlabeled inputs, 0 native selects, mobile bottom Activity Bar & no overflow",
       "status": "PASS",
-      "durationMs": 4337,
+      "durationMs": 4602,
       "detail": {
         "a11y": {
           "totalInputs": 5,

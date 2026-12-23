@@ -307,6 +307,10 @@ try {
     const autoSaveAfterFlush = await page.evaluate(() => localStorage.getItem('gbcoder_autosave_current'));
     assert.equal(autoSaveAfterFlush, null, `BUG-005 regression: gbcoder_autosave_current not cleared after confirmed IDB flush`);
 
+    // Read log BEFORE reload wipes window globals
+    const log = await page.evaluate(() => window.__gbSaveLog);
+    assert.ok(log.some((e) => e.event === 'injected_fail'), 'Injected IDB failure did not trigger');
+
     // Full reload — verify V2 survives in editor & IDB and NO false-positive Session Recovered modal appears
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="activity-bar-explorer"]').waitFor({ timeout: 30000 });
@@ -321,7 +325,6 @@ try {
     const modalCount = await page.locator('#session-recovery-title').count();
     assert.equal(modalCount, 0, 'BUG-005 regression: false-positive Session Recovered modal shown after confirmed IDB save');
 
-    const log = await page.evaluate(() => window.__gbSaveLog);
     await ctx.close();
     return { log, persistedLength: stored.length, modalCountAfterReload: modalCount };
   });
@@ -350,7 +353,7 @@ try {
       };
       localStorage.setItem('gbcoder_autosave_current', JSON.stringify(payload));
     });
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/app/ide`, { waitUntil: 'domcontentloaded' });
     const dialog = page.locator('[role="dialog"][aria-modal="true"]');
     await dialog.waitFor({ timeout: 15000 });
     const title = await page.locator('#session-recovery-title').innerText();
