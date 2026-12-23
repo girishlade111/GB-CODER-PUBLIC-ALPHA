@@ -1,0 +1,121 @@
+{
+  "timestamp": "2026-12-23T06:42:21.844Z",
+  "results": [
+    {
+      "browser": "chromium",
+      "local": {
+        "marketingStatus": 200,
+        "marketingTitle": "GB Coder — In-Browser IDE & Code Studio | LadeStack",
+        "ideStatus": 200,
+        "ideTitle": "GB Coder - AI-Powered HTML, CSS & JavaScript Code Playground",
+        "env": {
+          "crossOriginIsolated": true,
+          "isSecureContext": true,
+          "sharedArrayBuffer": true,
+          "webAssembly": true,
+          "worker": true,
+          "serviceWorker": true,
+          "indexedDB": true,
+          "hasRuntimeBtn": true,
+          "nativeSelects": 0,
+          "bodyLen": 1248
+        }
+      },
+      "prod": {
+        "status": 200,
+        "title": "GB Coder - AI-Powered HTML, CSS & JavaScript Code Playground",
+        "env": {
+          "crossOriginIsolated": true,
+          "sharedArrayBuffer": true,
+          "bodyLen": 2380
+        }
+      },
+      "ok": true,
+      "pageErrors": [],
+      "durationMs": 18673
+    },
+    {
+      "browser": "msedge",
+      "local": {
+        "marketingStatus": 200,
+        "marketingTitle": "GB Coder — In-Browser IDE & Code Studio | LadeStack",
+        "ideStatus": 200,
+        "ideTitle": "GB Coder - AI-Powered HTML, CSS & JavaScript Code Playground",
+        "env": {
+          "crossOriginIsolated": true,
+          "isSecureContext": true,
+          "sharedArrayBuffer": true,
+          "webAssembly": true,
+          "worker": true,
+          "serviceWorker": true,
+          "indexedDB": true,
+          "hasRuntimeBtn": false,
+          "nativeSelects": 0,
+          "bodyLen": 21
+        }
+      },
+      "prod": {
+        "status": 200,
+        "title": "GB Coder - AI-Powered HTML, CSS & JavaScript Code Playground",
+        "env": {
+          "crossOriginIsolated": true,
+          "sharedArrayBuffer": true,
+          "bodyLen": 2380
+        }
+      },
+      "ok": false,
+      "pageErrors": [],
+      "durationMs": 15646
+    },
+    {
+      "browser": "firefox",
+      "local": {
+        "marketingStatus": 400,
+        "marketingTitle": "",
+        "ideStatus": 400,
+        "ideTitle": "",
+        "env": {
+          "crossOriginIsolated": false,
+          "isSecureContext": true,
+          "sharedArrayBuffer": false,
+          "webAssembly": true,
+          "worker": true,
+          "serviceWorker": true,
+          "indexedDB": true,
+          "hasRuntimeBtn": false,
+          "nativeSelects": 0,
+          "bodyLen": 32
+        }
+      },
+      "prod": {},
+      "ok": false,
+      "error": "page.goto: SEC_ERROR_UNKNOWN_ISSUER\nCall log:\n\u001b[2m  - navigating to \"https://code.ladestack.in/app/\", waiting until \"domcontentloaded\"\u001b[22m\n",
+      "durationMs": 29063
+    },
+    {
+      "browser": "webkit",
+      "local": {
+        "marketingStatus": 400,
+        "marketingTitle": "",
+        "ideStatus": 400,
+        "ideTitle": "",
+        "env": {
+          "crossOriginIsolated": false,
+          "isSecureContext": true,
+          "sharedArrayBuffer": false,
+          "webAssembly": true,
+          "worker": true,
+          "serviceWorker": true,
+          "indexedDB": true,
+          "hasRuntimeBtn": false,
+          "nativeSelects": 0,
+          "bodyLen": 32
+        }
+      },
+      "prod": {},
+      "ok": false,
+      "error": "page.goto: SSL peer certificate or SSH remote key was not OK\nCall log:\n\u001b[2m  - navigating to \"https://code.ladestack.in/app/\", waiting until \"domcontentloaded\"\u001b[22m\n",
+      "durationMs": 5364
+    }
+  ]
+}

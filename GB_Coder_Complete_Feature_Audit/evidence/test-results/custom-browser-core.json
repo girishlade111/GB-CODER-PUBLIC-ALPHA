@@ -1,0 +1,467 @@
+{
+  "timestamp": "2026-12-23T06:40:50.257Z",
+  "consoleErrorCount": 2,
+  "pageErrorCount": 0,
+  "failedRequestCount": 0,
+  "results": [
+    {
+      "id": "MKT-01",
+      "category": "Marketing website",
+      "name": "All core & localized marketing routes render cleanly",
+      "status": "PASS",
+      "details": {
+        "routesTested": 13,
+        "badRoutes": [],
+        "brokenLinks": []
+      },
+      "evidence": "marketing-home-1440.png"
+    },
+    {
+      "id": "MKT-02",
+      "category": "Marketing website",
+      "name": "Invalid root route returns 404 page",
+      "status": "PASS",
+      "details": {
+        "status": 404,
+        "snippet": "Skip to main content\nGB\nGB Coder\nLadeStack\nOpen studio\n4\n0\n4\nA little off the path.\n\nWe couldn’t find this page. Let’s g"
+      },
+      "evidence": ""
+    },
+    {
+      "id": "MKT-03",
+      "category": "Marketing website",
+      "name": "Marketing homepage mobile responsive (390x844)",
+      "status": "PASS",
+      "details": {
+        "overflowX": false
+      },
+      "evidence": "marketing-home-390.png"
+    },
+    {
+      "id": "APP-01",
+      "category": "Application startup",
+      "name": "IDE cold startup & cross-origin isolation",
+      "status": "PASS",
+      "details": {
+        "coldDashMs": 2942,
+        "isolation": {
+          "crossOriginIsolated": true,
+          "isSecureContext": true,
+          "sharedArrayBuffer": true,
+          "webAssembly": true,
+          "swSupported": true
+        },
+        "initialRequests": 12
+      },
+      "evidence": "dashboard-home-1440.png"
+    },
+    {
+      "id": "SEC-01",
+      "category": "Security",
+      "name": "Zero unauthorized WASM/WebContainer boot on dashboard load",
+      "status": "PASS",
+      "details": {
+        "eagerWasmOrCdn": []
+      },
+      "evidence": ""
+    },
+    {
+      "id": "APP-02",
+      "category": "Application startup",
+      "name": "All IDE routes & fallbacks render valid UI",
+      "status": "PASS",
+      "details": {
+        "results": [
+          {
+            "path": "/app/projects",
+            "ok": true,
+            "len": 734,
+            "snippet": "LadeStack / GB Coder IDE New Project Docs Dashboard Projects Collections Templates Settings Local-First Workspace Guest"
+          },
+          {
+            "path": "/app/collections",
+            "ok": true,
+            "len": 650,
+            "snippet": "LadeStack / GB Coder IDE New Project Docs Dashboard Projects Collections Templates Settings Local-First Workspace Guest"
+          },
+          {
+            "path": "/app/templates",
+            "ok": true,
+            "len": 35363,
+            "snippet": "LadeStack / GB Coder IDE New Project Docs Dashboard Projects Collections Templates Settings Local-First Workspace Guest"
+          },
+          {
+            "path": "/app/settings",
+            "ok": true,
+            "len": 815,
+            "snippet": "LadeStack / GB Coder IDE New Project Docs Dashboard Projects Collections Templates Settings Local-First Workspace Guest"
+          },
+          {
+            "path": "/app/docs",
+            "ok": true,
+            "len": 11013,
+            "snippet": "LadeStack / GB Coder IDE New Project Docs Dashboard Projects Collections Templates Settings Local-First Workspace Guest"
+          },
+          {
+            "path": "/app/account",
+            "ok": true,
+            "len": 2380,
+            "snippet": "LadeStack / GB Coder IDE New Project Docs Dashboard Projects Collections Templates Settings Local-First Workspace Guest"
+          },
+          {
+            "path": "/app/projects/new",
+            "ok": true,
+            "len": 21276,
+            "snippet": "LadeStack / GB Coder IDE New Project Docs Dashboard Projects Collections Templates Settings Local-First Workspace Guest"
+          },
+          {
+            "path": "/mpreview/abc12345",
+            "ok": true,
+            "len": 196,
+            "snippet": "Legacy Mobile Preview Retired Standalone Static Editor preview links are no longer served in GB Coder. Open the Project"
+          },
+          {
+            "path": "/preview/invalid1",
+            "ok": true,
+            "len": 78,
+            "snippet": "Preview unavailable Failed to load preview. Try again. Go to LadeStack Coder"
+          },
+          {
+            "path": "/app/projects/missing-audit-id-xyz/ide",
+            "ok": true,
+            "len": 245,
+            "snippet": "Project not available on this device There is no project with this ID in this browser profile. Project links open local"
+          },
+          {
+            "path": "/app/unknown-route-audit",
+            "ok": true,
+            "len": 2380,
+            "snippet": "LadeStack / GB Coder IDE New Project Docs Dashboard Projects Collections Templates Settings Local-First Workspace Guest"
+          },
+          {
+            "path": "/github",
+            "ok": true,
+            "len": 287,
+            "snippet": "Open GitHub Repository in GB Coder No-login local snapshot import with explicit execution trust boundary Return to Das"
+          }
+        ]
+      },
+      "evidence": ""
+    },
+    {
+      "id": "TPL-01",
+      "category": "Templates",
+      "name": "Templates view renders catalog & search",
+      "status": "PASS",
+      "details": {
+        "textLen": 35363,
+        "cardCount": 27,
+        "hasSearch": true
+      },
+      "evidence": "dashboard-templates-1440.png"
+    },
+    {
+      "id": "DASH-01",
+      "category": "Dashboard",
+      "name": "Create project opens unified VS Code IDE",
+      "status": "PASS",
+      "details": {
+        "projectUrl": "http://localhost:4189/app/projects/5e31cb8b-51d7-4895-8db2-61711285977f/ide"
+      },
+      "evidence": "ide-workspace-1440.png"
+    },
+    {
+      "id": "MON-01",
+      "category": "Monaco editor",
+      "name": "Keyboard edit, undo/redo, find widget, Unicode, workers",
+      "status": "PASS",
+      "details": {
+        "monacoInfo": {
+          "ok": true,
+          "editorCount": 1,
+          "modelCount": 1,
+          "languages": [
+            "html"
+          ],
+          "hasGetWorker": true,
+          "hasCompletion": true,
+          "hasInlineCompletion": true
+        },
+        "insertOk": true,
+        "undoOk": true,
+        "redoOk": true,
+        "findVisible": true,
+        "editorLatencyMs": 3327
+      },
+      "evidence": ""
+    },
+    {
+      "id": "MON-02",
+      "category": "Monaco editor",
+      "name": "Large file (5,000 lines) update latency",
+      "status": "PASS",
+      "details": {
+        "ok": true,
+        "lines": 5000,
+        "ms": 14
+      },
+      "evidence": ""
+    },
+    {
+      "id": "STO-01",
+      "category": "Storage",
+      "name": "Edited content & Unicode persist across full browser reload",
+      "status": "PASS",
+      "details": {
+        "hasAuditMarker": true,
+        "hasUnicode": true
+      },
+      "evidence": ""
+    },
+    {
+      "id": "UI-01",
+      "category": "UI/UX",
+      "name": "Workbench Activity Bar panels open and render",
+      "status": "PARTIAL",
+      "details": {
+        "activityButtons": [
+          {
+            "testId": "activity-bar-explorer",
+            "label": "Explorer",
+            "hasContent": false
+          },
+          {
+            "testId": "activity-bar-search",
+            "label": "Search",
+            "hasContent": false
+          },
+          {
+            "testId": "activity-bar-source-control",
+            "label": "Source Control",
+            "hasContent": false
+          },
+          {
+            "testId": "activity-bar-code-assist",
+            "label": "GB Assist",
+            "hasContent": false
+          },
+          {
+            "testId": "activity-bar-packages",
+            "label": "Package Manager",
+            "hasContent": false
+          },
+          {
+            "testId": "activity-bar-runtimes",
+            "label": "Runtimes",
+            "hasContent": false
+          },
+          {
+            "testId": "activity-bar-database",
+            "label": "Database",
+            "hasContent": false
+          },
+          {
+            "testId": "activity-bar-terminal",
+            "label": "Terminal",
+            "hasContent": false
+          },
+          {
+            "testId": "activity-bar-snapshots",
+            "label": "Snapshots",
+            "skipped": true,
+            "reason": "modal/destructive action tested separately"
+          },
+          {
+            "testId": "activity-bar-voice",
+            "label": "Voice Commands",
+            "skipped": true,
+            "reason": "modal/destructive action tested separately"
+          },
+          {
+            "testId": "activity-bar-reset",
+            "label": "Remount Filesystem",
+            "skipped": true,
+            "reason": "modal/destructive action tested separately"
+          },
+          {
+            "testId": "activity-bar-settings",
+            "label": "Manage",
+            "skipped": true,
+            "reason": "modal/destructive action tested separately"
+          }
+        ]
+      },
+      "evidence": "panel-runtime-manager-1440.png"
+    },
+    {
+      "id": "DEV-01",
+      "category": "Additional features",
+      "name": "Command Palette opens via Ctrl+Shift+P and closes on Esc",
+      "status": "PASS",
+      "details": {
+        "cmdVisible": true
+      },
+      "evidence": ""
+    },
+    {
+      "id": "A11Y-01",
+      "category": "Accessibility",
+      "name": "IDE DOM accessibility baseline (labels, landmarks, selects)",
+      "status": "PARTIAL",
+      "details": {
+        "totalButtons": 75,
+        "unlabeledBtns": 0,
+        "totalInputs": 5,
+        "unlabeledInputs": 2,
+        "landmarks": {
+          "main": 1,
+          "nav": 2,
+          "header": 1
+        },
+        "nativeSelects": 0
+      },
+      "evidence": ""
+    },
+    {
+      "id": "RSP-01",
+      "category": "Responsive design",
+      "name": "IDE responsive viewport check (7 sizes)",
+      "status": "PASS",
+      "details": {
+        "viewports": [
+          {
+            "width": 1920,
+            "height": 1080,
+            "overflowX": false,
+            "scrollW": 1920,
+            "innerW": 1920,
+            "editorVisible": true
+          },
+          {
+            "width": 1440,
+            "height": 900,
+            "overflowX": false,
+            "scrollW": 1440,
+            "innerW": 1440,
+            "editorVisible": true
+          },
+          {
+            "width": 1366,
+            "height": 768,
+            "overflowX": false,
+            "scrollW": 1366,
+            "innerW": 1366,
+            "editorVisible": true
+          },
+          {
+            "width": 1024,
+            "height": 768,
+            "overflowX": false,
+            "scrollW": 1024,
+            "innerW": 1024,
+            "editorVisible": true
+          },
+          {
+            "width": 768,
+            "height": 1024,
+            "overflowX": false,
+            "scrollW": 768,
+            "innerW": 768,
+            "editorVisible": true
+          },
+          {
+            "width": 390,
+            "height": 844,
+            "overflowX": false,
+            "scrollW": 390,
+            "innerW": 390,
+            "editorVisible": true
+          },
+          {
+            "width": 360,
+            "height": 800,
+            "overflowX": false,
+            "scrollW": 360,
+            "innerW": 360,
+            "editorVisible": true
+          }
+        ]
+      },
+      "evidence": "ide-390x844.png"
+    },
+    {
+      "id": "STO-02",
+      "category": "Storage",
+      "name": "IndexedDB, LocalStorage, SW, and Cache Storage structure",
+      "status": "PASS",
+      "details": {
+        "localStorageKeys": [
+          "gb-coder-vscode-view",
+          "gbcoder_autosave_current",
+          "gbcoder_live_preview_last_state",
+          "gb-coder-active-project-id",
+          "gb-coder-active-project",
+          "gbcoder_storage_persist_checked",
+          "gbcoder_ai_sessions_default",
+          "gb-coder-workbench-layout-v2",
+          "gbcoder_ai_sessions_5e31cb8b-51d7-4895-8db2-61711285977f",
+          "gb-coder-projects"
+        ],
+        "indexedDBs": [
+          {
+            "name": "gb-coder-collections-db",
+            "version": 1
+          },
+          {
+            "name": "gb-coder-editor-conflicts",
+            "version": 1
+          },
+          {
+            "name": "gb-coder-projects-db",
+            "version": 1
+          },
+          {
+            "name": "workbox-expiration",
+            "version": 1
+          }
+        ],
+        "swRegs": [
+          {
+            "scope": "http://localhost:4189/app/",
+            "active": true
+          }
+        ],
+        "cacheKeys": [
+          "workbox-precache-v2-http://localhost:4189/app/",
+          "gbcoder-google-fonts-cache",
+          "gbcoder-app-chunks-cache"
+        ]
+      },
+      "evidence": ""
+    },
+    {
+      "id": "PROD-01",
+      "category": "Production smoke",
+      "name": "Live production marketing & /app/ dashboard load cleanly",
+      "status": "PASS",
+      "details": {
+        "prodMkt": {
+          "title": "GB Coder — In-Browser IDE & Code Studio | LadeStack",
+          "h1": "Your next idea. Already in motion.",
+          "hasAppCta": true
+        },
+        "prodIde": {
+          "title": "GB Coder - AI-Powered HTML, CSS & JavaScript Code Playground",
+          "bodyLen": 2380,
+          "crossOriginIsolated": true,
+          "sharedArrayBuffer": true,
+          "swRegs": [
+            "https://code.ladestack.in/app/"
+          ]
+        },
+        "prodEagerWasm": []
+      },
+      "evidence": "prod-dashboard-1440.png"
+    }
+  ]
+}

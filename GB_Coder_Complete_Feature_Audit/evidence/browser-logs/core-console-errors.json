@@ -1,0 +1,12 @@
+[
+  {
+    "label": "marketing",
+    "url": "http://localhost:4189/this-route-does-not-exist-audit",
+    "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  },
+  {
+    "label": "ide-local",
+    "url": "http://localhost:4189/preview/invalid1",
+    "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  }
+]
