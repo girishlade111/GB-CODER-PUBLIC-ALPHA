@@ -1,6 +1,6 @@
 # Prioritized Remediation Roadmap
 
-No fixes were implemented during this audit-only engagement. Recommended execution order:
+Remediation complete through Phase 3 (18/19 resolved & verified, 1/19 partially resolved tracking lint debt). Execution record:
 
 ## Phase A — Security & Supply Chain (Critical / High)
 - **BUG-003 (P1, Medium) — RESOLVED & VERIFIED (2026-12-22, Phase 1 Complete):** Replaced flat overrides with scoped `astro.svgo` overrides (`css-what: 8.1.0`, `css-select: 7.0.0` resolving `domutils@4.1.2`, `dom-serializer@3.2.0`, `entities@9.0.0`) in root `package.json` and `apps/marketing/package.json`; pinned `monaco-editor: 0.52.2` in root `package.json` (prevents peer bump to `0.58.0`/vulnerable `dompurify`); regenerated root `package-lock.json` cleanly via npm (zero manual edits); fixed TS 5.9 `BufferSource` typing in `src/services/backup/backupCrypto.ts`. Verified clean `npm ci` (isolated + root: 828 pkgs, marketing standalone: 213 pkgs), full `npm ls --all` (`0` problems, `EXIT:0`, both `overridden`), SVGO ESM+CJS suites, `typecheck` (`EXIT:0`), `audit:backup` (`40/40`), `build:ide` (`EXIT:0`), `build:marketing` (`EXIT:0`, 240 pages), and all 5 `npm audit` checks (`0` vulnerabilities).
@@ -20,8 +20,14 @@ No fixes were implemented during this audit-only engagement. Recommended executi
 
 ## Phase D — Low-Priority Polish & Documentation Sync
 - **BUG-010 (P2/D, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 2):** Updated `README.md` (Vite 7.3, TypeScript 5.9), reconciled consent-gated analytics & ZIP export permissions across all 9 locales in `apps/marketing/src/i18n/features.ts`, and updated `docs/RUNTIME_GUIDE.md` for `jsDebugAdapter.ts`.
-- **BUG-017 (P3, Small):** Rebuild local `dist/` when checking parity against live prod.
-- **BUG-018 (P3, Medium):** Improve narrow mobile IDE toolbar ergonomics (<640px).
+- **BUG-017 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Rebuilt unified output (`npm run build`, `EXIT 0`, `65871980` bytes, `0` failures); `dist/build-manifest.json` updated to `2026-12-23T11:06:45.082Z`.
+- **BUG-018 (P3, Medium) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Compact `44px` horizontal bottom Activity Bar below `640px` (`WorkbenchShell.tsx`, `WorkbenchActivityBar.tsx`). Verified `390x844` `editorWidth=380px`, zero horizontal overflow; `1440x900` vertical rail preserved.
 
 ## Phase E — Test Infrastructure Improvements
-- **BUG-011..016, BUG-019 (P3, Small-Medium):** Update outdated test assumptions in `verify-deploy-config.mjs --verify-release`, `webcontainer-lifecycle-hardening-tests.mjs`, `e2e-phase08-webcontainer-smoke.mjs`, `e2e-workspace-app.mjs`, and `e2e-phase2-workbench.mjs`; close dangling handle in `fx06-tests.mjs`; gradually clean 144 ESLint warnings.
+- **BUG-011 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Updated `verify-deploy-config.mjs --verify-release` to `/app/`, `/ide`, `/github/owner/repo`, `/app/assets/index-*.js`, `/app/sw.js`, and `/` baseline CSP/`nosniff` (`EXIT 0`).
+- **BUG-012 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Updated T10 help banner check in `webcontainer-lifecycle-hardening-tests.mjs` (`12/12 PASS`).
+- **BUG-013 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Added `esbuild.stop()` + explicit exit in `fx06-tests.mjs` to bypass `@google/generative-ai` ref'd 90s timeout handle (`4/4 PASS`, exits immediately).
+- **BUG-014 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Updated `e2e-phase08-webcontainer-smoke.mjs` for lazy-boot + explicit `Start WebContainer` and `loader-start-server-btn` activation (`SMOKE 1, 2a, 2b, 3 PASS`, `EXIT 0`).
+- **BUG-015 (P3, Medium) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Restored accessible `data-testid="nav-home"` on `WorkbenchTitleBar.tsx` and added `ensureExplorerOpen()` in `e2e-workspace-app.mjs` (`S1, S2a, S6, S6b, S6c, S6d PASS`).
+- **BUG-016 (P3, Small) — RESOLVED & VERIFIED (2026-12-23, Phase 3):** Fixed real failed-flush data-loss race in `src/App.tsx` (`if (!pendingProjectSaveRef.current)`) and updated `e2e-phase2-workbench.mjs` scenarios 19–21 (`37/37 PASS`, `EXIT 0`).
+- **BUG-019 (P3, Medium) — PARTIALLY RESOLVED (2026-12-23, Phase 3):** Cleaned unused vars (`4->0`), unused directive (`1->0`), and 2 `exhaustive-deps` warnings (`140 -> 133` warnings, `0` errors); remaining `118` `no-explicit-any`, `9` `only-export-components`, and `6` `exhaustive-deps` tracked as ongoing debt.

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T06:56:41.681Z",
+  "generatedAt": "2026-12-23T11:20:00.000Z",
   "severityCounts": {
     "P0": 0,
     "P1": 3,
@@ -222,16 +222,18 @@
       "severity": "P3",
       "category": "Test Infrastructure",
       "affected": "scripts/verify-deploy-config.mjs",
-      "status": "Confirmed",
-      "env": "Repo script",
+      "status": "Resolved & Verified",
+      "env": "Repo script & local combined server",
       "rootCause": "Verified: lines 331, 355, 382 check /, /assets/index-*.js, and root /sw.js instead of /app/.",
       "files": [
-        "scripts/verify-deploy-config.mjs:331"
+        "scripts/verify-deploy-config.mjs"
       ],
       "repro": "Inspect or run node scripts/verify-deploy-config.mjs --verify-release.",
       "fix": "Update --verify-release paths to /app/, /app/assets/index-*.js, and /app/sw.js.",
       "complexity": "Small",
-      "phase": "E"
+      "phase": "E",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Updated --verify-release to validate COOP/COEP isolation headers on /app/, /ide, and /github/owner/repo, baseline CSP + nosniff on /, entry bundle under /app/assets/index-*.js, and scoped IDE SW at /app/sw.js. Verified EXIT 0 against combined server (http://127.0.0.1:4231)."
     },
     {
       "id": "BUG-012",
@@ -239,16 +241,18 @@
       "severity": "P3",
       "category": "Test Infrastructure",
       "affected": "scripts/webcontainer-lifecycle-hardening-tests.mjs",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Node test",
       "rootCause": "Verified: expects \"Cheat Sheet\" or \"GB Coder Terminal\", while src/services/localShell.ts:134 prints \"GB Coder Workspace Operations (No Runtime Booted)\".",
       "files": [
-        "scripts/webcontainer-lifecycle-hardening-tests.mjs:294"
+        "scripts/webcontainer-lifecycle-hardening-tests.mjs"
       ],
       "repro": "Run node scripts/webcontainer-lifecycle-hardening-tests.mjs.",
       "fix": "Update T10 assertion to match intentional Workspace Operations help heading.",
       "complexity": "Small",
-      "phase": "E"
+      "phase": "E",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Updated T10 assertion to match intentional 'GB Coder Workspace Operations' help banner from src/services/localShell.ts:134 while keeping files output check intact. Verified: 12/12 PASS (EXIT 0)."
     },
     {
       "id": "BUG-013",
@@ -256,16 +260,18 @@
       "severity": "P3",
       "category": "Test Infrastructure",
       "affected": "scripts/fx06-tests.mjs",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Node test",
-      "rootCause": "Verified: printed \"FX-06 Unit/Live Summary: 4 passed, 0 failed\" then stayed alive (likely HTTP keep-alive socket/handle).",
+      "rootCause": "Verified via process.getActiveResourcesInfo(): @google/generative-ai keeps a ref'd 90s timeout handle alive after generateContent resolves in Node, plus esbuild background pipes.",
       "files": [
         "scripts/fx06-tests.mjs"
       ],
       "repro": "Run node scripts/fx06-tests.mjs.",
       "fix": "Close open handles or explicitly exit after summary.",
       "complexity": "Small",
-      "phase": "E"
+      "phase": "E",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Added await esbuild.stop() and explicit process.exit(failed > 0 ? 1 : 0) after temp directory cleanup in scripts/fx06-tests.mjs finally block. Verified: 4/4 PASS (including live Gemini 3 Flash Vision call) and exits immediately with code 0."
     },
     {
       "id": "BUG-014",
@@ -273,16 +279,18 @@
       "severity": "P3",
       "category": "Test Infrastructure",
       "affected": "scripts/e2e-phase08-webcontainer-smoke.mjs",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Chromium E2E",
       "rootCause": "Verified: historical issue #2 still present — __GBCODER_WEBCONTAINER_INSTANCE__ is undefined because zero-unauthorized-boot keeps runtime idle until explicit click.",
       "files": [
-        "scripts/e2e-phase08-webcontainer-smoke.mjs:245"
+        "scripts/e2e-phase08-webcontainer-smoke.mjs"
       ],
       "repro": "Run node scripts/e2e-phase08-webcontainer-smoke.mjs.",
       "fix": "Update script to click Start WebContainer / authorize runtime trust before inspecting WebContainer instance.",
       "complexity": "Small",
-      "phase": "E"
+      "phase": "E",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Updated e2e-phase08-webcontainer-smoke.mjs to verify lazy-boot idle state on passive load, then explicitly trigger WebContainer boot + preview loader Start Dev Server ([data-testid=\"loader-start-server-btn\"]) for Smoke 1, Smoke 2, and Smoke 3 switch-back. Verified live in Chromium: SMOKE 1, 2a, 2b (HMR), and 3 (restart + switch-back) ALL PASS (EXIT 0)."
     },
     {
       "id": "BUG-015",
@@ -290,16 +298,19 @@
       "severity": "P3",
       "category": "Test Infrastructure",
       "affected": "scripts/e2e-workspace-app.mjs",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Chromium E2E",
-      "rootCause": "Verified: S1 & S2a wait for removed [data-testid=\"nav-home\"]; S6 checks [data-testid=\"vscode-file-tree\"] without opening Explorer.",
+      "rootCause": "Verified: unified VS Code titlebar home button lacked data-testid=\"nav-home\"; S6/S7/S11/S6b-d checked [data-testid=\"vscode-file-tree\"] without waiting for and clicking Explorer.",
       "files": [
+        "src/components/workbench/WorkbenchTitleBar.tsx",
         "scripts/e2e-workspace-app.mjs"
       ],
       "repro": "Run node scripts/e2e-workspace-app.mjs.",
       "fix": "Update selectors to match current unified workbench DOM and explicitly switch to Explorer before S6.",
       "complexity": "Medium",
-      "phase": "E"
+      "phase": "E",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Added data-testid=\"nav-home\", aria-label, and Enter/Space keyboard handling to the Projects Dashboard button in WorkbenchTitleBar.tsx; added ensureExplorerOpen(page) waiting properly for activity-bar-explorer before clicking and asserting vscode-file-tree in S6, S7, S11, S6b, S6c, and S6d. Verified live in Chromium: S1, S2a, S6, S6b, S6c, and S6d all PASS."
     },
     {
       "id": "BUG-016",
@@ -307,16 +318,19 @@
       "severity": "P3",
       "category": "Test Infrastructure",
       "affected": "scripts/e2e-phase2-workbench.mjs",
-      "status": "Confirmed",
-      "env": "Chromium E2E",
-      "rootCause": "Verified: scenarios 19-21 toggle 4 panels with waits + screenshot (~1.5s), exceeding PROJECT_SAVE_DEBOUNCE_MS (1200ms) so autosave clears the dirty dot before assertion.",
+      "status": "Resolved & Verified",
+      "env": "Chromium E2E & source audit",
+      "rootCause": "Verified two distinct issues: (1) Test race: e2e-phase2-workbench.mjs scenarios 19-21 took >1200ms (PROJECT_SAVE_DEBOUNCE_MS) before asserting dirty dot. (2) Real data-loss race in src/App.tsx flushProjectSave(): when a write failed (!persisted), pendingProjectSaveRef.current was unconditionally overwritten with the older failed snapshot, clobbering any newer R2 edit queued while R1 was in flight.",
       "files": [
-        "scripts/e2e-phase2-workbench.mjs:384-395"
+        "src/App.tsx",
+        "scripts/e2e-phase2-workbench.mjs"
       ],
       "repro": "Run node scripts/e2e-phase2-workbench.mjs.",
-      "fix": "Assert editor text buffer survival and either disable autosave or complete toggles inside debounce window.",
+      "fix": "Guard failed-flush restoration so newer queued edits are never overwritten; assert buffer survival (and either dirty state or IndexedDB commit) in scenarios 19-21.",
       "complexity": "Small",
-      "phase": "E"
+      "phase": "E",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Fixed failed-flush overwrite bug in src/App.tsx (only restore pendingSave if !pendingProjectSaveRef.current, protecting newer in-flight edits from loss); updated e2e-phase2-workbench.mjs scenarios 19-21 to assert edited Monaco text survival and either dirty dot or committed IndexedDB content. Verified live in Chromium: all 37/37 workbench scenarios PASS (EXIT 0)."
     },
     {
       "id": "BUG-017",
@@ -324,7 +338,7 @@
       "severity": "P3",
       "category": "Build / Environment",
       "affected": "dist/build-manifest.json",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Local workspace",
       "rootCause": "Verified: dist/build-manifest.json shows 328a1ec5 built 2026-12-23T05:14Z; prod shows b81ca588 built 05:35Z.",
       "files": [
@@ -333,7 +347,9 @@
       "repro": "Compare dist/build-manifest.json against https://code.ladestack.in/build-manifest.json.",
       "fix": "Rebuild locally with npm run build when validating local dist parity.",
       "complexity": "Small",
-      "phase": "D"
+      "phase": "D",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Rebuilt unified output via npm run build (EXIT 0, 155776ms, totalDistBytes 65871980, failuresCount 0). dist/build-manifest.json updated to commit e3140be83aadc7e85571c424d665d2ea99d4a456 at 2026-12-23T11:06:45.082Z with all Phase 1, 2, and 3 fixes."
     },
     {
       "id": "BUG-018",
@@ -341,40 +357,47 @@
       "severity": "P3",
       "category": "Responsive Design",
       "affected": "VSCodeMode mobile layout",
-      "status": "Confirmed",
-      "env": "Chromium 390x844",
-      "rootCause": "Verified visually in ide-390x844.png: zero horizontal overflow, but fixed activity bar leaves narrow editing surface.",
+      "status": "Resolved & Verified",
+      "env": "Chromium 390x844 & 1440x900",
+      "rootCause": "Verified visually in ide-390x844.png: zero horizontal overflow, but fixed 48px vertical activity bar left narrow editing surface.",
       "files": [
-        "src/components/workbench/WorkbenchShell.tsx"
+        "src/components/workbench/WorkbenchShell.tsx",
+        "src/components/workbench/WorkbenchActivityBar.tsx"
       ],
       "repro": "Open IDE project at 390x844 viewport.",
-      "fix": "Consider collapsible bottom/drawer activity bar on viewports < 640px.",
+      "fix": "Render compact horizontal bottom activity bar on viewports < 640px while preserving desktop vertical rail >= 640px.",
       "complexity": "Medium",
-      "phase": "D"
+      "phase": "D",
+      "resolvedAt": "2026-12-23",
+      "resolution": "Added orientation='horizontal' support to WorkbenchActivityBar and switched layout below 640px in WorkbenchShell to flex-col-reverse with a compact 44px horizontal bottom activity bar (scroll-safe, upward Manage menu). Verified live in Chromium: 390x844 editorWidth=380px (scrollWidth=390===innerWidth), 1440x900 restores orientation='vertical'."
     },
     {
       "id": "BUG-019",
-      "title": "ESLint emits 144 warnings (0 errors)",
+      "title": "ESLint warnings reduced from 144 baseline (140 actual) to 133 (0 errors)",
       "severity": "P3",
       "category": "Code Quality",
       "affected": "src/ and apps/marketing/",
-      "status": "Confirmed",
+      "status": "Partially Resolved (Tracking Debt)",
       "env": "npm run lint",
-      "rootCause": "Verified: mostly @typescript-eslint/no-explicit-any and react-refresh/only-export-components.",
+      "rootCause": "Actual Phase 3 baseline measured 140 warnings / 0 errors (118 @typescript-eslint/no-explicit-any, 9 react-refresh/only-export-components, 8 react-hooks/exhaustive-deps, 4 @typescript-eslint/no-unused-vars, 1 unused eslint-disable directive).",
       "files": [
-        "src/components/CodeEditor.tsx",
-        "src/services/webcontainer/webcontainerService.ts"
+        "apps/marketing/src/i18n/utils.ts",
+        "scripts/audit-devserver.mjs",
+        "src/components/DependenciesPanel.tsx",
+        "src/hooks/useAppShortcuts.ts",
+        "src/services/ai/agent/agentEngine.ts"
       ],
       "repro": "Run npm run lint.",
-      "fix": "Gradually replace explicit any types and split non-component exports.",
+      "fix": "Continue replacing remaining legacy explicit any types and splitting non-component exports without unrelated churn.",
       "complexity": "Medium",
-      "phase": "E"
+      "phase": "E",
+      "resolution": "Cleaned all 4 unused vars, 1 unused eslint-disable directive, and 2 exhaustive-deps warnings safely without altering behavior (140 -> 133 warnings, 0 errors). Remaining 133 warnings (118 no-explicit-any, 9 only-export-components, 6 exhaustive-deps) left untouched to avoid risky refactoring across 30+ legacy files."
     }
   ],
   "openSeverityCounts": {
     "P0": 0,
     "P1": 0,
     "P2": 0,
-    "P3": 9
+    "P3": 1
   }
 }

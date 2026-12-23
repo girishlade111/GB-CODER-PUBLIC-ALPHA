@@ -1,6 +1,6 @@
 # GB Coder Audit — Confirmed Bug & Issue Report
 
-Severity Summary: **P0 Critical: 0** | **P1 High: 3** (0 open) | **P2 Medium: 7** (0 open) | **P3 Low: 9** (9 open) | **Total: 19** (9 open)
+Severity Summary: **P0 Critical: 0** | **P1 High: 3** (0 open) | **P2 Medium: 7** (0 open) | **P3 Low: 9** (1 partially open tracking debt) | **Total: 19** (18 resolved, 1 partially resolved)
 
 ## BUG-001 [P1] — Inline AI completion endpoint hardcodes retired gemini-1.5-flash model
 
@@ -112,106 +112,88 @@ Severity Summary: **P0 Critical: 0** | **P1 High: 3** (0 open) | **P2 Medium: 7*
 
 - **Category:** Test Infrastructure
 - **Affected Feature:** scripts/verify-deploy-config.mjs
-- **Status:** Confirmed
-- **Environment:** Repo script
-- **Files:** `scripts/verify-deploy-config.mjs:331`
-- **Steps to Reproduce:** Inspect or run node scripts/verify-deploy-config.mjs --verify-release.
-- **Root Cause:** Verified: lines 331, 355, 382 check /, /assets/index-*.js, and root /sw.js instead of /app/.
-- **Recommended Fix:** Update --verify-release paths to /app/, /app/assets/index-*.js, and /app/sw.js.
+- **Status:** Resolved & Verified (2026-12-23, Phase 3)
+- **Environment:** Repo script & local combined server
+- **Files:** `scripts/verify-deploy-config.mjs`
+- **Resolution:** Updated `--verify-release` to check COOP/COEP on `/app/`, `/ide`, and `/github/owner/repo`, CSP + `nosniff` on `/`, entry bundle under `/app/assets/index-*.js`, and scoped SW at `/app/sw.js`. Verified `EXIT 0` against local combined server (`http://127.0.0.1:4231`).
 - **Complexity:** Small | **Roadmap Phase:** Phase E
 
 ## BUG-012 [P3] — webcontainer-lifecycle-hardening-tests.mjs T10 fails on renamed help banner
 
 - **Category:** Test Infrastructure
 - **Affected Feature:** scripts/webcontainer-lifecycle-hardening-tests.mjs
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 3)
 - **Environment:** Node test
-- **Files:** `scripts/webcontainer-lifecycle-hardening-tests.mjs:294`
-- **Steps to Reproduce:** Run node scripts/webcontainer-lifecycle-hardening-tests.mjs.
-- **Root Cause:** Verified: expects "Cheat Sheet" or "GB Coder Terminal", while src/services/localShell.ts:134 prints "GB Coder Workspace Operations (No Runtime Booted)".
-- **Recommended Fix:** Update T10 assertion to match intentional Workspace Operations help heading.
+- **Files:** `scripts/webcontainer-lifecycle-hardening-tests.mjs`
+- **Resolution:** Updated T10 assertion to match intentional `'GB Coder Workspace Operations'` banner (`src/services/localShell.ts:134`). Verified `12/12 PASS` (`EXIT 0`).
 - **Complexity:** Small | **Roadmap Phase:** Phase E
 
 ## BUG-013 [P3] — fx06-tests.mjs passes 4/4 tests then hangs past 60s timeout
 
 - **Category:** Test Infrastructure
 - **Affected Feature:** scripts/fx06-tests.mjs
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 3)
 - **Environment:** Node test
 - **Files:** `scripts/fx06-tests.mjs`
-- **Steps to Reproduce:** Run node scripts/fx06-tests.mjs.
-- **Root Cause:** Verified: printed "FX-06 Unit/Live Summary: 4 passed, 0 failed" then stayed alive (likely HTTP keep-alive socket/handle).
-- **Recommended Fix:** Close open handles or explicitly exit after summary.
+- **Resolution:** Diagnosed ref'd 90s `@google/generative-ai` timeout handle + esbuild pipes via `process.getActiveResourcesInfo()`. Added `await esbuild.stop()` and explicit `process.exit(failed > 0 ? 1 : 0)` after cleanup. Verified `4/4 PASS` (including live Gemini 3 Flash Vision call) exiting immediately with code `0`.
 - **Complexity:** Small | **Roadmap Phase:** Phase E
 
 ## BUG-014 [P3] — e2e-phase08-webcontainer-smoke.mjs assumes auto-boot (violates lazy-boot policy)
 
 - **Category:** Test Infrastructure
 - **Affected Feature:** scripts/e2e-phase08-webcontainer-smoke.mjs
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 3)
 - **Environment:** Chromium E2E
-- **Files:** `scripts/e2e-phase08-webcontainer-smoke.mjs:245`
-- **Steps to Reproduce:** Run node scripts/e2e-phase08-webcontainer-smoke.mjs.
-- **Root Cause:** Verified: historical issue #2 still present — __GBCODER_WEBCONTAINER_INSTANCE__ is undefined because zero-unauthorized-boot keeps runtime idle until explicit click.
-- **Recommended Fix:** Update script to click Start WebContainer / authorize runtime trust before inspecting WebContainer instance.
+- **Files:** `scripts/e2e-phase08-webcontainer-smoke.mjs`
+- **Resolution:** Asserted lazy-boot `idle` state on passive open, then explicitly triggered WebContainer boot + `loader-start-server-btn` for Smoke 1, Smoke 2, and Smoke 3 switch-back. Verified live in Chromium: `SMOKE 1, 2a, 2b (HMR), 3` ALL PASS (`P08_EXIT=0`).
 - **Complexity:** Small | **Roadmap Phase:** Phase E
 
 ## BUG-015 [P3] — e2e-workspace-app.mjs times out on removed [data-testid="nav-home"] selector
 
 - **Category:** Test Infrastructure
 - **Affected Feature:** scripts/e2e-workspace-app.mjs
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 3)
 - **Environment:** Chromium E2E
-- **Files:** `scripts/e2e-workspace-app.mjs`
-- **Steps to Reproduce:** Run node scripts/e2e-workspace-app.mjs.
-- **Root Cause:** Verified: S1 & S2a wait for removed [data-testid="nav-home"]; S6 checks [data-testid="vscode-file-tree"] without opening Explorer.
-- **Recommended Fix:** Update selectors to match current unified workbench DOM and explicitly switch to Explorer before S6.
+- **Files:** `src/components/workbench/WorkbenchTitleBar.tsx`, `scripts/e2e-workspace-app.mjs`
+- **Resolution:** Restored accessible `data-testid="nav-home"` on unified `WorkbenchTitleBar` home button (with `aria-label` + Enter/Space handler) and added `ensureExplorerOpen(page)` waiting for `activity-bar-explorer` before clicking in `S6`, `S7`, `S11`, `S6b`, `S6c`, `S6d`. Verified live in Chromium: `S1`, `S2a`, `S6`, `S6b`, `S6c`, `S6d` all PASS.
 - **Complexity:** Medium | **Roadmap Phase:** Phase E
 
 ## BUG-016 [P3] — e2e-phase2-workbench.mjs dirty-dot assertion races with 1200ms autosave
 
-- **Category:** Test Infrastructure
-- **Affected Feature:** scripts/e2e-phase2-workbench.mjs
-- **Status:** Confirmed
-- **Environment:** Chromium E2E
-- **Files:** `scripts/e2e-phase2-workbench.mjs:384-395`
-- **Steps to Reproduce:** Run node scripts/e2e-phase2-workbench.mjs.
-- **Root Cause:** Verified: scenarios 19-21 toggle 4 panels with waits + screenshot (~1.5s), exceeding PROJECT_SAVE_DEBOUNCE_MS (1200ms) so autosave clears the dirty dot before assertion.
-- **Recommended Fix:** Assert editor text buffer survival and either disable autosave or complete toggles inside debounce window.
+- **Category:** Test Infrastructure / Storage Race
+- **Affected Feature:** scripts/e2e-phase2-workbench.mjs & src/App.tsx
+- **Status:** Resolved & Verified (2026-12-23, Phase 3)
+- **Environment:** Chromium E2E & source audit
+- **Files:** `src/App.tsx`, `scripts/e2e-phase2-workbench.mjs`
+- **Resolution:** Independent audit found a real data-loss race in `src/App.tsx` `flushProjectSave()` where a failed write (`!persisted`) unconditionally restored the older snapshot over newer in-flight edits; guarded with `if (!pendingProjectSaveRef.current)`. Updated scenarios 19–21 in `e2e-phase2-workbench.mjs` to assert Monaco buffer survival plus either dirty dot or persisted IndexedDB content. Verified live in Chromium: `37/37 PASS` (`WB_EXIT=0`).
 - **Complexity:** Small | **Roadmap Phase:** Phase E
 
 ## BUG-017 [P3] — Local dist/ directory stale (commit 328a1ec5) vs HEAD & prod (b81ca588)
 
 - **Category:** Build / Environment
 - **Affected Feature:** dist/build-manifest.json
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-23, Phase 3)
 - **Environment:** Local workspace
 - **Files:** `dist/build-manifest.json`
-- **Steps to Reproduce:** Compare dist/build-manifest.json against https://code.ladestack.in/build-manifest.json.
-- **Root Cause:** Verified: dist/build-manifest.json shows 328a1ec5 built 2026-12-23T05:14Z; prod shows b81ca588 built 05:35Z.
-- **Recommended Fix:** Rebuild locally with npm run build when validating local dist parity.
+- **Resolution:** Rebuilt unified output via `npm run build` (`EXIT 0`, `155776ms`, `65871980` bytes, `0` failures). `dist/build-manifest.json` now reflects `2026-12-23T11:06:45.082Z`, commit `e3140be83aadc7e85571c424d665d2ea99d4a456`.
 - **Complexity:** Small | **Roadmap Phase:** Phase D
 
 ## BUG-018 [P3] — Cramped code editing column on 390x844 mobile viewport
 
 - **Category:** Responsive Design
 - **Affected Feature:** VSCodeMode mobile layout
-- **Status:** Confirmed
-- **Environment:** Chromium 390x844
-- **Files:** `src/components/workbench/WorkbenchShell.tsx`
-- **Steps to Reproduce:** Open IDE project at 390x844 viewport.
-- **Root Cause:** Verified visually in ide-390x844.png: zero horizontal overflow, but fixed activity bar leaves narrow editing surface.
-- **Recommended Fix:** Consider collapsible bottom/drawer activity bar on viewports < 640px.
+- **Status:** Resolved & Verified (2026-12-23, Phase 3)
+- **Environment:** Chromium 390x844 & 1440x900
+- **Files:** `src/components/workbench/WorkbenchShell.tsx`, `src/components/workbench/WorkbenchActivityBar.tsx`
+- **Resolution:** Switched Activity Bar below `640px` to a compact `44px` horizontal bottom bar (`flex-col-reverse`, scroll-safe, upward Manage menu) while preserving vertical `48px` rail at `>= 640px`. Verified live in Chromium: `390x844` `editorWidth=380px`, zero horizontal overflow (`scrollWidth=390===innerWidth`); `1440x900` restores `orientation='vertical'`.
 - **Complexity:** Medium | **Roadmap Phase:** Phase D
 
-## BUG-019 [P3] — ESLint emits 144 warnings (0 errors)
+## BUG-019 [P3] — ESLint warnings reduced from 144 baseline (140 actual) to 133 (0 errors)
 
 - **Category:** Code Quality
 - **Affected Feature:** src/ and apps/marketing/
-- **Status:** Confirmed
+- **Status:** Partially Resolved (Tracking Debt)
 - **Environment:** npm run lint
-- **Files:** `src/components/CodeEditor.tsx`, `src/services/webcontainer/webcontainerService.ts`
-- **Steps to Reproduce:** Run npm run lint.
-- **Root Cause:** Verified: mostly @typescript-eslint/no-explicit-any and react-refresh/only-export-components.
-- **Recommended Fix:** Gradually replace explicit any types and split non-component exports.
+- **Files:** `apps/marketing/src/i18n/utils.ts`, `scripts/audit-devserver.mjs`, `src/components/DependenciesPanel.tsx`, `src/hooks/useAppShortcuts.ts`, `src/services/ai/agent/agentEngine.ts`
+- **Resolution:** Cleaned all `4` unused vars, `1` unused `eslint-disable` directive, and `2` `exhaustive-deps` warnings safely (`140 -> 133` warnings, `0` errors). Remaining `133` warnings (`118` `no-explicit-any`, `9` `only-export-components`, `6` `exhaustive-deps`) left as ongoing debt to avoid unrelated refactoring across 30+ legacy files.
 - **Complexity:** Medium | **Roadmap Phase:** Phase E
