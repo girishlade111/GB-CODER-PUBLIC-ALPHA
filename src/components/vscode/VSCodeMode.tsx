@@ -3550,6 +3550,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         type="file"
         multiple
         accept=".html,.htm,.css,.js,.mjs,.cjs,.jsx,.ts,.tsx,.vue,.json,.md,.txt,.zip,.env,.yml,.yaml,.toml"
+        aria-label="Import files into workspace"
         className="hidden"
         data-testid="explorer-file-input"
         onChange={(event) => {
@@ -3566,6 +3567,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         // @ts-expect-error — webkitdirectory is standard in Chromium
         webkitdirectory=""
         directory=""
+        aria-label="Import folder into workspace"
         className="hidden"
         data-testid="explorer-folder-input"
         onChange={(event) => {

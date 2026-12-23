@@ -252,5 +252,8 @@ describe('BUG-005 & BUG-009: Static contract checks', () => {
     assert.ok(settings.includes('id="wb-setting-terminal-font-size"'));
     assert.ok(settings.includes('id="wb-setting-word-wrap"'));
     assert.ok(settings.includes('id="wb-setting-minimap"'));
+    const vscode = readFileSync('src/components/vscode/VSCodeMode.tsx', 'utf8');
+    assert.ok(vscode.includes('aria-label="Import files into workspace"'));
+    assert.ok(vscode.includes('aria-label="Import folder into workspace"'));
   });
 });
