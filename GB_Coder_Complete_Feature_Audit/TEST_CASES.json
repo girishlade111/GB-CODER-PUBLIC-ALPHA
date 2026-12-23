@@ -1,0 +1,916 @@
+{
+  "generatedAt": "2026-12-23T06:56:41.689Z",
+  "total": 133,
+  "cases": [
+    {
+      "id": "TC-UNIT-001",
+      "suite": "existing-unit",
+      "target": "scripts/audit-run-tests.mjs",
+      "status": "PASS",
+      "durationMs": 8327
+    },
+    {
+      "id": "TC-UNIT-002",
+      "suite": "existing-unit",
+      "target": "scripts/audit-api-byok-security.mjs",
+      "status": "PASS",
+      "durationMs": 636
+    },
+    {
+      "id": "TC-UNIT-003",
+      "suite": "existing-unit",
+      "target": "scripts/audit-sandbox-command-security.mjs",
+      "status": "PASS",
+      "durationMs": 216
+    },
+    {
+      "id": "TC-UNIT-004",
+      "suite": "existing-unit",
+      "target": "scripts/audit-package-manager-args.mjs",
+      "status": "PASS",
+      "durationMs": 2184
+    },
+    {
+      "id": "TC-UNIT-005",
+      "suite": "existing-unit",
+      "target": "scripts/audit-autosave-concurrency.mjs",
+      "status": "PASS",
+      "durationMs": 1806
+    },
+    {
+      "id": "TC-UNIT-006",
+      "suite": "existing-unit",
+      "target": "scripts/audit-headers.mjs",
+      "status": "PASS",
+      "durationMs": 540
+    },
+    {
+      "id": "TC-UNIT-007",
+      "suite": "existing-unit",
+      "target": "scripts/audit-pwa-migration.mjs",
+      "status": "PASS",
+      "durationMs": 144
+    },
+    {
+      "id": "TC-UNIT-008",
+      "suite": "existing-unit",
+      "target": "scripts/audit-build-output.mjs",
+      "status": "PASS",
+      "durationMs": 191
+    },
+    {
+      "id": "TC-UNIT-009",
+      "suite": "existing-unit",
+      "target": "scripts/audit-integration.mjs",
+      "status": "PASS",
+      "durationMs": 1695
+    },
+    {
+      "id": "TC-UNIT-010",
+      "suite": "existing-unit",
+      "target": "scripts/audit-routes.mjs",
+      "status": "PASS",
+      "durationMs": 814
+    },
+    {
+      "id": "TC-UNIT-011",
+      "suite": "existing-unit",
+      "target": "scripts/verify-import-chunk-recovery.mjs",
+      "status": "FAIL",
+      "durationMs": 9552
+    },
+    {
+      "id": "TC-UNIT-012",
+      "suite": "existing-unit",
+      "target": "scripts/backup-restore-tests.mjs",
+      "status": "PASS",
+      "durationMs": 8838
+    },
+    {
+      "id": "TC-UNIT-013",
+      "suite": "existing-unit",
+      "target": "scripts/editor-persistence-tests.mjs",
+      "status": "PASS",
+      "durationMs": 13680
+    },
+    {
+      "id": "TC-UNIT-014",
+      "suite": "existing-unit",
+      "target": "scripts/workspace-reliability-tests.mjs",
+      "status": "PASS",
+      "durationMs": 7061
+    },
+    {
+      "id": "TC-UNIT-015",
+      "suite": "existing-unit",
+      "target": "scripts/workspace-coordination-tests.mjs",
+      "status": "PASS",
+      "durationMs": 2818
+    },
+    {
+      "id": "TC-UNIT-016",
+      "suite": "existing-unit",
+      "target": "scripts/project-file-integrity-tests.mjs",
+      "status": "PASS",
+      "durationMs": 4417
+    },
+    {
+      "id": "TC-UNIT-017",
+      "suite": "existing-unit",
+      "target": "scripts/framework-detection-template-tests.mjs",
+      "status": "PASS",
+      "durationMs": 3574
+    },
+    {
+      "id": "TC-UNIT-018",
+      "suite": "existing-unit",
+      "target": "scripts/nextjs-runtime-tests.mjs",
+      "status": "PASS",
+      "durationMs": 2958
+    },
+    {
+      "id": "TC-UNIT-019",
+      "suite": "existing-unit",
+      "target": "scripts/astro-angular-runtime-tests.mjs",
+      "status": "PASS",
+      "durationMs": 3309
+    },
+    {
+      "id": "TC-UNIT-020",
+      "suite": "existing-unit",
+      "target": "scripts/webcontainer-regression-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1025
+    },
+    {
+      "id": "TC-UNIT-021",
+      "suite": "existing-unit",
+      "target": "scripts/webcontainer-lifecycle-hardening-tests.mjs",
+      "status": "FAIL",
+      "durationMs": 1199
+    },
+    {
+      "id": "TC-UNIT-022",
+      "suite": "existing-unit",
+      "target": "scripts/webcontainer-terminal-package-hardening-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1869
+    },
+    {
+      "id": "TC-UNIT-023",
+      "suite": "existing-unit",
+      "target": "scripts/runtime-status-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1393
+    },
+    {
+      "id": "TC-UNIT-024",
+      "suite": "existing-unit",
+      "target": "scripts/reload-recovery-tests.mjs",
+      "status": "PASS",
+      "durationMs": 2386
+    },
+    {
+      "id": "TC-UNIT-025",
+      "suite": "existing-unit",
+      "target": "scripts/preview-refresh-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1855
+    },
+    {
+      "id": "TC-UNIT-026",
+      "suite": "existing-unit",
+      "target": "scripts/open-in-new-tab-tests.mjs",
+      "status": "PASS",
+      "durationMs": 160
+    },
+    {
+      "id": "TC-UNIT-027",
+      "suite": "existing-unit",
+      "target": "scripts/coep-resource-tests.mjs",
+      "status": "PASS",
+      "durationMs": 5161
+    },
+    {
+      "id": "TC-UNIT-028",
+      "suite": "existing-unit",
+      "target": "scripts/local-git-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1803
+    },
+    {
+      "id": "TC-UNIT-029",
+      "suite": "existing-unit",
+      "target": "scripts/git-remote-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1237
+    },
+    {
+      "id": "TC-UNIT-030",
+      "suite": "existing-unit",
+      "target": "scripts/phase07-collections-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1733
+    },
+    {
+      "id": "TC-UNIT-031",
+      "suite": "existing-unit",
+      "target": "scripts/phase08-runtime-stabilization-tests.mjs",
+      "status": "PASS",
+      "durationMs": 8216
+    },
+    {
+      "id": "TC-UNIT-032",
+      "suite": "existing-unit",
+      "target": "scripts/phase09-public-github-import-tests.mjs",
+      "status": "PASS",
+      "durationMs": 901
+    },
+    {
+      "id": "TC-UNIT-033",
+      "suite": "existing-unit",
+      "target": "scripts/phase10-direct-github-routes-tests.mjs",
+      "status": "PASS",
+      "durationMs": 5196
+    },
+    {
+      "id": "TC-UNIT-034",
+      "suite": "existing-unit",
+      "target": "scripts/phase11-authenticated-github-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1778
+    },
+    {
+      "id": "TC-UNIT-035",
+      "suite": "existing-unit",
+      "target": "scripts/phase12-unified-template-registry-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1452
+    },
+    {
+      "id": "TC-UNIT-036",
+      "suite": "existing-unit",
+      "target": "scripts/phase13-external-templates-tests.mjs",
+      "status": "PASS",
+      "durationMs": 4042
+    },
+    {
+      "id": "TC-UNIT-037",
+      "suite": "existing-unit",
+      "target": "scripts/phase14-backend-templates-tests.mjs",
+      "status": "PASS",
+      "durationMs": 7554
+    },
+    {
+      "id": "TC-UNIT-038",
+      "suite": "existing-unit",
+      "target": "scripts/phase15-fullstack-templates-tests.mjs",
+      "status": "PASS",
+      "durationMs": 7753
+    },
+    {
+      "id": "TC-UNIT-039",
+      "suite": "existing-unit",
+      "target": "scripts/phase16-docs-blogs-slides-tests.mjs",
+      "status": "PASS",
+      "durationMs": 5827
+    },
+    {
+      "id": "TC-UNIT-040",
+      "suite": "existing-unit",
+      "target": "scripts/phase17-creative-templates-tests.mjs",
+      "status": "PASS",
+      "durationMs": 7167
+    },
+    {
+      "id": "TC-UNIT-041",
+      "suite": "existing-unit",
+      "target": "scripts/phase18-mobile-vr-tests.mjs",
+      "status": "PASS",
+      "durationMs": 7115
+    },
+    {
+      "id": "TC-UNIT-042",
+      "suite": "existing-unit",
+      "target": "scripts/phase19-native-languages-tests.mjs",
+      "status": "PASS",
+      "durationMs": 3635
+    },
+    {
+      "id": "TC-UNIT-043",
+      "suite": "existing-unit",
+      "target": "scripts/phase20-stabilization-tests.mjs",
+      "status": "PASS",
+      "durationMs": 2210
+    },
+    {
+      "id": "TC-UNIT-044",
+      "suite": "existing-unit",
+      "target": "scripts/phase21-security-perf-tests.mjs",
+      "status": "PASS",
+      "durationMs": 2205
+    },
+    {
+      "id": "TC-UNIT-045",
+      "suite": "existing-unit",
+      "target": "scripts/phase22-release-verification-tests.mjs",
+      "status": "PASS",
+      "durationMs": 848
+    },
+    {
+      "id": "TC-UNIT-046",
+      "suite": "existing-unit",
+      "target": "scripts/phase1h-security-acceptance-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1400
+    },
+    {
+      "id": "TC-UNIT-047",
+      "suite": "existing-unit",
+      "target": "scripts/phase1h1-security-tests.mjs",
+      "status": "PASS",
+      "durationMs": 934
+    },
+    {
+      "id": "TC-UNIT-048",
+      "suite": "existing-unit",
+      "target": "scripts/phase5-auth-unit-tests.mjs",
+      "status": "PASS",
+      "durationMs": 432
+    },
+    {
+      "id": "TC-UNIT-049",
+      "suite": "existing-unit",
+      "target": "scripts/phase5-security-hardening-tests.mjs",
+      "status": "PASS",
+      "durationMs": 141
+    },
+    {
+      "id": "TC-UNIT-050",
+      "suite": "existing-unit",
+      "target": "scripts/auth-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1112
+    },
+    {
+      "id": "TC-UNIT-051",
+      "suite": "existing-unit",
+      "target": "scripts/verify-byok-provider-system.mjs",
+      "status": "PASS",
+      "durationMs": 433
+    },
+    {
+      "id": "TC-UNIT-052",
+      "suite": "existing-unit",
+      "target": "scripts/verify-byok-security-gate.mjs",
+      "status": "PASS",
+      "durationMs": 448
+    },
+    {
+      "id": "TC-UNIT-053",
+      "suite": "existing-unit",
+      "target": "scripts/verify-phase2-workbench.mjs",
+      "status": "PASS",
+      "durationMs": 214
+    },
+    {
+      "id": "TC-UNIT-054",
+      "suite": "existing-unit",
+      "target": "scripts/verify-phase3a-assist.mjs",
+      "status": "PASS",
+      "durationMs": 1816
+    },
+    {
+      "id": "TC-UNIT-055",
+      "suite": "existing-unit",
+      "target": "scripts/verify-phase3b-tools.mjs",
+      "status": "PASS",
+      "durationMs": 1446
+    },
+    {
+      "id": "TC-UNIT-056",
+      "suite": "existing-unit",
+      "target": "scripts/verify-phase3c-agent.mjs",
+      "status": "PASS",
+      "durationMs": 6132
+    },
+    {
+      "id": "TC-UNIT-057",
+      "suite": "existing-unit",
+      "target": "scripts/mr00-browser-only-execution-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1087
+    },
+    {
+      "id": "TC-UNIT-058",
+      "suite": "existing-unit",
+      "target": "scripts/mr01-runtime-registry-tests.mjs",
+      "status": "PASS",
+      "durationMs": 2046
+    },
+    {
+      "id": "TC-UNIT-059",
+      "suite": "existing-unit",
+      "target": "scripts/mr02-workspace-scanner-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1146
+    },
+    {
+      "id": "TC-UNIT-060",
+      "suite": "existing-unit",
+      "target": "scripts/mr03-runtime-resolver-tests.mjs",
+      "status": "PASS",
+      "durationMs": 728
+    },
+    {
+      "id": "TC-UNIT-061",
+      "suite": "existing-unit",
+      "target": "scripts/mr04-runtime-supervisor-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1023
+    },
+    {
+      "id": "TC-UNIT-062",
+      "suite": "existing-unit",
+      "target": "scripts/mr05-shared-fs-concurrency-tests.mjs",
+      "status": "PASS",
+      "durationMs": 668
+    },
+    {
+      "id": "TC-UNIT-063",
+      "suite": "existing-unit",
+      "target": "scripts/mr06-runtime-manager-tests.mjs",
+      "status": "PASS",
+      "durationMs": 607
+    },
+    {
+      "id": "TC-UNIT-064",
+      "suite": "existing-unit",
+      "target": "scripts/mr07-js-ts-ecosystem-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1307
+    },
+    {
+      "id": "TC-UNIT-065",
+      "suite": "existing-unit",
+      "target": "scripts/mr08-python-ecosystem-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1440
+    },
+    {
+      "id": "TC-UNIT-066",
+      "suite": "existing-unit",
+      "target": "scripts/mr09-php-wp-ruby-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1244
+    },
+    {
+      "id": "TC-UNIT-067",
+      "suite": "existing-unit",
+      "target": "scripts/mr10-engines-tests.mjs",
+      "status": "PASS",
+      "durationMs": 2914
+    },
+    {
+      "id": "TC-UNIT-068",
+      "suite": "existing-unit",
+      "target": "scripts/mr11-database-tests.mjs",
+      "status": "PASS",
+      "durationMs": 1063
+    },
+    {
+      "id": "TC-UNIT-069",
+      "suite": "existing-unit",
+      "target": "scripts/mr12-compiler-tests.mjs",
+      "status": "PASS",
+      "durationMs": 621
+    },
+    {
+      "id": "TC-UNIT-070",
+      "suite": "existing-unit",
+      "target": "scripts/mr13-orchestration-tests.mjs",
+      "status": "PASS",
+      "durationMs": 736
+    },
+    {
+      "id": "TC-UNIT-071",
+      "suite": "existing-unit",
+      "target": "scripts/mr14-certification-tests.mjs",
+      "status": "PASS",
+      "durationMs": 3276
+    },
+    {
+      "id": "TC-UNIT-072",
+      "suite": "existing-unit",
+      "target": "scripts/fx02-dotnet-wasm-tests.mjs",
+      "status": "PASS",
+      "durationMs": 2974
+    },
+    {
+      "id": "TC-UNIT-073",
+      "suite": "existing-unit",
+      "target": "scripts/fx03-tests.mjs",
+      "status": "PASS",
+      "durationMs": 3682
+    },
+    {
+      "id": "TC-UNIT-074",
+      "suite": "existing-unit",
+      "target": "scripts/fx04-tests.mjs",
+      "status": "PASS",
+      "durationMs": 982
+    },
+    {
+      "id": "TC-UNIT-075",
+      "suite": "existing-unit",
+      "target": "scripts/fx05-tests.mjs",
+      "status": "PASS",
+      "durationMs": 652
+    },
+    {
+      "id": "TC-UNIT-076",
+      "suite": "existing-unit",
+      "target": "scripts/fx06-tests.mjs",
+      "status": "TIMEOUT",
+      "durationMs": 60547
+    },
+    {
+      "id": "TC-E2E-001",
+      "suite": "existing-e2e",
+      "target": "scripts/monaco-worker-tests.mjs",
+      "status": "PASS",
+      "durationMs": 92472
+    },
+    {
+      "id": "TC-E2E-002",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-stale-chunk-recovery.mjs",
+      "status": "PASS",
+      "durationMs": 26354
+    },
+    {
+      "id": "TC-E2E-003",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-import-trust-gating.mjs",
+      "status": "PASS",
+      "durationMs": 26303
+    },
+    {
+      "id": "TC-E2E-004",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-empty-repo-import.mjs",
+      "status": "PASS",
+      "durationMs": 10663
+    },
+    {
+      "id": "TC-E2E-005",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-editor-persistence.mjs",
+      "status": "PASS",
+      "durationMs": 17158
+    },
+    {
+      "id": "TC-E2E-006",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-backup-restore.mjs",
+      "status": "PASS",
+      "durationMs": 12837
+    },
+    {
+      "id": "TC-E2E-007",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-workspace-reliability.mjs",
+      "status": "PASS",
+      "durationMs": 3537
+    },
+    {
+      "id": "TC-E2E-008",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-workspace-app.mjs",
+      "status": "TIMEOUT",
+      "durationMs": 240681
+    },
+    {
+      "id": "TC-E2E-009",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-phase2-workbench.mjs",
+      "status": "FAIL",
+      "durationMs": 21905
+    },
+    {
+      "id": "TC-E2E-010",
+      "suite": "existing-e2e",
+      "target": "scripts/e2e-phase08-webcontainer-smoke.mjs",
+      "status": "FAIL",
+      "durationMs": 12933
+    },
+    {
+      "id": "TC-E2E-011",
+      "suite": "existing-e2e",
+      "target": "scripts/mr05-browser-concurrency-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 106809
+    },
+    {
+      "id": "TC-E2E-012",
+      "suite": "existing-e2e",
+      "target": "scripts/mr06-browser-ide-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 38170
+    },
+    {
+      "id": "TC-E2E-013",
+      "suite": "existing-e2e",
+      "target": "scripts/mr08-browser-python-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 70878
+    },
+    {
+      "id": "TC-E2E-014",
+      "suite": "existing-e2e",
+      "target": "scripts/mr09-browser-php-wp-ruby-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 28014
+    },
+    {
+      "id": "TC-E2E-015",
+      "suite": "existing-e2e",
+      "target": "scripts/mr10-browser-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 12885
+    },
+    {
+      "id": "TC-E2E-016",
+      "suite": "existing-e2e",
+      "target": "scripts/mr11-browser-db-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 12911
+    },
+    {
+      "id": "TC-E2E-017",
+      "suite": "existing-e2e",
+      "target": "scripts/mr12-browser-compiler-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 13084
+    },
+    {
+      "id": "TC-E2E-018",
+      "suite": "existing-e2e",
+      "target": "scripts/mr13-browser-orchestration-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 13016
+    },
+    {
+      "id": "TC-E2E-019",
+      "suite": "existing-e2e",
+      "target": "scripts/mr15-cross-browser-smoke.mjs",
+      "status": "FAIL",
+      "durationMs": 7923
+    },
+    {
+      "id": "TC-E2E-020",
+      "suite": "existing-e2e",
+      "target": "scripts/fx02-dotnet-browser-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 25882
+    },
+    {
+      "id": "TC-E2E-021",
+      "suite": "existing-e2e",
+      "target": "scripts/fx03-browser-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 19968
+    },
+    {
+      "id": "TC-E2E-022",
+      "suite": "existing-e2e",
+      "target": "scripts/fx04-browser-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 36450
+    },
+    {
+      "id": "TC-E2E-023",
+      "suite": "existing-e2e",
+      "target": "scripts/fx05-browser-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 14802
+    },
+    {
+      "id": "TC-CORE-MKT-01",
+      "suite": "custom-browser-core",
+      "target": "All core & localized marketing routes render cleanly",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-MKT-02",
+      "suite": "custom-browser-core",
+      "target": "Invalid root route returns 404 page",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-MKT-03",
+      "suite": "custom-browser-core",
+      "target": "Marketing homepage mobile responsive (390x844)",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-APP-01",
+      "suite": "custom-browser-core",
+      "target": "IDE cold startup & cross-origin isolation",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-SEC-01",
+      "suite": "custom-browser-core",
+      "target": "Zero unauthorized WASM/WebContainer boot on dashboard load",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-APP-02",
+      "suite": "custom-browser-core",
+      "target": "All IDE routes & fallbacks render valid UI",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-TPL-01",
+      "suite": "custom-browser-core",
+      "target": "Templates view renders catalog & search",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-DASH-01",
+      "suite": "custom-browser-core",
+      "target": "Create project opens unified VS Code IDE",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-MON-01",
+      "suite": "custom-browser-core",
+      "target": "Keyboard edit, undo/redo, find widget, Unicode, workers",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-MON-02",
+      "suite": "custom-browser-core",
+      "target": "Large file (5,000 lines) update latency",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-STO-01",
+      "suite": "custom-browser-core",
+      "target": "Edited content & Unicode persist across full browser reload",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-UI-01",
+      "suite": "custom-browser-core",
+      "target": "Workbench Activity Bar panels open and render",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "TC-CORE-DEV-01",
+      "suite": "custom-browser-core",
+      "target": "Command Palette opens via Ctrl+Shift+P and closes on Esc",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-A11Y-01",
+      "suite": "custom-browser-core",
+      "target": "IDE DOM accessibility baseline (labels, landmarks, selects)",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "TC-CORE-RSP-01",
+      "suite": "custom-browser-core",
+      "target": "IDE responsive viewport check (7 sizes)",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-STO-02",
+      "suite": "custom-browser-core",
+      "target": "IndexedDB, LocalStorage, SW, and Cache Storage structure",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-CORE-PROD-01",
+      "suite": "custom-browser-core",
+      "target": "Live production marketing & /app/ dashboard load cleanly",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-RT-micropython",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr10-browser-smoke.mjs --engine=micropython",
+      "status": "PASS",
+      "durationMs": 49282
+    },
+    {
+      "id": "TC-RT-quickjs",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr10-browser-smoke.mjs --engine=quickjs",
+      "status": "PASS",
+      "durationMs": 38139
+    },
+    {
+      "id": "TC-RT-wasmoon",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr10-browser-smoke.mjs --engine=wasmoon",
+      "status": "PASS",
+      "durationMs": 36997
+    },
+    {
+      "id": "TC-RT-fengari",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr10-browser-smoke.mjs --engine=fengari",
+      "status": "PASS",
+      "durationMs": 44105
+    },
+    {
+      "id": "TC-RT-webr",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr10-browser-smoke.mjs --engine=webr",
+      "status": "PASS",
+      "durationMs": 40118
+    },
+    {
+      "id": "TC-RT-swi-prolog",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr10-browser-smoke.mjs --engine=swi-prolog",
+      "status": "PASS",
+      "durationMs": 29484
+    },
+    {
+      "id": "TC-RT-pglite",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr11-browser-db-smoke.mjs --engine=pglite",
+      "status": "PASS",
+      "durationMs": 44938
+    },
+    {
+      "id": "TC-RT-duckdb",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr11-browser-db-smoke.mjs --engine=duckdb",
+      "status": "FAIL",
+      "durationMs": 74621
+    },
+    {
+      "id": "TC-RT-orms",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr11-browser-db-smoke.mjs --engine=orms",
+      "status": "PASS",
+      "durationMs": 59030
+    },
+    {
+      "id": "TC-RT-wabt",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr12-browser-compiler-smoke.mjs --toolchain=wabt",
+      "status": "PASS",
+      "durationMs": 34917
+    },
+    {
+      "id": "TC-RT-clang",
+      "suite": "remaining-runtimes",
+      "target": "node scripts/mr12-browser-compiler-smoke.mjs --toolchain=clang",
+      "status": "PASS",
+      "durationMs": 41175
+    },
+    {
+      "id": "TC-WC-MR07",
+      "suite": "webcontainer-mr07",
+      "target": "scripts/mr07-browser-ecosystem-smoke.mjs",
+      "status": "PASS",
+      "durationMs": 163000
+    },
+    {
+      "id": "TC-STD-001",
+      "suite": "standalone-static-editor",
+      "target": "npm --prefix standalone/static-editor test",
+      "status": "PASS",
+      "durationMs": 10767
+    },
+    {
+      "id": "TC-GATE-001",
+      "suite": "static-gates",
+      "target": "npm run typecheck",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-GATE-002",
+      "suite": "static-gates",
+      "target": "npm run lint",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-GATE-003",
+      "suite": "static-gates",
+      "target": "npm run verify:deploy",
+      "status": "PASS"
+    },
+    {
+      "id": "TC-GATE-004",
+      "suite": "static-gates",
+      "target": "npm run verify:bundle",
+      "status": "PASS"
+    }
+  ]
+}

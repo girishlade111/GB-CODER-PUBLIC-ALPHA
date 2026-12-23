@@ -1,0 +1,7 @@
+Browser,Channel,LocalMarketing,LocalIDE,ProdIDE,COOP_COEP,SharedArrayBuffer,WebAssembly,OverallStatus,Notes
+Chromium,Playwright 1.62 / 1260,PASS (200),PASS (200),PASS (200),true,true,true,PASS,Full runtime & E2E verification executed.
+Google Chrome,System chrome,NOT TESTED,NOT TESTED,PASS (200),true,true,true,PASS,"0 page errors, 0 native selects."
+Microsoft Edge,System msedge,PASS (200),Loading slow (1.5s),PASS (200),true,true,true,PASS,"0 page errors, 0 native selects on prod /app/ide."
+Firefox,Playwright 1538,BLOCKED (400 proxy),BLOCKED (400 proxy),BLOCKED (TLS issuer),N/A,N/A,true,BLOCKED,Host proxy 127.0.0.1:49846 returns 400 on localhost & SEC_ERROR_UNKNOWN_ISSUER on prod.
+WebKit,Playwright 2336,BLOCKED (400 proxy),BLOCKED (400 proxy),BLOCKED (TLS issuer),N/A,N/A,true,BLOCKED,Host proxy 127.0.0.1:49846 blocks HTTPS/localhost.
+Safari (macOS/iOS),Real Safari,NOT TESTED,NOT TESTED,NOT TESTED,N/A,N/A,N/A,NOT TESTED,No macOS/iOS device on Windows host.

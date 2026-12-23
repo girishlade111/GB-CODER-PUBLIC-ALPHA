@@ -1,0 +1,21 @@
+Runtime,Version,Languages,Initialization,BasicExec,IntermediateExec,AdvancedExec,Packages,FileSystem,Terminal,Preview,Input,ErrorHandling,Offline,Limitations,IssueIDs,OverallStatus
+WebContainer,1.6.4,"JS, TS, Node, Shell",PASS,PASS (Vite TS),PASS (Hono/Fastify),PASS (npm/build/test),Yes (npm/yarn/pnpm),Yes,Yes (xterm),Yes,Yes (isolated origin),PASS,Online-required,COOP/COEP + SAB required; no native Rust/C++ addons; StackBlitz commercial license review,N/A,PASS
+Pyodide,0.27.8,Python 3.12,PASS,PASS,PASS (WSGI/ASGI/pytest),PASS (numpy/pandas/scipy/matplotlib/sklearn/sympy/networkx),Lockfile-only (no PyPI),Yes,No,No (preview HTML/plots),No,PASS,After cache,No TCP sockets/torch/flask/django,N/A,PASS
+PHP-WASM,3.1.68 (PHP 8.3.37),PHP,PASS,PASS,"PASS (POST /notes, /api/health)",No (no Composer/MySQL),No (vendor only),Yes,No,Yes (HTML),No,PASS,After cache,No cURL/MySQL/proc_open,N/A,PASS
+WordPress Playground,3.1.68 (WP 6.7),PHP / WordPress,PASS,PASS,PASS (theme/plugin/SQLite snapshot),Limited,No,Yes,No,Yes,No,PASS,After cache,"Ephemeral credentials, no remote wp.org downloads",N/A,PASS
+Ruby.wasm,2.10.1 (Ruby 3.4.1),Ruby,PASS,PASS,"PASS (Rack, Minitest)",No native gems,No,Yes,No,Yes (HTML),No,PASS,After cache,No Rails/Bundler/C gems,N/A,PASS
+jq WASM,3.0.0-jq-1.8.2,jq / JSON,PASS,"PASS (sum=60, -r, -cS)",N/A,N/A,No,No,No,No,No,PASS,After cache,Single JSON doc only,N/A,PASS
+Wasmer JS SDK,0.8.0,WASI/WASIX .wasm,PASS,PASS (Hello WASI),N/A,No,Blocked by CSP,Yes,Limited,No,No,PASS,After cache,Precompiled .wasm only; COOP/COEP required,N/A,PASS
+MicroPython WASM,1.29.0-6,MicroPython,PASS,"PASS (13ms, REPL=42)",PASS (VFS sync),No (subset only),No,Yes,No,No,No,PASS,After cache,No numpy/CPython C modules,N/A,PASS
+QuickJS WASM,0.32.0,JavaScript ES2023,PASS,"PASS (SUM=42, async)",PASS (NO_DOM/NO_NODE),No,No,Yes,No,No,No,PASS,After cache,No host DOM/fetch/Node APIs,N/A,PASS
+Wasmoon,1.16.0,Lua 5.4,PASS,"PASS (9ms, INTEROP_OK)",PASS,No,No,Yes,No,No,No,PASS,After cache,No native C Lua libs or Love2D,N/A,PASS
+Fengari,0.1.4,Lua 5.3 (pure JS),PASS,"PASS (573ms, REPL=42)",PASS,No,No,Yes,No,No,No,PASS,After cache,No Lua 5.4 syntax or Love2D,N/A,PASS
+webR,0.6.1,R,PASS,"PASS (MEAN_Y=4, plot=1)","PASS (out.csv, REPL=55)",Curated only,webr-repo allowlist,Yes,No,Yes (plots),No,PASS,After cache,No Shiny server; GPL review,N/A,PASS
+SWI-Prolog WASM,8.3.1,Prolog,PASS,PASS (queries),"PASS (DCG, local Pengines)",No remote Pengines,No,Yes,No,No,No,PASS,After cache,Local-only Pengines envelope,N/A,PASS
+.NET WASM / Blazor,8.0.34 verified,C# (precompiled),PASS,PASS (Mono worker),PASS (Blazor @bind/@onclick),No Roslyn source compile,No,Yes,No,Yes (Blazor iframe),No,PASS,Local bundle,Requires user-supplied published _framework/ bundle; FX-02 verified,N/A,PASS
+SQLite WASM,3.55.0-build1,SQL (SQLite),PASS,PASS,"PASS (tx rollback, FTS5, CSV, 32KB bin)",Drizzle/Kysely PASS,No,Yes,Limited,No,No,PASS,After cache,In-browser IDB persistence only,N/A,PASS
+PGlite,0.6.3,SQL (PostgreSQL),PASS,PASS,"PASS (IdbFs, tx rollback, CRUD)",Drizzle/Kysely PASS,No,Yes,Limited,No,No,PASS,After cache,"Single connection, no TCP 5432",N/A,PASS
+DuckDB-WASM,1.32.0,SQL (DuckDB),UNSTABLE,PASS (fx04),PASS (CRUD/rollback/snap fx04),No remote S3/HTTP Parquet,No,Yes,Limited,No,No,PASS,After cache,34MB CDN download; timed out in mr11 run on jsDelivr,BUG-006,UNSTABLE
+AssemblyScript (compiler),0.28.21,AssemblyScript,PASS,"PASS (113B .wasm, compute=42)",PASS (type error diag),N/A,Bundled stdlib,Yes,No,No,No,PASS,After cache,Strict typed TS subset,N/A,PASS
+WABT (compiler),1.0.39,WAT / WAST,PASS,"PASS (54B .wasm, result=42)",PASS (syntax diag),N/A,N/A,Yes,No,No,No,PASS,After cache,Low-level text format,N/A,PASS
+Clang/LLVM WASM (compiler),0.3.0 / LLVM 22.1.8,"C, C++20",PASS,"PASS (C_SUM=42, CPP_SUM=42)",PASS (undeclared sym diag),WASI sysroot,No Make/CMake,Yes,No,No,No,PASS,After cache,~29MB download; no POSIX sockets/fork,N/A,PASS

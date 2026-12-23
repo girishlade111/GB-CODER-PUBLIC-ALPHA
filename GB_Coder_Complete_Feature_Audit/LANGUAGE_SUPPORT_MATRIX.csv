@@ -1,0 +1,23 @@
+Language,Advertised,SyntaxHighlight,Autocomplete,Diagnostics,Formatting,Compilation,Execution,RuntimeEngine,Offline,OverallStatus,IssueIDs
+HTML,Yes,PASS,PASS,PASS,PASS,N/A,PASS,Static iframe,After cache,PASS,N/A
+CSS,Yes,PASS,PASS,PASS,PASS,N/A,PASS,Static iframe,After cache,PASS,N/A
+JavaScript,Yes,PASS,PASS,PASS,PASS,N/A,PASS,WebContainer / QuickJS / Static,Online for WC / Cached QJS,PASS,N/A
+TypeScript,Yes,PASS,PASS,PASS,PASS,PASS (esbuild/tsc),PASS,WebContainer / esbuild-wasm,Online for WC,PASS,N/A
+JSX / TSX,Yes,PASS,PASS,PASS,PASS,PASS (Vite/esbuild),PASS,WebContainer,Online-required,PASS,N/A
+Python,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,Pyodide 0.27.8 / MicroPython 1.29.0,After cache,PASS,N/A
+PHP,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,PHP-WASM 8.3.37 / WP Playground,After cache,PASS,N/A
+Ruby,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,Ruby.wasm 3.4.1,After cache,PASS,N/A
+Lua,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,Wasmoon (5.4) / Fengari (5.3),After cache,PASS,N/A
+R,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,webR 0.6.1,After cache,PASS,N/A
+Prolog,Yes,PASS,Limited,Diagnostics,N/A,N/A,PASS,SWI-Prolog WASM 8.3.1,After cache,PASS,N/A
+SQL,Yes,PASS,Keyword/Schema,Diagnostics,FormatSQL,N/A,PARTIAL (DuckDB CDN flake),SQLite/PGlite/DuckDB,After cache,PARTIAL,BUG-006
+JSON / jq,Yes,PASS,PASS,PASS,PASS,N/A,PASS,jq-wasm 1.8.2,After cache,PASS,N/A
+C,Yes,PASS,Limited,Diagnostics,N/A,PASS (Clang 22),PASS (WASI),@live-codes/clang-wasm,After cache,PASS,N/A
+C++,Yes,PASS,Limited,Diagnostics,N/A,PASS (Clang 22),PASS (WASI),@live-codes/clang-wasm,After cache,PASS,N/A
+AssemblyScript,Yes,PASS,Limited,Diagnostics,N/A,PASS (asc 0.28.21),PASS (.wasm),assemblyscript,After cache,PASS,N/A
+WAT,Yes,PASS,Limited,Diagnostics,N/A,PASS (wabt 1.0.39),PASS (.wasm),wabt,After cache,PASS,N/A
+C# (.NET),Precompiled only,PASS,Limited,No,N/A,NOT SUPPORTED,PASS (precompiled _framework/),dotnet-wasm 8.0.34,Local bundle,PARTIAL,N/A
+Rust / Go / TinyGo / Zig / Swift / Kotlin / Dart,Precompiled only,Syntax/Editor,Limited,No,N/A,NOT SUPPORTED,Precompiled WASI only,wasmer-js,After cache,NOT SUPPORTED,N/A
+Java,No (blocked),Syntax/Editor,Limited,No,N/A,NOT SUPPORTED,NOT SUPPORTED,None (CheerpJ licensing),N/A,NOT SUPPORTED,N/A
+Objective-C / COBOL / Fortran,No,Syntax-only,No,No,N/A,NOT SUPPORTED,NOT SUPPORTED,None,N/A,NOT SUPPORTED,N/A
+F# / VB.NET,Precompiled only,Syntax-only,No,No,N/A,NOT SUPPORTED,Precompiled bundle only,dotnet-wasm,Local bundle,NOT SUPPORTED,N/A

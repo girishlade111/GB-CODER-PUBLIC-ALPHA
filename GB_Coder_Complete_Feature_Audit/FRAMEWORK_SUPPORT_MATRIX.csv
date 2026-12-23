@@ -1,0 +1,24 @@
+Framework,Version,Advertised,Template,Detection,DepsAndRun,DevServer,Preview,HMR,Build,OverallStatus,Notes
+Vite + TypeScript,latest,Yes,PASS,PASS,PASS (MR-07 live),PASS,PASS,PASS,PASS,PASS,This audit (MR-07)
+Hono,4.x,Yes,PASS,PASS,PASS (MR-07 live),PASS,PASS,N/A,PASS,PASS,This audit (MR-07)
+Fastify,5.x,Yes,PASS,PASS,PASS (MR-07 live),PASS,PASS,N/A,PASS,PASS,This audit (MR-07)
+React (Vite),18.3/19.0,Yes,PASS,PASS,PASS (historical MR-14),PASS,PASS,PASS,PASS,PASS,reports/mr14-js-frameworks-browser.json
+Vue (Vite),3.5.x,Yes,PASS,PASS,PASS (historical MR-14),PASS,PASS,PASS,PASS,PASS,reports/mr14-js-frameworks-browser.json
+Express,4.21/5.x,Yes,PASS,PASS,PASS (historical MR-14),PASS,PASS,N/A,PASS,PASS,reports/mr14-js-frameworks-browser.json
+Koa,2.15/3.x,Yes,PASS,PASS,PASS (historical MR-14),PASS,PASS,N/A,PASS,PASS,reports/mr14-js-frameworks-browser.json
+Preact,10.25/11.x,Experimental,PASS,PASS,PASS (historical MR-14),PASS,PASS,PASS,PASS,PASS,reports/mr14-js-frameworks-browser.json
+SolidJS,1.9.x,Experimental,PASS,PASS,PASS (historical MR-14),PASS,PASS,PASS,PASS,PASS,reports/mr14-js-frameworks-browser.json
+Svelte,5.x,Experimental,PASS,PASS,PASS (historical MR-14),PASS,PASS,PASS,PASS,PASS,reports/mr14-js-frameworks-browser.json
+NestJS,11.x,Experimental,PASS,PASS,PASS (historical MR-14),N/A,node-check,N/A,PASS,PARTIAL,reports/mr14-js-frameworks-browser.json
+Remix / React Router,7.x/2.x,Experimental,PASS,PASS,PASS (historical MR-14),N/A,pkg-check,N/A,PASS,PARTIAL,reports/mr14-js-frameworks-browser.json
+Astro (WebContainer),5.4.2 pinned,Experimental,PASS,PASS,PASS (historical MR-14),PASS,build,N/A,N/A,PARTIAL,Pinned 5.4.2 for Node 22.22.3
+Next.js,16.4.x,Experimental,PASS,PASS,TIMEOUT 60s (MR-14),N/A,Webpack+WASM,N/A,PASS,UNSTABLE,mr14 timeout; mr15-1 doc verified
+Nuxt,3.15/4.x,Experimental,PASS,PASS,TIMEOUT 60s (MR-14),N/A,N/A,N/A,N/A,UNSTABLE,reports/mr14-js-frameworks-browser.json
+SvelteKit,2.x,Experimental,PASS,PASS,FAIL exit=1 (MR-14),N/A,N/A,N/A,N/A,FAIL,reports/mr14-js-frameworks-browser.json
+Angular,22.2.4,Experimental,PASS,PASS,INTERRUPTED (MR-14),N/A,N/A,N/A,N/A,BLOCKED,Host sleep during MR-14
+Gatsby,5.x,Limited,PASS,PASS,BLOCKED (native sharp/lmdb),N/A,N/A,N/A,N/A,NOT SUPPORTED,Native addons unsupported
+WordPress,6.7,Experimental,PASS,PASS,PASS (MR-09 live),N/A (WP Playground),PASS,N/A,N/A,PASS,This audit (MR-09)
+Blazor WebAssembly,8.0.34,Precompiled,PASS,PASS,PASS (FX-02 live),N/A (iframe),PASS,N/A,N/A,PASS,This audit (FX-02)
+Python WSGI / ASGI / pytest,Pyodide 0.27.8,Experimental,PASS,PASS,PASS (MR-08 live),N/A,PASS,N/A,N/A,PASS,This audit (MR-08)
+Flask / FastAPI / Django,N/A,Limited/Unsupported,N/A,PASS,NOT SUPPORTED,N/A,N/A,N/A,N/A,NOT SUPPORTED,Not in Pyodide lockfile / TCP sockets
+Laravel / Rails / Hanami,N/A,Unsupported,N/A,PASS,NOT SUPPORTED,N/A,N/A,N/A,N/A,NOT SUPPORTED,Native extensions / sockets / forks

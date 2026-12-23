@@ -1,0 +1,51 @@
+{
+  "generatedAt": "2026-12-23T06:56:41.690Z",
+  "summary": {
+    "totalExecuted": 133,
+    "passed": 123,
+    "failed": 6,
+    "timeout": 2,
+    "passRatePct": 92.5
+  },
+  "suites": {
+    "existingUnit": {
+      "total": 76,
+      "passed": 73,
+      "failed": 2,
+      "timeout": 1
+    },
+    "existingE2E": {
+      "total": 23,
+      "passed": 19,
+      "failed": 3,
+      "timeout": 1
+    },
+    "customBrowserCore": {
+      "total": 17,
+      "passed": 15,
+      "partial": 2,
+      "fail": 0
+    },
+    "remainingRuntimes": {
+      "total": 11,
+      "passed": 10,
+      "failed": 1,
+      "timeout": 0
+    },
+    "webContainerMr07": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0
+    },
+    "standaloneStaticEditor": {
+      "total": 9,
+      "passed": 9,
+      "failed": 0
+    },
+    "staticGates": {
+      "total": 4,
+      "passed": 4,
+      "failed": 0
+    }
+  }
+}
