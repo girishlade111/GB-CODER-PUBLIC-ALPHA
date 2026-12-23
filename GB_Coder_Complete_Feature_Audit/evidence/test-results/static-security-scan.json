@@ -1,8 +1,8 @@
 {
-  "timestamp": "2026-12-23T06:20:48.051Z",
-  "totalFilesScanned": 686,
+  "timestamp": "2026-12-23T11:25:22.312Z",
+  "totalFilesScanned": 687,
   "fileCounts": {
-    "src": 417,
+    "src": 418,
     "api": 14,
     "server": 1,
     "apps/marketing/src": 67,
@@ -28,11 +28,6 @@
       "totalHits": 6,
       "fileCount": 5
     },
-    "deprecatedModelRef": {
-      "severity": "info",
-      "totalHits": 7,
-      "fileCount": 4
-    },
     "httpInsecureUrl": {
       "severity": "low-check",
       "totalHits": 14,
@@ -57,6 +52,11 @@
       "severity": "review",
       "totalHits": 100,
       "fileCount": 30
+    },
+    "deprecatedModelRef": {
+      "severity": "info",
+      "totalHits": 2,
+      "fileCount": 2
     },
     "todoPlaceholder": {
       "severity": "info",
@@ -590,64 +590,6 @@
             {
               "line": 6,
               "text": "* The AI assistant renders replies with `dangerouslySetInnerHTML` so it can apply"
-            }
-          ]
-        }
-      ]
-    },
-    "deprecatedModelRef": {
-      "severity": "info",
-      "totalHits": 7,
-      "files": [
-        {
-          "file": "src/services/ai/providerCatalog.ts",
-          "count": 2,
-          "samples": [
-            {
-              "line": 101,
-              "text": "id: 'gemini-1.5-flash',"
-            },
-            {
-              "line": 111,
-              "text": "id: 'gemini-1.5-pro',"
-            }
-          ]
-        },
-        {
-          "file": "src/services/ai/providers/geminiProvider.ts",
-          "count": 3,
-          "samples": [
-            {
-              "line": 41,
-              "text": "id: 'gemini-1.5-flash',"
-            },
-            {
-              "line": 50,
-              "text": "id: 'gemini-1.5-pro',"
-            },
-            {
-              "line": 277,
-              "text": "const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });"
-            }
-          ]
-        },
-        {
-          "file": "api/ai/inline-completion.js",
-          "count": 1,
-          "samples": [
-            {
-              "line": 58,
-              "text": "const MODEL = 'gemini-1.5-flash';"
-            }
-          ]
-        },
-        {
-          "file": "api/vision-to-code.js",
-          "count": 1,
-          "samples": [
-            {
-              "line": 43,
-              "text": "// Live-verified default vision model (gemini-1.5-flash / gemini-1.5-pro retired on Gemini API)."
             }
           ]
         }
@@ -1268,6 +1210,32 @@
             {
               "line": 2135,
               "text": "\"codeSnippet\": \"// Gedetecteerde kwetsbaarheid: Onveilige innerHTML-toewijzing\\n// element.innerHTML = userInput;\\n\\n// Geautomatiseerde oplossing voorgesteld door Code Review:\\nco"
+            }
+          ]
+        }
+      ]
+    },
+    "deprecatedModelRef": {
+      "severity": "info",
+      "totalHits": 2,
+      "files": [
+        {
+          "file": "api/ai/inline-completion.js",
+          "count": 1,
+          "samples": [
+            {
+              "line": 59,
+              "text": "// Flash model used by api/vision-to-code.js (gemini-1.5-* is retired on Gemini API)."
+            }
+          ]
+        },
+        {
+          "file": "api/vision-to-code.js",
+          "count": 1,
+          "samples": [
+            {
+              "line": 43,
+              "text": "// Live-verified default vision model (gemini-1.5-flash / gemini-1.5-pro retired on Gemini API)."
             }
           ]
         }
