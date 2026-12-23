@@ -341,7 +341,6 @@ export class AgentEngine {
       this.notify();
 
       // 2. Query model provider with conversation history and available tools
-      let streamAccumulator = '';
       let reasoningAccumulator = '';
       let modelResult: {
         fullContent: string;
@@ -373,7 +372,6 @@ export class AgentEngine {
           },
           (chunk) => {
             if (chunk.contentDelta) {
-              streamAccumulator += chunk.contentDelta;
               callbacks?.onStreamContent?.(chunk.contentDelta);
             }
             if (chunk.reasoningDelta) {

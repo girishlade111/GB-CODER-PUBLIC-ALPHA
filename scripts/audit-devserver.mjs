@@ -212,7 +212,6 @@ try {
   console.log('\nsecrets must not be readable');
   for (const path of ['/api/../../.env', '/.env', '/../.env', '/api/../.env']) {
     const { status, text } = await get(path);
-    /* eslint-disable no-control-regex */
     const containsEnvContent = /GEMINI_API_KEY\s*=\s*\S|UPSTASH_REDIS_REST_TOKEN\s*=\s*\S|TERMINAL_TOKEN\s*=\s*\S/.test(text);
     if (containsEnvContent) {
       fail(`${path} -> .env contents were returned`);

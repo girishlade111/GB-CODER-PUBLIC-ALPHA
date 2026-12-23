@@ -1,8 +1,6 @@
 import {
   SUPPORTED_LANGUAGES,
   DEFAULT_LANGUAGE,
-  type SupportedLanguage,
-  isValidLanguage,
 } from './languages';
 
 export const SITE_ORIGIN = 'https://code.ladestack.in';

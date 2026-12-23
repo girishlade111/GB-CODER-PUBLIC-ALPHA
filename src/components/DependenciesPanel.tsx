@@ -102,7 +102,7 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
   const pkgJsonFile = useMemo(() => findPackageJson(project.files), [project.files]);
   const parsedPkgJson = useMemo(
     () => (pkgJsonFile ? parsePackageJson(pkgJsonFile.content) : null),
-    [pkgJsonFile?.content],
+    [pkgJsonFile],
   );
 
   // Detect imports in project code
@@ -316,7 +316,7 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
       } else {
         toast.error(`npm install exited with code ${exitCode}`, { id: toastId });
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to run npm install in container', { id: toastId });
     } finally {
       setIsRunningNpmInstall(false);

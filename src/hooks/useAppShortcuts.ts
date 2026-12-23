@@ -85,7 +85,7 @@ export const useAppShortcuts = ({
 
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [onOpenExport, onOpenImport, onQuickScreenshot, onSave]);
+  }, [onOpenExport, onOpenImport, onQuickScreenshot, onSave, onOpenCommandPalette, onOpenShortcutsHelp]);
 };
 
 /** Rendered in the shortcuts help dialog. */
