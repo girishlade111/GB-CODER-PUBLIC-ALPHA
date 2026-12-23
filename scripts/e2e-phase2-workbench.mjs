@@ -398,8 +398,8 @@ async function main() {
       bufferAfterToggles.includes('WORKBENCH_DIRTY_CHANGES'),
       'Edited Monaco buffer text must survive layout panel toggles',
     );
-    const dirtyDot = page.locator('[data-testid="tab-dirty-dot"]');
-    const stillDirty = await dirtyDot.isVisible().catch(() => false);
+    const dirtyDotCount = await page.locator('[data-testid="tab-dirty-dot"]').count();
+    const stillDirty = dirtyDotCount > 0;
     if (!stillDirty) {
       const committedFiles = await getIdbFiles(page, testId);
       assert.ok(
@@ -408,7 +408,7 @@ async function main() {
       );
       console.log('✔ PASS: Edit survived layout panel toggles and autosaved cleanly to IndexedDB.');
     } else {
-      console.log('✔ PASS: Unsaved dirty buffer survived layout panel toggles.');
+      console.log(`✔ PASS: Unsaved dirty buffer survived layout panel toggles (dirty dots: ${dirtyDotCount}).`);
     }
 
     // [SCENARIO 22, 23 & 24] Live Preview Integration
