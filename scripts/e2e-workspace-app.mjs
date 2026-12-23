@@ -765,7 +765,12 @@ async function main() {
     });
     await page.locator('text=S10-Slow').first().click();
     await page.waitForFunction(() => window.__GB_IDB_TRAP_FIRED__ === true, undefined, { timeout: 15000, polling: 50 });
-    await page.locator('text=S10-Fast').first().click();
+    // Trigger overlapping selection of B via browser history navigation while A's
+    // IDB open is in flight (Dashboard is unmounted behind the project-opening loader).
+    await page.evaluate(() => {
+      window.history.pushState({}, '', '/app/projects/s10-fast/ide');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
     await page.waitForFunction(() => document.body.innerText.includes('MARKER_S10_FAST'), undefined, { timeout: 60000, polling: 500 });
     // Let A's delayed load finish attempting (its touch lands regardless).
     await page.waitForTimeout(6000);
