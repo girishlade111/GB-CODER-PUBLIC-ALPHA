@@ -236,7 +236,7 @@ try {
       const phpMod = await import('https://cdn.jsdelivr.net/npm/@php-wasm/universal@3.1.68/+esm');
       const wpMod = await import('https://cdn.jsdelivr.net/npm/@wp-playground/wordpress@3.1.68/+esm');
       const rubyMod = await import('https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.10.1/+esm');
-      const jqMod = await import('https://cdn.jsdelivr.net/npm/jq-wasm@3.0.0-jq-1.8.2/jq.wasm.js');
+      const jqMod = await import('https://cdn.jsdelivr.net/npm/jq-wasm@3.0.0-jq-1.8.2/+esm');
       const wasmerMod = await import('https://cdn.jsdelivr.net/npm/@wasmer/sdk@0.8.0/dist/index.mjs');
       const mpMod = await import('https://cdn.jsdelivr.net/npm/@micropython/micropython-webassembly-pyscript@1.29.0-6/micropython.mjs');
       const fengariOk = (await fetch('https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js')).ok;
