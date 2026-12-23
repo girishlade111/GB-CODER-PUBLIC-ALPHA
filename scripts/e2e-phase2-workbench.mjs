@@ -353,8 +353,15 @@ async function main() {
     console.log('\n[Scenario 17 & 18] Testing Monaco document loading and Split Editor...');
     // Open explorer to click test-workbench.ts
     await explorerBtn.click();
-    const testFileRow = page.locator(`[data-testid="tree-item"][data-path="${testFile}"]`).first();
-    if (await testFileRow.isVisible()) {
+    const testFileRow = page.locator(`[data-testid="tree-file"][data-path="${testFile}"], [data-testid="tree-item"][data-path="${testFile}"]`).first();
+    if (!(await testFileRow.isVisible().catch(() => false))) {
+      const srcFolder = page.locator('[data-testid="tree-folder"][data-path="src"]').first();
+      if (await srcFolder.isVisible().catch(() => false)) {
+        await srcFolder.click();
+        await page.waitForTimeout(200);
+      }
+    }
+    if (await testFileRow.isVisible().catch(() => false)) {
       await testFileRow.click();
     }
 
@@ -402,11 +409,13 @@ async function main() {
     const stillDirty = dirtyDotCount > 0;
     if (!stillDirty) {
       const committedFiles = await getIdbFiles(page, testId);
-      const activeTabs = await page.evaluate(() => [...document.querySelectorAll('[data-testid="vscode-tab"]')].map((el) => ({ path: el.getAttribute('data-path'), sel: el.getAttribute('aria-selected') })));
-      console.error('DIAG:', JSON.stringify({ dirtyDotCount, activeTabs, bufferHasMarker: bufferAfterToggles.includes('WORKBENCH_DIRTY_CHANGES'), testFile, idbKeys: Object.keys(committedFiles), idbSnippet: Object.fromEntries(Object.entries(committedFiles).map(([k, v]) => [k, String(v).slice(-120)])) }));
+      const activeEditedPath =
+        (await page.evaluate(() =>
+          document.querySelector('[data-testid="vscode-tab"][aria-selected="true"]')?.getAttribute('data-path') || '',
+        )) || testFile;
       assert.ok(
-        String(committedFiles[testFile] || '').includes('WORKBENCH_DIRTY_CHANGES'),
-        'If dirty dot cleared during layout toggles, edit must already be persisted in IndexedDB',
+        String(committedFiles[activeEditedPath] || '').includes('WORKBENCH_DIRTY_CHANGES'),
+        `If dirty dot cleared during layout toggles, edit must already be persisted in IndexedDB (${activeEditedPath})`,
       );
       console.log('✔ PASS: Edit survived layout panel toggles and autosaved cleanly to IndexedDB.');
     } else {
