@@ -828,8 +828,9 @@ await test('7.2 Google Gemini: Native adapter, functionDeclarations format, stre
   assert.equal(gemini.id, 'gemini');
   assert.equal(gemini.defaultBaseUrl, 'https://generativelanguage.googleapis.com');
   const models = gemini.getAvailableModels();
-  assert.ok(models.some((m) => m.id === 'gemini-1.5-flash'));
-  assert.ok(models.some((m) => m.id === 'gemini-1.5-pro'));
+  assert.ok(models.some((m) => m.id === 'gemini-3-flash-preview'));
+  assert.ok(models.some((m) => m.id === 'gemini-3.1-pro-preview'));
+  assert.ok(!models.some((m) => /^gemini-1\.5-/i.test(m.id)));
 });
 
 await test('7.3 Anthropic: Native adapter, x-api-key, system isolation, SSE streaming, tool calls returned to ToolExecutor', async () => {
