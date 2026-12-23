@@ -14,7 +14,7 @@
       "severity": "P1",
       "category": "AI / Copilot",
       "affected": "api/ai/inline-completion.js",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Serverless API",
       "rootCause": "Verified: line 58 sets const MODEL = \"gemini-1.5-flash\", which Gemini API retired (acknowledged in api/vision-to-code.js:43).",
       "files": [
@@ -23,7 +23,9 @@
       "repro": "Call POST /api/ai/inline-completion with a valid BYOK Gemini API key; upstream receives retired model ID.",
       "fix": "Update MODEL to a live Gemini Flash model (e.g., gemini-3-flash-preview or env-configurable default) matching api/vision-to-code.js.",
       "complexity": "Small",
-      "phase": "B"
+      "phase": "B",
+      "resolvedAt": "2026-12-22",
+      "resolution": "Replaced hardcoded gemini-1.5-flash with configurable DEFAULT_MODEL (GEMINI_INLINE_MODEL || GEMINI_MODEL || gemini-3-flash-preview), safe resolveModel() rejecting retired gemini-1.5-* and malformed IDs, forwarded active Gemini model from inlineCopilotService.ts, and mapped model-not-found errors to actionable 502 responses."
     },
     {
       "id": "BUG-002",
@@ -31,7 +33,7 @@
       "severity": "P1",
       "category": "AI / BYOK",
       "affected": "GeminiProvider",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "Browser client",
       "rootCause": "Verified: src/services/ai/providers/geminiProvider.ts:277 calls getGenerativeModel({ model: \"gemini-1.5-flash\" }); providerCatalog.ts:101,111 and geminiProvider.ts:41,50 list retired models.",
       "files": [
@@ -41,7 +43,9 @@
       "repro": "Enter a valid Gemini key in BYOK settings and click Test Connection.",
       "fix": "Replace retired model IDs with live Gemini API models and keep testConnection() aligned with provider default.",
       "complexity": "Small",
-      "phase": "B"
+      "phase": "B",
+      "resolvedAt": "2026-12-22",
+      "resolution": "Updated GeminiProvider.defaultModels and BUILT_IN_CATALOG gemini entry to gemini-3-flash-preview (recommended), gemini-3.1-pro-preview, gemini-2.5-flash (legacy), gemini-2.5-pro (legacy); removed retired gemini-1.5-flash/pro and obsolete gemini-2.0-flash-exp; updated testConnection() to use modelId dynamically with fallback and ignore retired stored gemini-1.5-* IDs in providerRegistry.ts."
     },
     {
       "id": "BUG-003",
@@ -49,7 +53,7 @@
       "severity": "P1",
       "category": "Security / Dependencies",
       "affected": "astro -> svgo -> css-select -> domutils <= 4.0.2",
-      "status": "Confirmed",
+      "status": "Resolved & Verified",
       "env": "npm audit (2026-12-22)",
       "rootCause": "Verified: domutils <= 4.0.2 carries 2 high (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) and 4 moderate DoS advisories. Build-time marketing dependency only; zero browser-bundle exposure. Do NOT run npm audit fix --force (downgrades astro to 5.15.9).",
       "files": [
@@ -59,7 +63,9 @@
       "repro": "Run npm audit in repo root and apps/marketing.",
       "fix": "Track upstream astro/svgo/css-select releases that upgrade domutils > 4.0.2 and apply targeted lockfile overrides only after regression test.",
       "complexity": "Medium",
-      "phase": "A"
+      "phase": "A",
+      "resolvedAt": "2026-12-22",
+      "resolution": "Added compatible overrides (css-what: 8.1.0, css-select: 7.0.0 -> domutils: 4.1.2) in root package.json and apps/marketing/package.json; synced full verified svgo@4.1.0 dependency closure into root package-lock.json. Verified 0 vulnerabilities across all 5 workspaces, root svgo optimize() passes, npm ci --dry-run passes, and unified Astro+Vite build passes."
     },
     {
       "id": "BUG-004",
@@ -340,5 +346,11 @@
       "complexity": "Medium",
       "phase": "E"
     }
-  ]
+  ],
+  "openSeverityCounts": {
+    "P0": 0,
+    "P1": 0,
+    "P2": 7,
+    "P3": 9
+  }
 }

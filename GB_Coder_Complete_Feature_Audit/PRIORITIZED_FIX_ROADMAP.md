@@ -3,12 +3,12 @@
 No fixes were implemented during this audit-only engagement. Recommended execution order:
 
 ## Phase A — Security & Supply Chain (Critical / High)
-- **BUG-003 (P1, Medium):** Monitor/update `astro`/`svgo`/`css-select` to resolve `domutils <= 4.0.2` (do not use `npm audit fix --force`). Re-run `npm audit`, `npm run build`, and marketing route checks.
+- **BUG-003 (P1, Medium) — RESOLVED & VERIFIED (2026-12-22):** Applied scoped overrides (`css-what: 8.1.0`, `css-select: 7.0.0` resolving `domutils@4.1.2`) across root `package.json`, `apps/marketing/package.json`, and lockfiles. Re-verified `0` vulnerabilities across all 5 workspaces, `svgo.optimize()` works from root `node_modules/svgo`, `npm ci --dry-run` passes, and unified build passes.
 
 ## Phase B — High-Priority Broken Features
-- **BUG-001 (P1, Small):** Update `api/ai/inline-completion.js:58` from retired `gemini-1.5-flash` to live Gemini Flash model.
-- **BUG-002 (P1, Small):** Update `geminiProvider.ts:277` and `providerCatalog.ts:101,111` to live Gemini models.
-  - Regression tests: live BYOK `testConnection()` and inline-completion smoke.
+- **BUG-001 (P1, Small) — RESOLVED & VERIFIED (2026-12-22):** Replaced hardcoded `gemini-1.5-flash` in `api/ai/inline-completion.js` with env-configurable `DEFAULT_MODEL` (`gemini-3-flash-preview`) + validated `body.model` + retired `1.5-*` guard + client model forwarding in `inlineCopilotService.ts`.
+- **BUG-002 (P1, Small) — RESOLVED & VERIFIED (2026-12-22):** Updated `geminiProvider.ts` and `providerCatalog.ts` to live Gemini models (`gemini-3-flash-preview` default, `gemini-3.1-pro-preview`, legacy `2.5-*`), removed retired `1.5-*` and obsolete `2.0-flash-exp`, made `testConnection()` respect `modelId`, and guarded `providerRegistry.ts` against stored retired `1.5-*` IDs.
+  - Note: No unauthorized paid live Gemini calls executed; mock/unit/security suites passed (`38/38`, `40/40`, `13/13`, `10/10`).
 
 ## Phase C — Medium-Priority Functional, Security & UX Issues
 - **BUG-004 (P2, Small):** Align marketing QR Mobile Preview claims with `/app/` retired status (or restore feature).

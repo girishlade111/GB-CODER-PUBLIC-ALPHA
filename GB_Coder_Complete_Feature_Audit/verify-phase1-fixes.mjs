@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { optimize } from '../apps/marketing/node_modules/svgo/lib/svgo.js';
+import { optimize } from '../node_modules/svgo/lib/svgo.js';
 
 const require = createRequire(import.meta.url);
 

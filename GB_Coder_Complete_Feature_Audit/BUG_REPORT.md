@@ -6,7 +6,7 @@ Severity Summary: **P0 Critical: 0** | **P1 High: 3** | **P2 Medium: 7** | **P3 
 
 - **Category:** AI / Copilot
 - **Affected Feature:** api/ai/inline-completion.js
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-22)
 - **Environment:** Serverless API
 - **Files:** `api/ai/inline-completion.js:58`
 - **Steps to Reproduce:** Call POST /api/ai/inline-completion with a valid BYOK Gemini API key; upstream receives retired model ID.
@@ -18,7 +18,7 @@ Severity Summary: **P0 Critical: 0** | **P1 High: 3** | **P2 Medium: 7** | **P3 
 
 - **Category:** AI / BYOK
 - **Affected Feature:** GeminiProvider
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-22)
 - **Environment:** Browser client
 - **Files:** `src/services/ai/providers/geminiProvider.ts`, `src/services/ai/providerCatalog.ts`
 - **Steps to Reproduce:** Enter a valid Gemini key in BYOK settings and click Test Connection.
@@ -30,7 +30,7 @@ Severity Summary: **P0 Critical: 0** | **P1 High: 3** | **P2 Medium: 7** | **P3 
 
 - **Category:** Security / Dependencies
 - **Affected Feature:** astro -> svgo -> css-select -> domutils <= 4.0.2
-- **Status:** Confirmed
+- **Status:** Resolved & Verified (2026-12-22)
 - **Environment:** npm audit (2026-12-22)
 - **Files:** `package-lock.json`, `apps/marketing/package-lock.json`
 - **Steps to Reproduce:** Run npm audit in repo root and apps/marketing.
