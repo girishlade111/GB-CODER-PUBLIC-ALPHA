@@ -20,40 +20,44 @@ export class GeminiProvider implements IAiProvider {
 
   private readonly defaultModels: AiModelInfo[] = [
     {
-      id: 'gemini-2.5-flash',
-      name: 'Gemini 2.5 Flash',
+      id: 'gemini-3-flash-preview',
+      name: 'Gemini 3 Flash (Preview)',
       provider: 'gemini',
       contextWindow: 1048576,
-      description: 'Ultra-fast, cost-effective multimodal model with 1M context',
+      description: 'Fast, live-verified Gemini 3 Flash model for coding and multimodal tasks',
       recommended: true,
       supportsStreaming: true,
+      supportsToolCalling: true,
+    },
+    {
+      id: 'gemini-3.1-pro-preview',
+      name: 'Gemini 3.1 Pro (Preview)',
+      provider: 'gemini',
+      contextWindow: 1048576,
+      description: 'High-capability Gemini 3.1 Pro model for complex coding and reasoning',
+      recommended: false,
+      supportsStreaming: true,
+      supportsToolCalling: true,
+    },
+    {
+      id: 'gemini-2.5-flash',
+      name: 'Gemini 2.5 Flash (Legacy)',
+      provider: 'gemini',
+      contextWindow: 1048576,
+      description: 'Legacy Flash model (may be rerouted or restricted on newer projects)',
+      recommended: false,
+      supportsStreaming: true,
+      supportsToolCalling: true,
     },
     {
       id: 'gemini-2.5-pro',
-      name: 'Gemini 2.5 Pro',
+      name: 'Gemini 2.5 Pro (Legacy)',
       provider: 'gemini',
       contextWindow: 2097152,
-      description: 'State-of-the-art coding and reasoning with 2M context',
+      description: 'Legacy Pro model (may be rerouted or restricted on newer projects)',
       recommended: false,
       supportsStreaming: true,
-    },
-    {
-      id: 'gemini-1.5-flash',
-      name: 'Gemini 1.5 Flash',
-      provider: 'gemini',
-      contextWindow: 1048576,
-      description: 'Fast legacy Gemini 1.5 model',
-      recommended: false,
-      supportsStreaming: true,
-    },
-    {
-      id: 'gemini-1.5-pro',
-      name: 'Gemini 1.5 Pro',
-      provider: 'gemini',
-      contextWindow: 2097152,
-      description: 'High-capability reasoning legacy Gemini 1.5 model',
-      recommended: false,
-      supportsStreaming: true,
+      supportsToolCalling: true,
     },
   ];
 
@@ -249,7 +253,7 @@ export class GeminiProvider implements IAiProvider {
   public async testConnection(
     apiKey: string,
     _baseUrl?: string,
-    _modelId?: string,
+    modelId?: string,
     _customHeaders?: Record<string, string>,
     consentToInference?: boolean
   ): Promise<ConnectionDiagnosticResult> {
@@ -272,9 +276,15 @@ export class GeminiProvider implements IAiProvider {
       };
     }
 
+    const requestedModel = (modelId || '').trim();
+    const targetModel =
+      requestedModel && !/^gemini-1\.5-/i.test(requestedModel)
+        ? requestedModel
+        : this.defaultModels[0].id;
+
     try {
       const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+      const model = genAI.getGenerativeModel({ model: targetModel });
       const result = await model.generateContent('ping');
       const response = await result.response;
       const text = response.text();
@@ -284,7 +294,7 @@ export class GeminiProvider implements IAiProvider {
         return {
           success: true,
           latencyMs,
-          message: `Connected successfully to Google Gemini (${latencyMs}ms).`,
+          message: `Connected successfully to Google Gemini (${targetModel}, ${latencyMs}ms).`,
         };
       }
 
@@ -297,11 +307,18 @@ export class GeminiProvider implements IAiProvider {
       const latencyMs = Math.round(performance.now() - start);
       const rawMsg = err instanceof Error ? err.message : String(err);
       const msg = redactSecretsFromText(rawMsg, apiKey);
+      const isModelErr = /not found|is not supported for generateContent|model.*does not exist/i.test(msg);
       return {
         success: false,
         latencyMs,
         message: `Connection failed: ${msg}`,
         errorDetails: msg,
+        ...(isModelErr
+          ? {
+              errorCategory: 'config' as const,
+              suggestedAction: `Model "${targetModel}" is unavailable. Select "${this.defaultModels[0].id}" or another active Gemini model in Settings.`,
+            }
+          : {}),
       };
     }
   }

@@ -55,7 +55,24 @@ const VALID_LANGUAGES = new Set(['html', 'css', 'javascript', 'typescript']);
 const DEFAULT_LANGUAGE = 'javascript';
 
 // Flash only: Pro is far too slow to sit in a typing loop.
-const MODEL = 'gemini-1.5-flash';
+// Configurable via GEMINI_INLINE_MODEL or GEMINI_MODEL; defaults to the live-verified
+// Flash model used by api/vision-to-code.js (gemini-1.5-* is retired on Gemini API).
+const DEFAULT_MODEL = (
+  process.env.GEMINI_INLINE_MODEL ||
+  process.env.GEMINI_MODEL ||
+  'gemini-3-flash-preview'
+).trim();
+const VALID_GEMINI_MODEL_RE = /^gemini-[a-z0-9][a-z0-9._-]{0,63}$/i;
+const RETIRED_GEMINI_MODEL_RE = /^gemini-1\.5-/i;
+
+function resolveModel(requestedModel) {
+  const candidate = typeof requestedModel === 'string' ? requestedModel.trim() : '';
+  if (!candidate) return DEFAULT_MODEL;
+  if (!VALID_GEMINI_MODEL_RE.test(candidate) || RETIRED_GEMINI_MODEL_RE.test(candidate)) {
+    return DEFAULT_MODEL;
+  }
+  return candidate;
+}
 
 // ─── Rate limiting (in-memory tracker, mirrors api/ai.js) ──────────────────────
 //
@@ -230,6 +247,7 @@ function parseRequest(body) {
       suffix,
       language,
       fileName: readField(body.fileName, 200).trim(),
+      model: resolveModel(body.model),
     },
   };
 }
@@ -271,8 +289,9 @@ module.exports = async function handler(req, res) {
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
+    const model = request.model || DEFAULT_MODEL;
     const generativeModel = genAI.getGenerativeModel({
-      model: MODEL,
+      model,
       systemInstruction: {
         role: 'system',
         parts: [{ text: `${SYSTEM_PROMPT}\n\n${LANGUAGE_NOTES[request.language]}` }],
@@ -309,7 +328,7 @@ module.exports = async function handler(req, res) {
 
     const completion = normalizeCompletion(result?.response?.text?.());
 
-    return res.json({ completion, model: MODEL });
+    return res.json({ completion, model });
   } catch (err) {
     const message = err?.message || 'Unknown error';
 
@@ -322,6 +341,9 @@ module.exports = async function handler(req, res) {
     }
     if (/SAFETY|blocked/i.test(message)) {
       return res.status(422).json({ error: 'Gemini declined to complete that code.' });
+    }
+    if (/not found|is not supported for generateContent|model.*does not exist/i.test(message)) {
+      return res.status(502).json({ error: `Gemini model "${model}" is unavailable — check your selected Gemini model in Settings.` });
     }
     if (/timeout|ETIMEDOUT|ECONNABORTED|aborted/i.test(message)) {
       return res.status(504).json({ error: 'Inline completion timed out.' });
@@ -339,3 +361,5 @@ module.exports.buildUserMessage = buildUserMessage;
 module.exports.normalizeCompletion = normalizeCompletion;
 module.exports.parseRequest = parseRequest;
 module.exports.DEFAULT_LANGUAGE = DEFAULT_LANGUAGE;
+module.exports.DEFAULT_MODEL = DEFAULT_MODEL;
+module.exports.resolveModel = resolveModel;

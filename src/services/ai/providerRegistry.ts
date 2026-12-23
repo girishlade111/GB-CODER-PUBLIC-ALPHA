@@ -193,7 +193,7 @@ class ProviderRegistry {
           this.applyDiscoveredModels(p.id, cached.models, false);
         }
         const selected = localStorage.getItem(`gb-assist-selected-model:${p.id}`);
-        if (selected) {
+        if (selected && !(p.id === 'gemini' && /^gemini-1\.5-/i.test(selected))) {
           this.activeModelMap.set(p.id, selected);
         }
       } catch { /* Storage unavailable or invalid cache: use bundled fallback. */ }

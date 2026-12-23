@@ -525,6 +525,16 @@ class InlineCopilotService {
     this.setState({ networkRequests: this.state.networkRequests + 1 });
 
     try {
+      let selectedModel: string | undefined;
+      try {
+        const stored = window.localStorage.getItem('gb-assist-selected-model:gemini')?.trim();
+        if (stored && /^gemini-[a-z0-9][a-z0-9._-]{0,63}$/i.test(stored) && !/^gemini-1\.5-/i.test(stored)) {
+          selectedModel = stored;
+        }
+      } catch {
+        // Storage unavailable: let serverless endpoint choose its default model.
+      }
+
       const response = await fetch(ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -533,6 +543,7 @@ class InlineCopilotService {
           suffix: context.suffix,
           language: context.language,
           fileName: context.fileName,
+          model: selectedModel,
           /*
            * Use user-configured BYOK Gemini key if present, otherwise omit
            * and let serverless endpoint handle authentication.
