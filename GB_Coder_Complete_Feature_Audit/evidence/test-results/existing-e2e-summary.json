@@ -1,0 +1,218 @@
+{
+  "suite": "e2e",
+  "timestamp": "2026-12-23T06:33:53.827Z",
+  "total": 23,
+  "passed": 19,
+  "failed": 3,
+  "timeout": 1,
+  "missing": 0,
+  "results": [
+    {
+      "script": "scripts/monaco-worker-tests.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 92472,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_monaco-worker-tests_mjs.log",
+      "tail": "  ✔ 13. Production bundle emits discrete worker assets without bloating initial JS (26.3996ms)\n  ✔ 14. Full browser reload cleanly restores MonacoEnvironment (2291.8802ms)\n  ✔ 15. Same-origin workers operate under crossOriginIsolated COOP/COEP headers (2574.9012ms)\n✔ GB Coder Task 09 — Monaco Worker & Performance (15 Tests) (84455.6729ms)\nℹ tests 15\nℹ suites 1\nℹ pass 15\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 87509.5179"
+    },
+    {
+      "script": "scripts/e2e-stale-chunk-recovery.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 26354,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-stale-chunk-recovery_mjs.log",
+      "tail": "[STALE-CHUNK] Preview server active at http://localhost:4197\n[STALE-CHUNK] Editor opened for seeded project.\n[STALE-CHUNK] PASS A: blocked reload, unsaved buffer preserved.\n[STALE-CHUNK] PASS B: recovery reloaded and cleared only the stale GB Coder cache.\n[STALE-CHUNK] caches after recovery: [\"marketing-site-v3\"]\n[STALE-CHUNK] PASS C: missing asset returns 404, not SPA HTML.\n\n[STALE-CHUNK] All browser checks passed."
+    },
+    {
+      "script": "scripts/e2e-import-trust-gating.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 26303,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-import-trust-gating_mjs.log",
+      "tail": "[TRUST] Preview server active at http://localhost:4195\n[TRUST] PASS 1: Trust & Run withheld; reason: Python server frameworks or native C-extension packages (Django, FastAPI, Flask, psycopg2,\n[TRUST] PASS 2: Import Only created the project and opened the editor.\n[TRUST] PASS 3: imported workspace has 13 files, editable.\n\n[TRUST] All import trust-gating checks passed."
+    },
+    {
+      "script": "scripts/e2e-empty-repo-import.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 10663,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-empty-repo-import_mjs.log",
+      "tail": "[EMPTY] Preview server active at http://localhost:4194\n[EMPTY] PASS 1: Trust & Run withheld; reason: No runnable entry point (HTML page, dev script, or WASM runtime) was detected in\n[EMPTY] PASS 2: empty repository opened in the editor.\n[EMPTY] PASS 3: project created with 0 files: {\"name\":\"empty-repo\",\"fileCount\":0}\n\n[EMPTY] All empty-repository checks passed."
+    },
+    {
+      "script": "scripts/e2e-editor-persistence.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 17158,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-editor-persistence_mjs.log",
+      "tail": "Restore completed successfully.\nOpening restored \"webos\" from dashboard...\nVerified: Restored \"webos\" project successfully launched in Advanced IDE (#vscode).\nScenario D PASS: Restored project launches in Advanced IDE.\n\n--- Running Scenario E: Conflict Resolution & EditorStyle Preservation ---\nVerified: Safe conflict resolution detected colliding project ID.\nScenario E PASS: Conflict duplicate project preserves editorStyle: \"vscode\".\n\n=============================================================\nALL PHASE 0.5.1 E2E PLAYWRIGHT PERSISTENCE SCENARIOS (A - E) PASSED!\n============================================================="
+    },
+    {
+      "script": "scripts/e2e-backup-restore.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 12837,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-backup-restore_mjs.log",
+      "tail": "Step 6: Cryptographically verifying downloaded ZIP archive...\nChecksums validated successfully across all archive entries.\nStep 7: Opening Profile 2 (Clean storage, zero projects)...\nStep 8: Opening Restore Backup modal in Profile 2...\nStep 9: Uploading backup archive for analysis...\nStep 10: Verifying Restore Plan preview in UI...\nStep 11: Confirming project restoration...\nStep 12: Verifying projects rendered in dashboard...\nStep 13: Reloading browser to verify IndexedDB persistence across sessions...\nStep 14: Restoring archive a second time to test conflict resolution...\nProfile 2 now contains 4 projects after non-destructive conflict restore.\nPhase 0.5 Real Browser E2E Persistence Verification PASSED 100%!"
+    },
+    {
+      "script": "scripts/e2e-workspace-reliability.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 3537,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-workspace-reliability_mjs.log",
+      "tail": "ok - B-W05 delete clears active pointer in real IndexedDB\nok - B-W06 metadata allowlist holds in real IndexedDB\nok - B-W07 duplicate/delete races stay consistent in real IndexedDB\nok - B-W07d 112-file duplicate integrity in real IndexedDB\nAll real-browser workspace scenarios passed"
+    },
+    {
+      "script": "scripts/e2e-workspace-app.mjs",
+      "status": "TIMEOUT",
+      "exitCode": 1,
+      "timedOut": true,
+      "durationMs": 240681,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-workspace-app_mjs.log",
+      "tail": "\u001b[2m  - waiting for locator('[data-testid=\"nav-home\"]')\u001b[22m\n\nFAILDIAG - S2a failed flush blocks navigation without losing edits: url=http://localhost:62720/app/projects/s2-a/ide diag={\"text\":\"File\\nEdit\\nSelection\\nView\\nGo\\nRun\\nTerminal\\nHelp\\nS2-Alpha — Search files (Ctrl+P)\\nCtrl+P\\nWebContainer\\n1\\nChat\\n— New Conversation\\nGoogle\\n1 file(s) in context\\n(~0.1k tokens)\\nindex.html\\n(active)\\nBuild with Agent\\n\\nAI responses may be inaccurate. Generate Agent Instructions to onboard AI onto your codebase.\\n\\n\\\"Explain the project structure...\\\"\\nConfigure Model Provider (BYOK)\\nTip: Use @file or /help to scaffold agent instructions\\nAttach Context\\nReview context sent to Google Gemini: 1 file(s) in context (~58 tokens)\\nCode\\ngemini-2.5-flash\\nindex.html\\nworkspace\\nindex.html\\n1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n UNSET-S2-EDIT<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n  <meta charset=\\\"UTF-8\\\">\\n  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1.0\\\">\\n  <title>S2-Alpha</title>\\n</head>\\n<body>\\n<h1>BASE-S2-ALPHA</h1>\\n</body>\\n</html>\\nTERMINAL\\nPROBLEMS\\nOUTPUT\\nPORTS\\nStart WebContainer\\nGB Coder Terminal : Runtime Idle (Lazy Activation)\\nNo engine booted. Enter a command or click Start WebContainer to au\\nthorize boot.\\ngb:~$  \\nhttp://localhost (Offline)\\nRuntimes\\nmain\\n0\\n0\\nTerminal\\n●\\n1 unsaved\\nHTML\\nLn 1, Col 15\\nSpaces: 2\\nUTF-8\\nStandby\\n$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$llllllllllllllllllllllllllllllll\",\"db\":\"unopenable\"}\nFAIL - S2b fileless project recovers to a loud starter, never a crash: page.waitForFunction: Timeout 30000ms exceeded.\nFAILDIAG - S2b fileless project recovers to a loud starter, never a crash: url=http://localhost:62720/app/projects/s2-empty/ide diag={\"text\":\"File\\nEdit\\nSelection\\nView\\nGo\\nRun\\nTerminal\\nHelp\\nS2-Empty — Search files (Ctrl+P)\\nCtrl+P\\nWebContainer\\nChat\\n— New Conversation\\nGoogle\\n3 file(s) in context\\n(~0.1k tokens)\\nindex.html\\n(active)\\nstyle.css\\nscript.js\\nBuild with Agent\\n\\nAI responses may be inaccurate. Generate Agent Instructions to onboard AI onto your codebase.\\n\\n\\\"Explain the project structure...\\\"\\nConfigure Model Provider (BYOK)\\nTip: Use @file or /help to scaffold agent instructions\\nAttach Context\\nReview context sent to Google Gemini: 3 file(s) in context (~129 tokens) (2 relevant context)\\nCode\\ngemini-2.5-flash\\nindex.html\\nworkspace\\nindex.html\\n1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13\\n14\\n15\\n16\\n17\\n<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n  <meta charset=\\\"UTF-8\\\">\\n  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1.0\\\">\\n  <title>S2-Empty</title>\\n  <link rel=\\\"stylesheet\\\" href=\\\"./style.css\\\">\\n</head>\\n<body>\\n  <main>\\n    <h1>S2-Empty</h1>\\n    <p>Start editing HTML, CSS, and JavaScript in the IDE.</p>\\n  </main>\\n  <script src=\\\"./script.js\\\"></script>\\n</body>\\n</html>\\nTERMINAL\\nPROBLEMS\\nOUTPUT\\nPORTS\\nStart WebContainer\\nGB Coder Terminal : Runtime Idle (Lazy Activation)\\nNo engine booted. Enter a command or click Start WebContainer to au\\nthorize boot.\\ngb:~$  \\nhttp://localhost (Offline)\\nRuntimes\\nmain\\n0\\n0\\nTerminal\\nHTML\\nLn 1, Col 1\\nSpaces: 2\\nUTF-8\\nStandby\\n$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$llllllllllllllllllllllllllllllll\",\"pointer\":\"s2-empty\",\"projects\":[{\"id\":\"s2-empty\",\"name\":\"S2-Empty\",\"fileCount\":3}],\"files\":[[\"s2-empty\",\"index.html\",\"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n  <meta charset=\\\"UTF-8\\\">\\n  <meta name=\\\"viewport\\\" content=\\\"width=device-width, in\"],[\"s2-empty\",\"script.js\",\"console.log('Static workspace ready');\\n\"],[\"s2-empty\",\"style.css\",\"body {\\n  font-family: system-ui, -apple-system, sans-serif;\\n  margin: 0;\\n  padding: 2rem;\\n}\\n\"]],\"autosave\":\"{\\\"project\\\":{\\\"projectType\\\":\\\"plain\\\",\\\"files\\\":[{\\\"path\\\":\\\"index.html\\\",\\\"language\\\":\\\"html\\\",\\\"content\\\":\\\"<!DOCTYPE html>\\\\n<html lang\"}\nFAIL - S3 quota fault never reports a successful autosave: page.waitForFunction: Timeout 15000ms exceeded.\nFAILDIAG - S3 quota fault never reports a successful autosave: url=http://localhost:62720/app/projects/s3-a/ide diag={\"text\":\"File\\nEdit\\nSelection\\nView\\nGo\\nRun\\nTerminal\\nHelp\\nS3-Alpha — Search files (Ctrl+P)\\nCtrl+P\\nWebContainer\\nChat\\n— New Conversation\\nGoogle\\n1 file(s) in context\\n(~0.1k tokens)\\nindex.html\\n(active)\\nBuild with Agent\\n\\nAI responses may be inaccurate. Generate Agent Instructions to onboard AI onto your codebase.\\n\\n\\\"Explain the project structure...\\\"\\nConfigure Model Provider (BYOK)\\nTip: Use @file or /help to scaffold agent instructions\\nAttach Context\\nReview context sent to Google Gemini: 1 file(s) in context (~63 tokens)\\nCode\\ngemini-2.5-flash\\nindex.html\\nworkspace\\nindex.html\\n1\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13\\n2\\n3\\n14\\n<html lang=\\\"en\\\">\\n<head>\\n  <meta charset=\\\"UTF-8\\\">\\n  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1.0\\\">\\n  <title>S3-Alpha</title>\\n</head>\\n<body>\\n<h1>BASE_S3</h1>\\n</body>\\n</html>\\n// UNSET-S3-EDIT\\n// UNSET-S3-RECOVERED<!DOCTYPE html>\\nTERMINAL\\nPROBLEMS\\nOUTPUT\\nPORTS\\nStart WebContainer\\nGB Coder Terminal : Runtime Idle (Lazy Activation)\\nNo engine booted. Enter a command or click Start WebContainer to au\\nthorize boot.\\ngb:~$  \\nhttp://localhost (Offline)\\nRuntimes\\nmain\\n0\\n0\\nTerminal\\nHTML\\nLn 3, Col 22\\nSpaces: 2\\nUTF-8\\nStandby\\n$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$llllllllllllllllllllllllllllllll\",\"pointer\":\"s3-a\",\"projects\":[{\"id\":\"s3-a\",\"name\":\"S3-Alpha\",\"fileCount\":3}],\"files\":[[\"s3-a\",\"index.html\",\"\\n// UNSET-S3-EDIT\\n// UNSET-S3-RECOVERED<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n  <meta charset=\\\"UTF-8\\\">\\n  <meta name=\\\"vi\"],[\"s3-a\",\"script.js\",\"\"],[\"s3-a\",\"style.css\",\"\"]],\"autosave\":\"\"}\nFAIL - S6 IDE rename keeps valid focus and refuses collisions: locator.waitFor: Timeout 60000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-testid=\"vscode-file-tree\"]') to be visible\u001b[22m\n\nFAILDIAG - S6 IDE rename keeps valid focus and refuses collisions: url=http://localhost:62720/app/projects/s6-a/ide diag={\"text\":\"File\\nEdit\\nSelection\\nView\\nGo\\nRun\\nTerminal\\nHelp\\nS6-Alpha — Search files (Ctrl+P)\\nCtrl+P\\nWebContainer\\nChat\\n— New Conversation\\nGoogle\\n2 file(s) in context\\n(~0.0k tokens)\\na.jsx\\n(active)\\nb.jsx\\nBuild with Agent\\n\\nAI responses may be inaccurate. Generate Agent Instructions to onboard AI onto your codebase.\\n\\n\\\"Explain the project structure...\\\"\\nConfigure Model Provider (BYOK)\\nTip: Use @file or /help to scaffold agent instructions\\nAttach Context\\nReview context sent to Google Gemini: 2 file(s) in context (~14 tokens) (1 relevant context)\\nCode\\ngemini-2.5-flash\\na.jsx\\nworkspace\\nsrc\\na.jsx\\n1\\n2\\nexport const KEEP_S6_A = 1;\\nTERMINAL\\nPROBLEMS\\nOUTPUT\\nPORTS\\nStart WebContainer\\nGB Coder Terminal : Runtime Idle (Lazy Activation)\\nNo engine booted. Enter a command or click Start WebContainer to au\\nthorize boot.\\ngb:~$  \\nhttp://localhost (Offline)\\nSimple Browser Standby\\n\\nNo active dev server. Launch a preview below or run npm run dev in Terminal.\\n\\nBoot WebContainer\\nMount workspace files\\nDependencies (npm install)\\nDev server (npm run dev)\\nStart Dev Server\\nInstall Dependencies\\nRestart Server\\nOpen Terminal\\nRuntimes\\nmain\\n0\\n0\\nTerminal\\nJavaScript\\nLn 1, Col 1\\nSpaces: 2\\nUTF-8\\nStandby\\n$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$llllllllllllllllllllllllllllllll\",\"pointer\":\"s6-a\",\"projects\":[{\"id\":\"s6-a\",\"name\":\"S6-Alpha\",\"fileCount\":2}],\"files\":[[\"s6-a\",\"src/a.jsx\",\"export const KEEP_S6_A = 1;\\n\"],[\"s6-a\",\"src/b.jsx\",\"export const KEEP_S6_B = 2;\\n\"]],\"autosave\":\"{\\\"project\\\":{\\\"projectType\\\":\\\"react\\\",\\\"files\\\":[{\\\"path\\\":\\\"src/a.jsx\\\",\\\"content\\\":\\\"export const KEEP_S6_A = 1;\\\\n\\\",\\\"language\\\":\\\"jsx\"}"
+    },
+    {
+      "script": "scripts/e2e-phase2-workbench.mjs",
+      "status": "FAIL",
+      "exitCode": 1,
+      "timedOut": false,
+      "durationMs": 21905,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-phase2-workbench_mjs.log",
+      "tail": "  Toggling layout panels to verify dirty buffer survival...\n\n\n✖ Phase 2 Workbench E2E Acceptance Failed: AssertionError [ERR_ASSERTION]: Unsaved dirty document state must survive layout panel toggles\n    at main (file:///C:/Users/Girish%20Lade/OneDrive/Desktop/GB-CODER-PUBLIC-ALPHA/scripts/e2e-phase2-workbench.mjs:395:12) {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '==',\n  diff: 'simple'\n}"
+    },
+    {
+      "script": "scripts/e2e-phase08-webcontainer-smoke.mjs",
+      "status": "FAIL",
+      "exitCode": 1,
+      "timedOut": false,
+      "durationMs": 12933,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_e2e-phase08-webcontainer-smoke_mjs.log",
+      "tail": "    \"status-bar-runtime-status\",\n    \"explorer-file-input\",\n    \"explorer-folder-input\"\n  ]\n}\n[SMOKE FAILED] page.evaluate: TypeError: Cannot read properties of undefined (reading 'fs')\n    at eval (eval at evaluate (:311:30), <anonymous>:4:32)\n    at UtilityScript.evaluate (<anonymous>:313:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)\n    at run (C:\\Users\\Girish Lade\\OneDrive\\Desktop\\GB-CODER-PUBLIC-ALPHA\\scripts\\e2e-phase08-webcontainer-smoke.mjs:245:35) {\n  log: []\n}"
+    },
+    {
+      "script": "scripts/mr05-browser-concurrency-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 106809,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr05-browser-concurrency-smoke_mjs.log",
+      "tail": "[MR-05 Smoke] Browser env: {\"isSecureContext\":true,\"crossOriginIsolated\":true,\"hasSharedArrayBuffer\":true,\"hasWebAssembly\":true,\"hasWorker\":true}\n[MR-05 Smoke] Live result: {\"pyOk\":true,\"pyStdout\":\"{\\\"from\\\": \\\"pyodide\\\", \\\"sum\\\": 42}\",\"nodeOk\":true,\"nodeStdout\":\"{\\\"from\\\": \\\"pyodide\\\", \\\"sum\\\": 42}\",\"pyAfterStop\":\"stopped\",\"nodeAfterStop\":\"ready\",\"nodeStillAliveOk\":true,\"nodeStillAliveOut\":\"node-alive\"}\n[MR-05 Smoke] PASS: real-browser WebContainer + Pyodide concurrency verified!"
+    },
+    {
+      "script": "scripts/mr06-browser-ide-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 38170,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr06-browser-ide-smoke_mjs.log",
+      "tail": "[MR-06 Smoke] Browser env: {\"isSecureContext\":true,\"crossOriginIsolated\":true,\"hasSharedArrayBuffer\":true,\"hasWebAssembly\":true,\"hasWorker\":true}\n[MR-06 Smoke] UI checks: {\"workbenchVisible\":true,\"stopIdleDisabled\":true,\"stopAllDisabled\":true,\"nativeSelectCount\":0,\"badgeText\":\"Runtimes\"}\n[MR-06 Smoke] Result: {\"passiveZeroSessions\":true,\"serverReady\":true,\"pyStdout\":\"{\\\"from\\\": \\\"pyodide\\\", \\\"value\\\": 42}\",\"autoSyncOk\":true,\"http1\":\"HTTP1:{\\\"from\\\": \\\"pyodide\\\", \\\"value\\\": 42}\",\"http2\":\"HTTP2:{\\\"from\\\": \\\"pyodide\\\", \\\"value\\\": 42}\",\"pyStateAfterStop\":\"stopped\",\"nodeStateAfterPyStop\":\"ready\"}\nPASS: MR-06 real-browser IDE & automatic Node+Python sync smoke passed."
+    },
+    {
+      "script": "scripts/mr08-browser-python-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 70878,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr08-browser-python-smoke_mjs.log",
+      "tail": "    \"note\": \"Unloaded from session module cache; reset worker to reclaim WASM heap pages.\"\n  },\n  \"cancel\": {\n    \"ok\": false,\n    \"err\": \"Python execution cancelled; worker terminated.\"\n  },\n  \"recovered\": {\n    \"ok\": true,\n    \"expr\": \"42\"\n  }\n}\nPASS: MR-08 real-browser Python & scientific ecosystem smoke passed."
+    },
+    {
+      "script": "scripts/mr09-browser-php-wp-ruby-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 28014,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr09-browser-php-wp-ruby-smoke_mjs.log",
+      "tail": "[PAGE:log] [MR-09] WP prog: Creating PHP runtime\n[PAGE:log] [MR-09] WP prog: Extracting WordPress files\n[PAGE:log] [MR-09] WP prog: Defining WordPress constants\n[PAGE:log] [MR-09] WP prog: Starting PHP\n[PAGE:log] [MR-09] WP prog: Installing SQLite integration\n[PAGE:log] [MR-09] WP prog: Checking database prerequisites\n[PAGE:log] [MR-09] WP prog: Checking existing WordPress installation\n[PAGE:log] [MR-09] WP prog: Validating database connection\n[PAGE:log] [MR-09] WP prog: WordPress boot complete\n[PAGE:log] [MR-09] WP log: success WordPress Playground SQLite runtime ready (sandbox admin: admin / password).\n[MR-09 Smoke] WordPress: {\"activeTheme\":\"gb-theme\",\"hasGbPlugin\":true,\"home1Status\":200,\"home1HasTheme\":true,\"home2HasLiveEdit\":true,\"snapBytes\":397312,\"snapShaLen\":64,\"snapSiteTitle\":\"GB Coder WP Site\",\"restored\":true}\nPASS: MR-09 real-browser PHP, WordPress Playground & Ruby WASM smoke passed."
+    },
+    {
+      "script": "scripts/mr10-browser-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 12885,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr10-browser-smoke_mjs.log",
+      "tail": "  },\n  \"badEntry\": {\n    \"ok\": false,\n    \"stdout\": \"\",\n    \"stderr\": \"Wasmer executes compiled WASI/WASIX .wasm modules only. Native OS executables and source scripts are unsupported.\",\n    \"exitCode\": 1,\n    \"durationMs\": 0,\n    \"truncated\": false,\n    \"error\": \"Wasmer executes compiled WASI/WASIX .wasm modules only. Native OS executables and source scripts are unsupported.\"\n  }\n}\nPASS: wasmer"
+    },
+    {
+      "script": "scripts/mr11-browser-db-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 12911,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr11-browser-db-smoke_mjs.log",
+      "tail": "        \"qty\": 10\n      }\n    ],\n    \"rowCount\": 1,\n    \"totalRows\": 1,\n    \"rowsAffected\": 0,\n    \"durationMs\": 1,\n    \"truncated\": false,\n    \"statementType\": \"SELECT\"\n  }\n}\nPASS: sqlite"
+    },
+    {
+      "script": "scripts/mr12-browser-compiler-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 13084,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr12-browser-compiler-smoke_mjs.log",
+      "tail": "  \"ok\": true,\n  \"compileMs\": 1408,\n  \"artifactCount\": 2,\n  \"wasmSize\": 113,\n  \"wasmValid\": true,\n  \"exportedResult\": 42,\n  \"stdout\": \"compute(21) => 42\\n\",\n  \"errOk\": false,\n  \"errDiagCount\": 1,\n  \"errMsg\": \"ERROR TS2322: Type '~lib/string/String' is not assignable to type 'i32'.\\n   :\\n 1 │ export function broken(): i32 { return \\\"nope\\\"; }\\n   │                                        ~~~~~~\\n   └─ in bad.ts(1\"\n}\nPASS: assemblyscript"
+    },
+    {
+      "script": "scripts/mr13-browser-orchestration-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 13016,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr13-browser-orchestration-smoke_mjs.log",
+      "tail": "      \"name\": \"widget-alpha\"\n    }\n  ],\n  \"navHtml\": \"<pre>/items:1</pre>\",\n  \"isolatedStatus\": 404,\n  \"diagCount\": 1,\n  \"dbgStepOver\": false,\n  \"testCount\": 1,\n  \"blockedPkgOk\": false,\n  \"bridgeLogs\": 2\n}\nMR-13 BROWSER SUITE [orchestration]: PASS"
+    },
+    {
+      "script": "scripts/mr15-cross-browser-smoke.mjs",
+      "status": "FAIL",
+      "exitCode": 1,
+      "timedOut": false,
+      "durationMs": 7923,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_mr15-cross-browser-smoke_mjs.log",
+      "tail": "{\"browser\":\"chromium\",\"ok\":true,\"marketingTitle\":\"GB Coder — In-Browser IDE & Code Studio | LadeStack\",\"marketingUrl\":\"http://127.0.0.1:4265/\",\"badResponses\":[],\"env\":{\"crossOriginIsolated\":true,\"hasSharedArrayBuffer\":true,\"hasWebAssembly\":true,\"hasWorker\":true,\"nativeSelectCount\":0},\"disabledDebugControls\":8,\"pageErrors\":[],\"durationMs\":2121}\n{\"browser\":\"firefox\",\"ok\":false,\"marketingTitle\":\"\",\"marketingUrl\":\"http://127.0.0.1:4265/\",\"badResponses\":[\"400 http://127.0.0.1:4265/\"],\"error\":\"firefox: empty marketing title at http://127.0.0.1:4265/\",\"durationMs\":2595}\n{\"browser\":\"webkit\",\"ok\":false,\"marketingTitle\":\"\",\"marketingUrl\":\"http://127.0.0.1:4265/\",\"badResponses\":[\"400 http://127.0.0.1:4265/\"],\"error\":\"webkit: empty marketing title at http://127.0.0.1:4265/\",\"durationMs\":1480}\n\nMR-15 Cross-Browser Summary: 1/3 passed."
+    },
+    {
+      "script": "scripts/fx02-dotnet-browser-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 25882,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_fx02-dotnet-browser-smoke_mjs.log",
+      "tail": "    \"entryAssembly\": \"Fx02Console\",\n    \"isBlazor\": false\n  }\n}\nPASS: Real headless .NET 8.0 WASM worker execution with dynamic args & env\n[EXTERNAL_REQUESTS_DURING_DOTNET] 3 [\n  'https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap',\n  'https://fonts.gstatic.com/s/geist/v5/gyByhwUxId8gMEwcGFU.woff2',\n  'https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap'\n]\n\nFX-02 Chromium Smoke PASSED!"
+    },
+    {
+      "script": "scripts/fx03-browser-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 19968,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_fx03-browser-smoke_mjs.log",
+      "tail": "PASS: Chromium Blob Web Worker JS Debugger (breakpoints, stack, vars, watch, stepInto/Over/Out, continue, stop)\nPASS: Chromium Terminal localShell & TerminalRouter (honest labels, exit codes, REPL routing, interrupt)\nPASS: Chromium Vision-to-Code UI/API client (consent gate, BYOK 401, cancel abort, pending diff proposal)\nBLOCKED: Live Gemini Vision-to-Code provider inference requires authorized BYOK Gemini API key.\nPASS: Chromium Analytics & MockProvider (GA disabled=true, placeholderRejected=true, mockAllowedInDev=false)\n\nFX-03 Chromium Smoke: PASSED"
+    },
+    {
+      "script": "scripts/fx04-browser-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 36450,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_fx04-browser-smoke_mjs.log",
+      "tail": "PASS: Chromium Project Sharing (html/css/js-only round-trips, ZIP=1235B, secretBlocked=true)\nBLOCKED: Cloud short-link sharing requires authorized Upstash Redis credentials.\nPASS: FX-03 Security Check (opaque null origin iframe, no allow-same-origin, all host storage/network APIs blocked)\nPASS: Chromium Task Orchestrator (parallel waves=2, maxConc=2, succeeded=3)\nPASS: Chromium DB [sqlite-wasm] (CRUD=3 rows, tx rollback=true, schema=true, snap=16384B, reload=3, isolation=true, inlineEdit=true)\nPASS: Chromium DB [pglite] (CRUD=3 rows, tx rollback=true, schema=true, snap=336B, reload=3, isolation=true, inlineEdit=true)\nPASS: Chromium DB [duckdb-wasm] (CRUD=3 rows, tx rollback=true, schema=true, snap=272B, reload=3, isolation=true, inlineEdit=false)\nPASS: Chromium Pyodide pytest (passed=1, failed=1, skipped=1, duration=1849ms)\nPASS: Chromium Ruby WASM Minitest (passed=1, failed=1, skipped=1, duration=132ms)\n\nFX-04 Chromium Smoke: DONE"
+    },
+    {
+      "script": "scripts/fx05-browser-smoke.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 14802,
+      "logFile": "GB_Coder_Complete_Feature_Audit\\evidence\\test-results\\run-e2e-scripts_fx05-browser-smoke_mjs.log",
+      "tail": "PASS: Chromium PWA & Perf (coldLoad=1479ms, coldReqs=12, precacheEntries=14, offlineReload=55ms, heavyAssetsExcluded=true, cacheEvictionScoped=true)\nPASS: Chromium jq-wasm (sum=60, -r=gb, -cS sorted, syntaxErr exit=3, cancel+reset recovery=3)\nPASS: Chromium PackageManager (npm=manifest-only, composer=unsupported, minitest=installed, cached=2)\n\nFX-05 Chromium Smoke: PASSED"
+    }
+  ]
+}
