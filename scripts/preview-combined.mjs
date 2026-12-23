@@ -52,6 +52,40 @@ const MIME_TYPES = {
   '.xml': 'application/xml; charset=utf-8',
 };
 
+// Load header rules directly from vercel.json so local preview and Vercel production
+// can never drift out of sync.
+const VERCEL_HEADERS = (() => {
+  try {
+    const raw = readFileSync(join(ROOT_DIR, 'vercel.json'), 'utf8');
+    const cfg = JSON.parse(raw);
+    return Array.isArray(cfg.headers) ? cfg.headers : [];
+  } catch (err) {
+    console.error('[preview] Failed to read vercel.json headers:', err.message);
+    return [];
+  }
+})();
+
+function matchVercelSource(source, pathname) {
+  if (source === '/(.*)') return true;
+  if (source.endsWith('/(.*)')) {
+    const prefix = source.slice(0, -4); // keep trailing '/'
+    return pathname.startsWith(prefix);
+  }
+  return pathname === source;
+}
+
+function applyVercelHeaders(res, pathname) {
+  for (const rule of VERCEL_HEADERS) {
+    if (!rule?.source || !Array.isArray(rule.headers)) continue;
+    if (!matchVercelSource(rule.source, pathname)) continue;
+    for (const h of rule.headers) {
+      if (h?.key && typeof h.value === 'string') {
+        res.setHeader(h.key, h.value);
+      }
+    }
+  }
+}
+
 // beforeRequest is an in-process test seam, never a public fault endpoint.
 export const createPreviewServer = ({ beforeRequest } = {}) => http.createServer(async (req, res) => {
   try {
@@ -59,41 +93,8 @@ export const createPreviewServer = ({ beforeRequest } = {}) => http.createServer
   const urlObj = new URL(req.url, `http://localhost:${PORT}`);
   const pathname = decodeURIComponent(urlObj.pathname);
 
-  // Set Security Headers matching Vercel vercel.json configuration
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
-
-  // Scoped to IDE and WebContainer execution environments
-  const isIsolatedRoute =
-    pathname === '/app' ||
-    pathname === '/app/' ||
-    pathname.startsWith('/app/') ||
-    pathname === '/github' ||
-    pathname === '/github/' ||
-    pathname.startsWith('/github/') ||
-    pathname === '/ide' ||
-    pathname === '/ide/' ||
-    pathname.startsWith('/preview-popout');
-
-  if (isIsolatedRoute) {
-    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: ws: blob: data:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
-    );
-  } else if (pathname.startsWith('/api/')) {
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
-    );
-  } else {
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: blob: data:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
-    );
-  }
+  // Set Security Headers directly from vercel.json (exact production parity)
+  applyVercelHeaders(res, pathname);
 
   // 1. API Route Handling (/api/*)
   if (pathname.startsWith('/api/')) {

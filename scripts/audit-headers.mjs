@@ -146,4 +146,68 @@ describe('COOP / COEP Security Header Invariants (Section 21)', () => {
     assert.equal(res.headers['x-content-type-options'], 'nosniff');
     assert.match(res.headers['content-security-policy'] || '', /default-src 'none'/);
   });
+
+  test('11. IDE routes allow only exact verified runtime ESM origins in script-src (no wildcards)', async () => {
+    const required = ['https://cdn.jsdelivr.net', 'https://esm.sh', 'https://webr.r-wasm.org'];
+    for (const route of ['/app', '/app/', '/app/ide', '/ide', '/github/octocat/hello-world', '/preview-popout']) {
+      const res = await fetchHeaders(route);
+      const csp = res.headers['content-security-policy'] || '';
+      const scriptMatch = csp.match(/script-src ([^;]+)/);
+      assert.ok(scriptMatch, `${route} missing script-src directive`);
+      const tokens = scriptMatch[1].trim().split(/\s+/);
+      for (const origin of required) {
+        assert.ok(tokens.includes(origin), `${route} script-src missing required runtime origin ${origin}`);
+      }
+      assert.ok(!tokens.includes('https://unpkg.com'), `${route} script-src must not unnecessarily allow unpkg.com (fetched as verified blob)`);
+      assert.ok(!tokens.includes('*'), `${route} script-src must never include wildcard *`);
+      assert.ok(!tokens.some((t) => t.startsWith('https://*.')), `${route} script-src must not include wildcard subdomain`);
+    }
+  });
+
+  test('12. Marketing / and /api/* CSP never allow runtime CDN origins or unsafe-eval', async () => {
+    const forbidden = ['https://cdn.jsdelivr.net', 'https://esm.sh', 'https://webr.r-wasm.org', 'https://unpkg.com', "'unsafe-eval'"];
+    for (const route of ['/', '/api/health']) {
+      const res = await fetchHeaders(route);
+      const csp = res.headers['content-security-policy'] || '';
+      for (const bad of forbidden) {
+        assert.ok(!csp.includes(bad), `${route} CSP must not include ${bad}`);
+      }
+    }
+  });
+
+  test('13. All external runtime ESM import() origins in manifests are permitted by vercel.json IDE script-src', () => {
+    const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
+    const ideRule = config.headers.find((r) => r.source === '/app/(.*)');
+    assert.ok(ideRule, 'Missing /app/(.*) header rule');
+    const csp = ideRule.headers.find((h) => h.key === 'Content-Security-Policy')?.value || '';
+    const scriptTokens = new Set((csp.match(/script-src ([^;]+)/)?.[1] || '').trim().split(/\s+/));
+
+    // Check every manifest ESM URL constant actually passed to dynamic import()
+    const manifests = [
+      'src/services/database/manifest.ts',
+      'src/services/compiler/manifest.ts',
+      'src/services/nativeRuntime/mr10Manifest.ts',
+    ];
+    for (const file of manifests) {
+      const src = readFileSync(file, 'utf8');
+      for (const line of src.split(/\r?\n/)) {
+        if (!/(?:ESM_URL|ESM_FALLBACK_URLS|PROXY_URL|SQL_URL|webr\.mjs)/.test(line)) continue;
+        const urls = line.match(/https:\/\/[a-zA-Z0-9.\-]+/g) || [];
+        for (const origin of urls) {
+          assert.ok(scriptTokens.has(origin), `${file} ESM origin ${origin} blocked by /app/(.*) script-src!`);
+        }
+      }
+    }
+  });
+
+  test('14. Local preview server headers match vercel.json IDE CSP verbatim', async () => {
+    const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
+    const ideCsp = config.headers.find((r) => r.source === '/app/(.*)').headers.find((h) => h.key === 'Content-Security-Policy').value;
+    const mktCsp = config.headers.find((r) => r.source === '/(.*)').headers.find((h) => h.key === 'Content-Security-Policy').value;
+    const apiCsp = config.headers.find((r) => r.source === '/api/(.*)').headers.find((h) => h.key === 'Content-Security-Policy').value;
+
+    assert.equal((await fetchHeaders('/app/ide')).headers['content-security-policy'], ideCsp);
+    assert.equal((await fetchHeaders('/')).headers['content-security-policy'], mktCsp);
+    assert.equal((await fetchHeaders('/api/health')).headers['content-security-policy'], apiCsp);
+  });
 });
