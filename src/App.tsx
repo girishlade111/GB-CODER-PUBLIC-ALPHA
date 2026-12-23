@@ -832,7 +832,10 @@ function App() {
       savedFilesRef.current,
     );
     if (!persisted) {
-      pendingProjectSaveRef.current = pendingSave;
+      // Never clobber a newer pending edit queued while this failed write was in flight.
+      if (!pendingProjectSaveRef.current) {
+        pendingProjectSaveRef.current = pendingSave;
+      }
       return { ok: false, projectId: pendingSave.projectId, files: pendingSave.files };
     }
     savedFilesRef.current = snapshot;

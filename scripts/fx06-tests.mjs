@@ -176,4 +176,8 @@ try {
   if (failed > 0) process.exitCode = 1;
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
+  await esbuild.stop();
+  // @google/generative-ai keeps a ref'd 90s request timeout handle alive after
+  // generateContent resolves in Node. Exit explicitly once cleanup finishes.
+  process.exit(failed > 0 ? 1 : 0);
 }

@@ -390,10 +390,26 @@ async function main() {
     await page.waitForTimeout(200);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-layout-toggle-restored.png') });
 
-    // Verify dirty document survived
+    // Verify edited buffer survived layout panel toggles with zero data loss.
+    // Because the toggle + screenshot sequence can exceed PROJECT_SAVE_DEBOUNCE_MS (1200ms),
+    // the tab is valid if it is still marked dirty OR if autosave already persisted the exact edit.
+    const bufferAfterToggles = await getMonacoContent(page);
+    assert.ok(
+      bufferAfterToggles.includes('WORKBENCH_DIRTY_CHANGES'),
+      'Edited Monaco buffer text must survive layout panel toggles',
+    );
     const dirtyDot = page.locator('[data-testid="tab-dirty-dot"]');
-    assert.ok(await dirtyDot.isVisible(), 'Unsaved dirty document state must survive layout panel toggles');
-    console.log('✔ PASS: Unsaved dirty buffer survived layout panel toggles.');
+    const stillDirty = await dirtyDot.isVisible().catch(() => false);
+    if (!stillDirty) {
+      const committedFiles = await getIdbFiles(page, testId);
+      assert.ok(
+        String(committedFiles[testFile] || '').includes('WORKBENCH_DIRTY_CHANGES'),
+        'If dirty dot cleared during layout toggles, edit must already be persisted in IndexedDB',
+      );
+      console.log('✔ PASS: Edit survived layout panel toggles and autosaved cleanly to IndexedDB.');
+    } else {
+      console.log('✔ PASS: Unsaved dirty buffer survived layout panel toggles.');
+    }
 
     // [SCENARIO 22, 23 & 24] Live Preview Integration
     console.log('\n[Scenario 22, 23 & 24] Testing Live Preview controls and status bar runtime indicator...');

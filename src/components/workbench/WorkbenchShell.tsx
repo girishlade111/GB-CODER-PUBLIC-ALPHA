@@ -135,6 +135,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   }, [viewportWidth]);
 
   const isMobile = viewportWidth < 768;
+  const isCompactMobile = viewportWidth < 640;
 
   // Determine effective visibility without mutating persisted preferences
   const effectiveSecondaryVisible = viewportWidth <= 900
@@ -316,11 +317,16 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
 
       {/* ── Main Workbench Body with Modern VS Code Card Grid & Gaps ── */}
       <div className={`flex min-h-0 flex-1 overflow-hidden relative bg-[#181818] ${
-        layout.primarySidebarPosition === 'right' ? 'flex-row-reverse' : 'flex-row'
+        isCompactMobile
+          ? 'flex-col-reverse'
+          : layout.primarySidebarPosition === 'right'
+            ? 'flex-row-reverse'
+            : 'flex-row'
       }`}>
-        {/* Fixed Activity Bar */}
+        {/* Fixed Activity Bar (vertical rail >= 640px, compact bottom bar < 640px) */}
         {layout.activityBar?.visible !== false && (
           <WorkbenchActivityBar
+            orientation={isCompactMobile ? 'horizontal' : 'vertical'}
             activeViewId={layout.primarySidebar.activeViewId}
             isSidebarOpen={effectivePrimaryVisible}
             onSelectView={(vid) => {

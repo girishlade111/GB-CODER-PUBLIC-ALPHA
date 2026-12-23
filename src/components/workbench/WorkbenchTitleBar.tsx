@@ -101,7 +101,15 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
         {/* VS Code Official Vector Logo */}
         <div
           onClick={onOpenProjects}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onOpenProjects?.();
+            }
+          }}
+          data-testid="nav-home"
           title="Return to Projects Dashboard"
+          aria-label="Return to Projects Dashboard"
           role="button"
           tabIndex={0}
           className="flex items-center justify-center p-1 rounded-[2px] hover:bg-white/10 text-[#0078d4] hover:text-[#0078d4] transition-colors cursor-pointer mr-0.5"

@@ -4,6 +4,7 @@ import Codicon from '../ui/Codicon';
 import { ViewId } from '../../services/workbench/workbenchTypes';
 
 interface WorkbenchActivityBarProps {
+  orientation?: 'vertical' | 'horizontal';
   activeViewId: ViewId;
   isSidebarOpen: boolean;
   onSelectView: (viewId: ViewId) => void;
@@ -21,6 +22,7 @@ interface WorkbenchActivityBarProps {
 }
 
 export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
+  orientation = 'vertical',
   activeViewId,
   isSidebarOpen,
   onSelectView,
@@ -56,73 +58,85 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isManageMenuOpen]);
+  const isHorizontal = orientation === 'horizontal';
+  const tipSide = isHorizontal ? 'top' : 'right';
+  const btnSize = isHorizontal ? 'h-10 w-10 shrink-0' : 'h-12 w-12';
+  const toolBtnSize = isHorizontal ? 'h-10 w-10 shrink-0' : 'h-10 w-12';
+  const activeBarClass = isHorizontal
+    ? 'absolute left-0 right-0 bottom-0 h-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]'
+    : 'absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]';
   return (
     <aside
-      className="flex w-[48px] shrink-0 flex-col items-center justify-between border-r border-[var(--vscode-activityBar-border,#2b2b2b)] bg-[var(--vscode-activityBar-background,#181818)] py-0 select-none z-20"
+      className={
+        isHorizontal
+          ? 'flex h-11 w-full shrink-0 flex-row items-center justify-between border-t border-[var(--vscode-activityBar-border,#2b2b2b)] bg-[var(--vscode-activityBar-background,#181818)] px-1 overflow-x-auto select-none z-20'
+          : 'flex w-[48px] shrink-0 flex-col items-center justify-between border-r border-[var(--vscode-activityBar-border,#2b2b2b)] bg-[var(--vscode-activityBar-background,#181818)] py-0 select-none z-20'
+      }
       data-testid="vscode-activity-bar"
+      data-orientation={orientation}
       role="navigation"
       aria-label="Activity Bar"
     >
       {/* ── Top Group: Primary Views & Tools ── */}
-      <div className="flex flex-col items-center w-full">
+      <div className={isHorizontal ? 'flex flex-row items-center' : 'flex flex-col items-center w-full'}>
         {/* Explorer */}
-        <Tooltip label="Explorer (Ctrl+Shift+E)" side="right">
+        <Tooltip label="Explorer (Ctrl+Shift+E)" side={tipSide}>
           <button
             type="button"
             onClick={() => onSelectView('explorer')}
             aria-label="Explorer"
             aria-pressed={isSidebarOpen && activeViewId === 'explorer'}
             data-testid="activity-bar-explorer"
-            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+            className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
               isSidebarOpen && activeViewId === 'explorer'
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
             {isSidebarOpen && activeViewId === 'explorer' && (
-              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+              <span className={activeBarClass} />
             )}
             <Codicon name="files" className="text-xl" />
           </button>
         </Tooltip>
 
         {/* Search */}
-        <Tooltip label="Search (Ctrl+Shift+F)" side="right">
+        <Tooltip label="Search (Ctrl+Shift+F)" side={tipSide}>
           <button
             type="button"
             onClick={() => onSelectView('search')}
             aria-label="Search"
             aria-pressed={isSidebarOpen && activeViewId === 'search'}
             data-testid="activity-bar-search"
-            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+            className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
               isSidebarOpen && activeViewId === 'search'
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
             {isSidebarOpen && activeViewId === 'search' && (
-              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+              <span className={activeBarClass} />
             )}
             <Codicon name="search" className="text-xl" />
           </button>
         </Tooltip>
 
         {/* Source Control / Git */}
-        <Tooltip label="Source Control (Ctrl+Shift+G)" side="right">
+        <Tooltip label="Source Control (Ctrl+Shift+G)" side={tipSide}>
           <button
             type="button"
             onClick={() => onSelectView('source-control')}
             aria-label="Source Control"
             aria-pressed={isSidebarOpen && activeViewId === 'source-control'}
             data-testid="activity-bar-source-control"
-            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+            className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
               isSidebarOpen && activeViewId === 'source-control'
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
             {isSidebarOpen && activeViewId === 'source-control' && (
-              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+              <span className={activeBarClass} />
             )}
             <Codicon name="source-control" className="text-xl" />
             {dirtyCount > 0 && (
@@ -137,21 +151,21 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
         </Tooltip>
 
         {/* GB Assist (AI Agent) */}
-        <Tooltip label="GB Assist (AI Coding Agent)" side="right">
+        <Tooltip label="GB Assist (AI Coding Agent)" side={tipSide}>
           <button
             type="button"
             onClick={() => onSelectView('code-assist')}
             aria-label="GB Assist"
             aria-pressed={isSidebarOpen && activeViewId === 'code-assist'}
             data-testid="activity-bar-code-assist"
-            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+            className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
               isSidebarOpen && activeViewId === 'code-assist'
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
             {isSidebarOpen && activeViewId === 'code-assist' && (
-              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+              <span className={activeBarClass} />
             )}
             <Codicon
               name="sparkle"
@@ -161,42 +175,42 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
         </Tooltip>
 
         {/* Extensions / Package Manager */}
-        <Tooltip label="Extensions & Packages (Ctrl+Shift+X)" side="right">
+        <Tooltip label="Extensions & Packages (Ctrl+Shift+X)" side={tipSide}>
           <button
             type="button"
             onClick={() => onSelectView('packages')}
             aria-label="Package Manager"
             aria-pressed={isSidebarOpen && activeViewId === 'packages'}
             data-testid="activity-bar-packages"
-            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+            className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
               isSidebarOpen && activeViewId === 'packages'
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
             {isSidebarOpen && activeViewId === 'packages' && (
-              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+              <span className={activeBarClass} />
             )}
             <Codicon name="extensions" className="text-xl" />
           </button>
         </Tooltip>
 
         {/* Runtimes Manager */}
-        <Tooltip label="Runtimes (Ctrl+Shift+R)" side="right">
+        <Tooltip label="Runtimes (Ctrl+Shift+R)" side={tipSide}>
           <button
             type="button"
             onClick={() => onSelectView('runtimes')}
             aria-label="Runtimes"
             aria-pressed={isSidebarOpen && activeViewId === 'runtimes'}
             data-testid="activity-bar-runtimes"
-            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+            className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
               isSidebarOpen && activeViewId === 'runtimes'
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
             {isSidebarOpen && activeViewId === 'runtimes' && (
-              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+              <span className={activeBarClass} />
             )}
             <Codicon name="server-process" className="text-xl" />
             {(runtimeConflictCount > 0 || activeRuntimeCount > 0) && (
@@ -215,21 +229,21 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
         </Tooltip>
 
         {/* Database Studio (MR-11) */}
-        <Tooltip label="Database" side="right">
+        <Tooltip label="Database" side={tipSide}>
           <button
             type="button"
             onClick={() => onSelectView('database')}
             aria-label="Database"
             aria-pressed={isSidebarOpen && activeViewId === 'database'}
             data-testid="activity-bar-database"
-            className={`group relative flex h-12 w-12 items-center justify-center transition-colors cursor-pointer ${
+            className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
               isSidebarOpen && activeViewId === 'database'
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
             {isSidebarOpen && activeViewId === 'database' && (
-              <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--vscode-activityBar-activeBorder,#ffffff)]" />
+              <span className={activeBarClass} />
             )}
             <Codicon name="database" className="text-xl" />
           </button>
@@ -237,16 +251,16 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
       </div>
 
       {/* ── Bottom Group: Terminal, Tools & Settings ── */}
-      <div className="flex flex-col items-center w-full pb-1">
+      <div className={isHorizontal ? 'flex flex-row items-center' : 'flex flex-col items-center w-full pb-1'}>
         {/* Toggle Terminal Panel */}
-        <Tooltip label="Toggle Terminal (Ctrl+`)" side="right">
+        <Tooltip label="Toggle Terminal (Ctrl+`)" side={tipSide}>
           <button
             type="button"
             onClick={onToggleTerminal}
             aria-label="Terminal"
             aria-pressed={isTerminalOpen}
             data-testid="activity-bar-terminal"
-            className={`relative flex h-11 w-12 items-center justify-center transition-colors cursor-pointer ${
+            className={`relative flex ${isHorizontal ? 'h-10 w-10 shrink-0' : 'h-11 w-12'} items-center justify-center transition-colors cursor-pointer ${
               isTerminalOpen
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
@@ -258,13 +272,13 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
 
         {/* Snapshots */}
         {onOpenSnapshots && (
-          <Tooltip label="Project Snapshots" side="right">
+          <Tooltip label="Project Snapshots" side={tipSide}>
             <button
               type="button"
               onClick={onOpenSnapshots}
               aria-label="Snapshots"
               data-testid="activity-bar-snapshots"
-              className="flex h-10 w-12 items-center justify-center text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white transition-colors cursor-pointer"
+              className={`flex ${toolBtnSize} items-center justify-center text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white transition-colors cursor-pointer`}
             >
               <Codicon name="history" className="text-xl" />
             </button>
@@ -273,13 +287,13 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
 
         {/* Voice Commands */}
         {onOpenVoiceCommands && (
-          <Tooltip label="Voice Commands" side="right">
+          <Tooltip label="Voice Commands" side={tipSide}>
             <button
               type="button"
               onClick={onOpenVoiceCommands}
               aria-label="Voice Commands"
               data-testid="activity-bar-voice"
-              className="flex h-10 w-12 items-center justify-center text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white transition-colors cursor-pointer"
+              className={`flex ${toolBtnSize} items-center justify-center text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white transition-colors cursor-pointer`}
             >
               <Codicon name="mic" className="text-xl" />
             </button>
@@ -288,13 +302,13 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
 
         {/* Remount Virtual Filesystem */}
         {onResetContainer && (
-          <Tooltip label="Remount Virtual Filesystem" side="right">
+          <Tooltip label="Remount Virtual Filesystem" side={tipSide}>
             <button
               type="button"
               onClick={onResetContainer}
               aria-label="Remount Filesystem"
               data-testid="activity-bar-reset"
-              className="flex h-10 w-12 items-center justify-center text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white transition-colors cursor-pointer"
+              className={`flex ${toolBtnSize} items-center justify-center text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white transition-colors cursor-pointer`}
             >
               <Codicon name="sync" className="text-xl" />
             </button>
@@ -303,14 +317,14 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
 
         {/* Manage (Gear) */}
         <div className="relative">
-          <Tooltip label="Manage" side="right">
+          <Tooltip label="Manage" side={tipSide}>
             <button
               type="button"
               onClick={() => setIsManageMenuOpen((prev) => !prev)}
               aria-label="Manage"
               aria-expanded={isManageMenuOpen}
               data-testid="activity-bar-settings"
-              className={`flex h-11 w-12 items-center justify-center transition-colors cursor-pointer ${
+              className={`flex ${isHorizontal ? 'h-10 w-10 shrink-0' : 'h-11 w-12'} items-center justify-center transition-colors cursor-pointer ${
                 isManageMenuOpen
                   ? 'text-white bg-white/10'
                   : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
@@ -324,7 +338,7 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
           {isManageMenuOpen && (
             <div
               ref={manageMenuRef}
-              className="fixed bottom-2 left-12 z-[99999] w-[230px] rounded-[6px] border border-[#3c3c3c] bg-[#1f1f1f] text-[#cccccc] shadow-2xl py-1 text-xs select-none font-sans animate-in fade-in duration-75"
+              className={`fixed ${isHorizontal ? 'bottom-12 right-2' : 'bottom-2 left-12'} z-[99999] w-[230px] rounded-[6px] border border-[#3c3c3c] bg-[#1f1f1f] text-[#cccccc] shadow-2xl py-1 text-xs select-none font-sans animate-in fade-in duration-75`}
               role="menu"
               aria-label="Manage Menu"
             >

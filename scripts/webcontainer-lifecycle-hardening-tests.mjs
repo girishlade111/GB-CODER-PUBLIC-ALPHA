@@ -291,7 +291,7 @@ describe('GB Coder Phase 1B — WebContainer Lifecycle & Project Transition Veri
 
     const helpRes = runLocalCommand('help', ctx);
     const helpText = Array.isArray(helpRes.output) ? helpRes.output.join('\n') : (helpRes.output || '');
-    assert.ok(helpText.includes('Cheat Sheet') || helpText.includes('GB Coder Terminal'));
+    assert.ok(helpText.includes('GB Coder Workspace Operations'), `Unexpected help banner: ${helpText.slice(0, 120)}`);
 
     const filesRes = runLocalCommand('files', ctx);
     const filesText = Array.isArray(filesRes.output) ? filesRes.output.join('\n') : (filesRes.output || '');

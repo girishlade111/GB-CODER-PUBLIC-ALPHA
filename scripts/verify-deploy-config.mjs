@@ -328,7 +328,7 @@ if (releaseArg) {
     : 'https://code.ladestack.in';
 
   // 1. Verify document routes
-  for (const route of ['/', '/ide']) {
+  for (const route of ['/app/', '/ide', '/github/owner/repo']) {
     const routeUrl = `${baseUrl}${route}`;
     try {
       const res = await fetch(routeUrl, { redirect: 'manual' });
@@ -348,13 +348,31 @@ if (releaseArg) {
     }
   }
 
-  // 2. Verify active bundle is served as JS and clean of secrets
+  // 1b. Verify marketing root returns 200 with baseline CSP & nosniff (no COEP)
   try {
-    const docRes = await fetch(`${baseUrl}/`);
+    const mktRes = await fetch(`${baseUrl}/`, { redirect: 'manual' });
+    if (mktRes.status !== 200) {
+      fail(`${baseUrl}/ returned status ${mktRes.status} — expected 200`);
+    } else {
+      const nosniff = mktRes.headers.get('x-content-type-options');
+      const csp = mktRes.headers.get('content-security-policy');
+      if (nosniff === 'nosniff' && csp) {
+        pass(`${baseUrl}/ serves baseline CSP and X-Content-Type-Options: nosniff`);
+      } else {
+        fail(`${baseUrl}/ missing baseline security headers: nosniff=${nosniff}, csp=${Boolean(csp)}`);
+      }
+    }
+  } catch (e) {
+    fail(`error fetching ${baseUrl}/: ${e.message}`);
+  }
+
+  // 2. Verify active IDE bundle is served as JS and clean of secrets
+  try {
+    const docRes = await fetch(`${baseUrl}/app/`);
     const html = await docRes.text();
-    const match = html.match(/src="(\/assets\/index-[a-zA-Z0-9_-]+\.js)"/);
+    const match = html.match(/src="(\/app\/assets\/index-[a-zA-Z0-9_-]+\.js)"/);
     if (!match) {
-      fail(`no entry bundle script tag found in ${baseUrl}/`);
+      fail(`no entry bundle script tag found in ${baseUrl}/app/`);
     } else {
       const scriptUrl = `${baseUrl}${match[1]}`;
       const scriptRes = await fetch(scriptUrl);
@@ -377,16 +395,16 @@ if (releaseArg) {
     fail(`error checking active entry bundle: ${e.message}`);
   }
 
-  // 3. Service worker precache consistency
+  // 3. Service worker precache consistency (scoped IDE SW under /app/sw.js)
   try {
-    const swRes = await fetch(`${baseUrl}/sw.js`);
+    const swRes = await fetch(`${baseUrl}/app/sw.js`);
     if (swRes.status === 200) {
-      pass('service worker sw.js is active and accessible');
+      pass('scoped IDE service worker /app/sw.js is active and accessible');
     } else {
-      fail(`sw.js returned unexpected status ${swRes.status}`);
+      fail(`/app/sw.js returned unexpected status ${swRes.status}`);
     }
   } catch (e) {
-    fail(`sw.js check failed: ${e.message}`);
+    fail(`/app/sw.js check failed: ${e.message}`);
   }
 }
 

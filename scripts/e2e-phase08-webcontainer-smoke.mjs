@@ -232,12 +232,38 @@ export default function App() {
     await seedProject(page, staticProj);
     await seedProject(page, reactProj);
 
-    // ── Scenario 1: Static HTML/CSS/JS Automatic Startup ────────────────────
+    // ── Scenario 1: Static HTML/CSS/JS Lazy Boot + Explicit Start ──────────
     console.log('[SMOKE 1] Navigating to Static project IDE...');
     await page.goto(`${BASE}/app/projects/${staticProj.id}/ide`, {
       waitUntil: 'domcontentloaded',
       timeout: 30000,
     });
+
+    // Respect zero-unauthorized-boot policy: passive IDE load must NOT auto-boot WebContainer.
+    await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
+    const idleCheck = await page.evaluate(() => ({
+      booted: Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__),
+      status: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.()?.status ?? 'idle',
+    }));
+    assert.equal(idleCheck.booted, false, 'WebContainer must remain idle until explicit start');
+    assert.equal(idleCheck.status, 'idle', 'WebContainer status must remain idle on passive open');
+
+    const startRuntime = async () => {
+      const startBtn = page
+        .locator('[data-testid="terminal-start-runtime-btn"], button:has-text("Start Dev Server"), button:has-text("Install & Start"), button:has-text("Start WebContainer")')
+        .first();
+      if (await startBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+        await startBtn.click();
+      }
+      const trustBtn = page
+        .locator('button:has-text("Trust"), button:has-text("Authorize"), button:has-text("Continue")')
+        .first();
+      if (await trustBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+        await trustBtn.click();
+      }
+    };
+
+    await startRuntime();
 
     const staticBody = await waitForIframeText(page, 'Static Smoke OK', 120000);
     assert.ok(staticBody.includes('Static JS Executed'), 'Static JS script must execute in preview');
@@ -245,6 +271,7 @@ export default function App() {
     const staticDiag = await page.evaluate(async () => {
       const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
       const wc = window.__GBCODER_WEBCONTAINER_INSTANCE__;
+      if (!wc) throw new Error('WebContainer instance missing after explicit start');
       const entries = await wc.fs.readdir('.');
       return {
         state: svc.getState(),
@@ -260,14 +287,16 @@ export default function App() {
     assert.equal(staticDiag.sessions[0].title, 'Terminal 1');
     assert.ok(staticDiag.state.serverUrl.startsWith('https://'), 'Preview URL must use isolated runtime origin');
     assert.ok(staticDiag.provenanceOrigins.length >= 1, 'Verified preview origin must be registered');
-    console.log('[SMOKE 1 PASS] Static project auto-started without npm install; Terminal count = 1');
+    console.log('[SMOKE 1 PASS] Static project stayed idle until explicit start, then started cleanly; Terminal count = 1');
 
-    // ── Scenario 2: React + Vite Auto-Install, Auto-Start, Preview & HMR ─────
-    console.log('[SMOKE 2] Navigating to React + Vite project IDE (automatic install + start)...');
+    // ── Scenario 2: React + Vite Explicit Start, Install, Preview & HMR ─────
+    console.log('[SMOKE 2] Navigating to React + Vite project IDE...');
     await page.goto(`${BASE}/app/projects/${reactProj.id}/ide`, {
       waitUntil: 'domcontentloaded',
       timeout: 30000,
     });
+    await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 30000 });
+    await startRuntime();
 
     const reactBody = await waitForIframeText(page, 'Phase 08 React Live', 180000);
     assert.ok(reactBody.includes('Phase 08 React Live'));

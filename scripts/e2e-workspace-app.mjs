@@ -176,6 +176,16 @@ async function readStore(page) {
   );
 }
 
+async function ensureExplorerOpen(page) {
+  const tree = page.locator('[data-testid="vscode-file-tree"]');
+  if (await tree.isVisible().catch(() => false)) return;
+  const explorerBtn = page.locator('[data-testid="activity-bar-explorer"]');
+  if (await explorerBtn.isVisible({ timeout: 10000 }).catch(() => false)) {
+    await explorerBtn.click();
+  }
+  await tree.waitFor({ timeout: 60000 });
+}
+
 async function focusFirstMonaco(page) {
   await page.locator('.monaco-editor').first().waitFor({ timeout: 20000 });
   await page.evaluate(() => {
@@ -576,7 +586,7 @@ async function main() {
     ]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('text=S6-Alpha').first().click();
-    await page.locator('[data-testid="vscode-file-tree"]').waitFor({ timeout: 60000 });
+    await ensureExplorerOpen(page);
     const nodeA = page.locator('[data-testid="tree-file"][data-path="src/a.jsx"]');
     await nodeA.waitFor({ timeout: 15000 });
     await nodeA.click();
@@ -616,7 +626,7 @@ async function main() {
     ]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('text=S7-Big').first().click();
-    await page.locator('[data-testid="vscode-file-tree"]').waitFor({ timeout: 90000 });
+    await ensureExplorerOpen(page);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => (window.localStorage.getItem('gb-coder-active-project-id') || '').length > 0, undefined, { timeout: 30000, polling: 500 });
     const store = await readStore(page);
@@ -779,7 +789,7 @@ async function main() {
     ]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('text=S11-Alpha').first().click();
-    await page.locator('[data-testid="vscode-file-tree"]').waitFor({ timeout: 90000 });
+    await ensureExplorerOpen(page);
     await page.locator('[data-testid="tree-file"][data-path="src/m0.jsx"]').click();
     await focusFirstMonaco(page);
     // R1, then (while its 112-file commit is plausibly still in flight) R2.
@@ -813,7 +823,7 @@ async function main() {
     ]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('text=S6b-Alpha').first().click();
-    await page.locator('[data-testid="vscode-file-tree"]').waitFor({ timeout: 90000 });
+    await ensureExplorerOpen(page);
     await page.locator('[data-testid="tree-file"][data-path="src/a.jsx"]').click();
     await page.locator('[data-testid="tree-file"][data-path="src/b.jsx"]').click();
     await page.locator('[data-testid="tree-file"][data-path="src/a.jsx"]').click();
@@ -849,7 +859,7 @@ async function main() {
     ]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('text=S6c-Alpha').first().click();
-    await page.locator('[data-testid="vscode-file-tree"]').waitFor({ timeout: 90000 });
+    await ensureExplorerOpen(page);
     await page.locator('[data-testid="explorer-new-file"]').click();
     await page.locator('[data-testid="vscode-file-tree"] input').fill('src/café-日本語.jsx');
     await page.keyboard.press('Enter');
@@ -868,7 +878,7 @@ async function main() {
     ]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('text=S6d-Alpha').first().click();
-    await page.locator('[data-testid="vscode-file-tree"]').waitFor({ timeout: 90000 });
+    await ensureExplorerOpen(page);
     for (let i = 0; i < 14; i++) {
       await page.locator(`[data-testid="tree-file"][data-path="src/f${i}.jsx"]`).click();
     }
