@@ -103,6 +103,172 @@ export function classifySqlStatement(sql: string): string {
   return match ? match[1].toUpperCase() : 'UNKNOWN';
 }
 
+export interface ReadOnlySqlValidationResult {
+  allowed: boolean;
+  statementType: string;
+  statementCount: number;
+  reason?: string;
+}
+
+const READ_ONLY_FORBIDDEN_KEYWORDS_RE =
+  /\b(?:INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|TRUNCATE|ATTACH|DETACH|VACUUM|REINDEX|COPY|IMPORT|EXPORT|GRANT|REVOKE|SET|MERGE|CALL|DO|EXECUTE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|TRANSACTION)\b/i;
+
+const SELECT_INTO_RE = /\bSELECT\b[\s\S]*\bINTO\b/i;
+
+/**
+ * Strips SQL comments, single-quoted strings, dollar-quoted strings, and
+ * double-quoted identifiers while preserving statement boundaries (`;`).
+ */
+function sanitizeSqlForReadOnlyCheck(sql: string): string {
+  let out = '';
+  let i = 0;
+  const s = sql || '';
+  while (i < s.length) {
+    const ch = s[i];
+    const next = s[i + 1];
+    if (ch === '-' && next === '-') {
+      while (i < s.length && s[i] !== '\n') i++;
+      out += ' ';
+    } else if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) i++;
+      i += 2;
+      out += ' ';
+    } else if (ch === "'") {
+      i++;
+      while (i < s.length) {
+        if (s[i] === "'" && s[i + 1] === "'") {
+          i += 2;
+        } else if (s[i] === "'") {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      out += " '' ";
+    } else if (ch === '"') {
+      i++;
+      while (i < s.length) {
+        if (s[i] === '"' && s[i + 1] === '"') {
+          i += 2;
+        } else if (s[i] === '"') {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      out += ' "id" ';
+    } else if (ch === '$') {
+      const m = /^\$[A-Za-z0-9_]*\$/.exec(s.slice(i));
+      if (m) {
+        const tag = m[0];
+        const end = s.indexOf(tag, i + tag.length);
+        i = end === -1 ? s.length : end + tag.length;
+        out += " '' ";
+      } else {
+        out += ch;
+        i++;
+      }
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Client-side syntactic check for read-only query mode.
+ *
+ * NOTE: This is NOT strict engine-level read-only enforcement (tracked under #63).
+ * It rejects multi-statement inputs, writable CTEs, SELECT INTO, PRAGMA assignments,
+ * and write/DDL keywords outside literals/comments.
+ */
+export function validateReadOnlySql(
+  sql: string,
+  dialect: SqlDialect,
+): ReadOnlySqlValidationResult {
+  const sanitized = sanitizeSqlForReadOnlyCheck(sql);
+  const statements = sanitized
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+
+  if (statements.length === 0) {
+    return { allowed: false, statementType: 'UNKNOWN', statementCount: 0, reason: 'Empty SQL statement.' };
+  }
+
+  const firstMatch = /^([A-Za-z]+)/.exec(statements[0]);
+  const statementType = firstMatch ? firstMatch[1].toUpperCase() : 'UNKNOWN';
+
+  if (statements.length > 1) {
+    return {
+      allowed: false,
+      statementType,
+      statementCount: statements.length,
+      reason: `Read-only syntactic guard blocked multi-statement query (${statements.length} statements). Run one read-only statement at a time. (Note: engine-level read-only enforcement is tracked under #63.)`,
+    };
+  }
+
+  const stmt = statements[0];
+  const allowPattern =
+    dialect === 'sqlite'
+      ? /^(SELECT|PRAGMA|EXPLAIN|WITH)$/
+      : dialect === 'duckdb'
+        ? /^(SELECT|SHOW|DESCRIBE|SUMMARIZE|EXPLAIN|WITH)$/
+        : /^(SELECT|SHOW|EXPLAIN|WITH)$/;
+
+  if (!allowPattern.test(statementType)) {
+    return {
+      allowed: false,
+      statementType,
+      statementCount: 1,
+      reason: `Read-only mode blocks ${statementType} statements. (Client-side syntactic check; engine-level enforcement tracked under #63.)`,
+    };
+  }
+
+  if (statementType === 'PRAGMA' && stmt.includes('=')) {
+    return {
+      allowed: false,
+      statementType,
+      statementCount: 1,
+      reason: 'Read-only mode blocks mutating PRAGMA assignments.',
+    };
+  }
+
+  const forbidden = READ_ONLY_FORBIDDEN_KEYWORDS_RE.exec(stmt);
+  if (forbidden) {
+    return {
+      allowed: false,
+      statementType,
+      statementCount: 1,
+      reason: `Read-only syntactic guard blocked ${forbidden[0].toUpperCase()} inside ${statementType} query.`,
+    };
+  }
+
+  if (statementType === 'EXPLAIN' && /\bANALYZE\b/i.test(stmt) && READ_ONLY_FORBIDDEN_KEYWORDS_RE.test(stmt)) {
+    return {
+      allowed: false,
+      statementType,
+      statementCount: 1,
+      reason: 'Read-only mode blocks EXPLAIN ANALYZE on mutating statements.',
+    };
+  }
+
+  if (dialect !== 'sqlite' && SELECT_INTO_RE.test(stmt)) {
+    return {
+      allowed: false,
+      statementType,
+      statementCount: 1,
+      reason: 'Read-only mode blocks SELECT INTO statements.',
+    };
+  }
+
+  return { allowed: true, statementType, statementCount: 1 };
+}
+
 export function quoteSqlIdentifier(name: string, dialect: SqlDialect = 'sqlite'): string {
   const clean = String(name || '').trim();
   if (!clean || clean.includes('\0') || clean.length > 128) {

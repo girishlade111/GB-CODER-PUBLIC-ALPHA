@@ -29,6 +29,7 @@ import {
   PGLITE_WASM_SHA256,
   PGLITE_WASM_URL,
   quoteSqlIdentifier,
+  validateReadOnlySql,
 } from '../manifest';
 import { estimateStorageQuota, isIndexedDbAvailable } from '../storage';
 
@@ -230,17 +231,20 @@ export class PGliteAdapter implements DatabaseAdapter {
     }
 
     const statementType = classifySqlStatement(sql);
-    if (options.readOnly && !/^(SELECT|SHOW|EXPLAIN|WITH)$/.test(statementType)) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: 0,
-        truncated: false,
-        error: `Read-only mode blocks ${statementType} statements.`,
-        errorCode: 'DB_POLICY_BLOCKED',
-      };
+    if (options.readOnly) {
+      const check = validateReadOnlySql(sql, 'postgresql');
+      if (!check.allowed) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: 0,
+          truncated: false,
+          error: check.reason || `Read-only mode blocks ${statementType} statements.`,
+          errorCode: 'DB_POLICY_BLOCKED',
+        };
+      }
     }
 
     const maxRows = Math.min(options.maxRows ?? MAX_QUERY_ROWS, MAX_QUERY_ROWS);
