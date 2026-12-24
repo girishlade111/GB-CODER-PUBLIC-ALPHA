@@ -4345,6 +4345,31 @@ function App() {
           onProjectsChanged={() => void listProjects().then((list) => setProjects(list))}
         />
 
+        {restorePromptProjects.length > 0 && (
+          <Suspense fallback={null}>
+            <WorkspaceRestorePrompt
+              isOpen={true}
+              projects={restorePromptProjects}
+              activeProjectName={
+                restorePromptProjects.find((p) => p.id === restorePromptActiveId)?.name ?? null
+              }
+              onRestore={() => {
+                const targetId = restorePromptActiveId ?? restorePromptProjects[0]?.id;
+                const ids = restorePromptProjects.map((p) => p.id);
+                setRestorePromptProjects([]);
+                setOpenProjectIds(ids);
+                if (targetId) {
+                  void handleOpenProjectById(targetId);
+                }
+              }}
+              onDismiss={() => {
+                // Declining restoration preserves every saved project in IndexedDB.
+                setRestorePromptProjects([]);
+              }}
+            />
+          </Suspense>
+        )}
+
         {showNewProject && (
           <Suspense fallback={<LazyFallback label="new project" variant="overlay" />}>
             <NewProjectModal
