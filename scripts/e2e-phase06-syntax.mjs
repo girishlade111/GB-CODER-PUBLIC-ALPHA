@@ -211,9 +211,15 @@ async function run() {
     });
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await page.getByText('Syntax Rewrite Project', { exact: true }).first().click();
-    await page.getByTestId('vscode-explorer-scroll').waitFor({ timeout: 20000 });
-    await page.getByTestId('vscode-explorer-scroll').getByText('notes.ts', { exact: true }).first().waitFor({ timeout: 10000 });
-    await page.waitForTimeout(600);
+    await page.waitForURL(/\/projects\/p6-syntax\/ide/, { timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const explorer = page.getByTestId('vscode-explorer-scroll');
+    if (!(await explorer.isVisible().catch(() => false))) {
+      await page.keyboard.press('Control+Shift+E');
+      await explorer.waitFor({ timeout: 10000 });
+    }
+    await explorer.getByText('notes.ts', { exact: true }).first().waitFor({ timeout: 10000 });
+    await page.waitForTimeout(400);
 
     // 3. Static preview regression check
     await page.getByTestId('static-fallback-preview-iframe').waitFor({ timeout: 15000 });
@@ -221,7 +227,6 @@ async function run() {
     console.log('PASS E2E 2: Static live preview renders cleanly');
 
     // 4. Make an UNSAVED edit in notes.ts
-    const explorer = page.getByTestId('vscode-explorer-scroll');
     await explorer.getByText('notes.ts', { exact: true }).first().click();
     await page.waitForSelector('.monaco-editor .view-lines', { timeout: 15000 });
     await page.locator('.monaco-editor .view-lines').first().click();
