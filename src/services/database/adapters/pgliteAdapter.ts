@@ -122,11 +122,11 @@ export class PGliteAdapter implements DatabaseAdapter {
     const wasmBuf = wasmAsset.bytes.buffer.slice(
       wasmAsset.bytes.byteOffset,
       wasmAsset.bytes.byteOffset + wasmAsset.bytes.byteLength,
-    );
+    ) as ArrayBuffer;
     const dataBuf = dataAsset.bytes.buffer.slice(
       dataAsset.bytes.byteOffset,
       dataAsset.bytes.byteOffset + dataAsset.bytes.byteLength,
-    );
+    ) as ArrayBuffer;
     this.cachedWasmModule = await WebAssembly.compile(wasmBuf);
     this.cachedFsBundle = new Blob([dataBuf], { type: 'application/octet-stream' });
     this.pgMod = mod;

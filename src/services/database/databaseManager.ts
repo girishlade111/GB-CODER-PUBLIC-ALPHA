@@ -135,10 +135,10 @@ export class DatabaseManager {
   }
 
   public async attachProject(projectId: string): Promise<DatabaseRecordMeta[]> {
-    const gen = ++this.sessionGen;
     if (this.state.projectId !== projectId) {
       await this.closeActive();
     }
+    const gen = ++this.sessionGen;
     const databases = await this.store.listMetaByProject(projectId);
     const history = await this.store.listHistory(projectId);
     if (gen !== this.sessionGen) return databases;

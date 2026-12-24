@@ -103,13 +103,17 @@ try {
 
   await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
-  // 1. Settings > Website Quality Auditor (Advanced)
+  // 1. Settings > Website Quality Auditor (Advanced) + Phase 09 carry-over A check
   await page.getByRole('button', { name: /settings/i }).first().click();
   await page.getByTestId('website-auditor-settings-card').waitFor({ timeout: 5000 });
+  const extDisabled = await page.getByTestId('wa-toggle-external-links').isDisabled();
+  const extChecked = await page.getByTestId('wa-toggle-external-links').isChecked();
+  assert.equal(extDisabled, true, 'External link verification toggle must be disabled when unsupported');
+  assert.equal(extChecked, false, 'External link verification toggle must remain unchecked');
   await page.getByTestId('wa-max-findings-input').fill('120');
   await page.getByTestId('wa-btn-save').click();
   await page.getByTestId('wa-btn-reset').click();
-  console.log('PASS 1: Website Quality Auditor (Advanced) settings save & reset cleanly');
+  console.log('PASS 1: Website Quality Auditor (Advanced) settings save & reset cleanly (external links honestly disabled)');
 
   // Seed Project A (audit defects) and Project B (separate project)
   await page.evaluate(
@@ -215,10 +219,18 @@ try {
   await page.waitForTimeout(600);
 
   const modeAfter = await page.getByTestId('audit-mode-badge').innerText();
-  assert.ok(modeAfter.includes('Mobile (375x812)'), `Expected Mobile viewport, got: ${modeAfter}`);
+  assert.ok(
+    modeAfter.includes('Measured Preview ('),
+    `Expected honest Measured Preview dimensions, got: ${modeAfter}`,
+  );
+  const modalBodyText = await page.getByTestId('website-quality-auditor-modal').innerText();
+  assert.ok(
+    modalBodyText.includes('Viewport resizing is not applied'),
+    'Audit must honestly disclose when requested Mobile preset differs from measured preview frame',
+  );
   const afterListText = await page.getByTestId('audit-findings-list').innerText();
   assert.ok(!afterListText.includes('bad-email'), 'Fixed bad-email label finding must clear on re-audit');
-  console.log('PASS 3: Re-audit on Mobile viewport cleared fixed bad-email finding');
+  console.log('PASS 3: Re-audit reported measured preview dimensions honestly & cleared fixed bad-email finding');
 
   // 4. Switch to Project B and verify Project A audit history does NOT leak!
   await page.click('[data-testid="audit-close-btn"]');
