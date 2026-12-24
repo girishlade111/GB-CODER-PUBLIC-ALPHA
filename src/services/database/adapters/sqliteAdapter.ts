@@ -12,9 +12,9 @@ import {
   type DatabaseSchemaInfo,
   type DatabaseTableInfo,
 } from '../contracts';
+import { fetchVerifiedBinaryAsset } from '../assetLoader';
 import {
   classifySqlStatement,
-  computeSha256Hex,
   escapeSqlLiteral,
   isDestructiveSql,
   MAX_QUERY_ROWS,
@@ -108,30 +108,23 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
     label: 'Closed',
   };
 
-  private async loadSqliteModule(): Promise<Sqlite3Module> {
+  private async loadSqliteModule(onProgress?: (label: string) => void): Promise<Sqlite3Module> {
     if (this.sqlite3) return this.sqlite3;
-    const wasmResp = await fetch(SQLITE_WASM_URL);
-    if (!wasmResp.ok) {
-      throw new DatabaseError(`Failed to fetch sqlite3.wasm: HTTP ${wasmResp.status}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-      });
-    }
-    const wasmBuf = await wasmResp.arrayBuffer();
-    if (wasmBuf.byteLength !== SQLITE_WASM_BYTES) {
-      throw new DatabaseError(
-        `sqlite3.wasm byte length mismatch: expected ${SQLITE_WASM_BYTES}, got ${wasmBuf.byteLength}`,
-        'DB_ASSET_INTEGRITY_FAILED',
-        { engineId: this.id, recoverable: false },
-      );
-    }
-    const actualSha = await computeSha256Hex(new Uint8Array(wasmBuf));
-    if (actualSha !== SQLITE_WASM_SHA256) {
-      throw new DatabaseError(
-        `sqlite3.wasm SHA-256 verification failed: got ${actualSha}`,
-        'DB_ASSET_INTEGRITY_FAILED',
-        { engineId: this.id, recoverable: false },
-      );
-    }
+    const wasmAsset = await fetchVerifiedBinaryAsset({
+      engineId: this.id,
+      runtimeId: 'sqlite-wasm',
+      version: SQLITE_WASM_VERSION,
+      label: 'sqlite3.wasm',
+      urls: [SQLITE_WASM_URL],
+      expectedBytes: SQLITE_WASM_BYTES,
+      expectedSha256: SQLITE_WASM_SHA256,
+      contentType: 'application/wasm',
+      onProgress,
+    });
+    const wasmBuf = wasmAsset.bytes.buffer.slice(
+      wasmAsset.bytes.byteOffset,
+      wasmAsset.bytes.byteOffset + wasmAsset.bytes.byteLength,
+    );
     const mod = (await import(/* @vite-ignore */ SQLITE_ESM_URL)) as {
       default: (opts: Record<string, unknown>) => Promise<Sqlite3Module>;
     };
@@ -180,7 +173,7 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
     this.databaseId = options.databaseId;
     this.databaseName = options.databaseName;
     this.cancelled = false;
-    await this.loadSqliteModule();
+    await this.loadSqliteModule(options.onProgress);
 
     if (this.db) {
       try { this.db.close(); } catch {}

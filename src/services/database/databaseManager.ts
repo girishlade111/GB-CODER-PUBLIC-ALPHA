@@ -82,6 +82,7 @@ export class DatabaseManager {
   private readonly store: DatabasePersistenceStore;
   private activeAdapter: DatabaseAdapter | null = null;
   private activeSchedulerSessionId: string | null = null;
+  private sessionGen = 0;
   private listeners = new Set<() => void>();
   private state: DatabaseManagerState = {
     projectId: null,
@@ -115,6 +116,10 @@ export class DatabaseManager {
     return this.activeAdapter;
   }
 
+  public getSessionGeneration(): number {
+    return this.sessionGen;
+  }
+
   private patch(partial: Partial<DatabaseManagerState>): void {
     this.state = { ...this.state, ...partial };
     for (const listener of this.listeners) {
@@ -130,11 +135,13 @@ export class DatabaseManager {
   }
 
   public async attachProject(projectId: string): Promise<DatabaseRecordMeta[]> {
+    const gen = ++this.sessionGen;
     if (this.state.projectId !== projectId) {
       await this.closeActive();
     }
     const databases = await this.store.listMetaByProject(projectId);
     const history = await this.store.listHistory(projectId);
+    if (gen !== this.sessionGen) return databases;
     this.patch({
       projectId,
       databases,
@@ -207,6 +214,7 @@ export class DatabaseManager {
     }
 
     await this.closeActive();
+    const gen = ++this.sessionGen;
     this.patch({ isBusy: true, error: null, statusMessage: `Opening ${meta.name} (${meta.engineId})...` });
 
     const descriptor = defaultRuntimeRegistry.get(meta.engineId);
@@ -222,6 +230,11 @@ export class DatabaseManager {
 
     try {
       const adapter = await createDatabaseAdapter(meta.engineId);
+      if (gen !== this.sessionGen) {
+        try { adapter.dispose(); } catch {}
+        this.releaseScheduler();
+        return { mode: 'memory-volatile', persistent: false, label: 'Cancelled' };
+      }
       const persistence = await adapter.open({
         projectId: meta.projectId,
         databaseId: meta.id,
@@ -229,8 +242,15 @@ export class DatabaseManager {
         preferPersistent: options?.preferPersistent ?? true,
         initialSql: options?.initialSql,
         initialBytes: options?.initialBytes,
-        onProgress: (label) => this.patch({ statusMessage: label }),
+        onProgress: (label) => {
+          if (gen === this.sessionGen) this.patch({ statusMessage: label });
+        },
       });
+      if (gen !== this.sessionGen) {
+        try { await adapter.close(); } catch {}
+        this.releaseScheduler();
+        return persistence;
+      }
 
       this.activeAdapter = adapter;
       const updatedMeta: DatabaseRecordMeta = {
@@ -246,6 +266,7 @@ export class DatabaseManager {
         this.store.listSnapshots(meta.id),
         this.store.listHistory(meta.projectId, meta.id),
       ]);
+      if (gen !== this.sessionGen) return persistence;
       this.patch({
         projectId: meta.projectId,
         databases,
@@ -260,9 +281,11 @@ export class DatabaseManager {
       });
       return persistence;
     } catch (err) {
-      this.releaseScheduler();
-      const msg = redactNativeOutput(err instanceof Error ? err.message : String(err));
-      this.patch({ isBusy: false, error: msg, statusMessage: 'Database open failed' });
+      if (gen === this.sessionGen) {
+        this.releaseScheduler();
+        const msg = redactNativeOutput(err instanceof Error ? err.message : String(err));
+        this.patch({ isBusy: false, error: msg, statusMessage: 'Database open failed' });
+      }
       throw err;
     }
   }
@@ -337,16 +360,22 @@ export class DatabaseManager {
       };
     }
 
+    const gen = this.sessionGen;
+    const ownerProjectId = this.state.projectId;
+    const ownerDatabaseId = this.state.activeDatabaseId;
+    const ownerEngineId = this.state.activeEngineId;
+    const adapter = this.activeAdapter;
+
     this.patch({ isBusy: true, error: null, statusMessage: 'Running query...' });
-    const res = await this.activeAdapter.execute(sql, options);
+    const res = await adapter.execute(sql, options);
     const safeError = res.error ? redactNativeOutput(res.error) : undefined;
     const finalRes: DatabaseQueryResult = { ...res, error: safeError };
 
     const entry: DatabaseHistoryEntry = {
       id: makeId('qh'),
-      databaseId: this.state.activeDatabaseId,
-      projectId: this.state.projectId,
-      engineId: this.state.activeEngineId,
+      databaseId: ownerDatabaseId,
+      projectId: ownerProjectId,
+      engineId: ownerEngineId,
       sql: sql.slice(0, 4000),
       ok: finalRes.ok,
       rowCount: finalRes.rowCount,
@@ -356,13 +385,27 @@ export class DatabaseManager {
     };
     await this.store.appendHistory(entry).catch(() => {});
 
+    // Guard against project or database switching while query was executing.
+    if (gen !== this.sessionGen || this.state.projectId !== ownerProjectId || this.state.activeDatabaseId !== ownerDatabaseId) {
+      return {
+        ok: false,
+        columns: [],
+        rows: [],
+        rowCount: 0,
+        durationMs: finalRes.durationMs,
+        truncated: false,
+        error: 'Query discarded because the active project or database changed.',
+        errorCode: 'DB_QUERY_CANCELLED',
+      };
+    }
+
     if (
       finalRes.ok &&
       finalRes.statementType &&
-      this.activeAdapter.persist &&
+      adapter.persist &&
       /^(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|RENAME|REPLACE|TRUNCATE|IMPORT_CSV|IMPORT_JSON)$/.test(finalRes.statementType)
     ) {
-      try { await this.activeAdapter.persist(); } catch {}
+      try { await adapter.persist(); } catch {}
     }
 
     let nextSchema = this.state.schema;
@@ -371,16 +414,29 @@ export class DatabaseManager {
       finalRes.statementType &&
       /^(CREATE|ALTER|DROP|RENAME|IMPORT_CSV|IMPORT_JSON)$/.test(finalRes.statementType)
     ) {
-      try { nextSchema = await this.activeAdapter.inspectSchema(); } catch {}
+      try { nextSchema = await adapter.inspectSchema(); } catch {}
     }
-    const history = await this.store.listHistory(this.state.projectId, this.state.activeDatabaseId).catch(() => [entry, ...this.state.history]);
+    const history = await this.store.listHistory(ownerProjectId, ownerDatabaseId).catch(() => [entry, ...this.state.history]);
+
+    if (gen !== this.sessionGen) {
+      return {
+        ok: false,
+        columns: [],
+        rows: [],
+        rowCount: 0,
+        durationMs: finalRes.durationMs,
+        truncated: false,
+        error: 'Query discarded because the active project or database changed.',
+        errorCode: 'DB_QUERY_CANCELLED',
+      };
+    }
 
     this.patch({
       isBusy: false,
       lastResult: finalRes,
       schema: nextSchema,
       history,
-      persistence: this.activeAdapter.getPersistenceStatus(),
+      persistence: adapter.getPersistenceStatus(),
       error: finalRes.ok ? null : safeError || 'Query failed.',
       statusMessage: finalRes.ok
         ? `${finalRes.rowCount} row(s) in ${finalRes.durationMs}ms`
@@ -396,7 +452,9 @@ export class DatabaseManager {
 
   public async refreshSchema(): Promise<DatabaseSchemaInfo | null> {
     if (!this.activeAdapter) return null;
+    const gen = this.sessionGen;
     const schema = await this.activeAdapter.inspectSchema();
+    if (gen !== this.sessionGen) return null;
     this.patch({ schema });
     return schema;
   }
@@ -638,7 +696,9 @@ export class DatabaseManager {
   }
 
   public async closeActive(): Promise<void> {
+    this.sessionGen += 1;
     if (this.activeAdapter) {
+      try { this.activeAdapter.cancel(); } catch {}
       try { await this.activeAdapter.close(); } catch {}
       this.activeAdapter = null;
     }
@@ -648,6 +708,7 @@ export class DatabaseManager {
       activeEngineId: null,
       persistence: null,
       schema: null,
+      lastResult: null,
       isBusy: false,
       statusMessage: 'Disconnected',
     });

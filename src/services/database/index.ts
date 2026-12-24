@@ -3,3 +3,7 @@ export * from './manifest';
 export * from './storage';
 export * from './ormDrivers';
 export * from './databaseManager';
+export * from './encryptedExport';
+export * from './tableBuilder';
+export * from './erDiagram';
+export * from './offlineReadiness';

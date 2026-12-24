@@ -1,18 +1,41 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Codicon from '../ui/Codicon';
+import { VscSelect } from '../ui/vscPrimitives';
 import {
+  checkEngineOfflineReadiness,
   defaultDatabaseManager,
-  type DatabaseEngineId,
-  type DatabaseManagerState,
-  type DatabaseTableInfo,
+  decryptDatabaseExport,
+  DUCKDB_VERSION,
+  encryptDatabaseExport,
   formatSql,
   getSqlAutocompleteSuggestions,
   isDestructiveSql,
-  quoteSqlIdentifier,
-  DUCKDB_VERSION,
+  isEncryptedDatabaseExportText,
   PGLITE_VERSION,
+  prepareEngineForOffline,
+  quoteSqlIdentifier,
   SQLITE_WASM_VERSION,
+  type DatabaseEngineId,
+  type DatabaseManagerState,
+  type DatabaseTableInfo,
+  type EngineOfflineReadiness,
 } from '../../services/database';
+
+const LazyDatabaseSqlEditor = React.lazy(() => import('./DatabaseSqlEditor'));
+const LazyDatabaseErDiagram = React.lazy(() => import('./DatabaseErDiagram'));
+const LazyDatabaseTableBuilderModal = React.lazy(() => import('./DatabaseTableBuilderModal'));
+
+function formatCellValue(raw: unknown): { text: string; kind: 'null' | 'bool' | 'binary' | 'bigint' | 'normal' } {
+  if (raw === null || raw === undefined) return { text: 'NULL', kind: 'null' };
+  if (typeof raw === 'boolean') return { text: raw ? 'true' : 'false', kind: 'bool' };
+  if (typeof raw === 'bigint') return { text: raw.toString(), kind: 'bigint' };
+  if (raw instanceof Uint8Array) return { text: `[BLOB ${raw.byteLength} B]`, kind: 'binary' };
+  if (typeof ArrayBuffer !== 'undefined' && raw instanceof ArrayBuffer) {
+    return { text: `[BLOB ${raw.byteLength} B]`, kind: 'binary' };
+  }
+  if (typeof raw === 'object') return { text: JSON.stringify(raw), kind: 'normal' };
+  return { text: String(raw), kind: 'normal' };
+}
 
 interface DatabasePanelProps {
   projectId: string;
@@ -47,13 +70,43 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [filterText, setFilterText] = useState('');
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortAsc, setSortAsc] = useState(true);
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [editingCell, setEditingCell] = useState<{ rowIdx: number; col: string; value: string } | null>(null);
 
+  const [useMonacoEditor, setUseMonacoEditor] = useState(true);
+  const [showErDiagram, setShowErDiagram] = useState(false);
+  const [showTableBuilder, setShowTableBuilder] = useState(false);
+  const [showEncryptExport, setShowEncryptExport] = useState(false);
+  const [encryptPassphrase, setEncryptPassphrase] = useState('');
+  const [encryptFormat, setEncryptFormat] = useState<'sql-dump' | 'sqlite-binary'>('sql-dump');
+  const [pendingEncryptedImportText, setPendingEncryptedImportText] = useState<string | null>(null);
+  const [decryptPassphrase, setDecryptPassphrase] = useState('');
+  const [offlineReadiness, setOfflineReadiness] = useState<EngineOfflineReadiness | null>(null);
+  const [prepBusy, setPrepBusy] = useState(false);
+  const prepAbortRef = useRef<AbortController | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const targetEngine = dbState.activeEngineId ?? newDbEngine;
+    void checkEngineOfflineReadiness(targetEngine).then((r) => {
+      if (active) setOfflineReadiness(r);
+    });
+    return () => {
+      active = false;
+    };
+  }, [dbState.activeEngineId, newDbEngine]);
+
+  useEffect(() => {
+    return () => {
+      prepAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const unsub = defaultDatabaseManager.subscribe(() => {
@@ -107,8 +160,8 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
     return list;
   }, [dbState.lastResult?.rows, filterText, sortCol, sortAsc]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredAndSortedRows.length / PAGE_SIZE));
-  const pagedRows = filteredAndSortedRows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(filteredAndSortedRows.length / pageSize));
+  const pagedRows = filteredAndSortedRows.slice(page * pageSize, (page + 1) * pageSize);
   const activeCaps = defaultDatabaseManager.getActiveAdapter()?.capabilities ?? null;
   const canInlineEdit =
     Boolean(selectedTable) &&
@@ -159,7 +212,12 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
   };
 
   const handleSaveCellEdit = async () => {
-    if (!editingCell || !selectedTable || !dbState.schema) return;
+    if (!editingCell || !selectedTable || !dbState.schema || !activeDb) return;
+    if (dbState.projectId !== projectId || dbState.activeDatabaseId !== activeDb.id) {
+      setStatusNote('Inline edit cancelled because the active project or database changed.');
+      setEditingCell(null);
+      return;
+    }
     const tableInfo = dbState.schema.tables.find((t) => t.name === selectedTable);
     const pkCol = tableInfo?.columns.find((c) => c.primaryKey);
     if (!pkCol) {
@@ -169,7 +227,7 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
     }
     const row = pagedRows[editingCell.rowIdx];
     if (!row) return;
-    const dialect = activeDb?.dialect ?? 'sqlite';
+    const dialect = activeDb.dialect;
     const p1 = dialect === 'postgresql' ? '$1' : '?';
     const p2 = dialect === 'postgresql' ? '$2' : '?';
     const sql = `UPDATE ${quoteSqlIdentifier(selectedTable, dialect)} SET ${quoteSqlIdentifier(editingCell.col, dialect)} = ${p1} WHERE ${quoteSqlIdentifier(pkCol.name, dialect)} = ${p2};`;
@@ -246,12 +304,110 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
     }
   };
 
+  const handleEncryptedExport = async () => {
+    if (!activeDb) return;
+    const pass = encryptPassphrase;
+    setEncryptPassphrase('');
+    try {
+      const targetFmt = encryptFormat === 'sqlite-binary' && canBinaryExport ? 'sqlite-binary' : 'sql-dump';
+      const exported = await defaultDatabaseManager.exportDatabase(targetFmt);
+      const enc = await encryptDatabaseExport(exported, pass, { engineId: activeDb.engineId });
+      const blob = new Blob([enc.text], { type: enc.mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = enc.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setShowEncryptExport(false);
+      setStatusNote(`Exported encrypted backup ${enc.filename} (${enc.sizeBytes} bytes)`);
+    } catch (err) {
+      setStatusNote(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleConfirmDecryptImport = async () => {
+    if (!pendingEncryptedImportText) return;
+    const pass = decryptPassphrase;
+    setDecryptPassphrase('');
+    try {
+      const dec = await decryptDatabaseExport(pendingEncryptedImportText, pass);
+      setPendingEncryptedImportText(null);
+      if (dec.exportFormat === 'sqlite-binary') {
+        if (!canBinaryExport) {
+          setStatusNote('Decrypt succeeded, but active engine cannot import binary .sqlite. Open SQLite WASM first.');
+          return;
+        }
+        await defaultDatabaseManager.importFileData({
+          kind: 'sqlite-binary',
+          bytes: dec.bytes,
+          filename: dec.filename,
+        });
+      } else if (dec.exportFormat === 'csv') {
+        await defaultDatabaseManager.importFileData({
+          kind: 'csv',
+          text: dec.text ?? '',
+          tableName: dec.filename.replace(/\.csv$/i, '').replace(/[^a-zA-Z0-9_]/g, '_'),
+        });
+      } else if (dec.exportFormat === 'json') {
+        await defaultDatabaseManager.importFileData({
+          kind: 'json',
+          text: dec.text ?? '[]',
+          tableName: dec.filename.replace(/\.json$/i, '').replace(/[^a-zA-Z0-9_]/g, '_'),
+        });
+      } else {
+        await defaultDatabaseManager.importFileData({
+          kind: 'sql',
+          text: dec.text ?? '',
+        });
+      }
+      setStatusNote(`Imported decrypted backup ${dec.filename}`);
+    } catch (err) {
+      setStatusNote(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handlePrepareOffline = async () => {
+    const engineId = dbState.activeEngineId ?? newDbEngine;
+    prepAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    prepAbortRef.current = ctrl;
+    setPrepBusy(true);
+    const res = await prepareEngineForOffline(engineId, {
+      signal: ctrl.signal,
+      onProgress: (label) => setStatusNote(label),
+    });
+    setPrepBusy(false);
+    prepAbortRef.current = null;
+    if (res.ok) {
+      setStatusNote(`Cached verified offline assets for ${engineId}.`);
+    } else {
+      setStatusNote(res.error || 'Offline preparation failed.');
+    }
+    setOfflineReadiness(await checkEngineOfflineReadiness(engineId));
+  };
+
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
     const lower = file.name.toLowerCase();
     try {
+      if (lower.endsWith('.gbdbenc.json') || lower.endsWith('.json')) {
+        const text = await file.text();
+        if (isEncryptedDatabaseExportText(text)) {
+          setPendingEncryptedImportText(text);
+          setDecryptPassphrase('');
+          setStatusNote(`Encrypted export detected (${file.name}). Enter passphrase to decrypt and import.`);
+          return;
+        }
+        if (lower.endsWith('.json')) {
+          const tname = file.name.replace(/\.json$/i, '').replace(/[^a-zA-Z0-9_]/g, '_');
+          await defaultDatabaseManager.importFileData({ kind: 'json', text, tableName: tname });
+          setStatusNote(`Imported ${file.name}`);
+          return;
+        }
+      }
       if (lower.endsWith('.sqlite') || lower.endsWith('.db') || lower.endsWith('.sqlite3')) {
         if (!canBinaryExport) {
           setStatusNote(`Binary .sqlite import is unsupported on ${dbState.activeEngineId}. Open a SQLite WASM database instead.`);
@@ -271,10 +427,6 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
         const text = await file.text();
         const tname = file.name.replace(/\.csv$/i, '').replace(/[^a-zA-Z0-9_]/g, '_');
         await defaultDatabaseManager.importFileData({ kind: 'csv', text, tableName: tname });
-      } else if (lower.endsWith('.json')) {
-        const text = await file.text();
-        const tname = file.name.replace(/\.json$/i, '').replace(/[^a-zA-Z0-9_]/g, '_');
-        await defaultDatabaseManager.importFileData({ kind: 'json', text, tableName: tname });
       } else {
         const text = await file.text();
         await defaultDatabaseManager.importFileData({ kind: 'sql', text });
@@ -513,13 +665,45 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
         </div>
       )}
 
-      {/* Persistence Badge */}
+      {/* Persistence & Offline Readiness Badge */}
       {dbState.persistence && (
         <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-1 text-[10px]">
           <span className={dbState.persistence.persistent ? 'opacity-80' : 'text-[#d97706] font-medium'}>
             {dbState.persistence.persistent ? 'Persistent' : 'Volatile'}: {dbState.persistence.mode}
           </span>
           <span className="opacity-65 truncate max-w-[120px]">{dbState.statusMessage}</span>
+        </div>
+      )}
+      {offlineReadiness && (
+        <div
+          className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-1 text-[10px]"
+          data-testid="db-offline-readiness"
+        >
+          <span className="truncate opacity-80">
+            {offlineReadiness.cachedBinaryAssets
+              ? `Offline assets ready (${offlineReadiness.engineId})`
+              : `Online prep required: ${(offlineReadiness.totalBytes / (1024 * 1024)).toFixed(1)} MB`}
+          </span>
+          {!offlineReadiness.cachedBinaryAssets && (
+            prepBusy ? (
+              <button
+                type="button"
+                onClick={() => prepAbortRef.current?.abort()}
+                className="shrink-0 rounded border border-[#f14c4c] px-1.5 py-0.5 text-[10px] text-[#f14c4c]"
+              >
+                Cancel
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handlePrepareOffline()}
+                data-testid="db-prepare-offline-btn"
+                className="shrink-0 rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] hover:bg-[var(--muted)]"
+              >
+                Cache Offline
+              </button>
+            )
+          )}
         </div>
       )}
 
@@ -585,16 +769,54 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
 
         {activeTab === 'query' && (
           <div className="space-y-2">
-            <textarea
-              value={sqlText}
-              onChange={(e) => setSqlText(e.target.value)}
-              rows={5}
-              spellCheck={false}
-              placeholder="Write SQL query..."
-              className="w-full rounded border border-[var(--border)] bg-[var(--background)] p-2 font-mono text-[11px] outline-none resize-y"
-              data-testid="db-sql-editor"
-            />
-            {suggestions.length > 0 && (
+            <div className="flex items-center justify-between text-[10px] opacity-80">
+              <span>{useMonacoEditor && activeDb ? 'Monaco SQL Editor (Ctrl+Enter to run)' : 'Plain SQL Editor'}</span>
+              <button
+                type="button"
+                onClick={() => setUseMonacoEditor((v) => !v)}
+                data-testid="db-toggle-editor-mode"
+                className="rounded border border-[var(--border)] px-1.5 py-0.5 hover:bg-[var(--muted)]"
+              >
+                {useMonacoEditor ? 'Plain Text' : 'Monaco SQL'}
+              </button>
+            </div>
+            {useMonacoEditor && activeDb ? (
+              <Suspense
+                fallback={
+                  <textarea
+                    value={sqlText}
+                    onChange={(e) => setSqlText(e.target.value)}
+                    rows={5}
+                    spellCheck={false}
+                    placeholder="Loading SQL editor..."
+                    className="w-full rounded border border-[var(--border)] bg-[var(--background)] p-2 font-mono text-[11px] outline-none resize-y"
+                    data-testid="db-sql-editor"
+                  />
+                }
+              >
+                <LazyDatabaseSqlEditor
+                  projectId={projectId}
+                  databaseId={activeDb.id}
+                  dialect={activeDb.dialect}
+                  value={sqlText}
+                  schema={dbState.schema}
+                  errorMessage={dbState.error}
+                  onChange={setSqlText}
+                  onRunQuery={(q) => void handleRunSql(q, false)}
+                />
+              </Suspense>
+            ) : (
+              <textarea
+                value={sqlText}
+                onChange={(e) => setSqlText(e.target.value)}
+                rows={5}
+                spellCheck={false}
+                placeholder="Write SQL query..."
+                className="w-full rounded border border-[var(--border)] bg-[var(--background)] p-2 font-mono text-[11px] outline-none resize-y"
+                data-testid="db-sql-editor"
+              />
+            )}
+            {suggestions.length > 0 && !useMonacoEditor && (
               <div className="flex flex-wrap gap-1">
                 {suggestions.map((s) => (
                   <button
@@ -606,6 +828,80 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                     {s}
                   </button>
                 ))}
+              </div>
+            )}
+            {showEncryptExport && (
+              <div className="rounded border border-[var(--border)] bg-[var(--background)] p-2 space-y-1.5 text-[11px]" data-testid="db-encrypt-export-panel">
+                <div className="font-semibold">Encrypted Database Export (AES-256-GCM)</div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="w-36">
+                    <VscSelect
+                      ariaLabel="Encrypted export format"
+                      value={encryptFormat}
+                      onChange={(v) => setEncryptFormat(v as 'sql-dump' | 'sqlite-binary')}
+                      options={[
+                        { value: 'sql-dump', label: 'SQL Dump' },
+                        ...(canBinaryExport ? [{ value: 'sqlite-binary', label: 'SQLite Binary' }] : []),
+                      ]}
+                    />
+                  </div>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={encryptPassphrase}
+                    onChange={(e) => setEncryptPassphrase(e.target.value)}
+                    placeholder="Passphrase (min 8 chars)"
+                    data-testid="db-encrypt-passphrase-input"
+                    className="flex-1 min-w-[140px] rounded border border-[var(--border)] bg-[var(--sidebar)] px-2 py-1 text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleEncryptedExport()}
+                    data-testid="db-encrypt-export-submit"
+                    className="rounded bg-[#0078d4] px-2 py-1 text-[11px] text-white"
+                  >
+                    Export
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowEncryptExport(false); setEncryptPassphrase(''); }}
+                    className="rounded border border-[var(--border)] px-2 py-1 text-[11px]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div className="text-[10px] opacity-70">Passphrases are never stored or logged.</div>
+              </div>
+            )}
+            {pendingEncryptedImportText && (
+              <div className="rounded border border-[#d97706] bg-[#d97706]/10 p-2 space-y-1.5 text-[11px]" data-testid="db-decrypt-import-panel">
+                <div className="font-semibold">Decrypt Encrypted Database Export</div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={decryptPassphrase}
+                    onChange={(e) => setDecryptPassphrase(e.target.value)}
+                    placeholder="Enter passphrase"
+                    data-testid="db-decrypt-passphrase-input"
+                    className="flex-1 min-w-[140px] rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmDecryptImport()}
+                    data-testid="db-decrypt-import-submit"
+                    className="rounded bg-[#0078d4] px-2 py-1 text-[11px] text-white"
+                  >
+                    Decrypt &amp; Import
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setPendingEncryptedImportText(null); setDecryptPassphrase(''); }}
+                    className="rounded border border-[var(--border)] px-2 py-1 text-[11px]"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             )}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -659,6 +955,15 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
               </button>
               <button
                 type="button"
+                disabled={!activeDb}
+                onClick={() => setShowEncryptExport((v) => !v)}
+                data-testid="db-encrypt-export-btn"
+                className="rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--muted)] disabled:opacity-40"
+              >
+                Encrypted Export
+              </button>
+              <button
+                type="button"
                 disabled={!activeDb || dbState.isBusy || !activeCaps?.supportsTransactions}
                 onClick={() => void handleRunInTransaction()}
                 title={
@@ -696,18 +1001,35 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
 
             {dbState.lastResult && dbState.lastResult.ok && (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[10px] opacity-80">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] opacity-80">
                   <span>
-                    {filteredAndSortedRows.length} row(s) | {dbState.lastResult.durationMs}ms
+                    {filteredAndSortedRows.length} row(s)
+                    {dbState.lastResult.totalRows !== undefined && dbState.lastResult.totalRows > filteredAndSortedRows.length
+                      ? ` of ${dbState.lastResult.totalRows}`
+                      : ''} | {dbState.lastResult.durationMs}ms
                     {dbState.lastResult.truncated ? ' (truncated)' : ''}
                   </span>
-                  <input
-                    type="text"
-                    value={filterText}
-                    onChange={(e) => { setFilterText(e.target.value); setPage(0); }}
-                    placeholder="Filter rows..."
-                    className="w-28 rounded border border-[var(--border)] bg-[var(--background)] px-1.5 py-0.5 text-[10px]"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-20">
+                      <VscSelect
+                        ariaLabel="Rows per page"
+                        value={String(pageSize)}
+                        onChange={(v) => { setPageSize(Number(v) || 25); setPage(0); }}
+                        options={[
+                          { value: '25', label: '25 / pg' },
+                          { value: '50', label: '50 / pg' },
+                          { value: '100', label: '100 / pg' },
+                        ]}
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={filterText}
+                      onChange={(e) => { setFilterText(e.target.value); setPage(0); }}
+                      placeholder="Filter rows..."
+                      className="w-28 rounded border border-[var(--border)] bg-[var(--background)] px-1.5 py-0.5 text-[10px]"
+                    />
+                  </div>
                 </div>
                 {dbState.lastResult.columns.length > 0 && (
                   <div className="overflow-x-auto rounded border border-[var(--border)]">
@@ -734,15 +1056,25 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                             {dbState.lastResult!.columns.map((col) => {
                               const isEditing = editingCell?.rowIdx === idx && editingCell?.col === col;
                               const raw = row[col];
-                              const display = raw === null || raw === undefined ? 'NULL' : typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
+                              const fmt = formatCellValue(raw);
                               return (
                                 <td
                                   key={col}
-                                  className="border-b border-r border-[var(--border)] px-2 py-1 max-w-[160px] truncate"
+                                  className={`border-b border-r border-[var(--border)] px-2 py-1 max-w-[160px] truncate ${
+                                    fmt.kind === 'null'
+                                      ? 'italic opacity-60'
+                                      : fmt.kind === 'binary'
+                                        ? 'text-amber-300/90'
+                                        : fmt.kind === 'bool'
+                                          ? 'text-sky-300/90'
+                                          : fmt.kind === 'bigint'
+                                            ? 'text-emerald-300/90'
+                                            : ''
+                                  }`}
                                   onDoubleClick={() => {
                                     if (canInlineEdit) setEditingCell({ rowIdx: idx, col, value: raw === null || raw === undefined ? '' : String(raw) });
                                   }}
-                                  title={canInlineEdit ? 'Double-click to edit' : display}
+                                  title={canInlineEdit ? 'Double-click to edit' : fmt.text}
                                 >
                                   {isEditing ? (
                                     <input
@@ -757,7 +1089,7 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                                       className="w-full bg-[var(--background)] px-1 outline-none border border-[#0078d4]"
                                     />
                                   ) : (
-                                    display
+                                    fmt.text
                                   )}
                                 </td>
                               );
@@ -796,16 +1128,36 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
 
         {activeTab === 'schema' && (
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-[11px]">Tables & Views</span>
-              <button
-                type="button"
-                disabled={!activeDb}
-                onClick={() => void defaultDatabaseManager.refreshSchema()}
-                className="rounded border border-[var(--border)] px-2 py-0.5 text-[10px] disabled:opacity-40"
-              >
-                Refresh
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <span className="font-semibold text-[11px]">Tables &amp; Views</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={!activeDb}
+                  onClick={() => setShowTableBuilder(true)}
+                  data-testid="db-open-builder-btn"
+                  className="rounded border border-[var(--border)] px-2 py-0.5 text-[10px] hover:bg-[var(--muted)] disabled:opacity-40"
+                >
+                  Builder
+                </button>
+                <button
+                  type="button"
+                  disabled={!activeDb}
+                  onClick={() => setShowErDiagram(true)}
+                  data-testid="db-open-er-btn"
+                  className="rounded border border-[var(--border)] px-2 py-0.5 text-[10px] hover:bg-[var(--muted)] disabled:opacity-40"
+                >
+                  ER Diagram
+                </button>
+                <button
+                  type="button"
+                  disabled={!activeDb}
+                  onClick={() => void defaultDatabaseManager.refreshSchema()}
+                  className="rounded border border-[var(--border)] px-2 py-0.5 text-[10px] disabled:opacity-40"
+                >
+                  Refresh
+                </button>
+              </div>
             </div>
             {!dbState.schema || (dbState.schema.tables.length === 0 && dbState.schema.views.length === 0) ? (
               <div className="text-[11px] opacity-70">No tables or views found.</div>
@@ -976,6 +1328,37 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
           </div>
         )}
       </div>
+
+      {showErDiagram && activeDb && (
+        <Suspense fallback={null}>
+          <LazyDatabaseErDiagram
+            isOpen={showErDiagram}
+            onClose={() => setShowErDiagram(false)}
+            schema={dbState.schema}
+            databaseName={activeDb.name}
+            onSelectTable={(t) => void handleBrowseTable(t)}
+          />
+        </Suspense>
+      )}
+      {showTableBuilder && activeDb && (
+        <Suspense fallback={null}>
+          <LazyDatabaseTableBuilderModal
+            isOpen={showTableBuilder}
+            onClose={() => setShowTableBuilder(false)}
+            dialect={activeDb.dialect}
+            schema={dbState.schema}
+            onExecuteSql={async (sql, opts) => {
+              if (opts.isAlter) {
+                await defaultDatabaseManager.createSnapshot(`Pre-ALTER safety snapshot (${new Date().toISOString().slice(11, 19)})`).catch(() => {});
+              }
+              const res = await defaultDatabaseManager.execute(sql, { allowDestructive: false });
+              if (!res.ok) return { ok: false, error: res.error || 'Schema operation failed.' };
+              await defaultDatabaseManager.refreshSchema();
+              return { ok: true };
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

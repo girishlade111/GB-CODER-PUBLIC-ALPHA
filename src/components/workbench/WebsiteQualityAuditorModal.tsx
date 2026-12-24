@@ -181,18 +181,42 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
     setIsRunning(true);
     setPreviousRun(currentRun);
 
-    const sourceRes = auditProjectSource(files, {
-      projectId,
-      runId,
-      categories: selectedCategories,
-      viewport: selectedViewport,
-      maxFindings: settings.maxFindingsPerRun,
-    });
-
     const iframe = previewIframeRef?.current ?? null;
     const canProbeRenderedDom = Boolean(
       isStaticSrcDocPreview && iframe && iframe.contentWindow,
     );
+
+    const measuredRect = iframe ? iframe.getBoundingClientRect() : null;
+    const measuredWidth = measuredRect ? Math.round(measuredRect.width) : 0;
+    const measuredHeight = measuredRect ? Math.round(measuredRect.height) : 0;
+    const hasMeasuredFrame = canProbeRenderedDom && measuredWidth > 0 && measuredHeight > 0;
+    const effectiveViewport: AuditViewport = hasMeasuredFrame
+      ? {
+          label: 'Measured Preview',
+          width: measuredWidth,
+          height: measuredHeight,
+          measured: true,
+          requestedLabel: selectedViewport.label,
+        }
+      : {
+          ...selectedViewport,
+          measured: false,
+        };
+    const viewportNote =
+      hasMeasuredFrame &&
+      (measuredWidth !== selectedViewport.width || measuredHeight !== selectedViewport.height)
+        ? `Viewport resizing is not applied during audit. Requested "${selectedViewport.label} (${selectedViewport.width}x${selectedViewport.height})"; measured preview frame is ${measuredWidth}x${measuredHeight}.`
+        : !hasMeasuredFrame
+          ? `Preview frame dimensions unavailable; showing requested preset "${selectedViewport.label} (${selectedViewport.width}x${selectedViewport.height})" as reference only.`
+          : null;
+
+    const sourceRes = auditProjectSource(files, {
+      projectId,
+      runId,
+      categories: selectedCategories,
+      viewport: effectiveViewport,
+      maxFindings: settings.maxFindingsPerRun,
+    });
 
     if (!canProbeRenderedDom) {
       const mode: AuditExecutionMode = 'source-only';
@@ -203,7 +227,7 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
         timestamp: Date.now(),
         categories: [...selectedCategories],
         mode,
-        viewport: selectedViewport,
+        viewport: effectiveViewport,
         findings: sourceRes.findings,
         metrics: selectedCategories.includes('performance')
           ? [
@@ -219,6 +243,7 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
           : [],
         unavailableNotes: [
           'Rendered DOM audit unavailable (cross-origin preview or no active static srcDoc frame). Source-level checks only.',
+          ...(viewportNote ? [viewportNote] : []),
         ],
         manualReviewCount: sourceRes.findings.filter((f) => f.classification === 'manual-review').length,
         truncated: sourceRes.truncated,
@@ -243,7 +268,7 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
 
       const combinedFindings: AuditFinding[] = [
         ...sourceRes.findings,
-        ...validated.envelope.findings.map((f) => ({ ...f, viewport: selectedViewport })),
+        ...validated.envelope.findings.map((f) => ({ ...f, viewport: effectiveViewport })),
       ].slice(0, settings.maxFindingsPerRun);
 
       finalizeRun({
@@ -253,10 +278,13 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
         timestamp: Date.now(),
         categories: [...selectedCategories],
         mode: 'rendered-dom',
-        viewport: selectedViewport,
+        viewport: effectiveViewport,
         findings: combinedFindings,
         metrics: validated.envelope.metrics,
-        unavailableNotes: validated.envelope.unavailableNotes,
+        unavailableNotes: [
+          ...validated.envelope.unavailableNotes,
+          ...(viewportNote ? [viewportNote] : []),
+        ],
         manualReviewCount: combinedFindings.filter((f) => f.classification === 'manual-review').length,
         truncated: sourceRes.truncated || validated.envelope.truncated,
       });
@@ -275,11 +303,12 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
         timestamp: Date.now(),
         categories: [...selectedCategories],
         mode: 'limited',
-        viewport: selectedViewport,
+        viewport: effectiveViewport,
         findings: sourceRes.findings,
         metrics: [],
         unavailableNotes: [
           'Rendered DOM probe timed out. Displaying static source-level findings only.',
+          ...(viewportNote ? [viewportNote] : []),
         ],
         manualReviewCount: sourceRes.findings.filter((f) => f.classification === 'manual-review').length,
         truncated: sourceRes.truncated,
@@ -307,10 +336,13 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
         timestamp: Date.now(),
         categories: [...selectedCategories],
         mode: 'source-only',
-        viewport: selectedViewport,
+        viewport: effectiveViewport,
         findings: sourceRes.findings,
         metrics: [],
-        unavailableNotes: ['Could not message preview iframe. Displaying source-level findings only.'],
+        unavailableNotes: [
+          'Could not message preview iframe. Displaying source-level findings only.',
+          ...(viewportNote ? [viewportNote] : []),
+        ],
         manualReviewCount: sourceRes.findings.filter((f) => f.classification === 'manual-review').length,
         truncated: sourceRes.truncated,
       });
@@ -442,7 +474,7 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
             </span>
             {currentRun && (
               <span data-testid="audit-mode-badge" className="rounded-[2px] border border-[var(--vscode-panel-border,#3c3c3c)] px-1.5 py-0.5">
-                Mode: {currentRun.mode} | {currentRun.viewport.label} ({currentRun.viewport.width}x{currentRun.viewport.height})
+                Mode: {currentRun.mode} | {currentRun.viewport.label} ({currentRun.viewport.width}x{currentRun.viewport.height}){currentRun.viewport.measured ? '' : ' (preset ref)'}
               </span>
             )}
           </div>

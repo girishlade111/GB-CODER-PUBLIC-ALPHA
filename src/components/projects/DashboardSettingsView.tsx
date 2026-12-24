@@ -327,7 +327,6 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
   const [waDebounceMs, setWaDebounceMs] = useState('2000');
   const [waMaxHistory, setWaMaxHistory] = useState('20');
   const [waMaxFindings, setWaMaxFindings] = useState('150');
-  const [waExternalLinks, setWaExternalLinks] = useState(false);
 
   useEffect(() => {
     void import('../../services/audit/auditHistoryStore').then(({ loadAuditSettings }) => {
@@ -336,7 +335,6 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
       setWaDebounceMs(String(cfg.debounceMs));
       setWaMaxHistory(String(cfg.maxHistoryPerProject));
       setWaMaxFindings(String(cfg.maxFindingsPerRun));
-      setWaExternalLinks(cfg.externalLinkCheckOptIn);
     });
   }, []);
 
@@ -347,13 +345,12 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
       debounceMs: Number(waDebounceMs) || 2000,
       maxHistoryPerProject: Number(waMaxHistory) || 20,
       maxFindingsPerRun: Number(waMaxFindings) || 150,
-      externalLinkCheckOptIn: waExternalLinks,
+      externalLinkCheckOptIn: false,
     });
     setWaAutoAudit(saved.autoAuditEnabled);
     setWaDebounceMs(String(saved.debounceMs));
     setWaMaxHistory(String(saved.maxHistoryPerProject));
     setWaMaxFindings(String(saved.maxFindingsPerRun));
-    setWaExternalLinks(saved.externalLinkCheckOptIn);
     toast.success('Website Quality Auditor settings saved.');
   };
 
@@ -364,7 +361,6 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
     setWaDebounceMs(String(defaults.debounceMs));
     setWaMaxHistory(String(defaults.maxHistoryPerProject));
     setWaMaxFindings(String(defaults.maxFindingsPerRun));
-    setWaExternalLinks(defaults.externalLinkCheckOptIn);
     toast.success('Website Quality Auditor settings reset to defaults.');
   };
 
@@ -1095,7 +1091,7 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
           </h2>
         </div>
         <p className="text-xs text-content-secondary">
-          Configure local SEO, Accessibility, Performance, and HTML checks. Automatic auditing and external link verification are opt-in and off by default.
+          Configure local SEO, Accessibility, Performance, and HTML checks. Automatic auditing is opt-in and off by default.
         </p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1138,15 +1134,20 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             />
             Enable automatic re-auditing after preview updates (opt-in)
           </label>
-          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={waExternalLinks}
-              onChange={(e) => setWaExternalLinks(e.target.checked)}
-              data-testid="wa-toggle-external-links"
-            />
-            Allow opt-in external link checks (disabled by default; may contact external sites)
-          </label>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-content-muted cursor-not-allowed">
+              <input
+                type="checkbox"
+                checked={false}
+                disabled
+                data-testid="wa-toggle-external-links"
+              />
+              External link verification (unsupported in browser-only mode)
+            </label>
+            <p className="pl-6 text-[11px] text-content-muted">
+              Disabled to avoid CORS false positives, referrer/credential leakage, and unsolicited outbound requests without a server proxy.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

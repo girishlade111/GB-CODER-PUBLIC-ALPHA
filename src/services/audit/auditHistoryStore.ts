@@ -63,7 +63,8 @@ export function sanitizeAuditSettings(input?: Partial<AuditSettings> | null): Au
     debounceMs,
     maxHistoryPerProject,
     maxFindingsPerRun,
-    externalLinkCheckOptIn: Boolean(input?.externalLinkCheckOptIn),
+    // Unsupported in browser-only mode without a proxy; always kept disabled honestly.
+    externalLinkCheckOptIn: false,
   };
 }
 

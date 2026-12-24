@@ -23,6 +23,10 @@ export interface AuditViewport {
   label: string;
   width: number;
   height: number;
+  /** True when width/height were read directly from the audited iframe. */
+  measured?: boolean;
+  /** Optional preset label requested by the user when resizing is unsupported. */
+  requestedLabel?: string;
 }
 
 export interface AuditFinding {

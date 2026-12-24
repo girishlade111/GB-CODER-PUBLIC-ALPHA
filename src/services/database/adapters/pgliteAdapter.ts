@@ -12,9 +12,9 @@ import {
   type DatabaseSchemaInfo,
   type DatabaseTableInfo,
 } from '../contracts';
+import { fetchVerifiedBinaryAsset } from '../assetLoader';
 import {
   classifySqlStatement,
-  computeSha256Hex,
   escapeSqlLiteral,
   isDestructiveSql,
   MAX_QUERY_ROWS,
@@ -94,52 +94,39 @@ export class PGliteAdapter implements DatabaseAdapter {
   private async loadAssets(onProgress?: (label: string) => void): Promise<void> {
     if (this.pgMod && this.cachedWasmModule && this.cachedFsBundle) return;
     onProgress?.(`Downloading & verifying PGlite ${PGLITE_VERSION}...`);
-    const [mod, wasmResp, dataResp] = await Promise.all([
+    const [mod, wasmAsset, dataAsset] = await Promise.all([
       import(/* @vite-ignore */ PGLITE_ESM_URL) as Promise<PGliteModule>,
-      fetch(PGLITE_WASM_URL),
-      fetch(PGLITE_DATA_URL),
+      fetchVerifiedBinaryAsset({
+        engineId: this.id,
+        runtimeId: 'pglite',
+        version: PGLITE_VERSION,
+        label: 'pglite.wasm',
+        urls: [PGLITE_WASM_URL],
+        expectedBytes: PGLITE_WASM_BYTES,
+        expectedSha256: PGLITE_WASM_SHA256,
+        contentType: 'application/wasm',
+        onProgress,
+      }),
+      fetchVerifiedBinaryAsset({
+        engineId: this.id,
+        runtimeId: 'pglite',
+        version: PGLITE_VERSION,
+        label: 'pglite.data',
+        urls: [PGLITE_DATA_URL],
+        expectedBytes: PGLITE_DATA_BYTES,
+        expectedSha256: PGLITE_DATA_SHA256,
+        contentType: 'application/octet-stream',
+        onProgress,
+      }),
     ]);
-    if (!wasmResp.ok) {
-      throw new DatabaseError(`Failed to fetch pglite.wasm: HTTP ${wasmResp.status}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-      });
-    }
-    if (!dataResp.ok) {
-      throw new DatabaseError(`Failed to fetch pglite.data: HTTP ${dataResp.status}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-      });
-    }
-    const [wasmBuf, dataBuf] = await Promise.all([wasmResp.arrayBuffer(), dataResp.arrayBuffer()]);
-    if (wasmBuf.byteLength !== PGLITE_WASM_BYTES) {
-      throw new DatabaseError(
-        `pglite.wasm byte length mismatch: expected ${PGLITE_WASM_BYTES}, got ${wasmBuf.byteLength}`,
-        'DB_ASSET_INTEGRITY_FAILED',
-        { engineId: this.id, recoverable: false },
-      );
-    }
-    if (dataBuf.byteLength !== PGLITE_DATA_BYTES) {
-      throw new DatabaseError(
-        `pglite.data byte length mismatch: expected ${PGLITE_DATA_BYTES}, got ${dataBuf.byteLength}`,
-        'DB_ASSET_INTEGRITY_FAILED',
-        { engineId: this.id, recoverable: false },
-      );
-    }
-    const [wasmSha, dataSha] = await Promise.all([
-      computeSha256Hex(new Uint8Array(wasmBuf)),
-      computeSha256Hex(new Uint8Array(dataBuf)),
-    ]);
-    if (wasmSha !== PGLITE_WASM_SHA256) {
-      throw new DatabaseError(`pglite.wasm SHA-256 mismatch: ${wasmSha}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-        recoverable: false,
-      });
-    }
-    if (dataSha !== PGLITE_DATA_SHA256) {
-      throw new DatabaseError(`pglite.data SHA-256 mismatch: ${dataSha}`, 'DB_ASSET_INTEGRITY_FAILED', {
-        engineId: this.id,
-        recoverable: false,
-      });
-    }
+    const wasmBuf = wasmAsset.bytes.buffer.slice(
+      wasmAsset.bytes.byteOffset,
+      wasmAsset.bytes.byteOffset + wasmAsset.bytes.byteLength,
+    );
+    const dataBuf = dataAsset.bytes.buffer.slice(
+      dataAsset.bytes.byteOffset,
+      dataAsset.bytes.byteOffset + dataAsset.bytes.byteLength,
+    );
     this.cachedWasmModule = await WebAssembly.compile(wasmBuf);
     this.cachedFsBundle = new Blob([dataBuf], { type: 'application/octet-stream' });
     this.pgMod = mod;
@@ -371,6 +358,24 @@ export class PGliteAdapter implements DatabaseAdapter {
          WHERE tc.table_schema = $1 AND tc.table_name = $2;`,
         [schema, name],
       );
+      const fkRes = await this.db.query(
+        `SELECT
+           c.conname AS constraint_name,
+           sa.attname AS source_column,
+           rn.nspname AS target_schema,
+           rt.relname AS target_table,
+           ta.attname AS target_column
+         FROM pg_constraint c
+         JOIN pg_class st ON st.oid = c.conrelid
+         JOIN pg_namespace sn ON sn.oid = st.relnamespace
+         JOIN pg_class rt ON rt.oid = c.confrelid
+         JOIN pg_namespace rn ON rn.oid = rt.relnamespace
+         JOIN pg_attribute sa ON sa.attrelid = st.oid AND sa.attnum = ANY(c.conkey)
+         JOIN pg_attribute ta ON ta.attrelid = rt.oid AND ta.attnum = ANY(c.confkey)
+         WHERE c.contype = 'f' AND sn.nspname = $1 AND st.relname = $2
+           AND array_position(c.conkey, sa.attnum) = array_position(c.confkey, ta.attnum);`,
+        [schema, name],
+      ).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
       const pkSet = new Set(
         conRes.rows
           .filter((r) => String(r.constraint_type) === 'PRIMARY KEY')
@@ -385,14 +390,23 @@ export class PGliteAdapter implements DatabaseAdapter {
         defaultValue: c.column_default !== null && c.column_default !== undefined ? String(c.column_default) : null,
       }));
 
-      const constraints: DatabaseConstraintInfo[] = conRes.rows.map((c) => ({
-        name: String(c.constraint_name || ''),
+      const nonFkConstraints: DatabaseConstraintInfo[] = conRes.rows
+        .filter((c) => String(c.constraint_type) !== 'FOREIGN KEY')
+        .map((c) => ({
+          name: String(c.constraint_name || ''),
+          tableName: name,
+          type: (['PRIMARY KEY', 'UNIQUE', 'CHECK'].includes(String(c.constraint_type))
+            ? String(c.constraint_type)
+            : 'UNKNOWN') as DatabaseConstraintInfo['type'],
+          detail: c.column_name ? String(c.column_name) : undefined,
+        }));
+      const fkConstraints: DatabaseConstraintInfo[] = fkRes.rows.map((fk) => ({
+        name: String(fk.constraint_name || ''),
         tableName: name,
-        type: (['PRIMARY KEY', 'FOREIGN KEY', 'UNIQUE', 'CHECK'].includes(String(c.constraint_type))
-          ? String(c.constraint_type)
-          : 'UNKNOWN') as DatabaseConstraintInfo['type'],
-        detail: c.column_name ? String(c.column_name) : undefined,
+        type: 'FOREIGN KEY',
+        detail: `${String(fk.source_column || '')} -> ${String(fk.target_table || '')}(${String(fk.target_column || '')})`,
       }));
+      const constraints: DatabaseConstraintInfo[] = [...nonFkConstraints, ...fkConstraints];
 
       const idxRes = await this.db.query(
         `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = $1 AND tablename = $2;`,

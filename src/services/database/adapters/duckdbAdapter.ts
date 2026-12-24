@@ -3,6 +3,7 @@ import {
   type DatabaseAdapter,
   type DatabaseCapabilities,
   type DatabaseColumnInfo,
+  type DatabaseConstraintInfo,
   type DatabaseOpenOptions,
   type DatabasePersistenceStatus,
   type DatabaseQueryOptions,
@@ -397,6 +398,39 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
         const cnt = await this.execute(`SELECT COUNT(*) AS cnt FROM ${qName};`, { readOnly: true });
         rowCount = Number(cnt.rows[0]?.cnt ?? 0);
       } catch {}
+      const constraints: DatabaseConstraintInfo[] = [];
+      if (!isView) {
+        try {
+          const conRes = await this.execute(
+            `SELECT constraint_type, constraint_text FROM duckdb_constraints() WHERE schema_name = 'main' AND table_name = ${escapeSqlLiteral(name)};`,
+            { readOnly: true },
+          );
+          for (const cr of conRes.rows) {
+            const cType = String(cr.constraint_type || '').toUpperCase();
+            const cText = String(cr.constraint_text || '');
+            if (cType === 'FOREIGN KEY') {
+              const m = /FOREIGN\s+KEY\s*\(([^)]+)\)\s*REFERENCES\s+([^(]+)\(([^)]+)\)/i.exec(cText);
+              if (m) {
+                constraints.push({
+                  name: `fk_${name}_${m[1].trim()}`,
+                  tableName: name,
+                  type: 'FOREIGN KEY',
+                  detail: `${m[1].trim().replace(/"/g, '')} -> ${m[2].trim().replace(/"/g, '')}(${m[3].trim().replace(/"/g, '')})`,
+                });
+              }
+            } else if (cType === 'PRIMARY KEY') {
+              constraints.push({
+                name: `pk_${name}`,
+                tableName: name,
+                type: 'PRIMARY KEY',
+                detail: cText,
+              });
+            }
+          }
+        } catch {
+          // Leave constraints empty when build does not expose duckdb_constraints()
+        }
+      }
       const info: DatabaseTableInfo = {
         schema: 'main',
         name,
@@ -404,7 +438,7 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
         rowCount,
         columns,
         indexes: [],
-        constraints: [],
+        constraints,
       };
       if (isView) views.push(info);
       else tables.push(info);
