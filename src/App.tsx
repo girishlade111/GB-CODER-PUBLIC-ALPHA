@@ -206,6 +206,7 @@ import { useFileWorkspace } from './hooks/useFileWorkspace';
 import type { ImportResult } from './services/projectImportService';
 import { clearShareHash, readShareLink, readShareLinkAsync } from './services/shareLinkService';
 import { OfflineWorkspaceBanner } from './components/ui/OfflineWorkspaceBanner';
+import { openStorageOfflineModal } from './services/storage/openStorageOfflineEvent';
 import {
   MultiFileProject,
   PLAIN_CSS_PATH,
@@ -3196,6 +3197,8 @@ function App() {
   const commandPaletteActions = [
     { id: 'save-snapshot', title: 'Save Snapshot', section: 'Files', perform: () => handleSaveSnapshot() },
     { id: 'open-snapshot-manager', title: 'Open Project Time Machine / Checkpoints', section: 'Navigation', perform: () => setShowSnapshotManager(true) },
+    { id: 'open-storage-explorer', title: 'Storage: Open Storage Footprint Explorer', section: 'Storage & Offline', keywords: ['storage', 'quota', 'footprint', 'cache', 'cleanup'], perform: () => openStorageOfflineModal('storage') },
+    { id: 'open-offline-readiness', title: 'Offline: Check Offline Readiness', section: 'Storage & Offline', keywords: ['offline', 'readiness', 'pwa', 'cache', 'prepare'], perform: () => openStorageOfflineModal('offline') },
     { id: 'new-file', title: 'New Project', section: 'Files', perform: () => setShowNewProject(true) },
     { id: 'open-project', title: 'Open Project', section: 'Files', perform: () => void handleReturnToDashboard() },
     { id: 'open-templates', title: 'Open Templates Library', section: 'Navigation', perform: () => setShowTemplates(true) },
@@ -4385,6 +4388,8 @@ function App() {
           storageWriteError={storageWriteError}
           onDismissStorageError={() => setStorageWriteError(null)}
           onRetrySave={handleRetryStorageSave}
+          activeProjectName={activeProject?.name ?? null}
+          activeProjectFiles={snapshotProjectState.project.files}
         />
         <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </div>
@@ -4730,6 +4735,8 @@ function App() {
           storageWriteError={storageWriteError}
           onDismissStorageError={() => setStorageWriteError(null)}
           onRetrySave={handleRetryStorageSave}
+          activeProjectName={activeProject?.name ?? null}
+          activeProjectFiles={snapshotProjectState.project.files}
         />
         <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </>

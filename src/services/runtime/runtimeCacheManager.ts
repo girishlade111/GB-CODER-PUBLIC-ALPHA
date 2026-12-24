@@ -242,6 +242,25 @@ export class RuntimeCacheManager {
   }
 
   /**
+   * Invalidates a single cached asset entry without removing sibling assets for the same runtime.
+   */
+  public async invalidateEntry(runtimeId: string, version: string, url: string): Promise<boolean> {
+    const key = buildAssetKey(runtimeId, version, url);
+    const existed = this.entries.delete(key);
+    this.memoryPayloads.delete(key);
+    const cache = await this.openBrowserCache();
+    let cacheDeleted = false;
+    if (cache) {
+      try {
+        cacheDeleted = await cache.delete(url);
+      } catch {
+        // Ignore delete errors during cleanup
+      }
+    }
+    return existed || cacheDeleted;
+  }
+
+  /**
    * Invalidates cached assets for a runtime ID (and optional version).
    */
   public async invalidate(runtimeId: string, version?: string): Promise<number> {

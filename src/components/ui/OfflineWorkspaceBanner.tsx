@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Download, RefreshCw, WifiOff, X } from 'lucide-react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { AlertTriangle, Download, HardDrive, RefreshCw, ShieldCheck, WifiOff, X } from 'lucide-react';
+import type { ProjectFile } from '../../types/files';
 import {
   applyPwaUpdate,
   dismissOfflineReady,
@@ -10,9 +11,23 @@ import {
   type PwaUpdateState,
 } from '../../services/pwaUpdateService';
 import {
+  loadStoragePreferences,
+  STORAGE_PREFERENCES_UPDATED_EVENT,
   storagePersistenceService,
   type StoragePersistenceStatus,
 } from '../../services/storagePersistenceService';
+import {
+  OPEN_STORAGE_OFFLINE_EVENT,
+  openStorageOfflineModal,
+  type OpenStorageOfflineDetail,
+  type StorageOfflineTab,
+} from '../../services/storage/openStorageOfflineEvent';
+
+const LazyStorageAndOfflineModal = React.lazy(() =>
+  import('../storage/StorageAndOfflineModal').then((m) => ({
+    default: m.StorageAndOfflineModal,
+  })),
+);
 
 interface OfflineWorkspaceBannerProps {
   /** Flushes active project edits before an approved service-worker reload. */
@@ -23,6 +38,9 @@ interface OfflineWorkspaceBannerProps {
   storageWriteError?: string | null;
   onDismissStorageError?: () => void;
   onRetrySave?: () => void;
+  /** Active project metadata for scoped external dependency scanning. */
+  activeProjectName?: string | null;
+  activeProjectFiles?: readonly ProjectFile[];
 }
 
 export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
@@ -31,6 +49,8 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
   storageWriteError,
   onDismissStorageError,
   onRetrySave,
+  activeProjectName,
+  activeProjectFiles,
 }) => {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -39,11 +59,25 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
   const [pwaState, setPwaState] = useState<PwaUpdateState>(() => getPwaUpdateState());
   const [quotaStatus, setQuotaStatus] = useState<StoragePersistenceStatus | null>(null);
   const [dismissedQuota, setDismissedQuota] = useState(false);
+  const [explorerState, setExplorerState] = useState<{ open: boolean; tab: StorageOfflineTab }>({
+    open: false,
+    tab: 'storage',
+  });
 
   useEffect(() => {
     void registerPwaUpdates();
     const unsub = subscribePwaUpdate(() => setPwaState(getPwaUpdateState()));
     return unsub;
+  }, []);
+
+  useEffect(() => {
+    const handleOpen = (e: Event) => {
+      const detail = (e as CustomEvent<OpenStorageOfflineDetail>).detail;
+      const tab: StorageOfflineTab = detail?.tab === 'offline' ? 'offline' : 'storage';
+      setExplorerState({ open: true, tab });
+    };
+    window.addEventListener(OPEN_STORAGE_OFFLINE_EVENT, handleOpen);
+    return () => window.removeEventListener(OPEN_STORAGE_OFFLINE_EVENT, handleOpen);
   }, []);
 
   useEffect(() => {
@@ -60,13 +94,22 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
   useEffect(() => {
     let active = true;
     const checkQuota = async () => {
-      const status = await storagePersistenceService.getStoragePersistenceStatus();
+      const prefs = loadStoragePreferences();
+      const status = await storagePersistenceService.getStoragePersistenceStatus(
+        prefs.quotaWarningThresholdPercent,
+      );
       if (active) setQuotaStatus(status);
     };
+    const handlePrefsUpdated = () => {
+      setDismissedQuota(false);
+      void checkQuota();
+    };
     void checkQuota();
+    window.addEventListener(STORAGE_PREFERENCES_UPDATED_EVENT, handlePrefsUpdated);
     const interval = window.setInterval(() => void checkQuota(), 5 * 60 * 1000);
     return () => {
       active = false;
+      window.removeEventListener(STORAGE_PREFERENCES_UPDATED_EVENT, handlePrefsUpdated);
       window.clearInterval(interval);
     };
   }, []);
@@ -75,21 +118,24 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
   const showQuotaWarning = Boolean(quotaStatus?.isNearQuota && !dismissedQuota);
   const showOffline = !isOnline;
 
-  if (
-    !showOffline &&
-    !showUpdate &&
-    !showQuotaWarning &&
-    !storageWriteError &&
-    !pwaState.offlineReady
-  ) {
+  const hasBanner =
+    showOffline ||
+    showUpdate ||
+    showQuotaWarning ||
+    Boolean(storageWriteError) ||
+    pwaState.offlineReady;
+
+  if (!hasBanner && !explorerState.open) {
     return null;
   }
 
   return (
-    <div
-      className="fixed bottom-4 right-4 z-[60] flex max-w-sm flex-col gap-2"
-      data-testid="workspace-status-stack"
-    >
+    <>
+      {hasBanner && (
+        <div
+          className="fixed bottom-4 right-4 z-[60] flex max-w-sm flex-col gap-2"
+          data-testid="workspace-status-stack"
+        >
       {showOffline && (
         <div
           role="status"
@@ -113,6 +159,17 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
           <p className="mt-1 text-[11px] text-content-secondary">
             Editing, local IndexedDB saving, static preview, and backups remain available.
           </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => openStorageOfflineModal('offline')}
+              data-testid="btn-banner-open-offline-readiness"
+              className="inline-flex items-center gap-1 rounded border border-stroke-subtle bg-surface-base px-2 py-1 text-[11px] font-medium hover:bg-surface-hover"
+            >
+              <ShieldCheck className="h-3 w-3" aria-hidden />
+              Check readiness
+            </button>
+          </div>
           {showOfflineDetails && (
             <div className="mt-2 space-y-1 border-t border-stroke-subtle pt-2 text-[11px] text-content-secondary">
               <p>
@@ -201,16 +258,27 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
             </button>
           </div>
           <p className="mt-1 text-[11px] text-content-secondary">{quotaStatus.warning}</p>
-          {onExportBackup && (
+          <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={onExportBackup}
-              className="mt-2 inline-flex items-center gap-1 rounded border border-stroke-subtle bg-surface-base px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
+              onClick={() => openStorageOfflineModal('storage')}
+              data-testid="btn-banner-open-storage-explorer"
+              className="inline-flex items-center gap-1 rounded border border-stroke-subtle bg-surface-base px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
             >
-              <Download className="h-3 w-3" aria-hidden />
-              Export backup
+              <HardDrive className="h-3 w-3" aria-hidden />
+              Storage Explorer
             </button>
-          )}
+            {onExportBackup && (
+              <button
+                type="button"
+                onClick={onExportBackup}
+                className="inline-flex items-center gap-1 rounded border border-stroke-subtle bg-surface-base px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
+              >
+                <Download className="h-3 w-3" aria-hidden />
+                Export backup
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -269,6 +337,20 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
           </button>
         </div>
       )}
-    </div>
+        </div>
+      )}
+      {explorerState.open && (
+        <Suspense fallback={null}>
+          <LazyStorageAndOfflineModal
+            isOpen={explorerState.open}
+            initialTab={explorerState.tab}
+            onClose={() => setExplorerState((prev) => ({ ...prev, open: false }))}
+            onExportBackup={onExportBackup}
+            activeProjectName={activeProjectName}
+            activeProjectFiles={activeProjectFiles}
+          />
+        </Suspense>
+      )}
+    </>
   );
 };

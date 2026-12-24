@@ -13,6 +13,8 @@ import {
   Sliders,
   Cloud,
   AlertTriangle,
+  Database,
+  Shield,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FileTreeView, { FileTreeViewHandle } from './FileTreeView';
@@ -4470,6 +4472,26 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 },
               ]
             : []),
+          {
+            id: 'workbench.action.openStorageExplorer',
+            title: 'Storage: Open Storage Footprint Explorer',
+            section: 'Storage & Offline',
+            keywords: ['storage', 'quota', 'footprint', 'cache', 'cleanup'],
+            icon: <Database className="w-4 h-4 text-accent" />,
+            perform: () => {
+              window.dispatchEvent(new CustomEvent('gb-coder:open-storage-offline', { detail: { tab: 'storage' } }));
+            },
+          },
+          {
+            id: 'workbench.action.checkOfflineReadiness',
+            title: 'Offline: Check Offline Readiness',
+            section: 'Storage & Offline',
+            keywords: ['offline', 'readiness', 'pwa', 'cache', 'prepare'],
+            icon: <Shield className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              window.dispatchEvent(new CustomEvent('gb-coder:open-storage-offline', { detail: { tab: 'offline' } }));
+            },
+          },
           {
             id: 'workbench.action.openTimeMachine',
             title: 'Project Time Machine: Open Checkpoints',

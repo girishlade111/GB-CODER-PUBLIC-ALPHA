@@ -25,9 +25,16 @@ import { useSnapshots } from '../../hooks/useSnapshots';
 import { formatBytes } from '../../services/projectArchiveService';
 import { keyManager } from '../../services/ai/keyManager';
 import {
+  DEFAULT_QUOTA_WARNING_THRESHOLD_PERCENT,
+  loadStoragePreferences,
+  MAX_QUOTA_WARNING_THRESHOLD_PERCENT,
+  MIN_QUOTA_WARNING_THRESHOLD_PERCENT,
+  resetStoragePreferences,
+  saveStoragePreferences,
   storagePersistenceService,
   type StoragePersistenceStatus,
 } from '../../services/storagePersistenceService';
+import { openStorageOfflineModal } from '../../services/storage/openStorageOfflineEvent';
 import { VscBadge, VscButton, VscCard, VscInput, VscSelect } from '../ui/vscPrimitives';
 
 const AiProviderSettingsModal = React.lazy(() =>
@@ -56,6 +63,15 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
   const [showProviderDirectory, setShowProviderDirectory] = useState(false);
   const [storageStatus, setStorageStatus] = useState<StoragePersistenceStatus | null>(null);
   const [isRetryingPersistence, setIsRetryingPersistence] = useState(false);
+  const [quotaThresholdInput, setQuotaThresholdInput] = useState(() =>
+    String(loadStoragePreferences().quotaWarningThresholdPercent),
+  );
+  const [autoRefreshExplorer, setAutoRefreshExplorer] = useState(
+    () => loadStoragePreferences().autoRefreshExplorerOnOpen,
+  );
+  const [includeExtDepScan, setIncludeExtDepScan] = useState(
+    () => loadStoragePreferences().includeExternalDependencyScan,
+  );
 
   // Project Checkpoints > Advanced (Phase 03)
   const [cpAutoEnabled, setCpAutoEnabled] = useState(false);
@@ -406,9 +422,43 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
   };
 
   const refreshStorageStatus = useCallback(async () => {
-    const status = await storagePersistenceService.getStoragePersistenceStatus();
+    const prefs = loadStoragePreferences();
+    const status = await storagePersistenceService.getStoragePersistenceStatus(
+      prefs.quotaWarningThresholdPercent,
+    );
     setStorageStatus(status);
   }, []);
+
+  const handleSaveStoragePrefs = async () => {
+    const parsed = Number(quotaThresholdInput);
+    const res = saveStoragePreferences({
+      quotaWarningThresholdPercent: Number.isFinite(parsed)
+        ? parsed
+        : DEFAULT_QUOTA_WARNING_THRESHOLD_PERCENT,
+      autoRefreshExplorerOnOpen: autoRefreshExplorer,
+      includeExternalDependencyScan: includeExtDepScan,
+    });
+    setQuotaThresholdInput(String(res.preferences.quotaWarningThresholdPercent));
+    setAutoRefreshExplorer(res.preferences.autoRefreshExplorerOnOpen);
+    setIncludeExtDepScan(res.preferences.includeExternalDependencyScan);
+    await refreshStorageStatus();
+    if (res.persisted) {
+      toast.success(
+        `Storage preferences saved (warning threshold: ${res.preferences.quotaWarningThresholdPercent}%).`,
+      );
+    } else {
+      toast.error(res.error || 'Could not persist storage preferences.');
+    }
+  };
+
+  const handleResetStoragePrefs = async () => {
+    const defaults = resetStoragePreferences();
+    setQuotaThresholdInput(String(defaults.quotaWarningThresholdPercent));
+    setAutoRefreshExplorer(defaults.autoRefreshExplorerOnOpen);
+    setIncludeExtDepScan(defaults.includeExternalDependencyScan);
+    await refreshStorageStatus();
+    toast.success('Storage and offline preferences reset to defaults.');
+  };
 
   useEffect(() => {
     void refreshStorageStatus();
@@ -689,6 +739,23 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
         )}
         <div className="flex flex-wrap items-center gap-2">
           <VscButton
+            variant="primary"
+            size="sm"
+            onClick={() => openStorageOfflineModal('storage')}
+            data-testid="btn-open-storage-explorer"
+            icon={<Database className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Storage Explorer
+          </VscButton>
+          <VscButton
+            variant="secondary"
+            size="sm"
+            onClick={() => openStorageOfflineModal('offline')}
+            data-testid="btn-open-offline-readiness"
+          >
+            Offline Readiness
+          </VscButton>
+          <VscButton
             variant="secondary"
             size="sm"
             onClick={onOpenBackup}
@@ -715,6 +782,65 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
           >
             Prune Old Snapshots
           </VscButton>
+        </div>
+
+        <div
+          className="rounded-md border border-stroke-subtle bg-surface-canvas p-3 space-y-3 text-xs"
+          data-testid="storage-preferences-panel"
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
+            <VscInput
+              label={`Quota warning threshold (${MIN_QUOTA_WARNING_THRESHOLD_PERCENT}-${MAX_QUOTA_WARNING_THRESHOLD_PERCENT}%)`}
+              type="number"
+              min={MIN_QUOTA_WARNING_THRESHOLD_PERCENT}
+              max={MAX_QUOTA_WARNING_THRESHOLD_PERCENT}
+              value={quotaThresholdInput}
+              onChange={(e) => setQuotaThresholdInput(e.target.value)}
+              data-testid="input-quota-threshold"
+            />
+            <p className="text-[11px] text-content-muted">
+              Warnings use navigator.storage.estimate() (origin-wide browser estimate). Data is never deleted automatically.
+            </p>
+          </div>
+          <div className="space-y-1.5 text-[11px]">
+            <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoRefreshExplorer}
+                onChange={(e) => setAutoRefreshExplorer(e.target.checked)}
+                data-testid="toggle-storage-autorefresh"
+              />
+              Scan storage footprint automatically when opening Storage Explorer
+            </label>
+            <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeExtDepScan}
+                onChange={(e) => setIncludeExtDepScan(e.target.checked)}
+                data-testid="toggle-offline-ext-deps"
+              />
+              Inspect active project files for external dependencies during Offline Readiness checks
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <VscButton
+              variant="ghost"
+              size="sm"
+              onClick={() => void handleResetStoragePrefs()}
+              data-testid="btn-reset-storage-prefs"
+            >
+              Reset Defaults
+            </VscButton>
+            <VscButton
+              variant="primary"
+              size="sm"
+              onClick={() => void handleSaveStoragePrefs()}
+              data-testid="btn-save-storage-prefs"
+              icon={<Check className="h-3.5 w-3.5" aria-hidden />}
+            >
+              Save Storage Preferences
+            </VscButton>
+          </div>
         </div>
       </VscCard>
 
