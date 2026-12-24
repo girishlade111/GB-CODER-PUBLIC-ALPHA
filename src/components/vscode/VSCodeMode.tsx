@@ -96,6 +96,9 @@ import FileTimelinePanel from './FileTimelinePanel';
 const FileTimelineDiffModal = React.lazy(() => import('./FileTimelineDiffModal'));
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
+const WebsiteQualityAuditorModal = React.lazy(
+  () => import('../workbench/WebsiteQualityAuditorModal'),
+);
 import type { CrossProjectSearchTarget } from '../../services/search/workspaceSearchService';
 import type { CrossProjectCopyResult } from '../../services/workspace/crossProjectFileCopyService';
 import { registerRecoveryGuard } from '../../utils/loadChunk';
@@ -333,6 +336,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isOutlineOpen, setIsOutlineOpen] = useState(false);
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const [isSyntaxRewriteOpen, setIsSyntaxRewriteOpen] = useState(false);
+  const [isWebsiteAuditOpen, setIsWebsiteAuditOpen] = useState(false);
   const [copySourcePath, setCopySourcePath] = useState<string | null>(null);
   const [timelineOverridePath, setTimelineOverridePath] = useState<string | null>(null);
   const [timelineDiffState, setTimelineDiffState] = useState<{
@@ -3470,6 +3474,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onRestartDevServer={handleRestartDevServer}
               onMaximizeWidth={handleTogglePreviewWidth}
               onFullscreen={() => setIsPreviewFullscreen(true)}
+              onOpenWebsiteAudit={() => setIsWebsiteAuditOpen(true)}
               trustRequired={currentTrustPolicy.requiresConsent}
               trustReason={currentTrustPolicy.reason}
               onReviewTrust={() => setIsTrustDialogOpen(true)}
@@ -4052,6 +4057,20 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           />
         </Suspense>
       )}
+      {isWebsiteAuditOpen && (
+        <Suspense fallback={null}>
+          <WebsiteQualityAuditorModal
+            isOpen={isWebsiteAuditOpen}
+            onClose={() => setIsWebsiteAuditOpen(false)}
+            projectId={effectiveProjectId}
+            projectName={projectName}
+            files={project.files}
+            previewIframeRef={previewIframeRef}
+            isStaticSrcDocPreview={!activePreview?.url && Boolean(staticFallbackDoc)}
+            onNavigateToSource={navigateToLocation}
+          />
+        </Suspense>
+      )}
       {copySourcePath && (
         <Suspense fallback={null}>
           <CopyToProjectModal
@@ -4184,6 +4203,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Columns className="w-4 h-4 text-emerald-400" />,
             perform: () => {
               window.dispatchEvent(new CustomEvent('gb-coder:toggle-multi-preview'));
+            },
+          },
+          {
+            id: 'workbench.action.openWebsiteAudit',
+            title: 'Website Quality Auditor: Run Site Audit',
+            section: 'Tools',
+            icon: <Search className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setIsWebsiteAuditOpen(true);
             },
           },
           {

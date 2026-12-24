@@ -59,6 +59,7 @@ interface WorkbenchLivePreviewProps {
   onRunNative?: (req?: NativeExecutionRequest) => void;
   onCancelNative?: () => void;
   onResetNative?: () => void;
+  onOpenWebsiteAudit?: () => void;
 }
 
 export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
@@ -94,6 +95,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   onRunNative,
   onCancelNative,
   onResetNative,
+  onOpenWebsiteAudit,
 }) => {
   const devServerState = React.useSyncExternalStore(
     (cb) => devServerManager.subscribe(cb),
@@ -408,6 +410,20 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
           </div>
 
           {/* Popout */}
+          {onOpenWebsiteAudit && (
+            <Tooltip label="Website Quality Auditor (SEO, A11y, Perf, HTML)" side="bottom">
+              <button
+                type="button"
+                onClick={onOpenWebsiteAudit}
+                data-testid="btn-open-website-audit"
+                aria-label="Open Website Quality Auditor"
+                className="flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-[#cccccc] hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <Codicon name="checklist" className="text-[12px]" />
+                <span className="hidden lg:inline">Audit</span>
+              </button>
+            </Tooltip>
+          )}
           <Tooltip
             label={!activePreview?.url ? 'Preview not ready (server offline)' : 'Open in New Window'}
             side="bottom"
@@ -605,6 +621,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               }`}
             >
               <iframe
+                ref={previewIframeRef}
                 title="Static fallback preview"
                 srcDoc={staticFallbackDoc}
                 sandbox="allow-scripts"

@@ -322,6 +322,52 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
     toast.success('Multi-project workspace settings reset to defaults.');
   };
 
+  // Website Quality Auditor > Advanced (Phase 08)
+  const [waAutoAudit, setWaAutoAudit] = useState(false);
+  const [waDebounceMs, setWaDebounceMs] = useState('2000');
+  const [waMaxHistory, setWaMaxHistory] = useState('20');
+  const [waMaxFindings, setWaMaxFindings] = useState('150');
+  const [waExternalLinks, setWaExternalLinks] = useState(false);
+
+  useEffect(() => {
+    void import('../../services/audit/auditHistoryStore').then(({ loadAuditSettings }) => {
+      const cfg = loadAuditSettings();
+      setWaAutoAudit(cfg.autoAuditEnabled);
+      setWaDebounceMs(String(cfg.debounceMs));
+      setWaMaxHistory(String(cfg.maxHistoryPerProject));
+      setWaMaxFindings(String(cfg.maxFindingsPerRun));
+      setWaExternalLinks(cfg.externalLinkCheckOptIn);
+    });
+  }, []);
+
+  const handleSaveAuditSettings = async () => {
+    const { saveAuditSettings } = await import('../../services/audit/auditHistoryStore');
+    const saved = saveAuditSettings({
+      autoAuditEnabled: waAutoAudit,
+      debounceMs: Number(waDebounceMs) || 2000,
+      maxHistoryPerProject: Number(waMaxHistory) || 20,
+      maxFindingsPerRun: Number(waMaxFindings) || 150,
+      externalLinkCheckOptIn: waExternalLinks,
+    });
+    setWaAutoAudit(saved.autoAuditEnabled);
+    setWaDebounceMs(String(saved.debounceMs));
+    setWaMaxHistory(String(saved.maxHistoryPerProject));
+    setWaMaxFindings(String(saved.maxFindingsPerRun));
+    setWaExternalLinks(saved.externalLinkCheckOptIn);
+    toast.success('Website Quality Auditor settings saved.');
+  };
+
+  const handleResetAuditSettings = async () => {
+    const { resetAuditSettings } = await import('../../services/audit/auditHistoryStore');
+    const defaults = resetAuditSettings();
+    setWaAutoAudit(defaults.autoAuditEnabled);
+    setWaDebounceMs(String(defaults.debounceMs));
+    setWaMaxHistory(String(defaults.maxHistoryPerProject));
+    setWaMaxFindings(String(defaults.maxFindingsPerRun));
+    setWaExternalLinks(defaults.externalLinkCheckOptIn);
+    toast.success('Website Quality Auditor settings reset to defaults.');
+  };
+
   const refreshStorageStatus = useCallback(async () => {
     const status = await storagePersistenceService.getStoragePersistenceStatus();
     setStorageStatus(status);
@@ -1036,6 +1082,90 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             icon={<Check className="h-3.5 w-3.5" aria-hidden />}
           >
             Save Workspace Settings
+          </VscButton>
+        </div>
+      </VscCard>
+
+      {/* Website Quality Auditor > Advanced (Phase 08) */}
+      <VscCard className="p-4 bg-surface-base space-y-3" data-testid="website-auditor-settings-card">
+        <div className="flex items-center gap-2">
+          <Eye className="h-4 w-4 text-accent" aria-hidden />
+          <h2 className="text-sm font-semibold text-content-primary">
+            Website Quality Auditor (Advanced)
+          </h2>
+        </div>
+        <p className="text-xs text-content-secondary">
+          Configure local SEO, Accessibility, Performance, and HTML checks. Automatic auditing and external link verification are opt-in and off by default.
+        </p>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <VscInput
+            label="Debounce (ms, 500-10000)"
+            type="number"
+            min={500}
+            max={10000}
+            value={waDebounceMs}
+            onChange={(e) => setWaDebounceMs(e.target.value)}
+            data-testid="wa-debounce-input"
+          />
+          <VscInput
+            label="History per project (5-20)"
+            type="number"
+            min={5}
+            max={20}
+            value={waMaxHistory}
+            onChange={(e) => setWaMaxHistory(e.target.value)}
+            data-testid="wa-history-input"
+          />
+          <VscInput
+            label="Max findings (20-250)"
+            type="number"
+            min={20}
+            max={250}
+            value={waMaxFindings}
+            onChange={(e) => setWaMaxFindings(e.target.value)}
+            data-testid="wa-max-findings-input"
+          />
+        </div>
+
+        <div className="space-y-2 text-xs">
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={waAutoAudit}
+              onChange={(e) => setWaAutoAudit(e.target.checked)}
+              data-testid="wa-toggle-auto"
+            />
+            Enable automatic re-auditing after preview updates (opt-in)
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={waExternalLinks}
+              onChange={(e) => setWaExternalLinks(e.target.checked)}
+              data-testid="wa-toggle-external-links"
+            />
+            Allow opt-in external link checks (disabled by default; may contact external sites)
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <VscButton
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleResetAuditSettings()}
+            data-testid="wa-btn-reset"
+          >
+            Reset Defaults
+          </VscButton>
+          <VscButton
+            variant="primary"
+            size="sm"
+            onClick={() => void handleSaveAuditSettings()}
+            data-testid="wa-btn-save"
+            icon={<Check className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Save Auditor Settings
           </VscButton>
         </div>
       </VscCard>

@@ -13,6 +13,7 @@
 
 import type { ProjectFile, ProjectType } from '../../types/files';
 import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../consoleBridge';
+import { PREVIEW_AUDIT_PROBE_SCRIPT } from '../audit/previewAuditBridge';
 
 export const STATIC_SERVER_DEFAULT_PORT = 4173;
 
@@ -251,7 +252,7 @@ ${jsTag}
   }
 
   if (/<head\b[^>]*>/i.test(html)) {
-    return html.replace(/<head\b([^>]*)>/i, `<head$1>\n${PREVIEW_STORAGE_SHIM_SCRIPT}`);
+    return html.replace(/<head\b([^>]*)>/i, `<head$1>\n${PREVIEW_STORAGE_SHIM_SCRIPT}\n${PREVIEW_AUDIT_PROBE_SCRIPT}`);
   }
-  return `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${html}`;
+  return `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${PREVIEW_AUDIT_PROBE_SCRIPT}\n${html}`;
 };

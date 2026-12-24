@@ -94,6 +94,11 @@ const wsMod = await bundleAndImport(
 
 test.after(() => {
   try {
+    previewMod.livePreviewChannel?.dispose?.(true);
+  } catch {
+    // ignore cleanup error
+  }
+  try {
     rmSync(outdir, { recursive: true, force: true });
   } catch {
     // ignore cleanup error

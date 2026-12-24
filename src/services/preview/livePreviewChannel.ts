@@ -52,6 +52,7 @@ const STORAGE_KEY = 'gbcoder_live_preview_last_state';
 
 class LivePreviewChannel {
   private channel: BroadcastChannel | null = null;
+  private storageListener: ((event: StorageEvent) => void) | null = null;
   private listeners = new Set<(payload: LivePreviewPayload) => void>();
   private currentState: LivePreviewPayload | null = null;
 
@@ -81,7 +82,7 @@ class LivePreviewChannel {
       }
 
       // Fallback cross-tab listener using storage event
-      window.addEventListener('storage', (event) => {
+      this.storageListener = (event: StorageEvent) => {
         if (event.key === STORAGE_KEY && event.newValue) {
           try {
             const parsed = JSON.parse(event.newValue);
@@ -90,7 +91,36 @@ class LivePreviewChannel {
             // Ignored
           }
         }
-      });
+      };
+      window.addEventListener('storage', this.storageListener);
+    }
+  }
+
+  /**
+   * Releases the underlying BroadcastChannel handle and storage listener.
+   * Does not close while active subscribers remain unless `force` is true.
+   */
+  public dispose(force = false): void {
+    if (!force && this.listeners.size > 0) return;
+    if (this.channel) {
+      try {
+        this.channel.onmessage = null;
+        this.channel.close();
+      } catch {
+        // Already closed
+      }
+      this.channel = null;
+    }
+    if (this.storageListener && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      try {
+        window.removeEventListener('storage', this.storageListener);
+      } catch {
+        // Ignore non-browser test mock
+      }
+      this.storageListener = null;
+    }
+    if (force) {
+      this.listeners.clear();
     }
   }
 
