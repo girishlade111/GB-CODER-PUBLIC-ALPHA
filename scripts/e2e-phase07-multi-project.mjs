@@ -185,9 +185,8 @@ try {
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
     localStorage.clear();
-    // Disable auto-save so we can explicitly verify dirty buffer preservation across tab switches
-    localStorage.setItem('autoSaveEnabled', 'false');
-    localStorage.setItem('gb-coder-auto-save', 'false');
+    // Disable auto-save using the app's real key so dirty buffer preservation is explicitly tested.
+    localStorage.setItem('gb-coder-autosave-enabled', 'false');
   });
 
   const projA = {
@@ -278,12 +277,18 @@ try {
   assert.ok(betaAfterSwitch.includes('BETA DIRTY'), `Expected BETA DIRTY after switch back, got: ${betaAfterSwitch}`);
 
   // Verify Undo in Project B reverts ONLY Project B, NOT Project A!
-  await page.evaluate(() => {
-    window.currentEditor.trigger('e2e', 'undo', null);
+  const undoInfo = await page.evaluate(() => {
+    const ed = window.currentEditor;
+    const m = ed.getModel();
+    const canUndoBefore = m.canUndo?.();
+    const hasFocusBefore = ed.hasTextFocus?.();
+    ed.focus();
+    ed.trigger('e2e', 'undo', null);
+    return { canUndoBefore, hasFocusBefore, valAfterTrigger: m.getValue(), altVersion: m.getAlternativeVersionId?.() };
   });
   await page.waitForTimeout(150);
   const betaAfterUndo = await page.evaluate(() => window.currentEditor.getModel().getValue());
-  assert.ok(betaAfterUndo.includes('BETA ORIGINAL'), `Expected BETA ORIGINAL after undo, got: ${betaAfterUndo}`);
+  assert.ok(betaAfterUndo.includes('BETA ORIGINAL'), `Expected BETA ORIGINAL after undo, got: ${betaAfterUndo} | undoInfo=${JSON.stringify(undoInfo)}`);
 
   const alphaModelStillDirty = await page.evaluate(() => {
     const models = window.monaco.editor.getModels();
