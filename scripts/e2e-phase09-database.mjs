@@ -56,6 +56,9 @@ function startServer() {
 }
 
 async function openDatabaseSidebar(page) {
+  if (await page.getByTestId('database-panel').isVisible().catch(() => false)) {
+    return;
+  }
   // Try clicking Database activity-bar item directly
   const dbBtn = page.getByRole('button', { name: /^Database$/i }).first();
   if (await dbBtn.isVisible().catch(() => false)) {
