@@ -1,23 +1,54 @@
-import React, { useState, useMemo } from 'react';
-import { Calendar, Code, Search, Filter, Eye, Edit3, Trash2, Download, X, History, Sparkles } from 'lucide-react';
-import { useLocalStorage } from '../../hooks/useLocalStorage';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { Calendar, Code, Search, Filter, Eye, Edit3, Trash2, Download, X, History, Sparkles, AlertTriangle } from 'lucide-react';
 import { HistoryItem } from '../../types';
+import { downloadSingleFile } from '../../utils/downloadUtils';
+import {
+  CODE_HISTORY_STORAGE_KEY,
+  type CodeFile,
+  type HistoryLoadResult,
+  clampHistoryPage,
+  formatHistoryDate,
+  getHistoryDownloadFilename,
+  getHistoryMimeType,
+  getHistoryTimestamp,
+  isSupportedHistoryLanguage,
+  isValidHistoryItem,
+  parseCodeHistoryRaw,
+  removeCodeFileFromRawHistory,
+} from './codeHistoryUtils';
 
-interface CodeFile {
-  id: string;
-  title: string;
-  language: 'html' | 'css' | 'javascript';
-  code_content: string;
-  created_at: string;
-}
+export type { CodeFile };
 
 interface CodeHistoryPageProps {
   onLoadCode?: (codeFile: CodeFile) => void;
   selectionHistory?: HistoryItem[];
 }
 
+function readCodeHistoryFromStorage(): HistoryLoadResult {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return {
+        files: [],
+        invalidEntryCount: 0,
+        hasMalformedStorage: false,
+        storageWarning: null,
+      };
+    }
+    return parseCodeHistoryRaw(window.localStorage.getItem(CODE_HISTORY_STORAGE_KEY));
+  } catch {
+    return {
+      files: [],
+      invalidEntryCount: 0,
+      hasMalformedStorage: true,
+      storageWarning:
+        'Browser storage could not be read. Saved history was not modified.',
+    };
+  }
+}
+
 const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selectionHistory = [] }) => {
-  const [codeFiles, setCodeFiles] = useLocalStorage<CodeFile[]>('gb-coder-history', []);
+  const [historyState, setHistoryState] = useState<HistoryLoadResult>(() => readCodeHistoryFromStorage());
+  const [actionError, setActionError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState<'all' | 'html' | 'css' | 'javascript'>('all');
   const [sortBy, setSortBy] = useState<'date' | 'title' | 'language'>('date');
@@ -27,11 +58,47 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
   const [activeTab, setActiveTab] = useState<'saved' | 'ai'>('saved');
   const itemsPerPage = 10;
 
+  const codeFiles = historyState.files;
+
+  const safeSelectionHistory = useMemo(
+    () => (Array.isArray(selectionHistory) ? selectionHistory.filter(isValidHistoryItem) : []),
+    [selectionHistory],
+  );
+
+  // Sync with external storage changes without ever writing on read.
+  useEffect(() => {
+    const refresh = () => {
+      setHistoryState(readCodeHistoryFromStorage());
+    };
+
+    const handleCustomChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ key?: string }>).detail;
+      if (detail?.key === CODE_HISTORY_STORAGE_KEY) {
+        refresh();
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === CODE_HISTORY_STORAGE_KEY || e.key === null) {
+        refresh();
+      }
+    };
+
+    window.addEventListener('local-storage-change', handleCustomChange);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('local-storage-change', handleCustomChange);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
   // Filter and sort code files
   const filteredAndSortedFiles = useMemo(() => {
-    const filtered = codeFiles.filter(file => {
-      const matchesSearch = file.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        file.code_content.toLowerCase().includes(searchQuery.toLowerCase());
+    const normalizedQuery = searchQuery.toLowerCase();
+    const filtered = codeFiles.filter((file) => {
+      const matchesSearch =
+        file.title.toLowerCase().includes(normalizedQuery) ||
+        file.code_content.toLowerCase().includes(normalizedQuery);
       const matchesLanguage = languageFilter === 'all' || file.language === languageFilter;
       return matchesSearch && matchesLanguage;
     });
@@ -40,7 +107,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
     filtered.sort((a, b) => {
       switch (sortBy) {
         case 'date':
-          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          return getHistoryTimestamp(b.created_at) - getHistoryTimestamp(a.created_at);
         case 'title':
           return a.title.localeCompare(b.title);
         case 'language':
@@ -55,37 +122,38 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
 
   // Filter and sort AI history
   const filteredAndSortedHistory = useMemo(() => {
-    const filtered = selectionHistory.filter(item => {
-      const matchesSearch = item.operation.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.codePreview.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.result.explanation.toLowerCase().includes(searchQuery.toLowerCase());
+    const normalizedQuery = searchQuery.toLowerCase();
+    const filtered = safeSelectionHistory.filter((item) => {
+      const matchesSearch =
+        item.operation.toLowerCase().includes(normalizedQuery) ||
+        item.codePreview.toLowerCase().includes(normalizedQuery) ||
+        item.result.explanation.toLowerCase().includes(normalizedQuery);
       const matchesLanguage = languageFilter === 'all' || item.language === languageFilter;
       return matchesSearch && matchesLanguage;
     });
 
     // Sort history (always by date for now as they don't have titles)
-    filtered.sort((a, b) => b.timestamp - a.timestamp);
+    filtered.sort((a, b) => getHistoryTimestamp(b.timestamp) - getHistoryTimestamp(a.timestamp));
 
     return filtered;
-  }, [selectionHistory, searchQuery, languageFilter]);
+  }, [safeSelectionHistory, searchQuery, languageFilter]);
 
-  // Pagination
+  // Pagination (always clamped to valid bounds even immediately after deletions)
   const currentItems = activeTab === 'saved' ? filteredAndSortedFiles : filteredAndSortedHistory;
   const totalPages = Math.ceil(currentItems.length / itemsPerPage);
+  const safePage = clampHistoryPage(currentPage, currentItems.length, itemsPerPage);
   const paginatedItems = currentItems.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+    (safePage - 1) * itemsPerPage,
+    safePage * itemsPerPage,
   );
 
-  const formatDate = (dateString: string | number) => {
-    return new Date(dateString).toLocaleString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
+  useEffect(() => {
+    if (currentPage !== safePage) {
+      setCurrentPage(safePage);
+    }
+  }, [currentPage, safePage]);
+
+  const formatDate = (dateString: string | number) => formatHistoryDate(dateString);
 
   const getLanguageColor = (language: string) => {
     switch (language) {
@@ -96,22 +164,41 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
     }
   };
 
-  const handleDelete = (file: CodeFile) => {
-    if (window.confirm(`Are you sure you want to delete "${file.title}"?`)) {
-      setCodeFiles(prev => prev.filter(f => f.id !== file.id));
+  const handleDelete = useCallback((file: CodeFile) => {
+    const warningSuffix =
+      historyState.invalidEntryCount > 0
+        ? ' Invalid entries in storage will be left intact.'
+        : '';
+    if (!window.confirm(`Are you sure you want to delete "${file.title || 'Untitled snippet'}"?${warningSuffix}`)) {
+      return;
     }
-  };
+
+    try {
+      const raw = window.localStorage.getItem(CODE_HISTORY_STORAGE_KEY);
+      const result = removeCodeFileFromRawHistory(raw, file.id);
+      if (!result.ok) {
+        setActionError(result.error);
+        return;
+      }
+      window.localStorage.setItem(CODE_HISTORY_STORAGE_KEY, result.nextRaw);
+      window.dispatchEvent(new CustomEvent('local-storage-change', { detail: { key: CODE_HISTORY_STORAGE_KEY } }));
+      setHistoryState(parseCodeHistoryRaw(result.nextRaw));
+      setSelectedFile((prev) => (prev?.id === file.id ? null : prev));
+      setActionError(null);
+    } catch {
+      setActionError('Failed to update saved history in browser storage.');
+    }
+  }, [historyState.invalidEntryCount]);
 
   const downloadFile = (file: CodeFile) => {
-    const blob = new Blob([file.code_content], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${file.title}.${file.language}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    if (!isSupportedHistoryLanguage(file.language)) {
+      setActionError(`Unsupported file language for download: "${String(file.language)}".`);
+      return;
+    }
+    const filename = getHistoryDownloadFilename(file.title, file.language);
+    const mimeType = getHistoryMimeType(file.language);
+    downloadSingleFile(file.code_content, filename, mimeType);
+    setActionError(null);
   };
 
   return (
@@ -122,6 +209,38 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
           <h1 className="font-sans text-3xl font-medium text-content-on-dark mb-2">Code History</h1>
           <p className="text-content-on-dark-soft">View and manage your saved code files and AI operations</p>
         </div>
+
+        {/* Non-blocking recovery / action warnings */}
+        {historyState.storageWarning && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-6 flex items-start gap-3 rounded-lg border border-amber/40 bg-amber/10 p-4 text-sm text-content-on-dark"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber" />
+            <span>{historyState.storageWarning}</span>
+          </div>
+        )}
+
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-6 flex items-start justify-between gap-3 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-content-on-dark"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+              <span>{actionError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              aria-label="Dismiss error"
+              className="rounded p-1 text-content-on-dark-soft hover:bg-product-active hover:text-content-on-dark"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="flex gap-4 mb-6 border-b border-stroke-dark">
@@ -164,7 +283,10 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                   type="text"
                   placeholder={activeTab === 'saved' ? "Search by title or content..." : "Search operations..."}
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="w-full pl-10 pr-4 py-2 bg-product border border-stroke-dark-strong text-content-on-dark rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent"
                 />
               </div>
@@ -175,7 +297,10 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
               <Filter className="w-5 h-5 text-content-on-dark-soft" />
               <select
                 value={languageFilter}
-                onChange={(e) => setLanguageFilter(e.target.value as any)}
+                onChange={(e) => {
+                  setLanguageFilter(e.target.value as 'all' | 'html' | 'css' | 'javascript');
+                  setCurrentPage(1);
+                }}
                 className="px-3 py-2 bg-product border border-stroke-dark-strong text-content-on-dark rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent"
               >
                 <option value="all">All Languages</option>
@@ -190,7 +315,10 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
               <div>
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
+                  onChange={(e) => {
+                    setSortBy(e.target.value as 'date' | 'title' | 'language');
+                    setCurrentPage(1);
+                  }}
                   className="px-3 py-2 bg-product border border-stroke-dark-strong text-content-on-dark rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent"
                 >
                   <option value="date">Sort by Date</option>
@@ -210,7 +338,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
         </div>
 
         {/* Content List */}
-        {paginatedItems.length === 0 ? (
+        {currentItems.length === 0 ? (
           <div className="bg-product-soft rounded-lg shadow-sm border border-stroke-dark p-12 text-center">
             {activeTab === 'saved' ? (
               <Code className="w-12 h-12 text-content-on-dark-soft mx-auto mb-4" />
@@ -270,15 +398,17 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                         onClick={() => setSelectedFile(file)}
                         className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft hover:text-content-on-dark transition-colors"
                         title="View full content"
+                        aria-label="View full content"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
 
-                      {onLoadCode && (
+                      {onLoadCode && isSupportedHistoryLanguage(file.language) && (
                         <button
                           onClick={() => onLoadCode(file)}
                           className="p-2 hover:bg-accent-subtle rounded-lg text-content-on-dark-soft hover:text-accent transition-colors"
                           title="Load into editor"
+                          aria-label="Load into editor"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -288,6 +418,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                         onClick={() => downloadFile(file)}
                         className="p-2 hover:bg-success-subtle rounded-lg text-content-on-dark-soft hover:text-success transition-colors"
                         title="Download file"
+                        aria-label="Download file"
                       >
                         <Download className="w-4 h-4" />
                       </button>
@@ -296,6 +427,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                         onClick={() => handleDelete(file)}
                         className="p-2 hover:bg-danger-subtle rounded-lg text-content-on-dark-soft hover:text-red-300 transition-colors"
                         title="Delete file"
+                        aria-label="Delete file"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -361,8 +493,8 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
         {totalPages > 1 && (
           <div className="mt-8 flex items-center justify-center gap-2">
             <button
-              onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
+              disabled={safePage === 1}
               className="px-3 py-2 border border-stroke-dark-strong text-content-on-dark rounded-lg hover:bg-product-active disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Previous
@@ -372,7 +504,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
               <button
                 key={i}
                 onClick={() => setCurrentPage(i + 1)}
-                className={`px-3 py-2 border rounded-lg ${currentPage === i + 1
+                className={`px-3 py-2 border rounded-lg ${safePage === i + 1
                   ? 'bg-accent text-accent-fg border-accent'
                   : 'border-stroke-dark-strong text-content-on-dark hover:bg-product-active'
                   }`}
@@ -382,8 +514,8 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
             ))}
 
             <button
-              onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage(Math.min(totalPages, safePage + 1))}
+              disabled={safePage === totalPages}
               className="px-3 py-2 border border-stroke-dark-strong text-content-on-dark rounded-lg hover:bg-product-active disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Next
@@ -419,7 +551,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
               </div>
 
               <div className="p-6 border-t border-stroke-dark flex justify-end gap-3">
-                {onLoadCode && (
+                {onLoadCode && isSupportedHistoryLanguage(selectedFile.language) && (
                   <button
                     onClick={() => {
                       onLoadCode(selectedFile);

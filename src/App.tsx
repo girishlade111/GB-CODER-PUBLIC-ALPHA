@@ -154,6 +154,10 @@ const DisclaimerPage = lazyWithRecovery(() => import('./components/pages/Disclai
 const ContactPage = lazyWithRecovery(() => import('./components/pages/ContactPage'));
 const ExternalLibraryManager = lazyWithRecovery(() => import('./components/ExternalLibraryManager'));
 const CodeHistoryPage = lazyWithRecovery(() => import('./components/history/CodeHistoryPage'));
+import {
+  isSupportedHistoryLanguage,
+  type CodeFile as CodeHistoryFile,
+} from './components/history/codeHistoryUtils';
 const KeyboardShortcutsHelp = lazyWithRecovery(() => import('./components/KeyboardShortcutsHelp'));
 const CommandPalette = lazyWithRecovery(() => import('./components/CommandPalette'));
 
@@ -2670,6 +2674,45 @@ function App() {
 
 
 
+  const handleLoadHistoryCode = useCallback(
+    (codeFile: CodeHistoryFile) => {
+      if (!codeFile || typeof codeFile.code_content !== 'string' || !isSupportedHistoryLanguage(codeFile.language)) {
+        toast.error('This history entry uses an unsupported language or invalid content.');
+        return;
+      }
+
+      const targetPath =
+        codeFile.language === 'html'
+          ? PLAIN_HTML_PATH
+          : codeFile.language === 'css'
+            ? PLAIN_CSS_PATH
+            : PLAIN_JS_PATH;
+
+      const currentContent = getFileContent(fileProjectRef.current, targetPath);
+      if (currentContent.length > 0 && currentContent !== codeFile.code_content) {
+        const label = codeFile.title.trim() || 'Untitled snippet';
+        const confirmed = window.confirm(
+          `Replace the current ${targetPath} buffer with "${label}"? Unrelated buffers will remain unchanged.`,
+        );
+        if (!confirmed) {
+          return;
+        }
+      }
+
+      if (codeFile.language === 'html') {
+        setHtml(codeFile.code_content);
+      } else if (codeFile.language === 'css') {
+        setCss(codeFile.code_content);
+      } else {
+        setJavascript(codeFile.code_content);
+      }
+
+      setCurrentView('editor');
+      toast.success(`Loaded "${codeFile.title.trim() || 'Untitled snippet'}" into ${targetPath}`);
+    },
+    [setCss, setHtml, setJavascript],
+  );
+
   /** "Export as HTML / ZIP". */
   const runVoiceExport = useCallback(
     async (target: VoiceExportTarget) => {
@@ -3095,7 +3138,7 @@ function App() {
               </div>
             </div>
           }>
-            <CodeHistoryPage selectionHistory={[]} />
+            <CodeHistoryPage onLoadCode={handleLoadHistoryCode} selectionHistory={[]} />
           </Suspense>
         </div>
 
