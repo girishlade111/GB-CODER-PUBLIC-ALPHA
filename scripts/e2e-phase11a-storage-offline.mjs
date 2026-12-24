@@ -355,14 +355,13 @@ try {
   await page.keyboard.type('Time Machine');
   await page.waitForTimeout(200);
   await page.keyboard.press('Enter');
-  await page.waitForSelector('[data-testid="btn-restore-checkpoint"], [data-testid^="checkpoint-restore-"], button:has-text("Restore")', { timeout: 10000 });
-  await page.locator('button:has-text("Restore")').first().click();
-  await page.waitForTimeout(400);
-  const confirmBtn = page.locator('button:has-text("Confirm Restore"), button:has-text("Restore Checkpoint")').first();
-  if (await confirmBtn.isVisible().catch(() => false)) {
-    await confirmBtn.click();
-  }
-  await page.waitForTimeout(1000);
+  await page.waitForSelector('[data-testid="time-machine-modal"]', { timeout: 10000 });
+  await page.waitForSelector('[data-testid="btn-checkpoint-restore"]', { timeout: 10000 });
+  await page.getByTestId('btn-checkpoint-restore').first().click();
+  await page.waitForSelector('[data-testid="checkpoint-diff-view"]', { timeout: 10000 });
+  await page.waitForSelector('[data-testid="btn-confirm-checkpoint-restore"]', { timeout: 10000 });
+  await page.getByTestId('btn-confirm-checkpoint-restore').click();
+  await page.waitForTimeout(1200);
   const cssAfterRestore = await readSavedFileContent(page, 'p11a-a', 'style.css');
   assert.equal(cssAfterRestore, SITE_A_CSS, `Expected exact original style.css after checkpoint restore, got: ${cssAfterRestore}`);
   assert.equal(await readSavedFileContent(page, 'p11a-a', 'notes.txt'), 'UNTOUCHED_11A');
