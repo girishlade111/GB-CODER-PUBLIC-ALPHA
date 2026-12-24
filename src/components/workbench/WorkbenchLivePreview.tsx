@@ -497,7 +497,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
       </div>
 
       {/* Body */}
-      <div className="min-h-0 flex-1 overflow-hidden relative bg-[#1f1f1f] flex">
+      <div className="min-h-0 flex-1 overflow-hidden relative bg-[#1f1f1f] flex flex-col">
         <div className="min-w-0 min-h-0 flex-1 relative overflow-hidden">
         {isMultiDeviceMode && canUseMultiDevice ? (
           <Suspense

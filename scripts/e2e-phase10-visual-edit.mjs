@@ -286,7 +286,7 @@ try {
   assert.ok(cpCount >= 1, `Expected >= 1 pre-edit checkpoint for p10-ve-a, got ${cpCount}`);
   console.log(`PASS 8: Pre-edit recovery checkpoint recorded (${cpCount} checkpoint(s))`);
 
-  // 8. Switch to Project B -> verify inspection selection clears & no leak
+  // 8. Switch to Project B -> verify inspection state resets & does not leak
   await page.click('[data-testid="project-tab-add-btn"]');
   await page.waitForSelector('[data-testid="project-picker-item-p10-ve-b"]', { timeout: 10000 });
   await page.click('[data-testid="project-picker-item-p10-ve-b"]');
@@ -295,8 +295,15 @@ try {
     { timeout: 15000 },
   );
   await page.waitForTimeout(400);
+  // Inspector either stays closed (remounted per project) or shows empty prompt when re-opened
+  const stillOpen = await page.getByTestId('visual-inspector-panel').isVisible().catch(() => false);
+  if (!stillOpen) {
+    await page.click('[data-testid="btn-toggle-visual-edit"]');
+    await page.waitForSelector('[data-testid="visual-inspector-panel"]', { timeout: 10000 });
+  }
   const bPanelText = await page.getByTestId('visual-inspector-panel').innerText();
   assert.ok(bPanelText.includes('Click an element in the preview'), 'Selection must clear on project switch');
+  assert.ok(!bPanelText.includes('#cta'), 'Project A element #cta must never leak into Project B');
   console.log('PASS 9: Inspection state cleared & isolated across project switch');
 
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);

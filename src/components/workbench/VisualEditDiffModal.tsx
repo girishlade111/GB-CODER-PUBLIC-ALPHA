@@ -4,7 +4,7 @@
  * Reuses `LocalDiffEditor` and requires explicit user approval before writing.
  * Revalidates active projectId and file content hash before applying.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import type { ProjectFile } from '../../types/files';
@@ -34,11 +34,32 @@ export const VisualEditDiffModal: React.FC<VisualEditDiffModalProps> = ({
   const { isDark } = useTheme();
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const diffEditorRef = useRef<{
+    setModel: (m: null) => void;
+    getModel: () => { original?: { dispose: () => void }; modified?: { dispose: () => void } } | null;
+  } | null>(null);
+
+  const disposeDiffModels = useCallback(() => {
+    const ed = diffEditorRef.current;
+    if (!ed) return;
+    try {
+      const models = ed.getModel();
+      ed.setModel(null);
+      models?.original?.dispose();
+      models?.modified?.dispose();
+    } catch {
+      // ignore already-disposed models
+    }
+    diffEditorRef.current = null;
+  }, []);
 
   useEffect(() => {
     setError(null);
     setApplying(false);
-  }, [proposal, isOpen]);
+    return () => {
+      disposeDiffModels();
+    };
+  }, [proposal, isOpen, disposeDiffModels]);
 
   if (!isOpen || !proposal) return null;
 
@@ -125,6 +146,11 @@ export const VisualEditDiffModal: React.FC<VisualEditDiffModalProps> = ({
             modified={proposal.proposedContent}
             language={language}
             theme={isDark ? 'vs-dark' : 'light'}
+            keepCurrentOriginalModel
+            keepCurrentModifiedModel
+            onMount={(ed) => {
+              diffEditorRef.current = ed as unknown as typeof diffEditorRef.current;
+            }}
             options={{
               readOnly: true,
               renderSideBySide: compareMode !== 'inline',

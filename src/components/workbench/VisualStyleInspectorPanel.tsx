@@ -209,7 +209,7 @@ export const VisualStyleInspectorPanel: React.FC<VisualStyleInspectorPanelProps>
   return (
     <div
       data-testid="visual-inspector-panel"
-      className="flex h-full w-80 max-w-full flex-col border-l border-[var(--vscode-panel-border,#3c3c3c)] bg-[var(--vscode-sideBar-background,#252526)] text-xs text-[var(--vscode-editor-foreground,#e5e5e5)]"
+      className="flex h-[46%] max-h-[360px] min-h-[190px] w-full shrink-0 flex-col border-t border-[var(--vscode-panel-border,#3c3c3c)] bg-[var(--vscode-sideBar-background,#252526)] text-xs text-[var(--vscode-editor-foreground,#e5e5e5)]"
     >
       {/* Header */}
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--vscode-panel-border,#3c3c3c)] px-3">
