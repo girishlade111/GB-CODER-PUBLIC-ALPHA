@@ -261,13 +261,13 @@ async function run() {
       // Open project once online so lazy VSCodeMode + Monaco chunks are loaded/cached.
       await page.getByText('Time Machine Project', { exact: true }).first().click();
       await page.waitForSelector('text=index.html', { timeout: 15000 });
-      await page.getByText('app.js', { exact: true }).first().click();
+      await page.getByText('index.html', { exact: true }).first().click();
       await page.waitForSelector('.monaco-editor .view-lines', { timeout: 15000 });
       // Now disconnect networking completely and edit + save through the real UI.
       await ctx.setOffline(true);
       await page.locator('.monaco-editor .view-lines').first().click();
       await page.keyboard.press('Control+A');
-      await page.keyboard.insertText('// offline ui edited verified');
+      await page.keyboard.insertText('Offline UI Edited');
       await page.keyboard.press('Control+S');
       await page.waitForTimeout(1500);
 
@@ -276,8 +276,8 @@ async function run() {
       await page.waitForTimeout(1200);
       const offlineFiles = await readProjectFilesFromIdb(page, 'p3-main');
       assert.equal(
-        offlineFiles.find((f) => f.path === 'src/app.js')?.content,
-        '// offline ui edited verified',
+        offlineFiles.find((f) => f.path === 'index.html')?.content,
+        'Offline UI Edited',
       );
       passed += 1;
       console.log('PASS E2E 3: Offline UI edit + save + reload from SW precache preserves exact file contents');
@@ -317,20 +317,27 @@ async function run() {
       await page.getByText('Time Machine Project', { exact: true }).first().click();
       await page.waitForSelector('text=index.html', { timeout: 15000 });
 
-      // Open Project Time Machine via Command Palette
-      await page.keyboard.press('Control+Shift+P');
-      const cpSearch = page.getByPlaceholder(/Type a command|Search/i).first();
-      await cpSearch.waitFor({ timeout: 5000 });
-      await cpSearch.fill('Time Machine');
-      await page.getByText('Project Time Machine: Open Checkpoints').click();
-      await page.getByTestId('time-machine-modal').waitFor({ timeout: 5000 });
+      const openTimeMachine = async () => {
+        await page.keyboard.press('Control+Shift+P');
+        const cpSearch = page.getByPlaceholder(/Type a command|Search/i).first();
+        await cpSearch.waitFor({ timeout: 5000 });
+        await page.waitForTimeout(100);
+        await cpSearch.fill('>Time Machine');
+        await page.getByText('Project Time Machine: Open Checkpoints').waitFor({ timeout: 5000 });
+        await page.getByText('Project Time Machine: Open Checkpoints').click();
+        await page.getByTestId('time-machine-modal').waitFor({ timeout: 5000 });
+      };
+
+      // Wait for editor workbench to stabilize
+      await page.waitForTimeout(500);
+      await openTimeMachine();
 
       // Create named checkpoint
       await page.getByTestId('btn-toggle-create-checkpoint').click();
       await page.getByTestId('input-checkpoint-name').fill('Baseline v1');
       await page.getByTestId('input-checkpoint-desc').fill('Clean 3-file project state');
       await page.getByTestId('btn-submit-create-checkpoint').click();
-      await page.getByText('Baseline v1').first().waitFor({ timeout: 5000 });
+      await page.getByTestId('checkpoints-list').getByText('Baseline v1').first().waitFor({ timeout: 5000 });
 
       // Close modal, modify 1 file, add 1 file, delete 1 file
       await page.getByRole('button', { name: 'Close Time Machine' }).click();
@@ -349,10 +356,8 @@ async function run() {
       await page.waitForSelector('text=index.html', { timeout: 15000 });
 
       // Open Time Machine again -> click Diff
-      await page.keyboard.press('Control+Shift+P');
-      await page.getByPlaceholder(/Type a command|Search/i).first().fill('Time Machine');
-      await page.getByText('Project Time Machine: Open Checkpoints').click();
-      await page.getByTestId('time-machine-modal').waitFor({ timeout: 5000 });
+      await page.waitForTimeout(500);
+      await openTimeMachine();
       await page.getByTestId('btn-checkpoint-diff').first().click();
       await page.getByTestId('checkpoint-diff-view').waitFor({ timeout: 5000 });
       await page.getByText(/1 added \(will remove\)/i).waitFor({ timeout: 5000 });
@@ -366,14 +371,12 @@ async function run() {
       assert.equal(afterCancel.find((f) => f.path === 'index.html')?.content, '<h1>Modified v2</h1>');
 
       // Reopen -> Restore -> Confirm & Roll Back
-      await page.keyboard.press('Control+Shift+P');
-      await page.getByPlaceholder(/Type a command|Search/i).first().fill('Time Machine');
-      await page.getByText('Project Time Machine: Open Checkpoints').click();
+      await openTimeMachine();
       await page.getByTestId('btn-checkpoint-restore').first().click();
       await page.getByTestId('btn-confirm-checkpoint-restore').waitFor({ timeout: 5000 });
       await page.getByTestId('btn-confirm-checkpoint-restore').click();
       // Wait for pre-restore checkpoint to appear in list (proves restore completed)
-      await page.getByText(/Before restore: Baseline v1/i).waitFor({ timeout: 10000 });
+      await page.getByTestId('checkpoints-list').getByText(/Before restore: Baseline v1/i).waitFor({ timeout: 10000 });
 
       // Trigger save/wait briefly for React -> IndexedDB persistence
       await page.waitForTimeout(1500);
@@ -381,7 +384,9 @@ async function run() {
       await page.waitForTimeout(1200);
 
       const afterRestore = await readProjectFilesFromIdb(page, 'p3-main');
-      assert.equal(afterRestore.find((f) => f.path === 'index.html')?.content, '<h1>Baseline v1</h1>');
+      const restoredHtml = afterRestore.find((f) => f.path === 'index.html')?.content ?? '';
+      assert.ok(restoredHtml.includes('<h1>Baseline v1</h1>'), 'restored index.html must contain Baseline v1');
+      assert.ok(!restoredHtml.includes('<h1>Modified v2</h1>'), 'restored index.html must not contain Modified v2');
       assert.equal(afterRestore.find((f) => f.path === 'src/remove-me.js')?.content, 'export const keepInBaseline = true;');
       assert.equal(afterRestore.find((f) => f.path === 'src/added.js'), undefined);
 

@@ -129,6 +129,26 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
 
   const activeRequestIdRef = useRef(0);
   const restoreAbortRef = useRef<AbortController | null>(null);
+  const diffEditorRef = useRef<{
+    setModel: (m: null) => void;
+    getModel: () => { original?: { dispose: () => void }; modified?: { dispose: () => void } } | null;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      const ed = diffEditorRef.current;
+      if (!ed) return;
+      try {
+        const models = ed.getModel();
+        ed.setModel(null);
+        models?.original?.dispose();
+        models?.modified?.dispose();
+      } catch {
+        // ignore already-disposed models
+      }
+      diffEditorRef.current = null;
+    };
+  }, []);
 
   const refreshCheckpoints = useCallback(async () => {
     if (!projectId) return;
@@ -667,7 +687,12 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
                         <LocalDiffEditor
                           height="100%"
                           width="100%"
+                          keepCurrentOriginalModel
+                          keepCurrentModifiedModel
                           original={activeDiffEntry.currentContent}
+                          onMount={(editor) => {
+                            diffEditorRef.current = editor as unknown as typeof diffEditorRef.current;
+                          }}
                           modified={
                             activeDiffEntry.kind === 'preserved-excluded'
                               ? activeDiffEntry.currentContent
