@@ -57,12 +57,14 @@ test.after(() => {
 // Helper: extractSqlErrorLine logic check mirrors DatabaseSqlEditor.tsx
 import { readFileSync } from 'node:fs';
 const sqlEditorSrc = readFileSync('src/components/workbench/DatabaseSqlEditor.tsx', 'utf8');
+const sqlEditorUtilsSrc = readFileSync('src/services/database/sqlEditorUtils.ts', 'utf8');
 
 test('A1: DatabaseSqlEditor isolates URIs by projectId + databaseId and avoids inventing error lines', () => {
-  assert.ok(sqlEditorSrc.includes('file:///__gb_db__/${safeProj}/${safeDb}.sql'));
+  assert.ok(sqlEditorUtilsSrc.includes('file:///__gb_db__/${safeProj}/${safeDb}.sql'));
+  assert.ok(sqlEditorSrc.includes('buildDatabaseSqlModelUri'));
   assert.ok(sqlEditorSrc.includes('registerCompletionItemProvider'));
   assert.ok(sqlEditorSrc.includes('completionDisposableRef.current?.dispose()'));
-  assert.ok(sqlEditorSrc.includes('return null;'));
+  assert.ok(sqlEditorUtilsSrc.includes('return null;'));
   assert.ok(!sqlEditorSrc.includes('execute('), 'Editor must not auto-execute SQL on change');
 });
 

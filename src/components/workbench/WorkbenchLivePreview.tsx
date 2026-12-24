@@ -60,6 +60,9 @@ interface WorkbenchLivePreviewProps {
   onCancelNative?: () => void;
   onResetNative?: () => void;
   onOpenWebsiteAudit?: () => void;
+  isVisualEditActive?: boolean;
+  onToggleVisualEdit?: () => void;
+  visualEditPanel?: React.ReactNode;
 }
 
 export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
@@ -96,6 +99,9 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   onCancelNative,
   onResetNative,
   onOpenWebsiteAudit,
+  isVisualEditActive = false,
+  onToggleVisualEdit,
+  visualEditPanel,
 }) => {
   const devServerState = React.useSyncExternalStore(
     (cb) => devServerManager.subscribe(cb),
@@ -409,7 +415,26 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             </button>
           </div>
 
-          {/* Popout */}
+          {/* Visual Source Editing & Audit */}
+          {onToggleVisualEdit && (
+            <Tooltip label="Visual Source Editing (Inspect & Style)" side="bottom">
+              <button
+                type="button"
+                onClick={onToggleVisualEdit}
+                data-testid="btn-toggle-visual-edit"
+                aria-label="Toggle Visual Source Editing"
+                aria-pressed={isVisualEditActive}
+                className={`flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium transition-colors ${
+                  isVisualEditActive
+                    ? 'bg-[#0078d4] text-white'
+                    : 'text-[#cccccc] hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Codicon name="inspect" className="text-[12px]" />
+                <span className="hidden lg:inline">Inspect</span>
+              </button>
+            </Tooltip>
+          )}
           {onOpenWebsiteAudit && (
             <Tooltip label="Website Quality Auditor (SEO, A11y, Perf, HTML)" side="bottom">
               <button
@@ -472,7 +497,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
       </div>
 
       {/* Body */}
-      <div className="min-h-0 flex-1 overflow-hidden relative bg-[#1f1f1f]">
+      <div className="min-h-0 flex-1 overflow-hidden relative bg-[#1f1f1f] flex">
+        <div className="min-w-0 min-h-0 flex-1 relative overflow-hidden">
         {isMultiDeviceMode && canUseMultiDevice ? (
           <Suspense
             fallback={
@@ -648,6 +674,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             }}
           />
         )}
+        </div>
+        {visualEditPanel}
       </div>
     </div>
   );

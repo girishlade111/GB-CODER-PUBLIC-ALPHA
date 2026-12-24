@@ -14,6 +14,9 @@
 import type { ProjectFile, ProjectType } from '../../types/files';
 import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../consoleBridge';
 import { PREVIEW_AUDIT_PROBE_SCRIPT } from '../audit/previewAuditBridge';
+import { PREVIEW_VISUAL_EDIT_PROBE_SCRIPT } from '../visualEdit/visualEditBridge';
+import { instrumentHtmlForVisualEdit } from '../visualEdit/sourceMapper';
+import type { VisualEditSourceMap } from '../visualEdit/visualEditTypes';
 
 export const STATIC_SERVER_DEFAULT_PORT = 4173;
 
@@ -164,11 +167,12 @@ const normalizeAssetPath = (rawRef: string): string =>
  * Builds a sandboxed `srcDoc` representation of a static multi-file project
  * (used only when WebContainer is unavailable in the browser).
  */
-export const buildStaticFallbackSrcDoc = (
+export const buildInstrumentedStaticFallbackSrcDoc = (
   files: ProjectFile[],
+  projectId: string,
   entryHtmlPath = 'index.html',
-): string | null => {
-  if (!files || files.length === 0) return null;
+): { srcDoc: string | null; sourceMap: VisualEditSourceMap | null } => {
+  if (!files || files.length === 0) return { srcDoc: null, sourceMap: null };
 
   const byPath = new Map<string, ProjectFile>();
   for (const file of files) {
@@ -182,23 +186,35 @@ export const buildStaticFallbackSrcDoc = (
   const cssFiles = files.filter((f) => /\.css$/i.test(f.path));
   const jsFiles = files.filter((f) => /\.(m?js)$/i.test(f.path));
 
-  let html = entryFile?.content ?? '';
-  const trimmed = html.trim();
-
   if (!entryFile) {
     const inlineCss = cssFiles.map((f) => f.content).join('\n');
     const inlineJs = jsFiles.map((f) => f.content).join('\n');
-    return `<!DOCTYPE html>
+    const srcDoc = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+${PREVIEW_STORAGE_SHIM_SCRIPT}
+${PREVIEW_AUDIT_PROBE_SCRIPT}
+${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
 <style>${inlineCss}</style>
 </head>
 <body>
 <script>${inlineJs.replace(/<\/script/gi, '<\\/script')}</script>
 </body>
 </html>`;
+    return { srcDoc, sourceMap: null };
   }
+
+  const instrumented = instrumentHtmlForVisualEdit({
+    projectId,
+    entryHtmlPath: entryFile.path,
+    html: entryFile.content ?? '',
+    cssFiles,
+  });
+
+  let html = instrumented.instrumentedHtml;
+  const trimmed = html.trim();
 
   // Inline local <link rel="stylesheet" href="..."> references
   html = html.replace(
@@ -226,7 +242,6 @@ export const buildStaticFallbackSrcDoc = (
     },
   );
 
-  // If legacy HTML fragment omitted <link>/<script> for style.css/script.js, attach them safely
   const hasHtmlShell = /^<!doctype\b/i.test(trimmed) || /<html\b/i.test(trimmed);
   const styleFile = byPath.get('style.css');
   const scriptFile = byPath.get('script.js');
@@ -236,23 +251,42 @@ export const buildStaticFallbackSrcDoc = (
     const jsTag = scriptFile?.content.trim()
       ? `<script>\n${scriptFile.content.replace(/<\/script/gi, '<\\/script')}\n</script>`
       : '';
-    return `<!DOCTYPE html>
+    return {
+      srcDoc: `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 ${PREVIEW_STORAGE_SHIM_SCRIPT}
+${PREVIEW_AUDIT_PROBE_SCRIPT}
+${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
 ${cssTag}
 </head>
 <body>
 ${html}
 ${jsTag}
 </body>
-</html>`;
+</html>`,
+      sourceMap: instrumented.sourceMap,
+    };
   }
 
+  const probes = `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${PREVIEW_AUDIT_PROBE_SCRIPT}\n${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}`;
   if (/<head\b[^>]*>/i.test(html)) {
-    return html.replace(/<head\b([^>]*)>/i, `<head$1>\n${PREVIEW_STORAGE_SHIM_SCRIPT}\n${PREVIEW_AUDIT_PROBE_SCRIPT}`);
+    return {
+      srcDoc: html.replace(/<head\b([^>]*)>/i, `<head$1>\n${probes}`),
+      sourceMap: instrumented.sourceMap,
+    };
   }
-  return `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${PREVIEW_AUDIT_PROBE_SCRIPT}\n${html}`;
+  return {
+    srcDoc: `${probes}\n${html}`,
+    sourceMap: instrumented.sourceMap,
+  };
+};
+
+export const buildStaticFallbackSrcDoc = (
+  files: ProjectFile[],
+  entryHtmlPath = 'index.html',
+): string | null => {
+  return buildInstrumentedStaticFallbackSrcDoc(files, 'static-preview', entryHtmlPath).srcDoc;
 };

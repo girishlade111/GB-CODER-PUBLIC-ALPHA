@@ -21,6 +21,7 @@ export type CheckpointTrigger =
   | 'auto:destructive'
   | 'auto:multi-file-edit'
   | 'auto:ai-edit'
+  | 'auto:visual-edit'
   | 'legacy-snapshot';
 
 export type CheckpointEncoding = 'utf-8' | 'base64';

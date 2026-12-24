@@ -82,10 +82,21 @@ import type { NativeExecutionRequest } from '../../services/nativeRuntime/types'
 import { livePreviewChannel } from '../../services/preview/livePreviewChannel';
 import { previewReloadService } from '../../services/preview/previewReloadService';
 import {
-  buildStaticFallbackSrcDoc,
+  buildInstrumentedStaticFallbackSrcDoc,
   getStaticServerCommand,
   isStaticPreviewable,
 } from '../../services/webcontainer/staticServerAdapter';
+import {
+  computeContentHash,
+  loadVisualEditSettings,
+  sanitizeStagedStyleMap,
+  validateVisualEditMessage,
+  VISUAL_EDIT_CHANNEL,
+  VISUAL_EDIT_VERSION,
+  type SelectedElementInfo,
+  type VisualCssProperty,
+  type VisualSourcePatchProposal,
+} from '../../services/visualEdit';
 import { codeAssistService } from '../../services/ai/codeAssistService';
 import { Snapshot } from '../../services/snapshotService';
 import { editorConflictService, type ExternalFileConflict } from '../../services/editor/editorConflictService';
@@ -98,6 +109,12 @@ const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
   () => import('../workbench/WebsiteQualityAuditorModal'),
+);
+const VisualStyleInspectorPanel = React.lazy(
+  () => import('../workbench/VisualStyleInspectorPanel'),
+);
+const VisualEditDiffModal = React.lazy(
+  () => import('../workbench/VisualEditDiffModal'),
 );
 import type { CrossProjectSearchTarget } from '../../services/search/workspaceSearchService';
 import type { CrossProjectCopyResult } from '../../services/workspace/crossProjectFileCopyService';
@@ -337,6 +354,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const [isSyntaxRewriteOpen, setIsSyntaxRewriteOpen] = useState(false);
   const [isWebsiteAuditOpen, setIsWebsiteAuditOpen] = useState(false);
+  const [isVisualEditOpen, setIsVisualEditOpen] = useState(false);
+  const [visualEditSessionId, setVisualEditSessionId] = useState(
+    () => `ve-sess-${Date.now().toString(36)}`,
+  );
+  const [selectedVisualElement, setSelectedVisualElement] = useState<SelectedElementInfo | null>(null);
+  const [stagedVisualStyles, setStagedVisualStyles] = useState<Partial<Record<VisualCssProperty, string>>>({});
+  const [pendingVisualProposal, setPendingVisualProposal] = useState<VisualSourcePatchProposal | null>(null);
   const [copySourcePath, setCopySourcePath] = useState<string | null>(null);
   const [timelineOverridePath, setTimelineOverridePath] = useState<string | null>(null);
   const [timelineDiffState, setTimelineDiffState] = useState<{
@@ -621,6 +645,80 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   // Single-file restore from File Timeline (#148): updates ONLY the target file,
   // persists through projectDatabase, verifies readback, syncs WebContainer,
   // and preserves every unrelated file, dirty buffer, and open tab.
+  const handleApplyVisualPatch = useCallback(
+    async (proposal: VisualSourcePatchProposal): Promise<{ ok: boolean; error?: string }> => {
+      if (proposal.projectId !== effectiveProjectId) {
+        return { ok: false, error: 'Active project changed since this patch was generated.' };
+      }
+      const currentList = projectFilesMirrorRef.current;
+      const target = currentList.find((f) => f.path === proposal.filePath);
+      if (!target) {
+        return { ok: false, error: `File "${proposal.filePath}" no longer exists.` };
+      }
+      if (computeContentHash(target.content) !== proposal.expectedFileHash) {
+        return { ok: false, error: 'Target file changed since diff was generated. Refresh preview and re-inspect.' };
+      }
+
+      // Mandatory recoverable pre-edit checkpoint before writing source.
+      try {
+        const { checkpointStore } = await import('../../services/checkpoints/checkpointStore');
+        await checkpointStore.createCheckpoint({
+          projectId: effectiveProjectId,
+          name: `Before visual edit (${proposal.filePath})`,
+          trigger: 'auto:visual-edit',
+          skipIfUnchanged: false,
+          files: currentList.map((f) => ({
+            path: f.path,
+            content: f.content,
+            language: f.language,
+          })),
+        });
+      } catch (err) {
+        return {
+          ok: false,
+          error: `Pre-edit checkpoint failed; write blocked for safety. ${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
+
+      // Persist ONLY the target file against current IndexedDB state so unrelated dirty buffers stay untouched.
+      if (effectiveProjectId && effectiveProjectId !== 'default-project') {
+        const persistedBefore = await readProjectFiles(effectiveProjectId);
+        const existedInDb = persistedBefore.some((f) => f.path === proposal.filePath);
+        const updatedFile: ProjectFile = {
+          ...target,
+          content: proposal.proposedContent,
+        };
+        const nextDbFiles = existedInDb
+          ? persistedBefore.map((f) => (f.path === proposal.filePath ? updatedFile : f))
+          : [...persistedBefore, updatedFile];
+        const saveRes = await saveProjectFiles(effectiveProjectId, nextDbFiles);
+        if (!saveRes.persisted) {
+          return { ok: false, error: 'Failed to persist visual edit to IndexedDB.' };
+        }
+        const verified = await readProjectFiles(effectiveProjectId);
+        const matched = verified.find((f) => f.path === proposal.filePath);
+        if (!matched || matched.content !== proposal.proposedContent) {
+          return { ok: false, error: 'Persisted file readback mismatch after visual edit.' };
+        }
+      }
+
+      onChangeFile(proposal.filePath, proposal.proposedContent);
+      void webcontainerService.syncFile(proposal.filePath, proposal.proposedContent);
+      if (dirtyPathsMirrorRef.current.has(proposal.filePath)) {
+        const nextDirty = new Set(dirtyPathsMirrorRef.current);
+        nextDirty.delete(proposal.filePath);
+        dirtyPathsMirrorRef.current = nextDirty;
+        setDirtyPaths(nextDirty);
+      }
+      setStagedVisualStyles({});
+      setSelectedVisualElement(null);
+      setPendingVisualProposal(null);
+      toast.success(`Applied visual edit to ${proposal.filePath} (checkpoint saved).`);
+      return { ok: true };
+    },
+    [effectiveProjectId, onChangeFile],
+  );
+
   const handleApplySingleFileRestore = useCallback(
     async (
       restoredFile: ProjectFile,
@@ -2479,26 +2577,31 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     webcontainer.serverPort,
   ]);
 
-  const staticFallbackDoc = useMemo(() => {
-    if (detectedNativeRuntime) return null;
-    if (currentTrustPolicy.requiresConsent || !currentTrustPolicy.canAutoStart) return null;
-    if (activePreview?.url) return null;
+  const staticPreviewBundle = useMemo(() => {
+    if (detectedNativeRuntime) return { srcDoc: null, sourceMap: null };
+    if (currentTrustPolicy.requiresConsent || !currentTrustPolicy.canAutoStart) {
+      return { srcDoc: null, sourceMap: null };
+    }
+    if (activePreview?.url) return { srcDoc: null, sourceMap: null };
     if (webcontainer.runtimeError?.recoverable === false && webcontainer.runtimeError?.phase !== 'boot') {
-      return null;
+      return { srcDoc: null, sourceMap: null };
     }
     if (webcontainerService.hasNpmManifest(project.files, project.dependencies, project.projectType)) {
-      return null;
+      return { srcDoc: null, sourceMap: null };
     }
-    if (!isStaticPreviewable(project.files, project.projectType)) return null;
+    if (!isStaticPreviewable(project.files, project.projectType)) {
+      return { srcDoc: null, sourceMap: null };
+    }
     if (
       webcontainerService.isSupported() &&
       webcontainer.startupStage !== 'error' &&
       webcontainer.startupStage !== 'idle'
     ) {
-      return null;
+      return { srcDoc: null, sourceMap: null };
     }
-    return buildStaticFallbackSrcDoc(project.files);
+    return buildInstrumentedStaticFallbackSrcDoc(project.files, effectiveProjectId || 'default-project');
   }, [
+    effectiveProjectId,
     currentTrustPolicy.requiresConsent,
     currentTrustPolicy.canAutoStart,
     activePreview?.url,
@@ -2510,6 +2613,106 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     webcontainer.runtimeError?.phase,
     detectedNativeRuntime,
   ]);
+  const staticFallbackDoc = staticPreviewBundle.srcDoc;
+  const visualEditSourceMap = staticPreviewBundle.sourceMap;
+
+  // Clear visual edit session whenever active project switches or preview becomes cross-origin.
+  useEffect(() => {
+    setSelectedVisualElement(null);
+    setStagedVisualStyles({});
+    setPendingVisualProposal(null);
+    setVisualEditSessionId(`ve-sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`);
+  }, [effectiveProjectId]);
+
+  useEffect(() => {
+    if (!isVisualEditOpen || activePreview?.url || !staticFallbackDoc || !visualEditSourceMap) {
+      const win = previewIframeRef.current?.contentWindow;
+      if (win) {
+        try {
+          win.postMessage(
+            { channel: VISUAL_EDIT_CHANNEL, version: VISUAL_EDIT_VERSION, type: 'inspect-disable' },
+            '*',
+          );
+        } catch {
+          // ignore cross-origin or detached iframe
+        }
+      }
+      return;
+    }
+
+    const expectedWin = previewIframeRef.current?.contentWindow ?? null;
+    const settings = loadVisualEditSettings();
+    const enableProbe = () => {
+      const w = previewIframeRef.current?.contentWindow;
+      if (!w) return;
+      try {
+        w.postMessage(
+          {
+            channel: VISUAL_EDIT_CHANNEL,
+            version: VISUAL_EDIT_VERSION,
+            type: 'inspect-enable',
+            projectId: effectiveProjectId,
+            sessionId: visualEditSessionId,
+            revision: visualEditSourceMap.revision,
+            highlightColor: settings.highlightColor,
+          },
+          '*',
+        );
+      } catch {
+        // ignore detached iframe
+      }
+    };
+
+    enableProbe();
+    const retryTimer = window.setTimeout(enableProbe, 350);
+
+    const onMsg = (ev: MessageEvent) => {
+      const currentWin = previewIframeRef.current?.contentWindow ?? expectedWin;
+      const check = validateVisualEditMessage(
+        { source: ev.source, origin: ev.origin, data: ev.data },
+        {
+          expectedSource: currentWin,
+          expectedOrigin: 'null',
+          expectedProjectId: effectiveProjectId,
+          expectedSessionId: visualEditSessionId,
+          expectedRevision: visualEditSourceMap.revision,
+        },
+      );
+      if (!check.ok) return;
+      if (check.message.type === 'inspect-exited') {
+        setIsVisualEditOpen(false);
+        return;
+      }
+      setSelectedVisualElement({
+        projectId: check.message.projectId,
+        sessionId: check.message.sessionId,
+        revision: check.message.revision,
+        ...check.message.element,
+      });
+      setStagedVisualStyles({});
+    };
+
+    window.addEventListener('message', onMsg);
+    return () => {
+      window.clearTimeout(retryTimer);
+      window.removeEventListener('message', onMsg);
+      const w = previewIframeRef.current?.contentWindow;
+      if (w) {
+        try {
+          w.postMessage(
+            { channel: VISUAL_EDIT_CHANNEL, version: VISUAL_EDIT_VERSION, type: 'revert-staged' },
+            '*',
+          );
+          w.postMessage(
+            { channel: VISUAL_EDIT_CHANNEL, version: VISUAL_EDIT_VERSION, type: 'inspect-disable' },
+            '*',
+          );
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [isVisualEditOpen, activePreview?.url, staticFallbackDoc, visualEditSourceMap, effectiveProjectId, visualEditSessionId]);
 
   useEffect(() => {
     if (activePreview?.url) {
@@ -3475,6 +3678,77 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onMaximizeWidth={handleTogglePreviewWidth}
               onFullscreen={() => setIsPreviewFullscreen(true)}
               onOpenWebsiteAudit={() => setIsWebsiteAuditOpen(true)}
+              isVisualEditActive={isVisualEditOpen}
+              onToggleVisualEdit={() => setIsVisualEditOpen((v) => !v)}
+              visualEditPanel={
+                isVisualEditOpen ? (
+                  <Suspense fallback={null}>
+                    <VisualStyleInspectorPanel
+                      projectId={effectiveProjectId}
+                      sourceMap={visualEditSourceMap}
+                      files={project.files}
+                      selectedElement={selectedVisualElement}
+                      stagedStyles={stagedVisualStyles}
+                      settings={loadVisualEditSettings()}
+                      isCrossOriginUnsupported={Boolean(activePreview?.url) || !staticFallbackDoc}
+                      onSelectAncestorMarker={(markerId) => {
+                        previewIframeRef.current?.contentWindow?.postMessage(
+                          {
+                            channel: VISUAL_EDIT_CHANNEL,
+                            version: VISUAL_EDIT_VERSION,
+                            type: 'select-marker',
+                            projectId: effectiveProjectId,
+                            sessionId: visualEditSessionId,
+                            markerId,
+                          },
+                          '*',
+                        );
+                      }}
+                      onStageStyle={(prop, value) => {
+                        const next = { ...stagedVisualStyles, [prop]: value };
+                        setStagedVisualStyles(next);
+                        const settings = loadVisualEditSettings();
+                        if (settings.liveStagedPreview && selectedVisualElement) {
+                          const safeMap = sanitizeStagedStyleMap({ [prop]: value });
+                          previewIframeRef.current?.contentWindow?.postMessage(
+                            {
+                              channel: VISUAL_EDIT_CHANNEL,
+                              version: VISUAL_EDIT_VERSION,
+                              type: 'stage-styles',
+                              projectId: effectiveProjectId,
+                              sessionId: visualEditSessionId,
+                              markerId: selectedVisualElement.markerId,
+                              styles: safeMap,
+                            },
+                            '*',
+                          );
+                        }
+                      }}
+                      onRevertStaged={() => {
+                        setStagedVisualStyles({});
+                        previewIframeRef.current?.contentWindow?.postMessage(
+                          {
+                            channel: VISUAL_EDIT_CHANNEL,
+                            version: VISUAL_EDIT_VERSION,
+                            type: 'revert-staged',
+                          },
+                          '*',
+                        );
+                      }}
+                      onReviewDiff={(proposal) => setPendingVisualProposal(proposal)}
+                      onClearSelection={() => {
+                        setSelectedVisualElement(null);
+                        setStagedVisualStyles({});
+                      }}
+                      onExit={() => {
+                        setIsVisualEditOpen(false);
+                        setSelectedVisualElement(null);
+                        setStagedVisualStyles({});
+                      }}
+                    />
+                  </Suspense>
+                ) : null
+              }
               trustRequired={currentTrustPolicy.requiresConsent}
               trustReason={currentTrustPolicy.reason}
               onReviewTrust={() => setIsTrustDialogOpen(true)}
@@ -4057,6 +4331,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           />
         </Suspense>
       )}
+      {pendingVisualProposal && (
+        <Suspense fallback={null}>
+          <VisualEditDiffModal
+            isOpen={Boolean(pendingVisualProposal)}
+            proposal={pendingVisualProposal}
+            currentFiles={project.files}
+            activeProjectId={effectiveProjectId}
+            compareMode={loadVisualEditSettings().diffCompareMode}
+            onClose={() => setPendingVisualProposal(null)}
+            onApply={handleApplyVisualPatch}
+          />
+        </Suspense>
+      )}
       {isWebsiteAuditOpen && (
         <Suspense fallback={null}>
           <WebsiteQualityAuditorModal
@@ -4203,6 +4490,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Columns className="w-4 h-4 text-emerald-400" />,
             perform: () => {
               window.dispatchEvent(new CustomEvent('gb-coder:toggle-multi-preview'));
+            },
+          },
+          {
+            id: 'workbench.action.toggleVisualSourceEdit',
+            title: 'Visual Source Editing: Inspect Preview Element',
+            section: 'Tools',
+            icon: <Search className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              setIsVisualEditOpen((v) => !v);
             },
           },
           {

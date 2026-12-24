@@ -328,6 +328,47 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
   const [waMaxHistory, setWaMaxHistory] = useState('20');
   const [waMaxFindings, setWaMaxFindings] = useState('150');
 
+  // Visual Source Editing > Advanced (Phase 10)
+  const [veHighlight, setVeHighlight] = useState<'#0078d4' | '#10b981' | '#f59e0b'>('#0078d4');
+  const [veReadOnly, setVeReadOnly] = useState(false);
+  const [veLiveStaged, setVeLiveStaged] = useState(true);
+  const [veShowDiag, setVeShowDiag] = useState(true);
+
+  useEffect(() => {
+    void import('../../services/visualEdit/visualEditSettings').then(({ loadVisualEditSettings }) => {
+      const cfg = loadVisualEditSettings();
+      setVeHighlight(cfg.highlightColor);
+      setVeReadOnly(cfg.readOnlyMode);
+      setVeLiveStaged(cfg.liveStagedPreview);
+      setVeShowDiag(cfg.showMappingDiagnostics);
+    });
+  }, []);
+
+  const handleSaveVisualEditSettings = async () => {
+    const { saveVisualEditSettings } = await import('../../services/visualEdit/visualEditSettings');
+    const saved = saveVisualEditSettings({
+      highlightColor: veHighlight,
+      readOnlyMode: veReadOnly,
+      liveStagedPreview: veLiveStaged,
+      showMappingDiagnostics: veShowDiag,
+    });
+    setVeHighlight(saved.highlightColor);
+    setVeReadOnly(saved.readOnlyMode);
+    setVeLiveStaged(saved.liveStagedPreview);
+    setVeShowDiag(saved.showMappingDiagnostics);
+    toast.success('Visual Source Editing settings saved.');
+  };
+
+  const handleResetVisualEditSettings = async () => {
+    const { resetVisualEditSettings } = await import('../../services/visualEdit/visualEditSettings');
+    const defaults = resetVisualEditSettings();
+    setVeHighlight(defaults.highlightColor);
+    setVeReadOnly(defaults.readOnlyMode);
+    setVeLiveStaged(defaults.liveStagedPreview);
+    setVeShowDiag(defaults.showMappingDiagnostics);
+    toast.success('Visual Source Editing settings reset to defaults.');
+  };
+
   useEffect(() => {
     void import('../../services/audit/auditHistoryStore').then(({ loadAuditSettings }) => {
       const cfg = loadAuditSettings();
@@ -1167,6 +1208,89 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             icon={<Check className="h-3.5 w-3.5" aria-hidden />}
           >
             Save Auditor Settings
+          </VscButton>
+        </div>
+      </VscCard>
+
+      {/* Visual Source Editing > Advanced (Phase 10) */}
+      <VscCard className="p-4 bg-surface-base space-y-3" data-testid="visual-edit-settings-card">
+        <div className="flex items-center gap-2">
+          <Eye className="h-4 w-4 text-accent" aria-hidden />
+          <h2 className="text-sm font-semibold text-content-primary">
+            Visual Source Editing (Advanced)
+          </h2>
+        </div>
+        <p className="text-xs text-content-secondary">
+          Configure element highlight appearance and staged preview behavior. Diff approval, project isolation, and pre-edit checkpoints remain mandatory.
+        </p>
+
+        <div className="space-y-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="text-content-secondary">Highlight color:</span>
+            {([
+              ['#0078d4', 'Blue'],
+              ['#10b981', 'Green'],
+              ['#f59e0b', 'Amber'],
+            ] as const).map(([hex, label]) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => setVeHighlight(hex)}
+                data-testid={`ve-color-${label.toLowerCase()}`}
+                className={`rounded border px-2 py-0.5 text-[11px] ${
+                  veHighlight === hex ? 'border-accent font-semibold text-content-primary' : 'border-border text-content-secondary'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={veReadOnly}
+              onChange={(e) => setVeReadOnly(e.target.checked)}
+              data-testid="ve-toggle-readonly"
+            />
+            Read-only inspection mode (disable style editing controls)
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={veLiveStaged}
+              onChange={(e) => setVeLiveStaged(e.target.checked)}
+              data-testid="ve-toggle-staged"
+            />
+            Enable temporary live staged preview before diff approval
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={veShowDiag}
+              onChange={(e) => setVeShowDiag(e.target.checked)}
+              data-testid="ve-toggle-diagnostics"
+            />
+            Show source-mapping confidence diagnostics
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <VscButton
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleResetVisualEditSettings()}
+            data-testid="ve-btn-reset"
+          >
+            Reset Defaults
+          </VscButton>
+          <VscButton
+            variant="primary"
+            size="sm"
+            onClick={() => void handleSaveVisualEditSettings()}
+            data-testid="ve-btn-save"
+            icon={<Check className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Save Inspector Settings
           </VscButton>
         </div>
       </VscCard>
