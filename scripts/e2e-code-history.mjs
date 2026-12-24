@@ -29,16 +29,20 @@ async function openHistoryView(page) {
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1000);
   await page.evaluate(() => {
-    window.dispatchEvent(new CustomEvent('voice-command', { detail: { action: 'open-modal', modal: 'history' } }));
+    window.dispatchEvent(
+      new CustomEvent('voice-command', {
+        detail: { action: 'open_modal', param: 'history', transcript: 'open history' },
+      }),
+    );
   });
   await page.getByRole('heading', { name: 'Code History' }).waitFor({ timeout: 15000 });
 }
 
 async function run() {
   const viteProc = spawn(
-    process.platform === 'win32' ? 'npx.cmd' : 'npx',
-    ['vite', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
-    { stdio: 'pipe', shell: process.platform === 'win32' },
+    process.execPath,
+    ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
+    { stdio: 'pipe' },
   );
 
   let browser;
@@ -189,11 +193,11 @@ async function run() {
       await openHistoryView(page);
 
       // Verify Load into editor buttons exist on cards
-      const loadBtns = page.getByRole('button', { name: 'Load into editor' });
+      const loadBtns = page.getByRole('button', { name: 'Load into editor', exact: true });
       assert.equal(await loadBtns.count(), 4);
 
       // Download checks (#145)
-      const downloadBtns = page.getByRole('button', { name: 'Download file' });
+      const downloadBtns = page.getByRole('button', { name: 'Download file', exact: true });
       const expectedDownloads = [
         ['debounce.js', 'const x = 42;\n'],
         ['debounce.js', 'const y = 99;\n'],
@@ -211,15 +215,16 @@ async function run() {
       }
 
       // Load into Editor from modal (cancel first -> stays in history) (#144)
-      await page.getByRole('button', { name: 'View full content' }).first().click();
-      await page.getByRole('button', { name: 'Load into Editor' }).waitFor();
+      await page.getByRole('button', { name: 'View full content', exact: true }).first().click();
+      const modalLoadBtn = page.getByRole('button', { name: 'Load into Editor', exact: true });
+      await modalLoadBtn.waitFor();
       let sawCancelDialog = false;
       page.once('dialog', async (d) => {
         sawCancelDialog = true;
         assert.match(d.message(), /Replace the current script\.js buffer/i);
         await d.dismiss();
       });
-      await page.getByRole('button', { name: 'Load into Editor' }).click();
+      await modalLoadBtn.click();
       await page.waitForTimeout(200);
       // Still on history page when replace was cancelled
       if (sawCancelDialog) {
@@ -231,7 +236,7 @@ async function run() {
           assert.match(d.message(), /Replace the current script\.js buffer/i);
           await d.accept();
         });
-        await page.getByRole('button', { name: 'Load into editor' }).first().click();
+        await loadBtns.first().click();
         await page.getByRole('heading', { name: 'Code History' }).waitFor({ state: 'hidden', timeout: 5000 });
         assert.equal(sawConfirmDialog, true);
       } else {
