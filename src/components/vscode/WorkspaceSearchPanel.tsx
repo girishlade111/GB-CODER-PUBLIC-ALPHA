@@ -6,20 +6,26 @@ import { ProjectFile } from '../../types/files';
 import {
   SearchOptions,
   searchWorkspaceFiles,
+  searchAcrossOpenProjects,
   safeReplaceSingleMatch,
   safeReplaceInFile,
   getRecentSearches,
   saveRecentSearch,
   clearRecentSearches,
   SearchMatch,
+  type CrossProjectSearchTarget,
+  type CrossProjectSearchGroup,
 } from '../../services/search/workspaceSearchService';
 import Tooltip from '../ui/Tooltip';
+import { VscSelect } from '../ui/vscPrimitives';
 
 interface WorkspaceSearchPanelProps {
   files: ProjectFile[];
   activePath: string | null;
   projectId?: string | null;
+  openSearchTargets?: CrossProjectSearchTarget[];
   onNavigateToLocation: (path: string, line?: number, column?: number) => void;
+  onNavigateToProjectLocation?: (projectId: string, path: string, line?: number, column?: number) => void;
   onChangeFile: (path: string, content: string) => void;
 }
 
@@ -63,10 +69,13 @@ export const WorkspaceSearchPanel: React.FC<WorkspaceSearchPanelProps> = ({
   files,
   activePath,
   projectId,
+  openSearchTargets = [],
   onNavigateToLocation,
+  onNavigateToProjectLocation,
   onChangeFile,
 }) => {
   const [query, setQuery] = useState('');
+  const [searchScope, setSearchScope] = useState<string>('active');
   const [replaceQuery, setReplaceQuery] = useState('');
   const [showReplace, setShowReplace] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -84,13 +93,17 @@ export const WorkspaceSearchPanel: React.FC<WorkspaceSearchPanelProps> = ({
     setRecentSearches(getRecentSearches());
   }, []);
 
-  // Clear query and search state when project changes
+  // Clear query and search state when project changes (preserve scope if cross-project)
   useEffect(() => {
-    setQuery('');
-    setReplaceQuery('');
-    setCollapsedFiles({});
+    if (searchScope === 'active') {
+      setQuery('');
+      setReplaceQuery('');
+      setCollapsedFiles({});
+    }
     setRecentSearches(getRecentSearches());
-  }, [projectId]);
+  }, [projectId, searchScope]);
+
+  const isCrossProjectScope = searchScope !== 'active' && openSearchTargets.length > 0;
 
   // Options memo
   const options: SearchOptions = useMemo(
@@ -103,13 +116,47 @@ export const WorkspaceSearchPanel: React.FC<WorkspaceSearchPanelProps> = ({
     [caseSensitive, wholeWord, useRegex],
   );
 
-  // Search calculation
+  // Active-project search calculation
   const { results, totalMatches, error } = useMemo(() => {
-    if (!query) {
+    if (!query || isCrossProjectScope) {
       return { results: [], totalMatches: 0, error: null };
     }
     return searchWorkspaceFiles(files, query, options);
-  }, [files, query, options]);
+  }, [files, query, options, isCrossProjectScope]);
+
+  // Explicit cross-project read-only search with AbortController stale-result rejection.
+  const [crossProjectGroups, setCrossProjectGroups] = useState<CrossProjectSearchGroup[]>([]);
+  const [crossTotalMatches, setCrossTotalMatches] = useState(0);
+  const [crossError, setCrossError] = useState<string | null>(null);
+  const [isCrossSearching, setIsCrossSearching] = useState(false);
+
+  useEffect(() => {
+    if (!isCrossProjectScope || !query.trim()) {
+      setCrossProjectGroups([]);
+      setCrossTotalMatches(0);
+      setCrossError(null);
+      setIsCrossSearching(false);
+      return;
+    }
+    const controller = new AbortController();
+    setIsCrossSearching(true);
+    const timer = window.setTimeout(() => {
+      const selectedTargets =
+        searchScope === 'all-open'
+          ? openSearchTargets
+          : openSearchTargets.filter((t) => t.projectId === searchScope);
+      const res = searchAcrossOpenProjects(selectedTargets, query, options, controller.signal);
+      if (controller.signal.aborted || res.canceled) return;
+      setCrossProjectGroups(res.groups);
+      setCrossTotalMatches(res.totalMatches);
+      setCrossError(res.error);
+      setIsCrossSearching(false);
+    }, 60);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [isCrossProjectScope, query, searchScope, openSearchTargets, options]);
 
   // Save to recent search when non-empty search completes
   useEffect(() => {
@@ -253,6 +300,29 @@ export const WorkspaceSearchPanel: React.FC<WorkspaceSearchPanelProps> = ({
 
       {/* Search & Replace Form Container */}
       <div className="shrink-0 p-2 space-y-1.5 border-b border-[#2b2b2b] bg-[#181818]">
+        {openSearchTargets.length > 1 && (
+          <div className="flex flex-col gap-1">
+            <VscSelect
+              ariaLabel="Search scope"
+              testId="search-scope-select"
+              value={searchScope}
+              onChange={(val) => setSearchScope(val)}
+              options={[
+                { value: 'active', label: 'Active project' },
+                { value: 'all-open', label: `All open projects (${openSearchTargets.length}, read-only)` },
+                ...openSearchTargets.map((t) => ({
+                  value: t.projectId,
+                  label: `Project: ${t.projectName}`,
+                })),
+              ]}
+            />
+            {isCrossProjectScope && (
+              <div className="text-[10px] text-[#999999]">
+                Read-only search across open projects only. Sensitive/env files excluded.
+              </div>
+            )}
+          </div>
+        )}
         {/* Search Input Row */}
         <div className="relative flex items-center gap-1">
           <button
@@ -458,7 +528,90 @@ export const WorkspaceSearchPanel: React.FC<WorkspaceSearchPanelProps> = ({
       </div>
 
       {/* Results Tree List */}
-      <div className="flex-1 overflow-y-auto p-1 space-y-0.5 font-sans text-[12px]">
+      <div className="flex-1 overflow-y-auto p-1 space-y-0.5 font-sans text-[12px]" data-testid="search-results-container">
+        {isCrossProjectScope ? (
+          <div className="px-2 py-1 space-y-2" data-testid="cross-project-search-results">
+            {isCrossSearching && (
+              <div className="py-2 text-[11px] text-[#999999]">Searching open projects...</div>
+            )}
+            {crossError && (
+              <div className="rounded-[2px] border border-[#f14c4c]/50 bg-[#5a1d1d]/40 px-2 py-1 text-[11px] text-[#f48771]">
+                {crossError}
+              </div>
+            )}
+            {!isCrossSearching && !crossError && query.trim() && crossProjectGroups.length === 0 && (
+              <div className="py-4 text-center text-[11px] text-[#858585]">
+                No matches across selected open project(s).
+              </div>
+            )}
+            {!isCrossSearching && crossProjectGroups.length > 0 && (
+              <div className="text-[10px] text-[#858585]">
+                {crossTotalMatches} match(es) across {crossProjectGroups.length} open project(s)
+              </div>
+            )}
+            {crossProjectGroups.map((group) => (
+              <div
+                key={group.projectId}
+                data-testid={`cross-search-group-${group.projectId}`}
+                className="space-y-1"
+              >
+                <div className="flex items-center justify-between rounded-[2px] bg-[#252526] px-2 py-1 text-[11px] font-semibold text-white">
+                  <span className="truncate">{group.projectName}</span>
+                  <span className="shrink-0 text-[10px] font-mono text-[#999999]">
+                    {group.totalMatches}
+                  </span>
+                </div>
+                {group.files.map((fileRes) => (
+                  <div key={`${group.projectId}::${fileRes.path}`} className="pl-2 space-y-0.5">
+                    <div className="flex items-center justify-between gap-1 text-[11px] text-[#cccccc]">
+                      <span className="flex items-center gap-1 truncate">
+                        {getFileCodicon(fileRes.path)}
+                        <span className="truncate">{fileRes.path}</span>
+                      </span>
+                      {fileRes.isDirty && (
+                        <span className="shrink-0 rounded-[2px] border border-amber-500/50 px-1 text-[9px] text-amber-200">
+                          Unsaved
+                        </span>
+                      )}
+                    </div>
+                    {fileRes.matches.map((match) => (
+                      <button
+                        key={`${group.projectId}::${match.id}`}
+                        type="button"
+                        data-testid={`cross-search-match-${group.projectId}`}
+                        onClick={() => {
+                          if (onNavigateToProjectLocation) {
+                            onNavigateToProjectLocation(
+                              group.projectId,
+                              match.path,
+                              match.lineNumber,
+                              match.column,
+                            );
+                          } else {
+                            onNavigateToLocation(match.path, match.lineNumber, match.column);
+                          }
+                        }}
+                        className="flex w-full items-baseline gap-2 rounded-[2px] px-2 py-0.5 text-left font-mono text-[11px] text-[#cccccc] hover:bg-[#2a2d2e] hover:text-white"
+                      >
+                        <span className="shrink-0 text-[10px] text-[#858585]">
+                          {match.lineNumber}:{match.column}
+                        </span>
+                        <span className="truncate">
+                          {match.prefixText}
+                          <span className="rounded-[2px] bg-[#613214] px-0.5 text-[#cca700]">
+                            {match.matchText}
+                          </span>
+                          {match.suffixText}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : (
+        <>
         {/* Empty state: No query yet */}
         {!query && (
           <div className="flex flex-col items-center justify-center h-48 text-center text-[#858585] p-4">
@@ -592,6 +745,8 @@ export const WorkspaceSearchPanel: React.FC<WorkspaceSearchPanelProps> = ({
             </div>
           );
         })}
+        </>
+        )}
       </div>
 
       {/* Confirmation Modal for Workspace Replace All Portalled to Body */}

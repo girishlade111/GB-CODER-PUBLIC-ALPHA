@@ -329,6 +329,38 @@ export const describeProjectCredential = (
 ): CredentialRecord | null => describeCredential(projectCredentialKey(projectId, credentialId));
 
 /**
+ * Lists non-secret credential identifiers owned by `projectId`.
+ * Never returns credential values and never leaks identifiers from other
+ * projects or global credentials.
+ */
+export const listProjectCredentialIds = (projectId: string): string[] => {
+  const pid = (projectId ?? '').trim();
+  if (!pid) return [];
+  const scopedPrefix = `${PROJECT_CRED_PREFIX}${encodeURIComponent(pid)}:`;
+  const ids = new Set<string>();
+
+  for (const key of sessionSecrets.keys()) {
+    if (key.startsWith(scopedPrefix)) {
+      ids.add(key.slice(scopedPrefix.length));
+    }
+  }
+
+  const diskPrefix = `${VALUE_PREFIX}${scopedPrefix}`;
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(diskPrefix)) {
+        ids.add(k.slice(diskPrefix.length));
+      }
+    }
+  } catch {
+    // Storage unavailable; session-only identifiers already collected.
+  }
+
+  return Array.from(ids).sort((a, b) => a.localeCompare(b));
+};
+
+/**
  * Removes all credentials (in-memory and persisted ciphertext) owned by `projectId`.
  * Leaves all other projects and intentionally user-global credentials untouched.
  */

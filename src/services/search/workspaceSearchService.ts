@@ -358,3 +358,116 @@ export function clearRecentSearches(): void {
     // Ignore storage errors
   }
 }
+
+// ─── Cross-Project Open-Workspace Search (Phase 07C / Issue #167) ────────────
+
+const SENSITIVE_SEARCH_PATTERNS: readonly RegExp[] = [
+  /(^|\/)\.env[^/]*$/i,
+  /(^|\/)\.git(\/|$)/i,
+  /(^|\/)\.?(aws|ssh|gnupg)(\/|$)/i,
+  /\.(pem|key|pkcs12|pfx|p12|keystore|jks)$/i,
+  /(^|\/)(id_rsa|id_ed25519|id_ecdsa|id_dsa)$/i,
+  /(^|\/)(credentials|secrets|service-account|serviceAccountKey)(\.json|\.ya?ml|\.txt)?$/i,
+  /(^|\/).*adminsdk.*\.json$/i,
+  /(^|\/)\.(npmrc|netrc)$/i,
+];
+
+/**
+ * Returns true if a file path matches sensitive/secret patterns excluded from
+ * cross-project search by security policy.
+ */
+export function isSensitiveSearchPath(filePath: string): boolean {
+  if (!filePath) return false;
+  const normalized = filePath.replace(/\\/g, '/').trim();
+  return SENSITIVE_SEARCH_PATTERNS.some((re) => re.test(normalized));
+}
+
+export interface CrossProjectSearchTarget {
+  projectId: string;
+  projectName: string;
+  files: ProjectFile[];
+  dirtyPaths?: ReadonlySet<string> | string[];
+}
+
+export interface CrossProjectFileSearchResult extends FileSearchResult {
+  projectId: string;
+  projectName: string;
+  isDirty: boolean;
+}
+
+export interface CrossProjectSearchGroup {
+  projectId: string;
+  projectName: string;
+  files: CrossProjectFileSearchResult[];
+  totalMatches: number;
+}
+
+export interface CrossProjectSearchResponse {
+  groups: CrossProjectSearchGroup[];
+  totalMatches: number;
+  error: string | null;
+  canceled: boolean;
+}
+
+/**
+ * Read-only search across an explicit list of currently OPEN projects.
+ * Reuses `searchWorkspaceFiles` per project, excludes sensitive/credential/env
+ * files, respects `AbortSignal` cancellation, and never reads closed projects,
+ * credentials, or environment stores.
+ */
+export function searchAcrossOpenProjects(
+  targets: CrossProjectSearchTarget[],
+  query: string,
+  options: SearchOptions,
+  signal?: AbortSignal,
+): CrossProjectSearchResponse {
+  if (!query || query.trim() === '') {
+    return { groups: [], totalMatches: 0, error: null, canceled: false };
+  }
+  if (signal?.aborted) {
+    return { groups: [], totalMatches: 0, error: null, canceled: true };
+  }
+
+  const maxTotal = options.maxResults ?? 2000;
+  const groups: CrossProjectSearchGroup[] = [];
+  let totalMatches = 0;
+
+  for (const target of targets) {
+    if (signal?.aborted) {
+      return { groups, totalMatches, error: null, canceled: true };
+    }
+    const remaining = maxTotal - totalMatches;
+    if (remaining <= 0) break;
+
+    const safeFiles = target.files.filter((f) => !isSensitiveSearchPath(f.path));
+    const dirtySet =
+      target.dirtyPaths instanceof Set
+        ? target.dirtyPaths
+        : new Set(target.dirtyPaths ?? []);
+
+    const perProject = searchWorkspaceFiles(safeFiles, query, {
+      ...options,
+      maxResults: remaining,
+    });
+    if (perProject.error) {
+      return { groups: [], totalMatches: 0, error: perProject.error, canceled: false };
+    }
+    if (perProject.results.length > 0) {
+      const files: CrossProjectFileSearchResult[] = perProject.results.map((r) => ({
+        ...r,
+        projectId: target.projectId,
+        projectName: target.projectName,
+        isDirty: dirtySet.has(r.path),
+      }));
+      groups.push({
+        projectId: target.projectId,
+        projectName: target.projectName,
+        files,
+        totalMatches: perProject.totalMatches,
+      });
+      totalMatches += perProject.totalMatches;
+    }
+  }
+
+  return { groups, totalMatches, error: null, canceled: false };
+}

@@ -95,6 +95,9 @@ import FileTimelinePanel from './FileTimelinePanel';
 
 const FileTimelineDiffModal = React.lazy(() => import('./FileTimelineDiffModal'));
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
+const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
+import type { CrossProjectSearchTarget } from '../../services/search/workspaceSearchService';
+import type { CrossProjectCopyResult } from '../../services/workspace/crossProjectFileCopyService';
 import { registerRecoveryGuard } from '../../utils/loadChunk';
 import { useAuth } from '../../features/auth/useAuth';
 import {
@@ -161,6 +164,13 @@ interface VSCodeModeProps {
   onOpenAdditionalProject?: () => void;
   onDirtyPathsChange?: (projectId: string, dirtyPaths: string[]) => void;
   initialDirtyPaths?: string[];
+  openSearchTargets?: CrossProjectSearchTarget[];
+  onNavigateToProjectLocation?: (projectId: string, path: string, line?: number, column?: number) => void;
+  onCopiedFileToProject?: (result: CrossProjectCopyResult) => void;
+  onOpenEnvCredentials?: () => void;
+  onCloseAllProjects?: () => void;
+  pendingNavTarget?: { projectId: string; path: string; line?: number; column?: number; seq: number } | null;
+  onConsumeNavTarget?: (seq: number) => void;
 }
 
 const subscribeWebContainer = (onChange: () => void) => webcontainerService.subscribe(onChange);
@@ -220,6 +230,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   onOpenAdditionalProject,
   onDirtyPathsChange,
   initialDirtyPaths = [],
+  openSearchTargets = [],
+  onNavigateToProjectLocation,
+  onCopiedFileToProject,
+  onOpenEnvCredentials,
+  onCloseAllProjects,
+  pendingNavTarget,
+  onConsumeNavTarget,
 }) => {
   const { isDark } = useTheme();
 
@@ -316,6 +333,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isOutlineOpen, setIsOutlineOpen] = useState(false);
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const [isSyntaxRewriteOpen, setIsSyntaxRewriteOpen] = useState(false);
+  const [copySourcePath, setCopySourcePath] = useState<string | null>(null);
   const [timelineOverridePath, setTimelineOverridePath] = useState<string | null>(null);
   const [timelineDiffState, setTimelineDiffState] = useState<{
     filePath: string;
@@ -2209,6 +2227,18 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     [openFile],
   );
 
+  // Consume cross-project navigation target targeting this exact project.
+  useEffect(() => {
+    if (!pendingNavTarget || pendingNavTarget.projectId !== effectiveProjectId) return;
+    const exists = project.files.some((f) => f.path === pendingNavTarget.path);
+    if (exists) {
+      navigateToLocation(pendingNavTarget.path, pendingNavTarget.line, pendingNavTarget.column);
+    } else {
+      toast.error(`File "${pendingNavTarget.path}" is no longer available in this project.`);
+    }
+    onConsumeNavTarget?.(pendingNavTarget.seq);
+  }, [pendingNavTarget, effectiveProjectId, project.files, navigateToLocation, onConsumeNavTarget]);
+
   const openQuickOpen = useCallback(() => {
     setCommandPaletteMode('files');
     setIsCommandPaletteOpen(true);
@@ -3129,6 +3159,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                       onDelete={handleDeleteFile}
                       onDuplicate={handleDuplicateFile}
                       onOpenTimeline={(p) => handleOpenTimelineForPath(p)}
+                      onCopyToProject={
+                        openProjectTabs.length > 1
+                          ? (p) => setCopySourcePath(p)
+                          : undefined
+                      }
                     />
                   )}
                 </div>
@@ -3261,7 +3296,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               files={project.files}
               activePath={activePath}
               projectId={effectiveProjectId}
+              openSearchTargets={openSearchTargets}
               onNavigateToLocation={navigateToLocation}
+              onNavigateToProjectLocation={onNavigateToProjectLocation}
               onChangeFile={handleChange}
             />
           );
@@ -4015,6 +4052,26 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           />
         </Suspense>
       )}
+      {copySourcePath && (
+        <Suspense fallback={null}>
+          <CopyToProjectModal
+            isOpen={true}
+            sourceProjectId={effectiveProjectId}
+            sourceProjectName={projectName}
+            sourcePath={copySourcePath}
+            workingSourceFile={project.files.find((f) => f.path === copySourcePath) ?? null}
+            isSourceDirty={dirtyPaths.has(copySourcePath)}
+            destinationOptions={openProjectTabs
+              .filter((t) => t.id !== effectiveProjectId)
+              .map((t) => ({ id: t.id, name: t.name }))}
+            onClose={() => setCopySourcePath(null)}
+            onCopied={(result) => {
+              onCopiedFileToProject?.(result);
+              toast.success(`Copied "${copySourcePath}" to "${result.destinationPath}".`);
+            }}
+          />
+        </Suspense>
+      )}
 
       {isTrustDialogOpen && (() => {
         const cmdInfo = webcontainerService.detectCommands(project.files);
@@ -4138,6 +4195,28 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               setIsSyntaxRewriteOpen(true);
             },
           },
+          ...(onOpenEnvCredentials
+            ? [
+                {
+                  id: 'workspace.openEnvCredentials',
+                  title: 'Project Settings: Environment Variables & Credentials',
+                  section: 'Workspace',
+                  icon: <Sliders className="w-4 h-4 text-sky-400" />,
+                  perform: onOpenEnvCredentials,
+                },
+              ]
+            : []),
+          ...(onCloseAllProjects
+            ? [
+                {
+                  id: 'workspace.closeAllProjects',
+                  title: 'Workspace: Close All Projects',
+                  section: 'Workspace',
+                  icon: <Sliders className="w-4 h-4 text-amber-400" />,
+                  perform: onCloseAllProjects,
+                },
+              ]
+            : []),
           ...(onOpenAdditionalProject
             ? [
                 {

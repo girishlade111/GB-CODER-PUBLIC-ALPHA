@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, FolderOpen, Plus, X } from 'lucide-react';
+import { Activity, FolderOpen, KeyRound, Plus, X, XCircle } from 'lucide-react';
 import Codicon from '../ui/Codicon';
 
 export interface OpenProjectTabItem {
@@ -19,6 +19,8 @@ export interface ProjectTabBarProps {
   onOpenExistingProject: (projectId: string) => void;
   onOpenDashboard?: () => void;
   onOpenResourcePanel?: () => void;
+  onOpenEnvCredentials?: () => void;
+  onCloseAllProjects?: () => void;
 }
 
 const RUNTIME_STATUS_META: Record<
@@ -43,6 +45,8 @@ export const ProjectTabBar: React.FC<ProjectTabBarProps> = ({
   onOpenExistingProject,
   onOpenDashboard,
   onOpenResourcePanel,
+  onOpenEnvCredentials,
+  onCloseAllProjects,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -244,7 +248,32 @@ export const ProjectTabBar: React.FC<ProjectTabBarProps> = ({
         </div>
       </div>
 
-      {onOpenResourcePanel ? (
+      <div className="flex shrink-0 items-center gap-0.5">
+        {onOpenEnvCredentials && (
+          <button
+            type="button"
+            onClick={onOpenEnvCredentials}
+            data-testid="project-env-creds-btn"
+            aria-label="Project environment variables and credentials"
+            title="Project Settings: Environment Variables & Credentials"
+            className="flex h-[22px] w-[22px] items-center justify-center rounded-[2px] text-[var(--vscode-tab-inactiveForeground,#888888)] hover:bg-white/10 hover:text-white"
+          >
+            <KeyRound className="h-3 w-3" />
+          </button>
+        )}
+        {onCloseAllProjects && openProjects.length > 1 && (
+          <button
+            type="button"
+            onClick={onCloseAllProjects}
+            data-testid="project-close-all-btn"
+            aria-label="Close all project tabs"
+            title="Close All Open Project Tabs"
+            className="flex h-[22px] w-[22px] items-center justify-center rounded-[2px] text-[var(--vscode-tab-inactiveForeground,#888888)] hover:bg-white/10 hover:text-white"
+          >
+            <XCircle className="h-3 w-3" />
+          </button>
+        )}
+        {onOpenResourcePanel ? (
         <button
           type="button"
           onClick={onOpenResourcePanel}
@@ -281,6 +310,7 @@ export const ProjectTabBar: React.FC<ProjectTabBarProps> = ({
           </span>
         </div>
       )}
+      </div>
     </div>
   );
 };

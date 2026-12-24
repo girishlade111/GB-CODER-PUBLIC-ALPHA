@@ -60,7 +60,7 @@ import {
   workspaceSessionRegistry,
   type MultiProjectWorkspaceSettings,
 } from './services/workspace/multiProjectWorkspaceStore';
-import { resourceScheduler } from './services/runtime/runtimeScheduler';
+import type { ResourceSnapshot } from './services/runtime/runtimeScheduler';
 import { disposeProjectMonacoModels } from './utils/monacoModelUri';
 import { diagnosticsService } from './services/diagnostics/diagnosticsService';
 /*
@@ -183,6 +183,12 @@ const WorkspaceRestorePrompt = lazyWithRecovery(
 );
 const WorkspaceResourcePanel = lazyWithRecovery(
   () => import('./components/workbench/WorkspaceResourcePanel'),
+);
+const ProjectEnvCredentialsModal = lazyWithRecovery(
+  () => import('./components/workbench/ProjectEnvCredentialsModal'),
+);
+const CloseAllProjectsModal = lazyWithRecovery(
+  () => import('./components/workbench/CloseAllProjectsModal'),
 );
 
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -511,6 +517,30 @@ function App() {
     isSaving: boolean;
   } | null>(null);
   const [isResourcePanelOpen, setIsResourcePanelOpen] = useState(false);
+  const [resourceSnapshot, setResourceSnapshot] = useState<ResourceSnapshot>({
+    activeCount: 0,
+    idleCount: 0,
+    suspendedCount: 0,
+    workerCount: 0,
+    estimatedTotalMemoryMb: 0,
+    memoryValuesAreEstimates: true,
+    deviceMemoryGb: null,
+    hardwareConcurrency: null,
+    warnings: [],
+  });
+  const [isEnvCredsModalOpen, setIsEnvCredsModalOpen] = useState(false);
+  const [isCloseAllModalOpen, setIsCloseAllModalOpen] = useState(false);
+  const [isClosingAll, setIsClosingAll] = useState(false);
+  const [closeAllFailures, setCloseAllFailures] = useState<
+    Array<{ id: string; name: string; reason: string }>
+  >([]);
+  const [pendingNavTarget, setPendingNavTarget] = useState<{
+    projectId: string;
+    path: string;
+    line?: number;
+    column?: number;
+    seq: number;
+  } | null>(null);
   const [restorePromptProjects, setRestorePromptProjects] = useState<
     Array<{ id: string; name: string }>
   >([]);
@@ -2324,6 +2354,16 @@ function App() {
     await finalizeCloseProjectTab(projectId);
   }, [closingProjectState, finalizeCloseProjectTab]);
 
+  const handleOpenResourcePanel = useCallback(async () => {
+    setIsResourcePanelOpen(true);
+    try {
+      const { resourceScheduler } = await import('./services/runtime/runtimeScheduler');
+      setResourceSnapshot(resourceScheduler.getSnapshot());
+    } catch {
+      // Keep safe empty snapshot when scheduler chunk cannot load.
+    }
+  }, []);
+
   const handleOpenProjectById = useCallback(
     async (projectId: string) => {
       const existing =
@@ -2338,6 +2378,128 @@ function App() {
     },
     [handleOpenProject, projects],
   );
+
+  const handleNavigateToProjectLocation = useCallback(
+    async (projectId: string, path: string, line?: number, column?: number) => {
+      const seq = Date.now();
+      setPendingNavTarget({ projectId, path, line, column, seq });
+      if (projectId !== activeProjectIdRef.current) {
+        await handleOpenProjectById(projectId);
+      }
+    },
+    [handleOpenProjectById],
+  );
+
+  const handleCopiedFileToProject = useCallback(
+    (result: { destinationProjectId?: string; copiedFile?: ProjectFile }) => {
+      const dstId = result.destinationProjectId;
+      const copied = result.copiedFile;
+      if (!dstId || !copied) return;
+      const buf = projectBuffersRef.current.get(dstId);
+      if (buf) {
+        const exists = buf.project.files.some((f) => f.path === copied.path);
+        const nextFiles = exists
+          ? buf.project.files.map((f) => (f.path === copied.path ? copied : f))
+          : [...buf.project.files, copied];
+        buf.project = { ...buf.project, files: nextFiles };
+        buf.savedSnapshot = new Map(buf.savedSnapshot).set(copied.path, copied.content);
+        if (activeProjectIdRef.current === dstId) {
+          setFullStackProject(buf.project);
+        }
+      }
+    },
+    [],
+  );
+
+  const handleCloseAllSaveAndClose = useCallback(async () => {
+    snapshotActiveProjectBuffer();
+    const ids = [...openProjectIdsRef.current];
+    setIsClosingAll(true);
+    setCloseAllFailures([]);
+    const failures: Array<{ id: string; name: string; reason: string }> = [];
+
+    for (const id of ids) {
+      const buf = projectBuffersRef.current.get(id);
+      const dirty = (dirtyByProjectRef.current[id] ?? buf?.dirtyPaths ?? []).length > 0;
+      if (dirty || buf?.pendingSave) {
+        const saved = await flushProjectSave(id);
+        if (saved && !saved.ok) {
+          const name = buf?.record.name ?? projects.find((p) => p.id === id)?.name ?? id;
+          failures.push({ id, name, reason: 'Failed to persist changes to IndexedDB.' });
+        }
+      }
+    }
+
+    setIsClosingAll(false);
+    if (failures.length > 0) {
+      setCloseAllFailures(failures);
+      toast.error(`${failures.length} project(s) could not be saved and remain open.`);
+      return;
+    }
+
+    const win =
+      typeof window !== 'undefined'
+        ? (window as unknown as { monaco?: Parameters<typeof disposeProjectMonacoModels>[0] })
+        : undefined;
+    for (const id of ids) {
+      disposeProjectMonacoModels(win?.monaco, id);
+      workspaceSessionRegistry.clearProject(id);
+      diagnosticsService.clearProjectDiagnostics(id);
+      projectBuffersRef.current.delete(id);
+    }
+
+    const { webcontainerService: wc } = await loadWebContainerService();
+    wc.detachProject();
+
+    setDirtyByProject({});
+    setOpenProjectIds([]);
+    persistOpenProjectsMetadata([], null);
+    pendingProjectSaveRef.current = null;
+    savedFilesRef.current = null;
+    writeActiveProjectId(null);
+    setActiveProjectId(null);
+    setActiveProject(null);
+    setFullStackProject(null);
+    setVsCodeReturn(null);
+    setIsVSCodeRoute(false);
+    setIsCloseAllModalOpen(false);
+    setDashboardSection('projects');
+    navigateTo(PROJECTS_ROUTE);
+    toast.success('Closed all project tabs. Saved projects remain in your dashboard.');
+  }, [flushProjectSave, persistOpenProjectsMetadata, projects, snapshotActiveProjectBuffer]);
+
+  const handleCloseAllDiscardAndClose = useCallback(async () => {
+    const ids = [...openProjectIdsRef.current];
+    const win =
+      typeof window !== 'undefined'
+        ? (window as unknown as { monaco?: Parameters<typeof disposeProjectMonacoModels>[0] })
+        : undefined;
+    for (const id of ids) {
+      disposeProjectMonacoModels(win?.monaco, id);
+      workspaceSessionRegistry.clearProject(id);
+      diagnosticsService.clearProjectDiagnostics(id);
+      projectBuffersRef.current.delete(id);
+    }
+    const { webcontainerService: wc } = await loadWebContainerService();
+    wc.detachProject();
+    setDirtyByProject({});
+    setOpenProjectIds([]);
+    persistOpenProjectsMetadata([], null);
+    pendingProjectSaveRef.current = null;
+    savedFilesRef.current = null;
+    writeActiveProjectId(null);
+    setActiveProjectId(null);
+    setActiveProject(null);
+    setFullStackProject(null);
+    setVsCodeReturn(null);
+    setIsVSCodeRoute(false);
+    setIsCloseAllModalOpen(false);
+    setCloseAllFailures([]);
+    setDashboardSection('projects');
+    navigateTo(PROJECTS_ROUTE);
+  }, [persistOpenProjectsMetadata]);
+
+
 
   /** Creates a project from the New Project modal and opens it. */
   const handleCreateProject = useCallback(
@@ -3888,6 +4050,36 @@ function App() {
                 onSelectOpenProject={(id) => void handleOpenProjectById(id)}
                 onCloseOpenProject={(id) => handleRequestCloseProject(id)}
                 onOpenAdditionalProject={() => void handleReturnToDashboard()}
+                onOpenEnvCredentials={() => setIsEnvCredsModalOpen(true)}
+                onCloseAllProjects={() => {
+                  setCloseAllFailures([]);
+                  setIsCloseAllModalOpen(true);
+                }}
+                pendingNavTarget={pendingNavTarget}
+                onConsumeNavTarget={(seq) => {
+                  setPendingNavTarget((prev) => (prev?.seq === seq ? null : prev));
+                }}
+                onNavigateToProjectLocation={(pid, path, line, col) =>
+                  void handleNavigateToProjectLocation(pid, path, line, col)
+                }
+                onCopiedFileToProject={handleCopiedFileToProject}
+                openSearchTargets={openProjectIds
+                  .map((id) => {
+                    const isCurrent = id === activeProjectId;
+                    const buf = projectBuffersRef.current.get(id);
+                    const files = isCurrent
+                      ? (fullStackProject?.files ?? buf?.project.files ?? [])
+                      : (buf?.project.files ?? []);
+                    const name =
+                      buf?.record.name ?? projects.find((p) => p.id === id)?.name ?? 'Project';
+                    return {
+                      projectId: id,
+                      projectName: name,
+                      files,
+                      dirtyPaths: dirtyByProject[id] ?? [],
+                    };
+                  })
+                  .filter((t) => t.files.length > 0)}
                 projectTabBar={
                   multiProjectSettings.enabled && multiProjectSettings.showProjectTabBar ? (
                     <Suspense fallback={null}>
@@ -3909,7 +4101,12 @@ function App() {
                         onCloseProject={(id) => handleRequestCloseProject(id)}
                         onOpenExistingProject={(id) => void handleOpenProjectById(id)}
                         onOpenDashboard={() => void handleReturnToDashboard()}
-                        onOpenResourcePanel={() => setIsResourcePanelOpen(true)}
+                        onOpenResourcePanel={() => void handleOpenResourcePanel()}
+                        onOpenEnvCredentials={() => setIsEnvCredsModalOpen(true)}
+                        onCloseAllProjects={() => {
+                          setCloseAllFailures([]);
+                          setIsCloseAllModalOpen(true);
+                        }}
                       />
                     </Suspense>
                   ) : undefined
@@ -3924,7 +4121,7 @@ function App() {
             <WorkspaceResourcePanel
               isOpen={isResourcePanelOpen}
               onClose={() => setIsResourcePanelOpen(false)}
-              schedulerSnapshot={resourceScheduler.getSnapshot()}
+              schedulerSnapshot={resourceSnapshot}
               maxOpenProjects={multiProjectSettings.maxOpenProjects}
               projects={openProjectIds.map((id) => {
                 const buf = projectBuffersRef.current.get(id);
@@ -3944,6 +4141,41 @@ function App() {
               })}
               onSelectProject={(id) => void handleOpenProjectById(id)}
               onCloseProject={(id) => handleRequestCloseProject(id)}
+            />
+          </Suspense>
+        )}
+
+        {isEnvCredsModalOpen && activeProjectId && (
+          <Suspense fallback={null}>
+            <ProjectEnvCredentialsModal
+              isOpen={isEnvCredsModalOpen}
+              projectId={activeProjectId}
+              projectName={activeProject?.name ?? 'Project'}
+              onClose={() => setIsEnvCredsModalOpen(false)}
+            />
+          </Suspense>
+        )}
+
+        {isCloseAllModalOpen && (
+          <Suspense fallback={null}>
+            <CloseAllProjectsModal
+              isOpen={isCloseAllModalOpen}
+              isSaving={isClosingAll}
+              failedProjects={closeAllFailures}
+              projects={openProjectIds.map((id) => ({
+                id,
+                name:
+                  projectBuffersRef.current.get(id)?.record.name ??
+                  projects.find((p) => p.id === id)?.name ??
+                  'Project',
+                dirtyCount: (dirtyByProject[id] ?? []).length,
+              }))}
+              onSaveAllAndClose={() => void handleCloseAllSaveAndClose()}
+              onDiscardAllAndClose={() => void handleCloseAllDiscardAndClose()}
+              onCancel={() => {
+                setCloseAllFailures([]);
+                setIsCloseAllModalOpen(false);
+              }}
             />
           </Suspense>
         )}

@@ -35,6 +35,7 @@ export interface FileTreeViewProps {
   onDuplicate?: (path: string) => void;
   /** Opens the per-file Timeline history view for the target workspace path. */
   onOpenTimeline?: (path: string) => void;
+  onCopyToProject?: (path: string) => void;
 }
 
 interface TreeNode {
@@ -427,6 +428,7 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
       onDelete,
       onDuplicate,
       onOpenTimeline,
+      onCopyToProject,
     },
     ref,
   ) => {
@@ -825,6 +827,21 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
                       >
                         <Codicon name="history" className="text-[13px]" />
                         <span>Open Timeline</span>
+                      </button>
+                    )}
+                    {onCopyToProject && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="explorer-copy-to-project-btn"
+                        onClick={() => {
+                          onCopyToProject(contextMenu.node!.path);
+                          setContextMenu(null);
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-[#04395e] hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Codicon name="copy" className="text-[13px]" />
+                        <span>Copy to Project...</span>
                       </button>
                     )}
                     <div className="my-1 border-t border-[#3c3c3c]" />
