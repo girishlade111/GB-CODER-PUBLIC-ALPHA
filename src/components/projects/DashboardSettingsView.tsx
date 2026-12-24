@@ -167,6 +167,57 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
     toast.success('Checkpoint settings reset to defaults.');
   };
 
+  // Responsive Preview > Advanced (Phase 05)
+  const [rpDefaultMode, setRpDefaultMode] = useState<'single' | 'multi'>('single');
+  const [rpMaxPanels, setRpMaxPanels] = useState('4');
+  const [rpDefaultZoom, setRpDefaultZoom] = useState<'fit' | '50' | '75' | '100' | '125'>('fit');
+  const [rpShowFrames, setRpShowFrames] = useState(false);
+  const [rpScrollSync, setRpScrollSync] = useState(false);
+  const [rpAutoReload, setRpAutoReload] = useState(true);
+
+  useEffect(() => {
+    void import('../../services/preview/responsivePreviewStore').then(({ loadResponsiveSettings }) => {
+      const cfg = loadResponsiveSettings();
+      setRpDefaultMode(cfg.defaultMode);
+      setRpMaxPanels(String(cfg.maxPanels));
+      setRpDefaultZoom(cfg.defaultZoom);
+      setRpShowFrames(cfg.showDeviceFrame);
+      setRpScrollSync(cfg.scrollSyncEnabled);
+      setRpAutoReload(cfg.autoReloadEnabled);
+    });
+  }, []);
+
+  const handleSaveResponsiveSettings = async () => {
+    const { saveResponsiveSettings } = await import('../../services/preview/responsivePreviewStore');
+    const saved = saveResponsiveSettings({
+      defaultMode: rpDefaultMode,
+      maxPanels: Number(rpMaxPanels) || 4,
+      defaultZoom: rpDefaultZoom,
+      showDeviceFrame: rpShowFrames,
+      scrollSyncEnabled: rpScrollSync,
+      autoReloadEnabled: rpAutoReload,
+    });
+    setRpDefaultMode(saved.defaultMode);
+    setRpMaxPanels(String(saved.maxPanels));
+    setRpDefaultZoom(saved.defaultZoom);
+    setRpShowFrames(saved.showDeviceFrame);
+    setRpScrollSync(saved.scrollSyncEnabled);
+    setRpAutoReload(saved.autoReloadEnabled);
+    toast.success('Responsive preview settings saved.');
+  };
+
+  const handleResetResponsiveSettings = async () => {
+    const { resetResponsiveSettings } = await import('../../services/preview/responsivePreviewStore');
+    const defaults = resetResponsiveSettings();
+    setRpDefaultMode(defaults.defaultMode);
+    setRpMaxPanels(String(defaults.maxPanels));
+    setRpDefaultZoom(defaults.defaultZoom);
+    setRpShowFrames(defaults.showDeviceFrame);
+    setRpScrollSync(defaults.scrollSyncEnabled);
+    setRpAutoReload(defaults.autoReloadEnabled);
+    toast.success('Responsive preview settings reset to defaults.');
+  };
+
   const refreshStorageStatus = useCallback(async () => {
     const status = await storagePersistenceService.getStoragePersistenceStatus();
     setStorageStatus(status);
@@ -590,6 +641,108 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             icon={<Check className="h-3.5 w-3.5" aria-hidden />}
           >
             Save Checkpoint Policy
+          </VscButton>
+        </div>
+      </VscCard>
+
+      {/* Responsive Preview > Advanced */}
+      <VscCard className="p-4 bg-surface-base space-y-3" data-testid="responsive-preview-settings-card">
+        <div className="flex items-center gap-2">
+          <Palette className="h-4 w-4 text-accent" aria-hidden />
+          <h2 className="text-sm font-semibold text-content-primary">Responsive Preview (Advanced)</h2>
+        </div>
+        <p className="text-xs text-content-secondary">
+          Configure defaults for multi-device viewport simulation. Viewport scaling preserves exact CSS media-query widths and does not emulate device hardware, touch events, DPR, or network speed.
+        </p>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-content-secondary">Default mode</span>
+            <VscSelect
+              value={rpDefaultMode}
+              onChange={(val) => setRpDefaultMode(val === 'multi' ? 'multi' : 'single')}
+              ariaLabel="Default preview mode"
+              testId="rp-default-mode-select"
+              options={[
+                { value: 'single', label: 'Single preview' },
+                { value: 'multi', label: 'Multi-device preview' },
+              ]}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-content-secondary">Default zoom</span>
+            <VscSelect
+              value={rpDefaultZoom}
+              onChange={(val) => setRpDefaultZoom(val as typeof rpDefaultZoom)}
+              ariaLabel="Default preview zoom"
+              testId="rp-default-zoom-select"
+              options={[
+                { value: 'fit', label: 'Fit to panel' },
+                { value: '50', label: '50%' },
+                { value: '75', label: '75%' },
+                { value: '100', label: '100%' },
+                { value: '125', label: '125%' },
+              ]}
+            />
+          </div>
+          <VscInput
+            label="Max active panels (2-4)"
+            type="number"
+            min={2}
+            max={4}
+            value={rpMaxPanels}
+            onChange={(e) => setRpMaxPanels(e.target.value)}
+            data-testid="rp-max-panels-input"
+          />
+        </div>
+
+        <div className="space-y-2 text-xs">
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={rpShowFrames}
+              onChange={(e) => setRpShowFrames(e.target.checked)}
+              data-testid="rp-toggle-frames"
+            />
+            Show decorative device frames around viewports
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={rpScrollSync}
+              onChange={(e) => setRpScrollSync(e.target.checked)}
+              data-testid="rp-toggle-scroll-sync"
+            />
+            Enable scroll synchronization by default on isolated static previews (opt-in)
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={rpAutoReload}
+              onChange={(e) => setRpAutoReload(e.target.checked)}
+              data-testid="rp-toggle-auto-reload"
+            />
+            Automatically synchronize preview reloads on file changes
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <VscButton
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleResetResponsiveSettings()}
+            data-testid="rp-btn-reset"
+          >
+            Reset Defaults
+          </VscButton>
+          <VscButton
+            variant="primary"
+            size="sm"
+            onClick={() => void handleSaveResponsiveSettings()}
+            data-testid="rp-btn-save"
+            icon={<Check className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Save Preview Settings
           </VscButton>
         </div>
       </VscCard>

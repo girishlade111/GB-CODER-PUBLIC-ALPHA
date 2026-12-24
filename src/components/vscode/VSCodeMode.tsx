@@ -3956,6 +3956,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             },
           },
           {
+            id: 'workbench.action.toggleMultiDevicePreview',
+            title: 'Responsive Preview: Toggle Multi-Device Mode',
+            section: 'Preview',
+            icon: <Columns className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              window.dispatchEvent(new CustomEvent('gb-coder:toggle-multi-preview'));
+            },
+          },
+          {
             id: 'workbench.action.openRuntimes',
             title: 'Runtimes: Open Runtime Manager',
             section: 'Runtimes',

@@ -151,6 +151,73 @@ class PreviewReloadService {
   }
 
   /**
+   * Reloads multiple preview iframes concurrently using the same non-destructive
+   * two-tier protocol without destroying DOM elements or restarting dev servers.
+   * Respects the global in-flight lock so rapid triggers never cause reload storms.
+   */
+  public async reloadMultiple(
+    iframes: Array<HTMLIFrameElement | null | undefined>,
+    options: PreviewReloadOptions = {},
+  ): Promise<PreviewReloadResult[]> {
+    const targets = iframes.filter((el): el is HTMLIFrameElement => Boolean(el));
+    if (targets.length === 0) {
+      return [];
+    }
+    if (this.isGlobalReloadInFlight) {
+      this.stats.skippedConcurrent += targets.length;
+      return targets.map(() => ({
+        success: false,
+        method: 'skipped',
+        error: 'A preview reload is already in flight',
+        durationMs: 0,
+      }));
+    }
+
+    this.isGlobalReloadInFlight = true;
+    const timeoutMs = options.timeoutMs ?? 350;
+
+    try {
+      return await Promise.all(
+        targets.map(async (iframe) => {
+          const startTime = performance.now();
+          this.activeReloads.add(iframe);
+          this.stats.totalReloads++;
+          const targetUrl = options.serverUrl || iframe.src;
+          try {
+            const pmOk = await this.attemptPostMessageReload(iframe, timeoutMs);
+            if (pmOk) {
+              this.stats.postMessageSuccesses++;
+              return {
+                success: true,
+                method: 'postMessage' as const,
+                durationMs: performance.now() - startTime,
+              };
+            }
+            await this.performNavigationReload(iframe, targetUrl);
+            this.stats.navigationFallbacks++;
+            return {
+              success: true,
+              method: 'navigation' as const,
+              durationMs: performance.now() - startTime,
+            };
+          } catch (err) {
+            return {
+              success: false,
+              method: 'skipped' as const,
+              error: err instanceof Error ? err.message : String(err),
+              durationMs: performance.now() - startTime,
+            };
+          } finally {
+            this.activeReloads.delete(iframe);
+          }
+        }),
+      );
+    } finally {
+      this.isGlobalReloadInFlight = false;
+    }
+  }
+
+  /**
    * Attempts to reload via WebContainer's LOCALSERVICE_RELOAD_WINDOW MessageChannel.
    * Standard browser behavior requires port2.start() when using addEventListener.
    */

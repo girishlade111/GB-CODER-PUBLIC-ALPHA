@@ -18,6 +18,8 @@ import type {
 } from '../../services/nativeRuntime/types';
 
 const NativeRuntimePreview = lazy(() => import('../vscode/NativeRuntimePreview'));
+const MultiDevicePreview = lazy(() => import('./MultiDevicePreview'));
+import { loadResponsiveSettings } from '../../services/preview/responsivePreviewStore';
 
 interface WorkbenchLivePreviewProps {
   activePreview: { url: string; port: number; label: string } | null;
@@ -164,6 +166,18 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
     (activePreview?.url && previewProvenance && !previewProvenance.allowed
       ? previewProvenance.reason || 'Preview URL rejected by provenance check.'
       : null);
+
+  const [isMultiDeviceMode, setIsMultiDeviceMode] = React.useState<boolean>(
+    () => loadResponsiveSettings().defaultMode === 'multi',
+  );
+
+  React.useEffect(() => {
+    const onToggle = () => setIsMultiDeviceMode((v) => !v);
+    window.addEventListener('gb-coder:toggle-multi-preview', onToggle);
+    return () => window.removeEventListener('gb-coder:toggle-multi-preview', onToggle);
+  }, []);
+
+  const canUseMultiDevice = !nativeRuntimeActive && Boolean(safePreviewUrl || staticFallbackDoc);
 
   return (
     <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#1f1f1f] select-none">
@@ -362,10 +376,34 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               onClick={() => setDeviceViewport('mobile')}
               title="Mobile (375px)"
               className={`flex h-5 w-5 items-center justify-center rounded-[2px] transition-colors ${
-                deviceViewport === 'mobile' ? 'bg-[#0078d4] text-white' : 'text-[#999999] hover:text-white'
+                !isMultiDeviceMode && deviceViewport === 'mobile' ? 'bg-[#0078d4] text-white' : 'text-[#999999] hover:text-white'
               }`}
             >
               <Codicon name="device-mobile" className="text-[12px]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (nativeRuntimeActive) {
+                  toast('Multi-device preview is unavailable for native runtimes. Use single preview.');
+                  return;
+                }
+                setIsMultiDeviceMode((v) => !v);
+              }}
+              title={
+                nativeRuntimeActive
+                  ? 'Multi-device preview is unavailable for native runtimes'
+                  : 'Toggle Multi-Device Responsive Preview'
+              }
+              aria-pressed={isMultiDeviceMode && canUseMultiDevice}
+              data-testid="btn-toggle-multi-preview"
+              className={`px-1.5 h-5 flex items-center justify-center rounded-[2px] text-[10px] font-medium transition-colors ${
+                isMultiDeviceMode && canUseMultiDevice
+                  ? 'bg-[#0078d4] text-white'
+                  : 'text-[#999999] hover:text-white'
+              }`}
+            >
+              Multi
             </button>
           </div>
 
@@ -419,7 +457,24 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
 
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-hidden relative bg-[#1f1f1f]">
-        {nativeRuntimeActive && nativeRuntimeState && onRunNative && onCancelNative && onResetNative ? (
+        {isMultiDeviceMode && canUseMultiDevice ? (
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-xs text-[#858585]">
+                Loading multi-device preview...
+              </div>
+            }
+          >
+            <MultiDevicePreview
+              projectId={activeProjectId || 'default-project'}
+              safePreviewUrl={safePreviewUrl}
+              previewProvenance={previewProvenance}
+              staticFallbackDoc={staticFallbackDoc}
+              onExitMultiDevice={() => setIsMultiDeviceMode(false)}
+              onReloadRuntime={onReloadPreview}
+            />
+          </Suspense>
+        ) : nativeRuntimeActive && nativeRuntimeState && onRunNative && onCancelNative && onResetNative ? (
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center text-xs text-[#858585]">
