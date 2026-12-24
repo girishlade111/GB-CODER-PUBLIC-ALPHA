@@ -101,6 +101,7 @@ async function run() {
         { id: 'valid-2', title: 'DeleteMe', language: 'javascript', code_content: 'console.log(1);', created_at: '2026-12-02T10:00:00.000Z' },
       ];
       await page.addInitScript((val) => {
+        if (window.top !== window) return;
         window.localStorage.setItem('gb-coder-history', JSON.stringify(val));
       }, seeded);
       await openHistoryView(page);
@@ -247,6 +248,94 @@ async function run() {
       await ctx.close();
       passed += 1;
       console.log('PASS E2E: #145 download filenames/bytes + #144 Load into Editor cancel/confirm');
+    }
+
+    // 6. Phase 01 carry-over: exact HTML/CSS/JS buffer routing + unrelated buffers unchanged + quota failure
+    {
+      const ctx = await browser.newContext();
+      const page = await ctx.newPage();
+      page.on('pageerror', (e) => pageErrors.push(e.message));
+      const seeded = [
+        { id: 'c-html', title: 'ExactHtml', language: 'html', code_content: '<article id="p2-html">Exact HTML</article>', created_at: '2026-12-03T10:00:00.000Z' },
+        { id: 'c-css', title: 'ExactCss', language: 'css', code_content: '#p2-html { color: rgb(12, 34, 56); }', created_at: '2026-12-02T10:00:00.000Z' },
+        { id: 'c-js', title: 'ExactJs', language: 'javascript', code_content: 'window.__p2HistoryMarker = "exact-js";', created_at: '2026-12-01T10:00:00.000Z' },
+      ];
+      await page.addInitScript((val) => {
+        if (window.top !== window) return;
+        window.localStorage.setItem('gb-coder-history', JSON.stringify(val));
+      }, seeded);
+
+      // Load HTML, CSS, and JS sequentially and verify autosave/localStorage project buffer state
+      const expected = [
+        { label: 'ExactHtml', path: 'index.html', content: '<article id="p2-html">Exact HTML</article>' },
+        { label: 'ExactCss', path: 'style.css', content: '#p2-html { color: rgb(12, 34, 56); }' },
+        { label: 'ExactJs', path: 'script.js', content: 'window.__p2HistoryMarker = "exact-js";' },
+      ];
+
+      await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(1000);
+
+      for (let i = 0; i < expected.length; i++) {
+        const exp = expected[i];
+        await page.evaluate(() => {
+          window.dispatchEvent(
+            new CustomEvent('voice-command', {
+              detail: { action: 'open_modal', param: 'history', transcript: 'open history' },
+            }),
+          );
+        });
+        await page.getByRole('heading', { name: 'Code History' }).waitFor({ timeout: 10000 });
+        page.on('dialog', async (d) => {
+          await d.accept();
+        });
+        await page.getByRole('button', { name: 'Load into editor', exact: true }).nth(i).click();
+        await page.getByRole('heading', { name: 'Code History' }).waitFor({ state: 'hidden', timeout: 5000 });
+        await page.getByText(new RegExp(`Loaded "${exp.label}" into ${exp.path.replace('.', '\\.')}`)).waitFor({ timeout: 5000 });
+        page.removeAllListeners('dialog');
+      // Wait for debounce autosave (2s) to persist the updated project buffers
+      await page.waitForTimeout(2500);
+
+      const autoSave = await page.evaluate(() => {
+        const raw = window.localStorage.getItem('gbcoder_autosave_current');
+        return raw ? JSON.parse(raw) : null;
+      });
+      assert.ok(autoSave?.project?.files, 'autosave snapshot should exist after load');
+      for (let j = 0; j <= i; j++) {
+        const check = expected[j];
+        const found = autoSave.project.files.find((f) => f.path === check.path);
+        assert.equal(found?.content, check.content, `Buffer ${check.path} mismatch after loading ${exp.label}`);
+      }
+      }
+
+      // Simulate QuotaExceededError on delete -> no crash, inline alert shown, data preserved
+      await page.evaluate(() => {
+        window.dispatchEvent(
+          new CustomEvent('voice-command', {
+            detail: { action: 'open_modal', param: 'history', transcript: 'open history' },
+          }),
+        );
+      });
+      await page.getByRole('heading', { name: 'Code History' }).waitFor({ timeout: 10000 });
+      await page.evaluate(() => {
+        const orig = window.localStorage.setItem.bind(window.localStorage);
+        window.__restoreSetItem = () => { window.localStorage.setItem = orig; };
+        window.localStorage.setItem = (k, v) => {
+          if (k === 'gb-coder-history') {
+            const err = new DOMException('Quota exceeded', 'QuotaExceededError');
+            throw err;
+          }
+          return orig(k, v);
+        };
+      });
+      page.once('dialog', async (d) => { await d.accept(); });
+      await page.getByRole('button', { name: 'Delete file', exact: true }).first().click();
+      await page.getByText(/Failed to update saved history/i).waitFor({ timeout: 5000 });
+      await page.evaluate(() => window.__restoreSetItem?.());
+      const stillAll = JSON.parse(await page.evaluate(() => window.localStorage.getItem('gb-coder-history') || '[]'));
+      assert.equal(stillAll.length, 3, 'All 3 history entries must survive failed quota write');
+      await ctx.close();
+      passed += 1;
+      console.log('PASS E2E: Phase 01 carry-over exact HTML/CSS/JS buffers + quota write failure safety');
     }
 
     assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);

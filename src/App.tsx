@@ -2730,7 +2730,8 @@ function App() {
             ? PLAIN_CSS_PATH
             : PLAIN_JS_PATH;
 
-      const currentContent = getFileContent(fileProjectRef.current, targetPath);
+      const baseProject = fullStackProject ?? fileProjectRef.current;
+      const currentContent = getFileContent(baseProject, targetPath);
       if (currentContent.length > 0 && currentContent !== codeFile.code_content) {
         const label = codeFile.title.trim() || 'Untitled snippet';
         const confirmed = window.confirm(
@@ -2741,6 +2742,7 @@ function App() {
         }
       }
 
+      const updatedProject = setFileContent(baseProject, targetPath, codeFile.code_content);
       if (codeFile.language === 'html') {
         setHtml(codeFile.code_content);
       } else if (codeFile.language === 'css') {
@@ -2748,11 +2750,13 @@ function App() {
       } else {
         setJavascript(codeFile.code_content);
       }
-
+      setFullStackProject(updatedProject);
+      setIsVSCodeRoute(true);
+      setIsRestoringWorkspace(false);
       setCurrentView('editor');
       toast.success(`Loaded "${codeFile.title.trim() || 'Untitled snippet'}" into ${targetPath}`);
     },
-    [setCss, setHtml, setJavascript],
+    [fullStackProject, setCss, setHtml, setJavascript],
   );
 
   /** "Export as HTML / ZIP". */

@@ -135,11 +135,13 @@ try {
       assert.equal(second.throttled, true);
       assert.equal(persistCalls, 1);
 
-      granted = true;
-      const retry = await requestStoragePersistence({ force: true });
-      assert.equal(retry.persisted, true);
+      // Explicit user retry with { force: true } bypasses session throttle while still denied.
+      const retryDenied = await requestStoragePersistence({ force: true });
+      assert.equal(retryDenied.persisted, false);
       assert.equal(persistCalls, 2);
 
+      // Once granted, persisted() short-circuits cleanly without calling persist() again.
+      granted = true;
       const already = await requestStoragePersistence({ force: true });
       assert.equal(already.persisted, true);
       assert.equal(persistCalls, 2);
