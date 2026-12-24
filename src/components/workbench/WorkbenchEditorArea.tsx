@@ -126,9 +126,11 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
 
   // Persist cursor, selection, and scroll view-state when switching files/projects or unmounting.
   useEffect(() => {
+    const editors = editorInstancesRef.current;
+    const groupFiles = activeGroupFileRef.current;
     return () => {
-      for (const [groupId, editor] of editorInstancesRef.current.entries()) {
-        const meta = activeGroupFileRef.current.get(groupId);
+      for (const [groupId, editor] of editors.entries()) {
+        const meta = groupFiles.get(groupId);
         if (!meta) continue;
         try {
           const vs = editor.saveViewState();
