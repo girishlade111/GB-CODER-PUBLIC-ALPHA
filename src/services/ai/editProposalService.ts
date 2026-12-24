@@ -15,6 +15,7 @@ import { MultiFileProject } from '../../types/files.ts';
 import { ProposedFileEdit } from './types.ts';
 import { snapshotService } from '../snapshotService.ts';
 import { webcontainerService } from '../webcontainer/webcontainerService.ts';
+import { normalizeWorkspaceRelativePath } from '../../utils/workspacePath.ts';
 
 export interface ApplyEditOptions {
   project: MultiFileProject;
@@ -140,24 +141,7 @@ export class EditProposalService {
    * Normalizes and validates file paths, preventing traversal attacks.
    */
   public static normalizePath(filePath: string): string | null {
-    if (!filePath) return null;
-    const trimmed = filePath.trim();
-    // Reject absolute paths, root paths, drive letters, and null bytes
-    if (
-      trimmed.startsWith('/') ||
-      trimmed.startsWith('\\') ||
-      /^[a-zA-Z]:/.test(trimmed) ||
-      trimmed.includes('\0')
-    ) {
-      return null;
-    }
-    const clean = trimmed.replace(/\\/g, '/');
-    // Disallow directory traversal segments
-    const segments = clean.split('/');
-    if (segments.some((seg) => seg === '..' || seg === '.')) {
-      return null;
-    }
-    return clean;
+    return normalizeWorkspaceRelativePath(filePath);
   }
 
   /**

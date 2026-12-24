@@ -218,6 +218,52 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
     toast.success('Responsive preview settings reset to defaults.');
   };
 
+  // Syntax Rewrite > Advanced (Phase 06)
+  const [srDefaultScope, setSrDefaultScope] = useState<'project' | 'folder' | 'current-file'>('project');
+  const [srMaxFileKb, setSrMaxFileKb] = useState('512');
+  const [srIncludeMembers, setSrIncludeMembers] = useState(false);
+  const [srDiffMode, setSrDiffMode] = useState<'side-by-side' | 'inline'>('side-by-side');
+  const [srExcludePolicy, setSrExcludePolicy] = useState(true);
+
+  useEffect(() => {
+    void import('../../services/syntax/syntaxRewriteService').then(({ loadSyntaxRewriteSettings }) => {
+      const cfg = loadSyntaxRewriteSettings();
+      setSrDefaultScope(cfg.defaultScope);
+      setSrMaxFileKb(String(cfg.maxFileSizeKb));
+      setSrIncludeMembers(cfg.includeMemberAccess);
+      setSrDiffMode(cfg.defaultDiffMode);
+      setSrExcludePolicy(cfg.excludeIgnoredAndSensitive);
+    });
+  }, []);
+
+  const handleSaveSyntaxSettings = async () => {
+    const { saveSyntaxRewriteSettings } = await import('../../services/syntax/syntaxRewriteService');
+    const saved = saveSyntaxRewriteSettings({
+      defaultScope: srDefaultScope,
+      maxFileSizeKb: Number(srMaxFileKb) || 512,
+      includeMemberAccess: srIncludeMembers,
+      defaultDiffMode: srDiffMode,
+      excludeIgnoredAndSensitive: srExcludePolicy,
+    });
+    setSrDefaultScope(saved.defaultScope);
+    setSrMaxFileKb(String(saved.maxFileSizeKb));
+    setSrIncludeMembers(saved.includeMemberAccess);
+    setSrDiffMode(saved.defaultDiffMode);
+    setSrExcludePolicy(saved.excludeIgnoredAndSensitive);
+    toast.success('Syntax rewrite settings saved.');
+  };
+
+  const handleResetSyntaxSettings = async () => {
+    const { resetSyntaxRewriteSettings } = await import('../../services/syntax/syntaxRewriteService');
+    const defaults = resetSyntaxRewriteSettings();
+    setSrDefaultScope(defaults.defaultScope);
+    setSrMaxFileKb(String(defaults.maxFileSizeKb));
+    setSrIncludeMembers(defaults.includeMemberAccess);
+    setSrDiffMode(defaults.defaultDiffMode);
+    setSrExcludePolicy(defaults.excludeIgnoredAndSensitive);
+    toast.success('Syntax rewrite settings reset to defaults.');
+  };
+
   const refreshStorageStatus = useCallback(async () => {
     const status = await storagePersistenceService.getStoragePersistenceStatus();
     setStorageStatus(status);
@@ -743,6 +789,97 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             icon={<Check className="h-3.5 w-3.5" aria-hidden />}
           >
             Save Preview Settings
+          </VscButton>
+        </div>
+      </VscCard>
+
+      {/* Syntax Rewrite > Advanced */}
+      <VscCard className="p-4 bg-surface-base space-y-3" data-testid="syntax-rewrite-settings-card">
+        <div className="flex items-center gap-2">
+          <Type className="h-4 w-4 text-accent" aria-hidden />
+          <h2 className="text-sm font-semibold text-content-primary">Syntax Rewrite (Advanced)</h2>
+        </div>
+        <p className="text-xs text-content-secondary">
+          Configure AST structural search and rewrite defaults for JS, TS, JSX, and TSX files. Pre-rewrite safety checkpoints cannot be disabled.
+        </p>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-content-secondary">Default scope</span>
+            <VscSelect
+              value={srDefaultScope}
+              onChange={(val) => setSrDefaultScope(val as typeof srDefaultScope)}
+              ariaLabel="Default syntax rewrite scope"
+              testId="sr-default-scope-select"
+              options={[
+                { value: 'project', label: 'Current project' },
+                { value: 'folder', label: 'Folder' },
+                { value: 'current-file', label: 'Current file' },
+              ]}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-content-secondary">Default diff view</span>
+            <VscSelect
+              value={srDiffMode}
+              onChange={(val) => setSrDiffMode(val === 'inline' ? 'inline' : 'side-by-side')}
+              ariaLabel="Default diff mode"
+              testId="sr-default-diff-select"
+              options={[
+                { value: 'side-by-side', label: 'Side-by-side' },
+                { value: 'inline', label: 'Inline' },
+              ]}
+            />
+          </div>
+          <VscInput
+            label="Max file size (KB)"
+            type="number"
+            min={64}
+            max={2048}
+            value={srMaxFileKb}
+            onChange={(e) => setSrMaxFileKb(e.target.value)}
+            data-testid="sr-max-file-input"
+          />
+        </div>
+
+        <div className="space-y-2 text-xs">
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={srIncludeMembers}
+              onChange={(e) => setSrIncludeMembers(e.target.checked)}
+              data-testid="sr-toggle-members"
+            />
+            Include member property names (obj.name) during identifier rewrite
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={srExcludePolicy}
+              onChange={(e) => setSrExcludePolicy(e.target.checked)}
+              data-testid="sr-toggle-exclude"
+            />
+            Skip ignored build directories and sensitive files by default
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <VscButton
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleResetSyntaxSettings()}
+            data-testid="sr-btn-reset"
+          >
+            Reset Defaults
+          </VscButton>
+          <VscButton
+            variant="primary"
+            size="sm"
+            onClick={() => void handleSaveSyntaxSettings()}
+            data-testid="sr-btn-save"
+            icon={<Check className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Save Syntax Settings
           </VscButton>
         </div>
       </VscCard>

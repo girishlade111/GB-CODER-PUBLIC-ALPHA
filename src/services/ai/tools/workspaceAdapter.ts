@@ -13,6 +13,7 @@
 import { isSensitiveFilePath } from '../contextBuilder';
 import { diagnosticsService, DiagnosticItem } from '../../diagnostics/diagnosticsService';
 import { ToolExecutionContext, ToolExecutionResult } from './types';
+import { normalizeWorkspaceRelativePath } from '../../../utils/workspacePath';
 
 const MAX_FILE_READ_CHARS = 24000;
 const MAX_SEARCH_RESULTS = 50;
@@ -40,17 +41,7 @@ export class WorkspaceAdapter {
    * Returns null if path attempts directory traversal or references root/drive.
    */
   public static normalizePath(filePath: string): string | null {
-    if (!filePath || typeof filePath !== 'string') return null;
-    const trimmed = filePath.trim();
-    if (/^[a-zA-Z]:|^[/\\]/.test(trimmed) || trimmed.includes('\0')) {
-      return null;
-    }
-    const clean = trimmed.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
-    const segments = clean.split('/').filter(Boolean);
-    if (segments.length === 0 || segments.some((seg) => seg === '..')) {
-      return null;
-    }
-    return segments.join('/');
+    return normalizeWorkspaceRelativePath(filePath);
   }
 
   /**

@@ -87,6 +87,7 @@ import type { FileRevisionSummary } from '../../services/checkpoints/checkpointT
 import FileTimelinePanel from './FileTimelinePanel';
 
 const FileTimelineDiffModal = React.lazy(() => import('./FileTimelineDiffModal'));
+const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 import { registerRecoveryGuard } from '../../utils/loadChunk';
 import { useAuth } from '../../features/auth/useAuth';
 import {
@@ -286,6 +287,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isOutlineOpen, setIsOutlineOpen] = useState(false);
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
+  const [isSyntaxRewriteOpen, setIsSyntaxRewriteOpen] = useState(false);
   const [timelineOverridePath, setTimelineOverridePath] = useState<string | null>(null);
   const [timelineDiffState, setTimelineDiffState] = useState<{
     filePath: string;
@@ -620,6 +622,54 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       }
     },
     [effectiveProjectId, onChangeFile, onCreateFile],
+  );
+
+  // Selective persistence for AST Syntax Rewrite (#107): writes ONLY modified files
+  // against current IndexedDB records so unrelated unsaved buffers stay intact.
+  const handleApplySyntaxRewriteUpdates = useCallback(
+    async (
+      updates: Array<{ path: string; content: string }>,
+      _meta: { projectId: string; preRewriteCheckpointId: string },
+    ) => {
+      if (effectiveProjectId && effectiveProjectId !== 'default-project') {
+        const persistedBefore = await readProjectFiles(effectiveProjectId);
+        const updateMap = new Map(updates.map((u) => [u.path, u.content]));
+        const nextDbFiles = persistedBefore.map((f) =>
+          updateMap.has(f.path) ? { ...f, content: updateMap.get(f.path)! } : f,
+        );
+        const saveRes = await saveProjectFiles(effectiveProjectId, nextDbFiles);
+        if (!saveRes.persisted) {
+          throw new Error('Failed to persist syntax rewrite changes to IndexedDB.');
+        }
+        const verified = await readProjectFiles(effectiveProjectId);
+        for (const u of updates) {
+          const matched = verified.find((f) => f.path === u.path);
+          if (!matched || matched.content !== u.content) {
+            throw new Error(`Persistence verification mismatch for "${u.path}".`);
+          }
+        }
+      }
+
+      const rewrittenSet = new Set<string>();
+      for (const u of updates) {
+        onChangeFile(u.path, u.content);
+        void webcontainerService.syncFile(u.path, u.content);
+        rewrittenSet.add(u.path);
+      }
+
+      if (rewrittenSet.size > 0) {
+        const nextDirty = new Set(dirtyPathsMirrorRef.current);
+        let changed = false;
+        for (const p of rewrittenSet) {
+          if (nextDirty.delete(p)) changed = true;
+        }
+        if (changed) {
+          dirtyPathsMirrorRef.current = nextDirty;
+          setDirtyPaths(nextDirty);
+        }
+      }
+    },
+    [effectiveProjectId, onChangeFile],
   );
 
   const handleOpenTimelineForPath = useCallback((filePath?: string | null) => {
@@ -3851,6 +3901,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </Suspense>
       )}
 
+      {isSyntaxRewriteOpen && (
+        <Suspense fallback={null}>
+          <SyntaxRewriteModal
+            isOpen={isSyntaxRewriteOpen}
+            onClose={() => setIsSyntaxRewriteOpen(false)}
+            projectId={effectiveProjectId}
+            files={project.files}
+            activeFilePath={activePath}
+            onApplyUpdates={handleApplySyntaxRewriteUpdates}
+          />
+        </Suspense>
+      )}
+
       {isTrustDialogOpen && (() => {
         const cmdInfo = webcontainerService.detectCommands(project.files);
         const hooks = inspectPackageLifecycleHooks(project.files);
@@ -3962,6 +4025,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Columns className="w-4 h-4 text-emerald-400" />,
             perform: () => {
               window.dispatchEvent(new CustomEvent('gb-coder:toggle-multi-preview'));
+            },
+          },
+          {
+            id: 'workbench.action.openSyntaxRewrite',
+            title: 'Syntax Rewrite: Find and Rewrite by Syntax',
+            section: 'Edit',
+            icon: <Search className="w-4 h-4 text-amber-400" />,
+            perform: () => {
+              setIsSyntaxRewriteOpen(true);
             },
           },
           {
