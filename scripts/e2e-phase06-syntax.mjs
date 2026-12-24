@@ -186,6 +186,11 @@ async function run() {
     });
 
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await page.evaluate(() => {
+      // Disable background autosave so selective rewrite isolation verifies
+      // handleApplySyntaxRewriteUpdates never flushes unrelated dirty buffers.
+      localStorage.setItem('gb-coder-autosave-enabled', 'false');
+    });
 
     // 1. Settings > Syntax Rewrite (Advanced)
     await page.getByRole('button', { name: /settings/i }).first().click();
@@ -210,6 +215,11 @@ async function run() {
       ],
     });
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await page.evaluate(() => {
+      // Disable background autosave so selective rewrite isolation verifies
+      // handleApplySyntaxRewriteUpdates never flushes unrelated dirty buffers.
+      localStorage.setItem('gb-coder-autosave-enabled', 'false');
+    });
     await page.getByText('Syntax Rewrite Project', { exact: true }).first().click();
     await page.waitForURL(/\/projects\/p6-syntax\/ide/, { timeout: 15000 });
     await page.waitForTimeout(1000);
@@ -290,6 +300,34 @@ async function run() {
     );
     passed += 1;
     console.log('PASS E2E 5: Pre-rewrite checkpoint recovery restored original Button.tsx verbatim');
+
+    // 8. Separate regression check: with autosave ENABLED, delayed write persists to owning project.
+    await page.evaluate(() => {
+      localStorage.setItem('gb-coder-autosave-enabled', 'true');
+    });
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await page.getByText('Syntax Rewrite Project', { exact: true }).first().click();
+    await page.waitForURL(/\/projects\/p6-syntax\/ide/, { timeout: 15000 });
+    await page.waitForFunction(() => Boolean(window.currentEditor && window.currentEditor.getModel()), {
+      timeout: 20000,
+    });
+    await page.evaluate(() => {
+      const ed = window.currentEditor;
+      const m = ed.getModel();
+      ed.pushUndoStop();
+      ed.executeEdits('e2e-autosave', [
+        { range: m.getFullModelRange(), text: '// autosave-enabled check\n' + m.getValue() },
+      ]);
+      ed.pushUndoStop();
+    });
+    await page.waitForTimeout(1800);
+    const afterAutosave = await readProjectFilesFromIdb(page, 'p6-syntax');
+    assert.ok(
+      afterAutosave.some((f) => (f.content || '').includes('// autosave-enabled check')),
+      'with autosave enabled, edit must persist to owning project p6-syntax',
+    );
+    passed += 1;
+    console.log('PASS E2E 6: Autosave-enabled edit persists cleanly to owning project');
 
     assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
     console.log(`ALL ${passed} PHASE 06 E2E CHECKS PASSED`);

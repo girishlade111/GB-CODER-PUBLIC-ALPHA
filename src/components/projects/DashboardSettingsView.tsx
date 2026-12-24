@@ -951,14 +951,14 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
           </h2>
         </div>
         <p className="text-xs text-content-secondary">
-          Open multiple saved projects in isolated workspace tabs with separate Monaco buffers, undo histories, and diagnostics. Project isolation and unsaved-work close confirmations remain mandatory.
+          Open multiple saved projects in isolated workspace tabs with separate Monaco buffers, undo histories, and diagnostics. Mobile browsers default to 1 open project to protect memory; changing limits never auto-closes dirty tabs. Project isolation and unsaved-work close confirmations remain mandatory.
         </p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <VscInput
-            label="Max open projects (2-10)"
+            label="Max open projects (1-10)"
             type="number"
-            min={2}
+            min={1}
             max={10}
             value={mpMaxOpen}
             onChange={(e) => setMpMaxOpen(e.target.value)}

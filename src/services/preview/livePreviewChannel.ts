@@ -30,8 +30,22 @@ export interface StandaloneCodePreviewState {
 export type LivePreviewPayload =
   | DevServerPreviewState
   | StandaloneCodePreviewState
-  | { type: 'dev_server_offline'; timestamp: number }
-  | { type: 'reload'; timestamp: number };
+  | { type: 'dev_server_offline'; projectId?: string | null; timestamp: number }
+  | { type: 'reload'; projectId?: string | null; timestamp: number };
+
+/**
+ * Checks whether a preview broadcast payload belongs to `activeProjectId`.
+ * Payloads stamped with a different projectId are rejected to prevent stale
+ * cross-project preview/reload leakage.
+ */
+export function isPreviewPayloadForProject(
+  payload: LivePreviewPayload | null | undefined,
+  activeProjectId: string | null | undefined,
+): boolean {
+  if (!payload || !activeProjectId) return false;
+  if (!('projectId' in payload) || !payload.projectId) return false;
+  return payload.projectId === activeProjectId;
+}
 
 const CHANNEL_NAME = 'gbcoder_live_preview_channel';
 const STORAGE_KEY = 'gbcoder_live_preview_last_state';

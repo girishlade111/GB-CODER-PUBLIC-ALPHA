@@ -53,12 +53,14 @@ import {
   addOrFocusOpenProject,
   loadMultiProjectSettings,
   loadMultiProjectWorkspace,
+  readProjectTabViewState,
   reconcileOpenProjects,
   removeOpenProject,
   saveMultiProjectWorkspace,
   workspaceSessionRegistry,
   type MultiProjectWorkspaceSettings,
 } from './services/workspace/multiProjectWorkspaceStore';
+import { resourceScheduler } from './services/runtime/runtimeScheduler';
 import { disposeProjectMonacoModels } from './utils/monacoModelUri';
 import { diagnosticsService } from './services/diagnostics/diagnosticsService';
 /*
@@ -175,6 +177,12 @@ const CommandPalette = lazyWithRecovery(() => import('./components/CommandPalett
 const ProjectTabBar = lazyWithRecovery(() => import('./components/workbench/ProjectTabBar'));
 const CloseProjectConfirmModal = lazyWithRecovery(
   () => import('./components/workbench/CloseProjectConfirmModal'),
+);
+const WorkspaceRestorePrompt = lazyWithRecovery(
+  () => import('./components/workbench/WorkspaceRestorePrompt'),
+);
+const WorkspaceResourcePanel = lazyWithRecovery(
+  () => import('./components/workbench/WorkspaceResourcePanel'),
 );
 
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -502,6 +510,12 @@ function App() {
     error: string | null;
     isSaving: boolean;
   } | null>(null);
+  const [isResourcePanelOpen, setIsResourcePanelOpen] = useState(false);
+  const [restorePromptProjects, setRestorePromptProjects] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
+  const [restorePromptActiveId, setRestorePromptActiveId] = useState<string | null>(null);
+  const restorePromptCheckedRef = useRef(false);
 
   useEffect(() => {
     const onSettingsUpdated = (e: Event) => {
@@ -2711,6 +2725,26 @@ function App() {
           saveMultiProjectWorkspace(cleaned);
           setOpenProjectIds(cleaned.openProjectIds);
         }
+        // Show non-destructive restore prompt on dashboard when previous multi-project session exists.
+        const cfg = multiProjectSettingsRef.current;
+        if (
+          !restorePromptCheckedRef.current &&
+          cfg.enabled &&
+          cfg.restorePreviousSession &&
+          !activeProjectIdRef.current &&
+          cleaned.openProjectIds.length >= 2
+        ) {
+          restorePromptCheckedRef.current = true;
+          const byId = new Map(list.map((p) => [p.id, p]));
+          const recoverable = cleaned.openProjectIds
+            .map((id) => byId.get(id))
+            .filter((p): p is ProjectRecord => Boolean(p))
+            .map((p) => ({ id: p.id, name: p.name }));
+          if (recoverable.length >= 2) {
+            setRestorePromptProjects(recoverable);
+            setRestorePromptActiveId(cleaned.activeProjectId ?? recoverable[0].id);
+          }
+        }
       }
     });
   }, []);
@@ -2972,7 +3006,8 @@ function App() {
    */
 
   useAppShortcuts({
-    onOpenExport: () => void handleExportZip(),
+    // Inside VS Code IDE mode, Ctrl/Cmd+Shift+E is owned exclusively by Explorer.
+    onOpenExport: isVSCodeRoute ? undefined : () => void handleExportZip(),
     onOpenImport: () => setShowImport(true),
     onQuickScreenshot: () => toast('Use browser or Preview tools to capture screenshots.'),
     onSave: () => {
@@ -3874,6 +3909,7 @@ function App() {
                         onCloseProject={(id) => handleRequestCloseProject(id)}
                         onOpenExistingProject={(id) => void handleOpenProjectById(id)}
                         onOpenDashboard={() => void handleReturnToDashboard()}
+                        onOpenResourcePanel={() => setIsResourcePanelOpen(true)}
                       />
                     </Suspense>
                   ) : undefined
@@ -3882,6 +3918,35 @@ function App() {
             </Suspense>
           )}
         </div>
+
+        {isResourcePanelOpen && (
+          <Suspense fallback={null}>
+            <WorkspaceResourcePanel
+              isOpen={isResourcePanelOpen}
+              onClose={() => setIsResourcePanelOpen(false)}
+              schedulerSnapshot={resourceScheduler.getSnapshot()}
+              maxOpenProjects={multiProjectSettings.maxOpenProjects}
+              projects={openProjectIds.map((id) => {
+                const buf = projectBuffersRef.current.get(id);
+                const rec = buf?.record ?? projects.find((p) => p.id === id);
+                const savedTab = readProjectTabViewState(id);
+                return {
+                  id,
+                  name: rec?.name ?? 'Project',
+                  runtimeType: rec?.projectType ? `${rec.projectType} / browser-only` : 'Unavailable',
+                  runtimeState: id === activeProjectId ? 'idle' : 'stopped',
+                  lastActivityAt: rec?.lastOpenedAt ?? null,
+                  openFileCount: savedTab ? savedTab.openPaths.length : null,
+                  dirtyCount: (dirtyByProject[id] ?? []).length,
+                  estimatedMemoryMb: null,
+                  isActive: id === activeProjectId,
+                };
+              })}
+              onSelectProject={(id) => void handleOpenProjectById(id)}
+              onCloseProject={(id) => handleRequestCloseProject(id)}
+            />
+          </Suspense>
+        )}
 
         {closingProjectState && (
           <Suspense fallback={null}>

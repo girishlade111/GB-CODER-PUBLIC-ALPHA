@@ -34,6 +34,16 @@ export interface TerminalSession {
 }
 
 const MAX_OUTPUT_BUFFER_CHUNKS = 2000;
+export const MAX_PROJECT_HISTORY_CHUNKS = 500;
+export const MAX_PROJECT_HISTORY_BYTES = 128 * 1024;
+
+export interface ProjectTerminalHistoryEntry {
+  sessionId: string;
+  chunk: string;
+  timestamp: number;
+  isHistorical: boolean;
+  processState: 'live' | 'stopped' | 'restarted';
+}
 
 export class TerminalSessionManager {
   private sessions = new Map<string, TerminalSession>();
@@ -43,6 +53,89 @@ export class TerminalSessionManager {
   private nextSessionNumber = 1;
   private cachedSummaries: TerminalSessionSummary[] = [];
   private pendingDefaultSessions = new Map<string, Promise<TerminalSession>>();
+  private historyByProject = new Map<string, ProjectTerminalHistoryEntry[]>();
+  private historyBytesByProject = new Map<string, number>();
+
+  /**
+   * Appends a bounded terminal output entry strictly to `projectId`.
+   * Kept in memory only (never persisted to workspace layout metadata).
+   */
+  public recordProjectHistory(
+    projectId: string | null | undefined,
+    sessionId: string,
+    chunk: string,
+    processState: ProjectTerminalHistoryEntry['processState'] = 'live',
+  ): void {
+    if (!projectId || !chunk) return;
+    let list = this.historyByProject.get(projectId);
+    let totalBytes = this.historyBytesByProject.get(projectId) ?? 0;
+    if (!list) {
+      list = [];
+      this.historyByProject.set(projectId, list);
+    }
+
+    list.push({
+      sessionId,
+      chunk,
+      timestamp: Date.now(),
+      isHistorical: processState !== 'live',
+      processState,
+    });
+    totalBytes += chunk.length;
+
+    while (
+      list.length > MAX_PROJECT_HISTORY_CHUNKS ||
+      (totalBytes > MAX_PROJECT_HISTORY_BYTES && list.length > 1)
+    ) {
+      const removed = list.shift();
+      if (removed) totalBytes = Math.max(0, totalBytes - removed.chunk.length);
+    }
+    this.historyBytesByProject.set(projectId, totalBytes);
+  }
+
+  /**
+   * Returns bounded terminal history strictly owned by `projectId`.
+   * Never leaks output from another project.
+   */
+  public getProjectHistory(projectId: string): ProjectTerminalHistoryEntry[] {
+    const list = this.historyByProject.get(projectId);
+    return list ? [...list] : [];
+  }
+
+  /**
+   * Returns approximate retained terminal history byte size for `projectId`.
+   */
+  public getProjectHistoryBytes(projectId: string): number {
+    return this.historyBytesByProject.get(projectId) ?? 0;
+  }
+
+  /**
+   * Marks retained history for `projectId` as historical/stopped when its live
+   * process stops or detaches so UI never misrepresents stopped output as live.
+   */
+  public markProjectHistoryStopped(projectId: string): void {
+    const list = this.historyByProject.get(projectId);
+    if (!list) return;
+    for (const entry of list) {
+      entry.isHistorical = true;
+      if (entry.processState === 'live') {
+        entry.processState = 'stopped';
+      }
+    }
+  }
+
+  /**
+   * Safely clears retained terminal history for `projectId` ONLY.
+   */
+  public clearProjectHistory(projectId: string): number {
+    const list = this.historyByProject.get(projectId);
+    if (!list) return 0;
+    const count = list.length;
+    this.historyByProject.delete(projectId);
+    this.historyBytesByProject.delete(projectId);
+    this.notify();
+    return count;
+  }
 
   public getActiveSessionId(): string | null {
     return this.activeSessionId;
@@ -146,6 +239,7 @@ export class TerminalSessionManager {
     if (session.outputBuffer.length > MAX_OUTPUT_BUFFER_CHUNKS) {
       session.outputBuffer.splice(0, session.outputBuffer.length - MAX_OUTPUT_BUFFER_CHUNKS);
     }
+    this.recordProjectHistory(session.projectId, sessionId, chunk, session.status === 'running' ? 'live' : 'stopped');
     session.dataListeners.forEach((l) => {
       try {
         l(chunk);
@@ -234,6 +328,7 @@ export class TerminalSessionManager {
                 session.outputBuffer.length - MAX_OUTPUT_BUFFER_CHUNKS,
               );
             }
+            this.recordProjectHistory(session.projectId, session.id, chunk, 'live');
 
             if (chunk.includes('❯') || /[$#❯]\s*$/.test(chunk)) {
               session.isPromptReady = true;
@@ -315,6 +410,7 @@ export class TerminalSessionManager {
 
     const restartBanner = '\r\n\x1b[36m[Session restarted]\x1b[0m\r\n';
     session.outputBuffer.push(restartBanner);
+    this.recordProjectHistory(session.projectId, session.id, restartBanner, 'restarted');
     session.dataListeners.forEach((l) => {
       try {
         l(restartBanner);

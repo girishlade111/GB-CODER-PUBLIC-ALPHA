@@ -22,10 +22,11 @@ export const MULTI_PROJECT_SETTINGS_KEY = 'gb-coder-multi-project-settings-v1';
 export const LEGACY_ACTIVE_PROJECT_KEY = 'gb-coder-active-project-id';
 export const LEGACY_VIEW_STATE_KEY = 'gb-coder-vscode-view';
 
-export const MIN_OPEN_PROJECTS_LIMIT = 2;
+export const MIN_OPEN_PROJECTS_LIMIT = 1;
 export const MAX_OPEN_PROJECTS_LIMIT = 10;
 export const DEFAULT_MAX_OPEN_PROJECTS = 5;
 export const LOW_MEMORY_MAX_OPEN_PROJECTS = 3;
+export const MOBILE_DEFAULT_MAX_OPEN_PROJECTS = 1;
 
 export type InactiveRuntimePolicy = 'stop-and-restart' | 'manual';
 
@@ -74,13 +75,9 @@ export interface WorkspacePersistenceResult {
   error?: string;
 }
 
-export function isLowMemoryOrMobileDevice(): boolean {
-  if (typeof navigator !== 'undefined') {
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) {
-      return true;
-    }
-    if (typeof nav.userAgent === 'string' && /Mobi|Android|iPhone|iPad/i.test(nav.userAgent)) {
+export function isMobileViewport(): boolean {
+  if (typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string') {
+    if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
       return true;
     }
   }
@@ -90,12 +87,27 @@ export function isLowMemoryOrMobileDevice(): boolean {
   return false;
 }
 
+export function isLowMemoryOrMobileDevice(): boolean {
+  if (isMobileViewport()) return true;
+  if (typeof navigator !== 'undefined') {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getRecommendedMaxOpenProjects(): number {
+  if (isMobileViewport()) return MOBILE_DEFAULT_MAX_OPEN_PROJECTS;
+  if (isLowMemoryOrMobileDevice()) return LOW_MEMORY_MAX_OPEN_PROJECTS;
+  return DEFAULT_MAX_OPEN_PROJECTS;
+}
+
 export function sanitizeMultiProjectSettings(
   input?: Partial<MultiProjectWorkspaceSettings> | null,
 ): MultiProjectWorkspaceSettings {
-  const defaultLimit = isLowMemoryOrMobileDevice()
-    ? LOW_MEMORY_MAX_OPEN_PROJECTS
-    : DEFAULT_MAX_OPEN_PROJECTS;
+  const defaultLimit = getRecommendedMaxOpenProjects();
 
   const rawMax =
     typeof input?.maxOpenProjects === 'number' && Number.isFinite(input.maxOpenProjects)

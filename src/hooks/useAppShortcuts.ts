@@ -93,7 +93,7 @@ export const APP_SHORTCUTS: { keys: string; description: string }[] = [
   { keys: 'Ctrl/Cmd+K', description: 'Open Command Palette' },
   { keys: '?', description: 'Show Keyboard Shortcuts' },
   { keys: 'Ctrl/Cmd+S', description: 'Format and Save code' },
-  { keys: 'Ctrl/Cmd+Shift+E', description: 'Open Export & Share' },
+  { keys: 'Ctrl/Cmd+Shift+E', description: 'Open Export & Share (Standard Editor); Focus Explorer (VS Code IDE)' },
   { keys: 'Ctrl/Cmd+Shift+I', description: 'Open Import dialog' },
   { keys: 'Ctrl/Cmd+Shift+S', description: 'Save screenshot as PNG' },
 ];

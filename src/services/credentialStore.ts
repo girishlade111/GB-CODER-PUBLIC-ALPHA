@@ -282,3 +282,85 @@ export const describeCredential = (id: string): CredentialRecord | null => {
     return null;
   }
 };
+
+// ─── Project-scoped credentials (Phase 07B isolation) ────────────────────────
+
+const PROJECT_CRED_PREFIX = 'proj:';
+
+/**
+ * Builds a strictly project-scoped credential key so credentials saved for
+ * Project A are never read by or inherited by Project B.
+ */
+export const projectCredentialKey = (projectId: string, credentialId: string): string => {
+  const pid = (projectId ?? '').trim();
+  const cid = (credentialId ?? '').trim();
+  if (!pid) {
+    throw new Error('Project credential operations require a non-empty projectId.');
+  }
+  if (!cid) {
+    throw new Error('Project credential operations require a non-empty credentialId.');
+  }
+  return `${PROJECT_CRED_PREFIX}${encodeURIComponent(pid)}:${cid}`;
+};
+
+export const saveProjectCredential = async (
+  projectId: string,
+  credentialId: string,
+  value: string,
+  remember: boolean,
+): Promise<CredentialRecord> => saveCredential(projectCredentialKey(projectId, credentialId), value, remember);
+
+/**
+ * Reads a credential strictly owned by `projectId`.
+ * Never falls back to global credentials or another project's credentials.
+ */
+export const readProjectCredential = async (
+  projectId: string,
+  credentialId: string,
+): Promise<string | null> => readCredential(projectCredentialKey(projectId, credentialId));
+
+export const forgetProjectCredential = (projectId: string, credentialId: string): void => {
+  forgetCredential(projectCredentialKey(projectId, credentialId));
+};
+
+export const describeProjectCredential = (
+  projectId: string,
+  credentialId: string,
+): CredentialRecord | null => describeCredential(projectCredentialKey(projectId, credentialId));
+
+/**
+ * Removes all credentials (in-memory and persisted ciphertext) owned by `projectId`.
+ * Leaves all other projects and intentionally user-global credentials untouched.
+ */
+export const clearProjectCredentials = (projectId: string): number => {
+  const pid = (projectId ?? '').trim();
+  if (!pid) return 0;
+  const scopedPrefix = `${PROJECT_CRED_PREFIX}${encodeURIComponent(pid)}:`;
+  let removed = 0;
+
+  for (const key of Array.from(sessionSecrets.keys())) {
+    if (key.startsWith(scopedPrefix)) {
+      sessionSecrets.delete(key);
+      removed += 1;
+    }
+  }
+
+  const diskPrefix = `${VALUE_PREFIX}${scopedPrefix}`;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(diskPrefix)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+      removed += 1;
+    }
+  } catch {
+    // Storage unavailable; in-memory secrets are already removed.
+  }
+
+  return removed;
+};

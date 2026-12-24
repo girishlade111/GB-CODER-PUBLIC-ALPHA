@@ -2281,9 +2281,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      // Ctrl/Cmd + Shift + E: Focus Explorer
+      // Ctrl/Cmd + Shift + E: Focus Explorer (sole owner inside VS Code IDE)
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'E' || e.key === 'e')) {
         e.preventDefault();
+        e.stopPropagation();
         setWorkbenchLayout((prev) => ({
           ...prev,
           primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'explorer' },

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FolderOpen, Plus, X } from 'lucide-react';
+import { Activity, FolderOpen, Plus, X } from 'lucide-react';
 import Codicon from '../ui/Codicon';
 
 export interface OpenProjectTabItem {
@@ -18,6 +18,7 @@ export interface ProjectTabBarProps {
   onCloseProject: (projectId: string) => void;
   onOpenExistingProject: (projectId: string) => void;
   onOpenDashboard?: () => void;
+  onOpenResourcePanel?: () => void;
 }
 
 const RUNTIME_STATUS_META: Record<
@@ -41,6 +42,7 @@ export const ProjectTabBar: React.FC<ProjectTabBarProps> = ({
   onCloseProject,
   onOpenExistingProject,
   onOpenDashboard,
+  onOpenResourcePanel,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -242,21 +244,43 @@ export const ProjectTabBar: React.FC<ProjectTabBarProps> = ({
         </div>
       </div>
 
-      <div
-        className={`flex shrink-0 items-center gap-1.5 px-1.5 text-[10px] tabular-nums ${
-          atLimit
-            ? 'text-amber-300'
-            : nearLimit
-              ? 'text-amber-200/80'
-              : 'text-[var(--vscode-tab-inactiveForeground,#888888)]'
-        }`}
-        data-testid="project-tab-limit"
-        title="Open project tabs out of configured workspace limit"
-      >
-        <span>
-          {openProjects.length}/{maxOpenProjects} projects
-        </span>
-      </div>
+      {onOpenResourcePanel ? (
+        <button
+          type="button"
+          onClick={onOpenResourcePanel}
+          className={`flex shrink-0 items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[10px] tabular-nums hover:bg-white/10 ${
+            atLimit
+              ? 'text-amber-300'
+              : nearLimit
+                ? 'text-amber-200/80'
+                : 'text-[var(--vscode-tab-inactiveForeground,#888888)] hover:text-white'
+          }`}
+          data-testid="project-tab-limit"
+          title="Open Workspace Resource Monitor"
+          aria-label={`Open workspace resource monitor (${openProjects.length} of ${maxOpenProjects} projects)`}
+        >
+          <Activity className="h-3 w-3" />
+          <span>
+            {openProjects.length}/{maxOpenProjects} projects
+          </span>
+        </button>
+      ) : (
+        <div
+          className={`flex shrink-0 items-center gap-1.5 px-1.5 text-[10px] tabular-nums ${
+            atLimit
+              ? 'text-amber-300'
+              : nearLimit
+                ? 'text-amber-200/80'
+                : 'text-[var(--vscode-tab-inactiveForeground,#888888)]'
+          }`}
+          data-testid="project-tab-limit"
+          title="Open project tabs out of configured workspace limit"
+        >
+          <span>
+            {openProjects.length}/{maxOpenProjects} projects
+          </span>
+        </div>
+      )}
     </div>
   );
 };
