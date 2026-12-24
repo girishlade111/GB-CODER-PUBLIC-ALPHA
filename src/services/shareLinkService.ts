@@ -9,8 +9,11 @@
 
 import { MultiFileProject, ProjectType, createPlainProject, projectToTriple } from '../types/files';
 import {
+  type SharePayloadEncoding,
+  decodeSharePayloadAsync,
   decodeUtf8Base64,
   detectPotentialSecrets,
+  encodeSharePayloadAsync,
   encodeUtf8Base64,
   validateShareableTriple,
 } from './shareExportService';
@@ -39,15 +42,77 @@ const toBase64Url = (text: string): string =>
 const fromBase64Url = (encoded: string): string => decodeUtf8Base64(encoded);
 
 export type ShareLinkResult =
-  | { ok: true; url: string; length: number; encoding: 'base64url-utf8' }
+  | { ok: true; url: string; length: number; encoding: SharePayloadEncoding }
   | { ok: false; reason: 'empty' | 'multi-file' | 'too-large' | 'secret-detected'; message: string };
 
 export const MULTI_FILE_SHARE_MESSAGE =
   'Share URL requires project storage. Export as ZIP or use Sandbox mode for live sharing.';
 
+function parseSharePayloadJson(jsonText: string): MultiFileProject | null {
+  const parsed = JSON.parse(jsonText) as Partial<SharePayload>;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  if (parsed.v !== 1 || parsed.t !== 'plain') return null;
+
+  const h = parsed.h === undefined ? '' : parsed.h;
+  const c = parsed.c === undefined ? '' : parsed.c;
+  const j = parsed.j === undefined ? '' : parsed.j;
+  if (typeof h !== 'string' || typeof c !== 'string' || typeof j !== 'string') return null;
+  if (!h.trim() && !c.trim() && !j.trim()) return null;
+
+  return createPlainProject(h, c, j);
+}
+
 /**
- * Builds a self-contained share URL for a plain project using UTF-8 Base64url
- * encoding (uncompressed). Supports HTML-only, CSS-only, JS-only, and mixed projects.
+ * Builds a self-contained share URL using versioned deflate-raw compression when
+ * supported and beneficial, falling back to UTF-8 Base64url encoding.
+ */
+export const buildShareLinkAsync = async (
+  project: MultiFileProject,
+  baseUrl: string = typeof window !== 'undefined'
+    ? `${window.location.origin}${window.location.pathname}`
+    : '',
+): Promise<ShareLinkResult> => {
+  if (project.projectType !== 'plain') {
+    return { ok: false, reason: 'multi-file', message: MULTI_FILE_SHARE_MESSAGE };
+  }
+
+  const { html, css, javascript } = projectToTriple(project);
+
+  if (!html.trim() && !css.trim() && !javascript.trim()) {
+    return {
+      ok: false,
+      reason: 'empty',
+      message: 'Nothing to share yet: write some code first.',
+    };
+  }
+
+  const secrets = detectPotentialSecrets(`${html}\n${css}\n${javascript}`);
+  if (secrets.length > 0) {
+    return {
+      ok: false,
+      reason: 'secret-detected',
+      message: `Share link blocked: detected potential secret (${secrets.join(', ')}). Remove credentials before sharing.`,
+    };
+  }
+
+  const payload: SharePayload = { v: 1, t: 'plain', h: html, c: css, j: javascript };
+  const { encoded, encoding } = await encodeSharePayloadAsync(JSON.stringify(payload));
+  const url = `${baseUrl}#${HASH_KEY}=${encoded}`;
+
+  if (url.length > MAX_SHARE_URL_LENGTH) {
+    return {
+      ok: false,
+      reason: 'too-large',
+      message:
+        'This project is too large for a shareable URL even after compression. Use Export as ZIP or Standalone HTML instead.',
+    };
+  }
+
+  return { ok: true, url, length: url.length, encoding };
+};
+
+/**
+ * Synchronous uncompressed share-link builder (kept for backward compatibility).
  */
 export const buildShareLink = (
   project: MultiFileProject,
@@ -93,7 +158,7 @@ export const buildShareLink = (
   return { ok: true, url, length: url.length, encoding: 'base64url-utf8' };
 };
 
-/** Reads an encoded project out of a URL hash (`#project=...`), if present and valid. */
+/** Reads an uncompressed encoded project synchronously out of a URL hash (`#project=...`). */
 export const readShareLink = (
   hash: string = typeof window !== 'undefined' ? window.location.hash : '',
 ): MultiFileProject | null => {
@@ -102,20 +167,29 @@ export const readShareLink = (
 
   const params = new URLSearchParams(raw);
   const encoded = params.get(HASH_KEY);
+  if (!encoded || encoded.startsWith('z1.')) return null;
+
+  try {
+    return parseSharePayloadJson(fromBase64Url(encoded));
+  } catch {
+    return null;
+  }
+};
+
+/** Reads either a compressed (`z1.`) or legacy uncompressed project out of a URL hash. */
+export const readShareLinkAsync = async (
+  hash: string = typeof window !== 'undefined' ? window.location.hash : '',
+): Promise<MultiFileProject | null> => {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (!raw) return null;
+
+  const params = new URLSearchParams(raw);
+  const encoded = params.get(HASH_KEY);
   if (!encoded) return null;
 
   try {
-    const parsed = JSON.parse(fromBase64Url(encoded)) as Partial<SharePayload>;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    if (parsed.v !== 1 || parsed.t !== 'plain') return null;
-
-    const h = parsed.h === undefined ? '' : parsed.h;
-    const c = parsed.c === undefined ? '' : parsed.c;
-    const j = parsed.j === undefined ? '' : parsed.j;
-    if (typeof h !== 'string' || typeof c !== 'string' || typeof j !== 'string') return null;
-    if (!h.trim() && !c.trim() && !j.trim()) return null;
-
-    return createPlainProject(h, c, j);
+    const jsonText = await decodeSharePayloadAsync(encoded);
+    return parseSharePayloadJson(jsonText);
   } catch {
     return null;
   }
@@ -124,8 +198,23 @@ export const readShareLink = (
 /** Reads a legacy `?code=` UTF-8 Base64 share payload for backward compatibility. */
 export const readLegacyShareCode = (codeParam: string): MultiFileProject | null => {
   try {
-    if (!codeParam) return null;
+    if (!codeParam || codeParam.startsWith('z1.')) return null;
     const parsed = validateShareableTriple(JSON.parse(decodeUtf8Base64(codeParam)));
+    if (!parsed) return null;
+    return createPlainProject(parsed.html, parsed.css, parsed.javascript);
+  } catch {
+    return null;
+  }
+};
+
+/** Reads either a compressed or legacy `?code=` share payload asynchronously. */
+export const readLegacyShareCodeAsync = async (
+  codeParam: string,
+): Promise<MultiFileProject | null> => {
+  try {
+    if (!codeParam) return null;
+    const decoded = await decodeSharePayloadAsync(codeParam);
+    const parsed = validateShareableTriple(JSON.parse(decoded));
     if (!parsed) return null;
     return createPlainProject(parsed.html, parsed.css, parsed.javascript);
   } catch {

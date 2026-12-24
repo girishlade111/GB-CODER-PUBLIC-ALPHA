@@ -34,7 +34,15 @@ import {
   type RestorePlan,
   type RestorePlanProject,
 } from './backupTypes';
-import { computeSha256, safeJsonParse, validateAndNormalizeArchivePath } from './backupCrypto';
+import {
+  BackupDecryptionError,
+  BackupPassphraseRequiredError,
+  computeSha256,
+  decryptBytesWithPassphrase,
+  isEncryptedBackupEnvelope,
+  safeJsonParse,
+  validateAndNormalizeArchivePath,
+} from './backupCrypto';
 import { languageForPath, type ProjectFile, type ProjectType } from '../../types/files';
 
 /** Custom event dispatched when projects have been restored to trigger UI refreshes. */
@@ -59,10 +67,61 @@ function createNewId(): string {
  * Performs deep security checks, manifest schema validation, cryptographic checksum
  * verification, and creates a non-destructive restoration plan with conflict detection.
  */
+export interface AnalyzeBackupOptions {
+  /** Passphrase required only when opening an encrypted backup envelope. */
+  passphrase?: string;
+}
+
+/**
+ * Analyzes and validates an uploaded backup archive file or buffer.
+ * Supports both legacy/standard unencrypted `.zip` archives and passphrase-protected
+ * `.enc.json` envelopes. Throws `BackupPassphraseRequiredError` or
+ * `BackupDecryptionError` before touching any local project data.
+ */
 export async function analyzeBackupArchive(
   fileOrBuffer: Blob | File | ArrayBuffer | Uint8Array,
+  options: AnalyzeBackupOptions = {},
 ): Promise<RestoreAnalysis> {
   const warnings: string[] = [];
+
+  // Detect optional encrypted backup envelope before attempting ZIP parsing.
+  const rawBytes =
+    fileOrBuffer instanceof Uint8Array
+      ? fileOrBuffer
+      : fileOrBuffer instanceof ArrayBuffer
+        ? new Uint8Array(fileOrBuffer)
+        : new Uint8Array(await fileOrBuffer.arrayBuffer());
+
+  let zipSourceBytes: Uint8Array = rawBytes;
+  let wasEncrypted = false;
+
+  // Encrypted envelopes are JSON objects beginning with '{' (0x7b) after optional whitespace.
+  let firstNonWs = 0;
+  while (
+    firstNonWs < rawBytes.byteLength &&
+    (rawBytes[firstNonWs] === 0x20 ||
+      rawBytes[firstNonWs] === 0x09 ||
+      rawBytes[firstNonWs] === 0x0a ||
+      rawBytes[firstNonWs] === 0x0d)
+  ) {
+    firstNonWs++;
+  }
+  if (firstNonWs < rawBytes.byteLength && rawBytes[firstNonWs] === 0x7b) {
+    let parsedEnvelope: unknown;
+    try {
+      parsedEnvelope = safeJsonParse<unknown>(new TextDecoder('utf-8', { fatal: true }).decode(rawBytes));
+    } catch {
+      throw new BackupDecryptionError('Invalid or corrupted encrypted backup file.');
+    }
+    if (!isEncryptedBackupEnvelope(parsedEnvelope)) {
+      throw new Error('Unrecognized backup JSON format. Expected a GB Coder .zip or encrypted .enc.json archive.');
+    }
+    if (!options.passphrase) {
+      throw new BackupPassphraseRequiredError();
+    }
+    zipSourceBytes = await decryptBytesWithPassphrase(parsedEnvelope, options.passphrase);
+    wasEncrypted = true;
+  }
 
   // Dynamically load JSZip
   const { default: JSZip } = await loadJSZip();
@@ -70,7 +129,7 @@ export async function analyzeBackupArchive(
 
   let loadedZip: InstanceType<typeof JSZip>;
   try {
-    loadedZip = await zip.loadAsync(fileOrBuffer);
+    loadedZip = await zip.loadAsync(zipSourceBytes);
   } catch (err) {
     throw new Error(`Corrupted or unreadable ZIP archive: ${(err as Error).message}`);
   }

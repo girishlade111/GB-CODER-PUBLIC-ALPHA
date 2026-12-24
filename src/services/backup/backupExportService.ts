@@ -24,7 +24,11 @@ import {
   type BackupProgressCallback,
   type BackupProjectMeta,
 } from './backupTypes';
-import { computeSha256, validateAndNormalizeArchivePath } from './backupCrypto';
+import {
+  computeSha256,
+  encryptBytesWithPassphrase,
+  validateAndNormalizeArchivePath,
+} from './backupCrypto';
 
 /**
  * Generates a timestamped, safe filename for the backup archive.
@@ -88,13 +92,21 @@ export interface ExportOptions {
   download?: boolean;
   includeWorkspace?: boolean;
   includePreferences?: boolean;
+  /** Optional passphrase for Web Crypto PBKDF2 + AES-256-GCM encrypted backup output. */
+  passphrase?: string;
 }
 
 /**
  * Executes a complete, reliable export of all local projects and associated data.
  */
 export async function exportAllProjects(options: ExportOptions = {}): Promise<BackupExportResult> {
-  const { onProgress, download = true, includeWorkspace = true, includePreferences = false } = options;
+  const {
+    onProgress,
+    download = true,
+    includeWorkspace = true,
+    includePreferences = false,
+    passphrase,
+  } = options;
 
   onProgress?.('Reading local projects…', 5);
   const projects = await listProjects();
@@ -254,11 +266,22 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     },
   );
 
-  const filename = generateBackupFilename(new Date(now));
+  let finalBlob = blob;
+  let filename = generateBackupFilename(new Date(now));
+  let encrypted = false;
+
+  if (typeof passphrase === 'string' && passphrase.length > 0) {
+    onProgress?.('Encrypting backup archive…', 95);
+    const plainBytes = new Uint8Array(await blob.arrayBuffer());
+    const envelope = await encryptBytesWithPassphrase(plainBytes, passphrase, exportedAtIso);
+    finalBlob = new Blob([JSON.stringify(envelope)], { type: 'application/json' });
+    filename = filename.replace(/\.zip$/i, '.enc.json');
+    encrypted = true;
+  }
 
   if (download && typeof window !== 'undefined') {
     onProgress?.('Starting download…', 98);
-    triggerBlobDownload(blob, filename);
+    triggerBlobDownload(finalBlob, filename);
   }
 
   onProgress?.('Export complete.', 100);
@@ -266,10 +289,11 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
   return {
     success: true,
     filename,
-    sizeBytes: blob.size,
+    sizeBytes: finalBlob.size,
     projectCount: projects.length,
     fileCount: totalFilesCount,
-    blob,
+    blob: finalBlob,
     manifest,
+    encrypted,
   };
 }

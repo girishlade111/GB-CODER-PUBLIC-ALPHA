@@ -35,12 +35,20 @@ export function detectPotentialSecrets(text: string): string[] {
   return found;
 }
 
+export const COMPRESSED_SHARE_PREFIX = 'z1.';
+export const MAX_ENCODED_SHARE_LENGTH = 32_000;
+export const MAX_DECOMPRESSED_SHARE_BYTES = 512 * 1024; // 512 KB decompression bomb cap
+
 /**
  * UTF-8 safe Base64 encoding (no compression).
  * Backward compatible with standard Base64 share URLs.
  */
 export function encodeUtf8Base64(data: string): string {
   const bytes = new TextEncoder().encode(data);
+  return bytesToBase64(bytes);
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -48,18 +56,145 @@ export function encodeUtf8Base64(data: string): string {
   return btoa(binary);
 }
 
-/**
- * UTF-8 safe Base64 decoding supporting standard Base64 and Base64url inputs.
- */
-export function decodeUtf8Base64(encoded: string): string {
+function bytesToBase64Url(bytes: Uint8Array): string {
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64ToBytes(encoded: string): Uint8Array {
   const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, '');
   if (!normalized || !/^[A-Za-z0-9+/=]+$/.test(normalized)) {
     throw new Error('Malformed Base64 share payload.');
   }
   const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
   const binary = atob(padded);
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+/**
+ * UTF-8 safe Base64 decoding supporting standard Base64 and Base64url inputs.
+ */
+export function decodeUtf8Base64(encoded: string): string {
+  if (!encoded || encoded.length > MAX_ENCODED_SHARE_LENGTH) {
+    throw new Error('Share payload is empty or exceeds maximum encoded size.');
+  }
+  const bytes = base64ToBytes(encoded);
+  if (bytes.byteLength > MAX_DECOMPRESSED_SHARE_BYTES) {
+    throw new Error('Share payload exceeds maximum decoded size.');
+  }
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+export function isCompressionStreamSupported(): boolean {
+  return (
+    typeof globalThis !== 'undefined' &&
+    typeof globalThis.CompressionStream === 'function' &&
+    typeof globalThis.DecompressionStream === 'function'
+  );
+}
+
+async function streamTransformWithCap(
+  input: Uint8Array,
+  stream: TransformStream<Uint8Array, Uint8Array>,
+  maxOutputBytes: number,
+): Promise<Uint8Array> {
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
+
+  const writePromise = (async () => {
+    const ab = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength) as ArrayBuffer;
+    await writer.write(new Uint8Array(ab));
+    await writer.close();
+  })();
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxOutputBytes) {
+        await reader.cancel('Decompressed share payload exceeds safety limit.').catch(() => {});
+        await writePromise.catch(() => {});
+        throw new Error(`Share payload exceeds maximum size limit (${maxOutputBytes} bytes).`);
+      }
+      chunks.push(value);
+    }
+    await writePromise;
+  } catch (err) {
+    await reader.cancel().catch(() => {});
+    await writePromise.catch(() => {});
+    throw err;
+  }
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+export type SharePayloadEncoding = 'deflate-raw-base64url' | 'base64url-utf8';
+
+/**
+ * Encodes a UTF-8 string using versioned browser-native deflate-raw compression
+ * (`z1.<base64url>`) when supported and smaller than uncompressed Base64url.
+ */
+export async function encodeSharePayloadAsync(
+  data: string,
+): Promise<{ encoded: string; encoding: SharePayloadEncoding }> {
+  const rawBytes = new TextEncoder().encode(data);
+  const uncompressed = bytesToBase64Url(rawBytes);
+
+  if (!isCompressionStreamSupported()) {
+    return { encoded: uncompressed, encoding: 'base64url-utf8' };
+  }
+
+  try {
+    const compressedBytes = await streamTransformWithCap(
+      rawBytes,
+      new CompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>,
+      MAX_DECOMPRESSED_SHARE_BYTES,
+    );
+    const compressed = `${COMPRESSED_SHARE_PREFIX}${bytesToBase64Url(compressedBytes)}`;
+    if (compressed.length < uncompressed.length) {
+      return { encoded: compressed, encoding: 'deflate-raw-base64url' };
+    }
+  } catch {
+    // Fall back safely to uncompressed UTF-8 Base64url
+  }
+
+  return { encoded: uncompressed, encoding: 'base64url-utf8' };
+}
+
+/**
+ * Decodes either a versioned compressed (`z1.<base64url>`) share payload or a
+ * legacy uncompressed UTF-8 Base64/Base64url share payload with strict size caps.
+ */
+export async function decodeSharePayloadAsync(encoded: string): Promise<string> {
+  if (typeof encoded !== 'string' || !encoded || encoded.length > MAX_ENCODED_SHARE_LENGTH) {
+    throw new Error('Share payload is empty or exceeds maximum encoded size.');
+  }
+
+  if (encoded.startsWith(COMPRESSED_SHARE_PREFIX)) {
+    if (!isCompressionStreamSupported()) {
+      throw new Error('This browser cannot open compressed share links (DecompressionStream unavailable).');
+    }
+    const body = encoded.slice(COMPRESSED_SHARE_PREFIX.length);
+    const compressedBytes = base64ToBytes(body);
+    const decompressedBytes = await streamTransformWithCap(
+      compressedBytes,
+      new DecompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>,
+      MAX_DECOMPRESSED_SHARE_BYTES,
+    );
+    return new TextDecoder('utf-8', { fatal: true }).decode(decompressedBytes);
+  }
+
+  return decodeUtf8Base64(encoded);
 }
 
 function escapeHtmlTitle(value: string): string {

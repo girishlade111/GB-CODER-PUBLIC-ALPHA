@@ -276,7 +276,8 @@ export default defineConfig({
       exclude: [],
     }),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
+      injectRegister: false,
       // Only include small essential app-shell icons; large branding PNGs cache lazily on demand.
       includeAssets: [
         'favicon.ico',
@@ -337,6 +338,7 @@ export default defineConfig({
         ],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             // Lazy hashed JS/CSS chunks and local icon fonts (Monaco, codicons, compilers, templates, workers)

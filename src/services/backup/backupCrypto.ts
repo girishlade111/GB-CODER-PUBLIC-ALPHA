@@ -5,6 +5,176 @@
  * Node.js test environments, together with path normalization and ZIP-slip defenses.
  */
 
+import {
+  ENCRYPTED_BACKUP_CIPHER,
+  ENCRYPTED_BACKUP_FORMAT_NAME,
+  ENCRYPTED_BACKUP_FORMAT_VERSION,
+  ENCRYPTED_BACKUP_HASH,
+  ENCRYPTED_BACKUP_ITERATIONS,
+  ENCRYPTED_BACKUP_KDF,
+  type EncryptedBackupEnvelope,
+} from './backupTypes';
+
+export class BackupPassphraseRequiredError extends Error {
+  constructor(message = 'This backup archive is encrypted. Enter its passphrase to inspect and restore.') {
+    super(message);
+    this.name = 'BackupPassphraseRequiredError';
+  }
+}
+
+export class BackupDecryptionError extends Error {
+  constructor(message = 'Incorrect passphrase or tampered encrypted backup archive.') {
+    super(message);
+    this.name = 'BackupDecryptionError';
+  }
+}
+
+const MIN_KDF_ITERATIONS = 100_000;
+const MAX_KDF_ITERATIONS = 1_000_000;
+
+function getWebCrypto(): Crypto {
+  if (typeof globalThis === 'undefined' || !globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
+    throw new Error('Web Crypto API is unavailable in this browser.');
+  }
+  return globalThis.crypto;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(encoded: string): Uint8Array {
+  if (typeof encoded !== 'string' || !encoded || !/^[A-Za-z0-9+/=]+$/.test(encoded)) {
+    throw new BackupDecryptionError('Encrypted backup contains malformed base64 data.');
+  }
+  const binary = atob(encoded);
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+async function deriveAesKey(
+  passphrase: string,
+  salt: Uint8Array,
+  iterations: number,
+  usage: KeyUsage[],
+): Promise<CryptoKey> {
+  const webCrypto = getWebCrypto();
+  const baseKey = await webCrypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passphrase),
+    'PBKDF2',
+    false,
+    ['deriveKey'],
+  );
+  return webCrypto.subtle.deriveKey(
+    {
+      name: ENCRYPTED_BACKUP_KDF,
+      salt: toArrayBuffer(salt),
+      iterations,
+      hash: ENCRYPTED_BACKUP_HASH,
+    },
+    baseKey,
+    { name: ENCRYPTED_BACKUP_CIPHER, length: 256 },
+    false,
+    usage,
+  );
+}
+
+export function isEncryptedBackupEnvelope(value: unknown): value is EncryptedBackupEnvelope {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    obj.format === ENCRYPTED_BACKUP_FORMAT_NAME &&
+    obj.version === ENCRYPTED_BACKUP_FORMAT_VERSION &&
+    obj.kdf === ENCRYPTED_BACKUP_KDF &&
+    obj.hash === ENCRYPTED_BACKUP_HASH &&
+    obj.cipher === ENCRYPTED_BACKUP_CIPHER &&
+    typeof obj.iterations === 'number' &&
+    Number.isInteger(obj.iterations) &&
+    obj.iterations >= MIN_KDF_ITERATIONS &&
+    obj.iterations <= MAX_KDF_ITERATIONS &&
+    typeof obj.salt === 'string' &&
+    typeof obj.iv === 'string' &&
+    typeof obj.ciphertext === 'string' &&
+    typeof obj.createdAt === 'string'
+  );
+}
+
+/**
+ * Encrypts raw backup bytes using PBKDF2-SHA256 + AES-256-GCM with fresh random salt & IV.
+ * Never persists or logs the passphrase.
+ */
+export async function encryptBytesWithPassphrase(
+  plainBytes: Uint8Array,
+  passphrase: string,
+  createdAtIso: string = new Date().toISOString(),
+): Promise<EncryptedBackupEnvelope> {
+  if (typeof passphrase !== 'string' || passphrase.length === 0) {
+    throw new Error('A passphrase is required to encrypt the backup.');
+  }
+  const webCrypto = getWebCrypto();
+  const salt = webCrypto.getRandomValues(new Uint8Array(16));
+  const iv = webCrypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveAesKey(passphrase, salt, ENCRYPTED_BACKUP_ITERATIONS, ['encrypt']);
+  const ciphertext = await webCrypto.subtle.encrypt(
+    { name: ENCRYPTED_BACKUP_CIPHER, iv: toArrayBuffer(iv) },
+    key,
+    toArrayBuffer(plainBytes),
+  );
+  return {
+    format: ENCRYPTED_BACKUP_FORMAT_NAME,
+    version: ENCRYPTED_BACKUP_FORMAT_VERSION,
+    kdf: ENCRYPTED_BACKUP_KDF,
+    hash: ENCRYPTED_BACKUP_HASH,
+    iterations: ENCRYPTED_BACKUP_ITERATIONS,
+    salt: bytesToBase64(salt),
+    cipher: ENCRYPTED_BACKUP_CIPHER,
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
+    createdAt: createdAtIso,
+  };
+}
+
+/**
+ * Decrypts a passphrase-protected backup envelope using AES-256-GCM authentication.
+ * Throws `BackupDecryptionError` on wrong passphrase or any tampering.
+ */
+export async function decryptBytesWithPassphrase(
+  envelope: EncryptedBackupEnvelope,
+  passphrase: string,
+): Promise<Uint8Array> {
+  if (!isEncryptedBackupEnvelope(envelope)) {
+    throw new BackupDecryptionError('Unsupported or malformed encrypted backup envelope.');
+  }
+  if (typeof passphrase !== 'string' || passphrase.length === 0) {
+    throw new BackupPassphraseRequiredError();
+  }
+  const salt = base64ToBytes(envelope.salt);
+  const iv = base64ToBytes(envelope.iv);
+  const ciphertext = base64ToBytes(envelope.ciphertext);
+  if (salt.byteLength < 16 || iv.byteLength !== 12 || ciphertext.byteLength < 16) {
+    throw new BackupDecryptionError('Encrypted backup envelope metadata is invalid.');
+  }
+  const key = await deriveAesKey(passphrase, salt, envelope.iterations, ['decrypt']);
+  try {
+    const plain = await getWebCrypto().subtle.decrypt(
+      { name: ENCRYPTED_BACKUP_CIPHER, iv: toArrayBuffer(iv) },
+      key,
+      toArrayBuffer(ciphertext),
+    );
+    return new Uint8Array(plain);
+  } catch {
+    throw new BackupDecryptionError();
+  }
+}
+
 /**
  * Computes a deterministic SHA-256 hex digest for given text or binary buffer.
  * Compatible with Web Crypto API (`crypto.subtle`) and Node.js `node:crypto`.

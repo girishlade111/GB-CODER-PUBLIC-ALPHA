@@ -15,6 +15,27 @@ export const BACKUP_FORMAT_NAME = 'gb-coder-backup' as const;
 export const BACKUP_FORMAT_VERSION = 1 as const;
 export const BACKUP_INTEGRITY_ALGORITHM = 'SHA-256' as const;
 
+export const ENCRYPTED_BACKUP_FORMAT_NAME = 'gb-coder-backup-encrypted' as const;
+export const ENCRYPTED_BACKUP_FORMAT_VERSION = 1 as const;
+export const ENCRYPTED_BACKUP_KDF = 'PBKDF2' as const;
+export const ENCRYPTED_BACKUP_HASH = 'SHA-256' as const;
+export const ENCRYPTED_BACKUP_CIPHER = 'AES-GCM' as const;
+export const ENCRYPTED_BACKUP_ITERATIONS = 210_000;
+export const ENCRYPTED_BACKUP_MIN_PASSPHRASE_LENGTH = 8;
+
+export interface EncryptedBackupEnvelope {
+  format: typeof ENCRYPTED_BACKUP_FORMAT_NAME;
+  version: typeof ENCRYPTED_BACKUP_FORMAT_VERSION;
+  kdf: typeof ENCRYPTED_BACKUP_KDF;
+  hash: typeof ENCRYPTED_BACKUP_HASH;
+  iterations: number;
+  salt: string;
+  cipher: typeof ENCRYPTED_BACKUP_CIPHER;
+  iv: string;
+  ciphertext: string;
+  createdAt: string;
+}
+
 /** Safety caps to defend against decompression bombs and denial of service. */
 export const BACKUP_MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024; // 100 MB max uncompressed archive size
 export const BACKUP_MAX_FILES_COUNT = 2500; // 2,500 total files max
@@ -135,6 +156,7 @@ export interface RestoreAnalysis {
   warnings: string[];
   plan: RestorePlan;
   rawArchiveData: BackupData;
+  encrypted?: boolean;
 }
 
 /** Final execution report after restoring projects to browser storage. */
@@ -161,4 +183,5 @@ export interface BackupExportResult {
   fileCount: number;
   blob: Blob;
   manifest: BackupManifest;
+  encrypted?: boolean;
 }
