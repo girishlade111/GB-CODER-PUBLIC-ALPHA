@@ -48,6 +48,13 @@ import {
   reconcileViewState,
   writeViewState,
 } from '../../services/vscodeWorkspaceStore';
+import {
+  readProjectTabViewState,
+  reconcileProjectTabViewState,
+  workspaceSessionRegistry,
+  writeProjectTabViewState,
+} from '../../services/workspace/multiProjectWorkspaceStore';
+import { isModelOwnedByProject } from '../../utils/monacoModelUri';
 import { webcontainerService, WebContainerWriteError } from '../../services/webcontainer/webcontainerService';
 import { webcontainerWatcher } from '../../services/webcontainer/webcontainerWatcher';
 import { terminalSessionManager } from '../../services/webcontainer/terminalSessionManager';
@@ -147,6 +154,13 @@ interface VSCodeModeProps {
   onOpenAIChat?: () => void;
   onOpenVoiceCommands?: () => void;
   onOpenProjects?: () => void;
+  projectTabBar?: React.ReactNode;
+  openProjectTabs?: Array<{ id: string; name: string; dirtyCount: number }>;
+  onSelectOpenProject?: (projectId: string) => void;
+  onCloseOpenProject?: (projectId: string) => void;
+  onOpenAdditionalProject?: () => void;
+  onDirtyPathsChange?: (projectId: string, dirtyPaths: string[]) => void;
+  initialDirtyPaths?: string[];
 }
 
 const subscribeWebContainer = (onChange: () => void) => webcontainerService.subscribe(onChange);
@@ -199,6 +213,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   onOpenAIChat: _onOpenAIChat,
   onOpenVoiceCommands: _onOpenVoiceCommands,
   onOpenProjects,
+  projectTabBar,
+  openProjectTabs = [],
+  onSelectOpenProject,
+  onCloseOpenProject,
+  onOpenAdditionalProject,
+  onDirtyPathsChange,
+  initialDirtyPaths = [],
 }) => {
   const { isDark } = useTheme();
 
@@ -228,11 +249,18 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [splitRatio, setSplitRatio] = useState<number>(50);
   const [splitDirection, setSplitDirection] = useState<'vertical' | 'horizontal'>('vertical');
 
-  const [restoredView] = useState(() => reconcileViewState(readViewState(), project.files));
+  const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
+  const [restoredView] = useState(() => {
+    const projectScoped = readProjectTabViewState(effectiveProjectId);
+    if (projectScoped) {
+      return reconcileProjectTabViewState(projectScoped, project.files);
+    }
+    return reconcileViewState(readViewState(), project.files);
+  });
   const [openPaths, setOpenPaths] = useState<string[]>(restoredView.openPaths);
   const [activePath, setActivePath] = useState<string | null>(restoredView.activePath);
   const hasHydratedViewRef = useRef(project.files.length > 0 && restoredView.openPaths.length > 0);
-  const [dirtyPaths, setDirtyPaths] = useState<Set<string>>(new Set());
+  const [dirtyPaths, setDirtyPaths] = useState<Set<string>>(() => new Set(initialDirtyPaths));
 
   const { user: authUser } = useAuth();
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
@@ -295,7 +323,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     allRevisions: FileRevisionSummary[];
   } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
   const [trustRevision, setTrustRevision] = useState(0);
   const [isTrustDialogOpen, setIsTrustDialogOpen] = useState(false);
   const [isShareBadgeModalOpen, setIsShareBadgeModalOpen] = useState(false);
@@ -361,6 +388,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       });
     }
   }, [effectiveProjectId]);
+
+  const onDirtyPathsChangeRef = useRef(onDirtyPathsChange);
+  onDirtyPathsChangeRef.current = onDirtyPathsChange;
+  useEffect(() => {
+    onDirtyPathsChangeRef.current?.(effectiveProjectId, Array.from(dirtyPaths));
+  }, [effectiveProjectId, dirtyPaths]);
 
   // Clear dirtyPaths only for files whose committed snapshot matches current editor content
   useEffect(() => {
@@ -629,24 +662,38 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const handleApplySyntaxRewriteUpdates = useCallback(
     async (
       updates: Array<{ path: string; content: string }>,
-      _meta: { projectId: string; preRewriteCheckpointId: string },
+      meta: { projectId: string; preRewriteCheckpointId: string },
     ) => {
-      if (effectiveProjectId && effectiveProjectId !== 'default-project') {
-        const persistedBefore = await readProjectFiles(effectiveProjectId);
+      const targetProjectId = meta?.projectId || effectiveProjectId;
+      // Reject stale syntax rewrite results if the user switched projects mid-operation.
+      if (targetProjectId !== effectiveProjectId) {
+        toast('Ignored stale syntax rewrite result from a previously active project.');
+        return;
+      }
+      const capturedGeneration = workspaceSessionRegistry.getGeneration(targetProjectId);
+
+      if (targetProjectId && targetProjectId !== 'default-project') {
+        const persistedBefore = await readProjectFiles(targetProjectId);
+        if (!workspaceSessionRegistry.isCurrentGeneration(targetProjectId, capturedGeneration)) {
+          return;
+        }
         const updateMap = new Map(updates.map((u) => [u.path, u.content]));
         const nextDbFiles = persistedBefore.map((f) =>
           updateMap.has(f.path) ? { ...f, content: updateMap.get(f.path)! } : f,
         );
-        const saveRes = await saveProjectFiles(effectiveProjectId, nextDbFiles);
+        const saveRes = await saveProjectFiles(targetProjectId, nextDbFiles);
         if (!saveRes.persisted) {
           throw new Error('Failed to persist syntax rewrite changes to IndexedDB.');
         }
-        const verified = await readProjectFiles(effectiveProjectId);
+        const verified = await readProjectFiles(targetProjectId);
         for (const u of updates) {
           const matched = verified.find((f) => f.path === u.path);
           if (!matched || matched.content !== u.content) {
             throw new Error(`Persistence verification mismatch for "${u.path}".`);
           }
+        }
+        if (!workspaceSessionRegistry.isCurrentGeneration(targetProjectId, capturedGeneration)) {
+          return;
         }
       }
 
@@ -784,15 +831,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
     await webcontainerService.flushFileSync();
 
-    if (!effectiveProjectId || projectFilesMirrorRef.current.length === 0) {
+    const targetProjectId = effectiveProjectId;
+    const capturedGeneration = workspaceSessionRegistry.getGeneration(targetProjectId);
+    const filesToSave = projectFilesMirrorRef.current;
+
+    if (!targetProjectId || filesToSave.length === 0) {
       toast('No active project files to save.');
       return false;
     }
 
-    const res = await saveProjectFiles(effectiveProjectId, projectFilesMirrorRef.current);
+    const res = await saveProjectFiles(targetProjectId, filesToSave);
     if (!res.persisted) {
       toast.error('Failed to persist workspace changes to local storage.');
       return false;
+    }
+
+    // Do not clear dirty state if the user closed/reopened this project mid-save.
+    if (!workspaceSessionRegistry.isCurrentGeneration(targetProjectId, capturedGeneration)) {
+      return true;
     }
 
     dirtyPathsMirrorRef.current.clear();
@@ -801,12 +857,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     if (typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>).__GBCODER_LAST_PERSIST__ = {
         seq: Date.now(),
-        projectId: effectiveProjectId,
+        projectId: targetProjectId,
         at: Date.now(),
       };
       window.dispatchEvent(
         new CustomEvent('gb-coder:autosave-complete', {
-          detail: { projectId: effectiveProjectId, timestamp: Date.now() },
+          detail: { projectId: targetProjectId, timestamp: Date.now() },
         }),
       );
     }
@@ -1055,8 +1111,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
     if (!hasHydratedViewRef.current) {
       hasHydratedViewRef.current = true;
-      const stored = readViewState();
-      const reconciled = reconcileViewState(stored, project.files);
+      const projectScoped = readProjectTabViewState(effectiveProjectId);
+      const reconciled = projectScoped
+        ? reconcileProjectTabViewState(projectScoped, project.files)
+        : reconcileViewState(readViewState(), project.files);
       if (reconciled.openPaths.length > 0 && reconciled.activePath) {
         setOpenPaths(reconciled.openPaths);
         setActivePath(reconciled.activePath);
@@ -1076,11 +1134,17 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     }
   }, [project.files, activePath]);
 
-  /* Remember the tab layout */
+  /* Remember the tab layout per project (plus legacy active mirror) */
   useEffect(() => {
     if (!hasHydratedViewRef.current || openPaths.length === 0) return;
+    writeProjectTabViewState(effectiveProjectId, {
+      openPaths,
+      activePath,
+      splitOpenPaths,
+      splitActivePath,
+    });
     writeViewState({ openPaths, activePath });
-  }, [openPaths, activePath]);
+  }, [effectiveProjectId, openPaths, activePath, splitOpenPaths, splitActivePath]);
 
   // Synchronize tabs with workbench layout editor groups
   useEffect(() => {
@@ -2050,8 +2114,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const activeFileContentRef = useRef<string | undefined>(undefined);
   activeFileContentRef.current = activeFile?.content;
 
+  const editorDisposablesRef = useRef<Array<{ dispose: () => void }>>([]);
+  useEffect(() => {
+    return () => {
+      for (const d of editorDisposablesRef.current) {
+        try {
+          d.dispose();
+        } catch {
+          // ignore
+        }
+      }
+      editorDisposablesRef.current = [];
+    };
+  }, [effectiveProjectId]);
+
   const handleEditorMount = useCallback<OnMount>(
     (editor, monaco) => {
+      // Dispose any previous listeners attached for this editor instance to avoid duplicate subscriptions.
+      for (const d of editorDisposablesRef.current) {
+        try {
+          d.dispose();
+        } catch {
+          // ignore
+        }
+      }
+      editorDisposablesRef.current = [];
+
       editorRef.current = editor;
       monacoRef.current = monaco;
       (window as unknown as { monaco?: unknown; currentEditor?: unknown }).monaco = monaco;
@@ -2061,20 +2149,30 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         line: editor.getPosition()?.lineNumber ?? 1,
         column: editor.getPosition()?.column ?? 1,
       });
-      editor.onDidChangeCursorPosition((event) => {
-        setCursor({ line: event.position.lineNumber, column: event.position.column });
-      });
+      editorDisposablesRef.current.push(
+        editor.onDidChangeCursorPosition((event) => {
+          const nextCursor = { line: event.position.lineNumber, column: event.position.column };
+          setCursor(nextCursor);
+          if (activePathMirrorRef.current) {
+            workspaceSessionRegistry.saveCursor(effectiveProjectId, activePathMirrorRef.current, nextCursor);
+          }
+        }),
+      );
 
       const updateMarkers = () => {
         try {
-          const markers = monaco.editor.getModelMarkers({});
-          diagnosticsService.setEditorMarkers(markers, activeProjectId);
+          const allMarkers = monaco.editor.getModelMarkers({});
+          const projectMarkers = allMarkers.filter((m: { resource?: { toString?: () => string; path?: string } }) => {
+            const uriStr = m.resource?.toString?.() ?? m.resource?.path ?? '';
+            return isModelOwnedByProject(uriStr, effectiveProjectId);
+          });
+          diagnosticsService.setEditorMarkers(projectMarkers, effectiveProjectId);
         } catch (err) {
           console.warn('[VSCodeMode] Marker update warning:', err);
         }
       };
       updateMarkers();
-      monaco.editor.onDidChangeMarkers(updateMarkers);
+      editorDisposablesRef.current.push(monaco.editor.onDidChangeMarkers(updateMarkers));
 
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
         await persistWorkspaceNow();
@@ -2087,7 +2185,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       });
     },
-    [activeProjectId, effectiveProjectId, persistWorkspaceNow],
+    [effectiveProjectId, persistWorkspaceNow],
   );
 
   const handleSplitEditorMount = useCallback<OnMount>((editor) => {
@@ -3311,6 +3409,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         case 'preview':
           return (
             <WorkbenchLivePreview
+              key={effectiveProjectId}
               activePreview={activePreview}
               staticFallbackDoc={staticFallbackDoc}
               activeProjectId={activeProjectId || (project as { id?: string }).id || null}
@@ -3609,6 +3708,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     <>
       <WorkbenchShell
         projectName={projectName}
+        projectTabBar={projectTabBar}
         layout={workbenchLayout}
         onUpdateLayout={setWorkbenchLayout}
         onApplyPreset={(preset) => {
@@ -3632,6 +3732,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onOpenCommandPalette={openCommandPalette}
         renderViewContent={renderViewContent}
         editorAreaProps={{
+          projectId: effectiveProjectId,
           layout: workbenchLayout.editorLayout,
           files: project.files,
           dirtyPaths,
@@ -4036,6 +4137,37 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               setIsSyntaxRewriteOpen(true);
             },
           },
+          ...(onOpenAdditionalProject
+            ? [
+                {
+                  id: 'workspace.openAdditionalProject',
+                  title: 'Workspace: Open Additional Project...',
+                  section: 'Workspace',
+                  icon: <Sliders className="w-4 h-4 text-sky-400" />,
+                  perform: onOpenAdditionalProject,
+                },
+              ]
+            : []),
+          ...(onCloseOpenProject
+            ? [
+                {
+                  id: 'workspace.closeActiveProjectTab',
+                  title: `Workspace: Close Project Tab (${projectName})`,
+                  section: 'Workspace',
+                  icon: <Sliders className="w-4 h-4 text-amber-400" />,
+                  perform: () => onCloseOpenProject(effectiveProjectId),
+                },
+              ]
+            : []),
+          ...openProjectTabs
+            .filter((tab) => tab.id !== effectiveProjectId && onSelectOpenProject)
+            .map((tab) => ({
+              id: `workspace.switchProject.${tab.id}`,
+              title: `Workspace: Switch to Project "${tab.name}"${tab.dirtyCount > 0 ? ' (Unsaved)' : ''}`,
+              section: 'Workspace',
+              icon: <Columns className="w-4 h-4 text-emerald-400" />,
+              perform: () => onSelectOpenProject!(tab.id),
+            })),
           {
             id: 'workbench.action.openRuntimes',
             title: 'Runtimes: Open Runtime Manager',

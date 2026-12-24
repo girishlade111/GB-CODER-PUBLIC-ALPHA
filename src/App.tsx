@@ -49,6 +49,18 @@ import {
   STORAGE_WARNING_EVENT,
   StorageWarningDetail,
 } from './services/vscodeWorkspaceStore';
+import {
+  addOrFocusOpenProject,
+  loadMultiProjectSettings,
+  loadMultiProjectWorkspace,
+  reconcileOpenProjects,
+  removeOpenProject,
+  saveMultiProjectWorkspace,
+  workspaceSessionRegistry,
+  type MultiProjectWorkspaceSettings,
+} from './services/workspace/multiProjectWorkspaceStore';
+import { disposeProjectMonacoModels } from './utils/monacoModelUri';
+import { diagnosticsService } from './services/diagnostics/diagnosticsService';
 /*
  * The project layer. Eager for the same reason as the route helpers: the first
  * render has to know whether a project is active, because that decides between
@@ -160,6 +172,10 @@ import {
 } from './components/history/codeHistoryUtils';
 const KeyboardShortcutsHelp = lazyWithRecovery(() => import('./components/KeyboardShortcutsHelp'));
 const CommandPalette = lazyWithRecovery(() => import('./components/CommandPalette'));
+const ProjectTabBar = lazyWithRecovery(() => import('./components/workbench/ProjectTabBar'));
+const CloseProjectConfirmModal = lazyWithRecovery(
+  () => import('./components/workbench/CloseProjectConfirmModal'),
+);
 
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useAutoSave } from './hooks/useAutoSave';
@@ -446,6 +462,60 @@ function App() {
   activeProjectIdRef.current = activeProjectId;
   const openTransitionTargetRef = useRef<string | null>(null);
   const [activeProject, setActiveProject] = useState<ProjectRecord | null>(null);
+
+  // Phase 07: Multi-project open tabs & isolated per-project in-memory buffers.
+  const [multiProjectSettings, setMultiProjectSettings] = useState<MultiProjectWorkspaceSettings>(
+    () => loadMultiProjectSettings(),
+  );
+  const multiProjectSettingsRef = useRef(multiProjectSettings);
+  multiProjectSettingsRef.current = multiProjectSettings;
+
+  const [openProjectIds, setOpenProjectIds] = useState<string[]>(() => {
+    const cfg = loadMultiProjectSettings();
+    if (!cfg.enabled || !cfg.restorePreviousSession) return [];
+    return loadMultiProjectWorkspace().openProjectIds;
+  });
+  const openProjectIdsRef = useRef<string[]>(openProjectIds);
+  openProjectIdsRef.current = openProjectIds;
+
+  const [dirtyByProject, setDirtyByProject] = useState<Record<string, string[]>>({});
+  const dirtyByProjectRef = useRef<Record<string, string[]>>({});
+  dirtyByProjectRef.current = dirtyByProject;
+
+  const projectBuffersRef = useRef<
+    Map<
+      string,
+      {
+        record: ProjectRecord;
+        project: MultiFileProject;
+        savedSnapshot: FileSnapshot;
+        pendingSave: { projectId: string; files: ProjectFile[] } | null;
+        dirtyPaths: string[];
+      }
+    >
+  >(new Map());
+
+  const [closingProjectState, setClosingProjectState] = useState<{
+    projectId: string;
+    name: string;
+    dirtyCount: number;
+    error: string | null;
+    isSaving: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const onSettingsUpdated = (e: Event) => {
+      const custom = e as CustomEvent<MultiProjectWorkspaceSettings>;
+      if (custom.detail) {
+        setMultiProjectSettings(custom.detail);
+      } else {
+        setMultiProjectSettings(loadMultiProjectSettings());
+      }
+    };
+    window.addEventListener('gb-coder:multi-project-settings-updated', onSettingsUpdated);
+    return () =>
+      window.removeEventListener('gb-coder:multi-project-settings-updated', onSettingsUpdated);
+  }, []);
   /**
    * True while the selected project's files are being read back.
    *
@@ -817,39 +887,75 @@ function App() {
    *
    * Declared up here, ahead of the import handlers, because they need it too.
    */
-  const flushProjectSave = useCallback(async (): Promise<{
+  const flushProjectSave = useCallback(async (explicitProjectId?: string): Promise<{
     ok: boolean;
     projectId: string;
     files: ProjectFile[];
   } | null> => {
-    let pendingSave = pendingProjectSaveRef.current;
-    if (!pendingSave && activeProjectId) {
-      const currentFiles = fullStackProjectRef.current?.files ?? fileProjectRef.current.files;
+    const targetId = explicitProjectId ?? pendingProjectSaveRef.current?.projectId ?? activeProjectIdRef.current;
+    if (!targetId) return null;
+
+    const isActiveTarget = targetId === activeProjectIdRef.current;
+    const buffer = projectBuffersRef.current.get(targetId);
+
+    let pendingSave = isActiveTarget
+      ? (pendingProjectSaveRef.current?.projectId === targetId
+          ? pendingProjectSaveRef.current
+          : buffer?.pendingSave ?? null)
+      : (buffer?.pendingSave ?? null);
+
+    if (!pendingSave) {
+      const currentFiles = isActiveTarget
+        ? (fullStackProjectRef.current?.files ?? fileProjectRef.current.files)
+        : buffer?.project.files;
       if (currentFiles && currentFiles.length > 0) {
-        pendingSave = { projectId: activeProjectId, files: currentFiles };
+        pendingSave = { projectId: targetId, files: currentFiles };
       }
     }
     if (!pendingSave) return null;
 
-    pendingProjectSaveRef.current = null;
+    const baselineSnapshot = isActiveTarget
+      ? (buffer?.savedSnapshot ?? savedFilesRef.current)
+      : (buffer?.savedSnapshot ?? null);
+
+    if (isActiveTarget && pendingProjectSaveRef.current?.projectId === targetId) {
+      pendingProjectSaveRef.current = null;
+    }
+    if (buffer) {
+      buffer.pendingSave = null;
+    }
+
     const { snapshot, persisted } = await saveProjectFiles(
       pendingSave.projectId,
       pendingSave.files,
-      savedFilesRef.current,
+      baselineSnapshot,
     );
     if (!persisted) {
-      // Never clobber a newer pending edit queued while this failed write was in flight.
-      if (!pendingProjectSaveRef.current) {
+      // Restore failed save strictly to its OWN project slot.
+      if (buffer && !buffer.pendingSave) {
+        buffer.pendingSave = pendingSave;
+      }
+      if (activeProjectIdRef.current === targetId && !pendingProjectSaveRef.current) {
         pendingProjectSaveRef.current = pendingSave;
       }
       return { ok: false, projectId: pendingSave.projectId, files: pendingSave.files };
     }
-    savedFilesRef.current = snapshot;
-    // Clear the localStorage crash-recovery slot once IndexedDB confirms persistence
-    // so reloading does not show a false-positive "Session Recovered" modal.
-    snapshotService.clearAutoSave();
+
+    if (buffer) {
+      buffer.savedSnapshot = snapshot;
+      buffer.dirtyPaths = [];
+    }
+    // Only update active-project refs if the user has NOT switched to another project mid-save!
+    if (activeProjectIdRef.current === targetId) {
+      savedFilesRef.current = snapshot;
+      snapshotService.clearAutoSave();
+    }
+    setDirtyByProject((prev) => {
+      if (!prev[targetId] || prev[targetId].length === 0) return prev;
+      return { ...prev, [targetId]: [] };
+    });
     return { ok: true, projectId: pendingSave.projectId, files: pendingSave.files };
-  }, [activeProjectId]);
+  }, []);
 
   // Register a stale-chunk recovery guard so unsaved Monaco/editor edits are
   // flushed to IndexedDB before any automatic recovery reload can proceed.
@@ -918,6 +1024,14 @@ function App() {
       savedFilesRef.current = options.seededEmpty ? new Map() : snapshotOf(normalizedFiles);
       pendingProjectSaveRef.current = null;
       seededFilesRef.current = options.seededEmpty ? normalizedFiles : null;
+      projectBuffersRef.current.set(record.id, {
+        record,
+        project,
+        savedSnapshot: savedFilesRef.current,
+        pendingSave: null,
+        dirtyPaths: [],
+      });
+      diagnosticsService.setProjectId(record.id);
 
       // Single-IDE conversion: every project opens cleanly in VS Code IDE.
       const canonical = projectIdeUrl(record.id);
@@ -1245,6 +1359,7 @@ function App() {
 
   /** Applies an edit made in VS Code mode. */
   const handleFullStackFileChange = useCallback((path: string, content: string) => {
+    const ownerId = activeProjectIdRef.current;
     setFullStackProject((current) => {
       if (!current) return current;
       const next = {
@@ -1252,6 +1367,13 @@ function App() {
         files: current.files.map((file) => (file.path === path ? { ...file, content } : file)),
       };
       fullStackProjectRef.current = next;
+      if (ownerId) {
+        const buf = projectBuffersRef.current.get(ownerId);
+        if (buf) {
+          buf.project = next;
+          buf.pendingSave = { projectId: ownerId, files: next.files };
+        }
+      }
       return next;
     });
   }, []);
@@ -1842,6 +1964,55 @@ function App() {
    * flush) or superseded, so navigation-driven callers can repair the URL
    * instead of leaving the address and the screen in disagreement.
    */
+  const persistOpenProjectsMetadata = useCallback(
+    (ids: string[], nextActiveId: string | null) => {
+      const existing = loadMultiProjectWorkspace();
+      saveMultiProjectWorkspace({
+        openProjectIds: ids,
+        activeProjectId: nextActiveId,
+        tabsByProject: existing.tabsByProject,
+      });
+    },
+    [],
+  );
+
+  const handleDirtyPathsChange = useCallback((projectId: string, nextDirty: string[]) => {
+    const buf = projectBuffersRef.current.get(projectId);
+    if (buf) {
+      buf.dirtyPaths = nextDirty;
+    }
+    setDirtyByProject((prev) => {
+      const prevArr = prev[projectId] ?? [];
+      if (
+        prevArr.length === nextDirty.length &&
+        prevArr.every((p, idx) => p === nextDirty[idx])
+      ) {
+        return prev;
+      }
+      return { ...prev, [projectId]: nextDirty };
+    });
+  }, []);
+
+  const snapshotActiveProjectBuffer = useCallback(() => {
+    const curId = activeProjectIdRef.current;
+    const curProject = fullStackProjectRef.current;
+    if (!curId || !curProject) return;
+    const existing = projectBuffersRef.current.get(curId);
+    const dirtyPaths = dirtyByProjectRef.current[curId] ?? existing?.dirtyPaths ?? [];
+    const curRecord = existing?.record ?? activeProject;
+    if (!curRecord) return;
+    projectBuffersRef.current.set(curId, {
+      record: curRecord,
+      project: curProject,
+      savedSnapshot: existing?.savedSnapshot ?? savedFilesRef.current ?? snapshotOf(curProject.files),
+      pendingSave:
+        pendingProjectSaveRef.current?.projectId === curId
+          ? pendingProjectSaveRef.current
+          : (existing?.pendingSave ?? null),
+      dirtyPaths,
+    });
+  }, [activeProject]);
+
   const handleOpenProject = useCallback(
     async (
       record: ProjectRecord,
@@ -1852,6 +2023,86 @@ function App() {
       openTransitionTargetRef.current = record.id;
 
       try {
+        const mpCfg = multiProjectSettingsRef.current;
+        const prevActiveId = activeProjectIdRef.current;
+
+        if (mpCfg.enabled && prevActiveId && prevActiveId !== record.id) {
+          // Preserve outgoing project's unsaved buffers & Monaco models instead of flushing/discarding!
+          snapshotActiveProjectBuffer();
+          const result = addOrFocusOpenProject(
+            openProjectIdsRef.current,
+            record.id,
+            mpCfg.maxOpenProjects,
+          );
+          if (result.limitReached) {
+            toast.error(
+              `Open project limit reached (${result.openProjectIds.length}/${result.maxOpenProjects}). Close a project tab first.`,
+            );
+            return false;
+          }
+
+          // Honest singleton runtime handling: stop inactive runtime instead of faking suspension.
+          const { webcontainerService: wc } = await loadWebContainerService();
+          if (!isCurrentTransition(transition)) return false;
+          if (mpCfg.inactiveRuntimePolicy === 'stop-and-restart' && wc.getState().activeProjectId === prevActiveId) {
+            wc.detachProject(prevActiveId);
+          }
+
+          // If target project is ALREADY open in memory, switch instantly preserving dirty edits & undo stacks!
+          const cached = projectBuffersRef.current.get(record.id);
+          if (cached) {
+            writeActiveProjectId(cached.record.id);
+            setActiveProjectId(cached.record.id);
+            setActiveProject(cached.record);
+            savedFilesRef.current = cached.savedSnapshot;
+            pendingProjectSaveRef.current = cached.pendingSave;
+            seededFilesRef.current = null;
+            setFullStackProject(cached.project);
+            setFileProject(cached.project);
+            setVsCodeReturn({ projectType: cached.record.projectType, entry: cached.record.entry });
+            setIsVSCodeRoute(true);
+            setIsRestoringWorkspace(false);
+            setUnavailableProjectId(null);
+            diagnosticsService.setProjectId(cached.record.id);
+            setOpenProjectIds(result.openProjectIds);
+            persistOpenProjectsMetadata(result.openProjectIds, cached.record.id);
+            wc.attachProject(cached.record.id);
+            const canonical = projectIdeUrl(cached.record.id);
+            if (!options?.replaceUrl) navigateTo(canonical);
+            else navigateReplace(canonical);
+            return true;
+          }
+
+          let opened = (await touchProject(record.id)) ?? record;
+          let files = await readProjectFiles(record.id);
+          if (!isCurrentTransition(transition)) return false;
+
+          if (isLegacyPlainProject(opened)) {
+            const migration = await migrateLegacyProjectToVSCode(opened.id);
+            if (!isCurrentTransition(transition)) return false;
+            if (!migration.ok || !migration.record || !migration.files) {
+              toast.error('Legacy project needs manual export before opening.');
+              return false;
+            }
+            opened = migration.record;
+            files = migration.files;
+          }
+
+          const recoveredEmpty = files.length === 0;
+          writeActiveProjectId(opened.id);
+          setActiveProjectId(opened.id);
+          setActiveProject(opened);
+          setProjects((current) => [opened, ...current.filter((item) => item.id !== opened.id)]);
+          setOpenProjectIds(result.openProjectIds);
+          persistOpenProjectsMetadata(result.openProjectIds, opened.id);
+          wc.attachProject(opened.id);
+          applyProjectToEditor(opened, files, {
+            navigate: !options?.replaceUrl,
+            seededEmpty: recoveredEmpty,
+          });
+          return true;
+        }
+
         const flushed = await flushProjectSave();
         if (flushed && !flushed.ok) {
           toast.error('Could not save the current project. Staying put so no edits are lost.');
@@ -1903,10 +2154,18 @@ function App() {
           toast(`"${opened.name}" has no stored files — opened an empty workspace.`);
         }
 
+        const nextOpenResult = mpCfg.enabled
+          ? addOrFocusOpenProject(openProjectIdsRef.current, opened.id, mpCfg.maxOpenProjects)
+          : { openProjectIds: [opened.id], activeProjectId: opened.id, alreadyOpen: false, limitReached: false, maxOpenProjects: 1 };
+
         writeActiveProjectId(opened.id);
         setActiveProjectId(opened.id);
         setActiveProject(opened);
         setProjects((current) => [opened, ...current.filter((item) => item.id !== opened.id)]);
+        setOpenProjectIds(nextOpenResult.openProjectIds);
+        if (mpCfg.enabled) {
+          persistOpenProjectsMetadata(nextOpenResult.openProjectIds, opened.id);
+        }
 
         wc.attachProject(opened.id);
         applyProjectToEditor(opened, restored, {
@@ -1923,9 +2182,148 @@ function App() {
         }
       }
     },
-    [applyProjectToEditor, flushProjectSave, beginTransition, isCurrentTransition],
+    [
+      applyProjectToEditor,
+      flushProjectSave,
+      beginTransition,
+      isCurrentTransition,
+      persistOpenProjectsMetadata,
+      snapshotActiveProjectBuffer,
+    ],
   );
   handleOpenProjectRef.current = handleOpenProject;
+
+  const finalizeCloseProjectTab = useCallback(
+    async (closingId: string) => {
+      // Dispose ONLY the closing project's Monaco models, view states, and diagnostics.
+      const win = typeof window !== 'undefined' ? (window as unknown as { monaco?: Parameters<typeof disposeProjectMonacoModels>[0] }) : undefined;
+      disposeProjectMonacoModels(win?.monaco, closingId);
+      workspaceSessionRegistry.clearProject(closingId);
+      diagnosticsService.clearProjectDiagnostics(closingId);
+      projectBuffersRef.current.delete(closingId);
+      setDirtyByProject((prev) => {
+        if (!(closingId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[closingId];
+        return copy;
+      });
+      if (pendingProjectSaveRef.current?.projectId === closingId) {
+        pendingProjectSaveRef.current = null;
+      }
+
+      const { webcontainerService: wc } = await loadWebContainerService();
+      if (wc.getState().activeProjectId === closingId) {
+        wc.detachProject(closingId);
+      }
+
+      const { openProjectIds: nextIds, activeProjectId: nextActiveId } = removeOpenProject(
+        openProjectIdsRef.current,
+        activeProjectIdRef.current,
+        closingId,
+      );
+      setOpenProjectIds(nextIds);
+      persistOpenProjectsMetadata(nextIds, nextActiveId);
+
+      if (activeProjectIdRef.current !== closingId) {
+        return;
+      }
+
+      if (nextActiveId) {
+        const nextRec =
+          projectBuffersRef.current.get(nextActiveId)?.record ??
+          projects.find((p) => p.id === nextActiveId) ??
+          (await getProject(nextActiveId));
+        if (nextRec) {
+          await handleOpenProject(nextRec, { replaceUrl: true });
+          return;
+        }
+      }
+
+      savedFilesRef.current = null;
+      writeActiveProjectId(null);
+      setActiveProjectId(null);
+      setActiveProject(null);
+      setFullStackProject(null);
+      setVsCodeReturn(null);
+      setIsVSCodeRoute(false);
+      setIsRestoringWorkspace(false);
+      setDashboardSection('projects');
+      navigateTo(PROJECTS_ROUTE);
+    },
+    [handleOpenProject, persistOpenProjectsMetadata, projects],
+  );
+
+  const handleRequestCloseProject = useCallback(
+    (closingId: string) => {
+      if (closingId === activeProjectIdRef.current) {
+        snapshotActiveProjectBuffer();
+      }
+      const buf = projectBuffersRef.current.get(closingId);
+      const dirtyPaths = dirtyByProjectRef.current[closingId] ?? buf?.dirtyPaths ?? [];
+      const hasPendingDiff = Boolean(
+        buf?.pendingSave &&
+          buf.pendingSave.files.some((f) => buf.savedSnapshot.get(f.path) !== f.content),
+      );
+      const dirtyCount = dirtyPaths.length || (hasPendingDiff ? 1 : 0);
+      if (dirtyCount > 0) {
+        const name =
+          buf?.record.name ?? projects.find((p) => p.id === closingId)?.name ?? 'Project';
+        setClosingProjectState({
+          projectId: closingId,
+          name,
+          dirtyCount,
+          error: null,
+          isSaving: false,
+        });
+        return;
+      }
+      void finalizeCloseProjectTab(closingId);
+    },
+    [finalizeCloseProjectTab, projects, snapshotActiveProjectBuffer],
+  );
+
+  const handleConfirmSaveAndClose = useCallback(async () => {
+    if (!closingProjectState) return;
+    const { projectId } = closingProjectState;
+    setClosingProjectState((prev) => (prev ? { ...prev, isSaving: true, error: null } : null));
+    const saved = await flushProjectSave(projectId);
+    if (saved && !saved.ok) {
+      setClosingProjectState((prev) =>
+        prev
+          ? {
+              ...prev,
+              isSaving: false,
+              error: 'Failed to save changes to IndexedDB. Project tab remains open to protect your work.',
+            }
+          : null,
+      );
+      return;
+    }
+    setClosingProjectState(null);
+    await finalizeCloseProjectTab(projectId);
+  }, [closingProjectState, finalizeCloseProjectTab, flushProjectSave]);
+
+  const handleConfirmDiscardAndClose = useCallback(async () => {
+    if (!closingProjectState) return;
+    const { projectId } = closingProjectState;
+    setClosingProjectState(null);
+    await finalizeCloseProjectTab(projectId);
+  }, [closingProjectState, finalizeCloseProjectTab]);
+
+  const handleOpenProjectById = useCallback(
+    async (projectId: string) => {
+      const existing =
+        projectBuffersRef.current.get(projectId)?.record ??
+        projects.find((p) => p.id === projectId) ??
+        (await getProject(projectId));
+      if (!existing) {
+        toast.error('That project could not be found (it may have been deleted).');
+        return;
+      }
+      await handleOpenProject(existing);
+    },
+    [handleOpenProject, projects],
+  );
 
   /** Creates a project from the New Project modal and opens it. */
   const handleCreateProject = useCallback(
@@ -2224,6 +2622,20 @@ function App() {
         return;
       }
       setProjects((current) => current.filter((item) => item.id !== record.id));
+      projectBuffersRef.current.delete(record.id);
+      const win = typeof window !== 'undefined' ? (window as unknown as { monaco?: Parameters<typeof disposeProjectMonacoModels>[0] }) : undefined;
+      disposeProjectMonacoModels(win?.monaco, record.id);
+      workspaceSessionRegistry.clearProject(record.id);
+      diagnosticsService.clearProjectDiagnostics(record.id);
+      if (openProjectIdsRef.current.includes(record.id)) {
+        const reconciled = removeOpenProject(
+          openProjectIdsRef.current,
+          activeProjectIdRef.current,
+          record.id,
+        );
+        setOpenProjectIds(reconciled.openProjectIds);
+        persistOpenProjectsMetadata(reconciled.openProjectIds, reconciled.activeProjectId);
+      }
 
       // Re-check identity AFTER the await: a concurrent project-open could have changed
       // activeProjectIdRef.current between `deleteProjectRecord` awaiting and returning.
@@ -2245,7 +2657,7 @@ function App() {
 
       toast.success(`Deleted "${record.name}".`);
     },
-    [unavailableProjectId, beginTransition],
+    [unavailableProjectId, beginTransition, persistOpenProjectsMetadata],
   );
 
 
@@ -2288,6 +2700,18 @@ function App() {
     void listProjects().then((list) => {
       setProjects(list);
       setIsProjectListLoading(false);
+      // Gracefully drop missing or deleted project IDs from persisted workspace metadata.
+      const existingWs = loadMultiProjectWorkspace();
+      if (existingWs.openProjectIds.length > 0) {
+        const { workspace: cleaned, missingProjectIds } = reconcileOpenProjects(
+          existingWs,
+          list.map((p) => p.id),
+        );
+        if (missingProjectIds.length > 0) {
+          saveMultiProjectWorkspace(cleaned);
+          setOpenProjectIds(cleaned.openProjectIds);
+        }
+      }
     });
   }, []);
 
@@ -2424,14 +2848,18 @@ function App() {
     // itself. The first real edit swaps the array identity and persists.
     if (seededFilesRef.current && projectFilesToPersist === seededFilesRef.current) return;
 
-    pendingProjectSaveRef.current = { projectId: activeProjectId, files: projectFilesToPersist };
+    const saveOwnerId = activeProjectId;
+    pendingProjectSaveRef.current = { projectId: saveOwnerId, files: projectFilesToPersist };
+    const buf = projectBuffersRef.current.get(saveOwnerId);
+    if (buf) {
+      buf.pendingSave = { projectId: saveOwnerId, files: projectFilesToPersist };
+    }
     const timer = window.setTimeout(() => {
-      void flushProjectSave().then((result) => {
+      void flushProjectSave(saveOwnerId).then((result) => {
         if (!result?.ok) return;
         // The commit landed. Adopt the flushed revision as the clean baseline
-        // — but only if the user has not since moved to another project (its
-        // baseline was reset on switch and must not be touched).
-        if (result.projectId === activeProjectId) {
+        // only if the user is still viewing the owning project.
+        if (result.projectId === activeProjectIdRef.current) {
           markFlushedSaved(result.files);
           setPersistSignal((previous) => {
             const nextSignal = {
@@ -2548,7 +2976,7 @@ function App() {
     onOpenImport: () => setShowImport(true),
     onQuickScreenshot: () => toast('Use browser or Preview tools to capture screenshots.'),
     onSave: () => {
-      void flushProjectSave();
+      void flushProjectSave(activeProjectIdRef.current ?? undefined);
     },
     onOpenCommandPalette: () => setShowCommandPalette(true),
     onOpenShortcutsHelp: () => setShowKeyboardShortcuts(true),
@@ -3412,10 +3840,63 @@ function App() {
                 fontSize={settings.editorFontSize}
                 persistSignal={persistSignal}
                 activeProjectId={activeProjectId}
+                initialDirtyPaths={activeProjectId ? (dirtyByProject[activeProjectId] ?? []) : []}
+                onDirtyPathsChange={handleDirtyPathsChange}
+                openProjectTabs={openProjectIds.map((id) => ({
+                  id,
+                  name:
+                    projectBuffersRef.current.get(id)?.record.name ??
+                    projects.find((p) => p.id === id)?.name ??
+                    'Project',
+                  dirtyCount: (dirtyByProject[id] ?? []).length,
+                }))}
+                onSelectOpenProject={(id) => void handleOpenProjectById(id)}
+                onCloseOpenProject={(id) => handleRequestCloseProject(id)}
+                onOpenAdditionalProject={() => void handleReturnToDashboard()}
+                projectTabBar={
+                  multiProjectSettings.enabled && multiProjectSettings.showProjectTabBar ? (
+                    <Suspense fallback={null}>
+                      <ProjectTabBar
+                        openProjects={openProjectIds.map((id) => ({
+                          id,
+                          name:
+                            projectBuffersRef.current.get(id)?.record.name ??
+                            projects.find((p) => p.id === id)?.name ??
+                            'Project',
+                          dirtyCount: (dirtyByProject[id] ?? []).length,
+                          runtimeStatus:
+                            id === activeProjectId ? 'idle' : 'stopped',
+                        }))}
+                        activeProjectId={activeProjectId}
+                        availableProjects={projects.map((p) => ({ id: p.id, name: p.name }))}
+                        maxOpenProjects={multiProjectSettings.maxOpenProjects}
+                        onSelectProject={(id) => void handleOpenProjectById(id)}
+                        onCloseProject={(id) => handleRequestCloseProject(id)}
+                        onOpenExistingProject={(id) => void handleOpenProjectById(id)}
+                        onOpenDashboard={() => void handleReturnToDashboard()}
+                      />
+                    </Suspense>
+                  ) : undefined
+                }
               />
             </Suspense>
           )}
         </div>
+
+        {closingProjectState && (
+          <Suspense fallback={null}>
+            <CloseProjectConfirmModal
+              isOpen={true}
+              projectName={closingProjectState.name}
+              dirtyCount={closingProjectState.dirtyCount}
+              errorMessage={closingProjectState.error}
+              isSaving={closingProjectState.isSaving}
+              onSaveAndClose={() => void handleConfirmSaveAndClose()}
+              onDiscardAndClose={() => void handleConfirmDiscardAndClose()}
+              onCancel={() => setClosingProjectState(null)}
+            />
+          </Suspense>
+        )}
 
         {/*
           The same panels the standard layout uses, rendered here too because this

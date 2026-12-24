@@ -7,8 +7,17 @@ import { EditorLayoutState, EditorGroupState } from '../../services/workbench/wo
 import { ProjectFile } from '../../types/files';
 import { ExternalFileConflict } from '../../services/editor/editorConflictService';
 import { monacoThemeFor, defineGbCoderTheme } from '../../utils/monacoTheme';
+import {
+  buildProjectModelUriPath,
+  isModelOwnedByProject,
+  makeProjectFileKey,
+  normalizeModelRelativePath,
+  parseProjectModelUriPath,
+} from '../../utils/monacoModelUri';
+import { workspaceSessionRegistry } from '../../services/workspace/multiProjectWorkspaceStore';
 
 interface WorkbenchEditorAreaProps {
+  projectId?: string;
   layout: EditorLayoutState;
   files: ProjectFile[];
   dirtyPaths: Set<string> | string[];
@@ -80,6 +89,7 @@ interface TabContextMenuState {
 }
 
 export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
+  projectId = 'default-project',
   layout,
   files,
   dirtyPaths,
@@ -109,13 +119,42 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
   // and resetting cursor position to EOF during rapid keystrokes.
   const editorInstancesRef = useRef<Map<string, monacoEditor.editor.IStandaloneCodeEditor>>(new Map());
   const localEchoesRef = useRef<Map<string, Set<string>>>(new Map());
+  const activeProjectRef = useRef<string>(projectId);
+  activeProjectRef.current = projectId;
+  const activeGroupFileRef = useRef<Map<string, { projectId: string; path: string }>>(new Map());
   const isApplyingExternalRef = useRef(false);
 
+  // Persist cursor, selection, and scroll view-state when switching files/projects or unmounting.
+  useEffect(() => {
+    return () => {
+      for (const [groupId, editor] of editorInstancesRef.current.entries()) {
+        const meta = activeGroupFileRef.current.get(groupId);
+        if (!meta) continue;
+        try {
+          const vs = editor.saveViewState();
+          if (vs) {
+            workspaceSessionRegistry.saveEditorViewState(meta.projectId, meta.path, vs);
+          }
+          const pos = editor.getPosition();
+          if (pos) {
+            workspaceSessionRegistry.saveCursor(meta.projectId, meta.path, {
+              line: pos.lineNumber,
+              column: pos.column,
+            });
+          }
+        } catch {
+          // Ignore disposed editor
+        }
+      }
+    };
+  }, [projectId]);
+
   const recordLocalEcho = (path: string, value: string) => {
-    let set = localEchoesRef.current.get(path);
+    const key = makeProjectFileKey(projectId, path);
+    let set = localEchoesRef.current.get(key);
     if (!set) {
       set = new Set();
-      localEchoesRef.current.set(path, set);
+      localEchoesRef.current.set(key, set);
     }
     set.add(value);
     if (set.size > 32) {
@@ -129,13 +168,20 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
       const group = layout.groups.find((g) => g?.id === groupId);
       const path = group?.activePath;
       if (!path) continue;
+      activeGroupFileRef.current.set(groupId, { projectId, path });
       const file = files.find((f) => f.path === path);
       if (!file) continue;
       const model = editor.getModel();
       if (!model || model.isDisposed()) continue;
-      if (model.uri.path.replace(/^\/+/, '') !== path.replace(/^\/+/, '')) continue;
+      const modelUriStr = model.uri?.toString?.() ?? model.uri?.path ?? '';
+      if (!isModelOwnedByProject(modelUriStr, projectId)) continue;
+      const parsed = parseProjectModelUriPath(modelUriStr);
+      if (!parsed || normalizeModelRelativePath(parsed.path) !== normalizeModelRelativePath(path)) {
+        continue;
+      }
       const currentValue = model.getValue();
-      const echoes = localEchoesRef.current.get(path);
+      const echoKey = makeProjectFileKey(projectId, path);
+      const echoes = localEchoesRef.current.get(echoKey);
       if (file.content === currentValue) {
         echoes?.clear();
         continue;
@@ -162,7 +208,7 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
         isApplyingExternalRef.current = false;
       }
     }
-  }, [files, layout.groups]);
+  }, [files, layout.groups, projectId]);
 
   // Tab right-click context menu state
   const [tabContextMenu, setTabContextMenu] = useState<TabContextMenuState | null>(null);
@@ -525,11 +571,14 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
               />
             ) : (
               <Editor
-                path={activeFile.path}
+                path={buildProjectModelUriPath(projectId, activeFile.path)}
                 language={monacoLanguageForPath(activeFile.path)}
                 defaultValue={activeFile.content}
+                keepCurrentModel={true}
+                saveViewState={true}
                 onChange={(val) => {
                   if (isApplyingExternalRef.current) return;
+                  if (activeProjectRef.current !== projectId) return;
                   const next = val ?? '';
                   recordLocalEcho(activeFile.path, next);
                   onFileChange(activeFile.path, next);
@@ -537,14 +586,32 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
                 beforeMount={defineGbCoderTheme}
                 onMount={(editor, monaco) => {
                   editorInstancesRef.current.set(group.id, editor);
-                  localEchoesRef.current.delete(activeFile.path);
+                  activeGroupFileRef.current.set(group.id, { projectId, path: activeFile.path });
+                  localEchoesRef.current.delete(makeProjectFileKey(projectId, activeFile.path));
                   const model = editor.getModel();
                   if (model && !model.isDisposed() && model.getValue() !== activeFile.content) {
-                    isApplyingExternalRef.current = true;
+                    const modelUriStr = model.uri?.toString?.() ?? model.uri?.path ?? '';
+                    const isExistingProjectModel = isModelOwnedByProject(modelUriStr, projectId);
+                    // Only seed content if this model is empty/unowned or already matches baseline;
+                    // preserve live dirty buffers when switching back to an open project.
+                    if (!isExistingProjectModel || !dirtySet.has(activeFile.path)) {
+                      isApplyingExternalRef.current = true;
+                      try {
+                        model.setValue(activeFile.content);
+                      } finally {
+                        isApplyingExternalRef.current = false;
+                      }
+                    }
+                  }
+                  const savedViewState = workspaceSessionRegistry.getEditorViewState(
+                    projectId,
+                    activeFile.path,
+                  );
+                  if (savedViewState) {
                     try {
-                      model.setValue(activeFile.content);
-                    } finally {
-                      isApplyingExternalRef.current = false;
+                      editor.restoreViewState(savedViewState as monacoEditor.editor.ICodeEditorViewState);
+                    } catch {
+                      // Ignore incompatible view state after external edit
                     }
                   }
                   if (isSecondary) {

@@ -20,6 +20,7 @@ import './workbenchTheme.css';
 
 interface WorkbenchShellProps {
   projectName: string;
+  projectTabBar?: React.ReactNode;
   layout: WorkbenchLayoutState;
   onUpdateLayout: (updater: (prev: WorkbenchLayoutState) => WorkbenchLayoutState) => void;
   onApplyPreset: (preset: LayoutPresetId) => void;
@@ -60,6 +61,7 @@ interface WorkbenchShellProps {
 
 export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   projectName,
+  projectTabBar,
   layout,
   onUpdateLayout,
   onApplyPreset,
@@ -314,6 +316,9 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
           </div>
         </div>
       )}
+
+      {/* ── Multi-Project Tab Bar (optional slot) ── */}
+      {projectTabBar}
 
       {/* ── Main Workbench Body with Modern VS Code Card Grid & Gaps ── */}
       <div className={`flex min-h-0 flex-1 overflow-hidden relative bg-[#181818] ${

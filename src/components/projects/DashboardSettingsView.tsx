@@ -264,6 +264,64 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
     toast.success('Syntax rewrite settings reset to defaults.');
   };
 
+  // Multi-project Workspace > Advanced (Phase 07)
+  const [mpEnabled, setMpEnabled] = useState(true);
+  const [mpRestoreSession, setMpRestoreSession] = useState(true);
+  const [mpMaxOpen, setMpMaxOpen] = useState('5');
+  const [mpInactiveRuntimePolicy, setMpInactiveRuntimePolicy] = useState<'stop-and-restart' | 'manual'>('stop-and-restart');
+  const [mpShowTabBar, setMpShowTabBar] = useState(true);
+
+  useEffect(() => {
+    void import('../../services/workspace/multiProjectWorkspaceStore').then(
+      ({ loadMultiProjectSettings }) => {
+        const cfg = loadMultiProjectSettings();
+        setMpEnabled(cfg.enabled);
+        setMpRestoreSession(cfg.restorePreviousSession);
+        setMpMaxOpen(String(cfg.maxOpenProjects));
+        setMpInactiveRuntimePolicy(cfg.inactiveRuntimePolicy);
+        setMpShowTabBar(cfg.showProjectTabBar);
+      },
+    );
+  }, []);
+
+  const handleSaveMultiProjectSettings = async () => {
+    const { saveMultiProjectSettings } = await import(
+      '../../services/workspace/multiProjectWorkspaceStore'
+    );
+    const { settings: saved, persisted } = saveMultiProjectSettings({
+      enabled: mpEnabled,
+      restorePreviousSession: mpRestoreSession,
+      maxOpenProjects: Number(mpMaxOpen) || 5,
+      inactiveRuntimePolicy: mpInactiveRuntimePolicy,
+      showProjectTabBar: mpShowTabBar,
+    });
+    setMpEnabled(saved.enabled);
+    setMpRestoreSession(saved.restorePreviousSession);
+    setMpMaxOpen(String(saved.maxOpenProjects));
+    setMpInactiveRuntimePolicy(saved.inactiveRuntimePolicy);
+    setMpShowTabBar(saved.showProjectTabBar);
+    if (persisted) {
+      window.dispatchEvent(new CustomEvent('gb-coder:multi-project-settings-updated', { detail: saved }));
+      toast.success('Multi-project workspace settings saved.');
+    } else {
+      toast.error('Could not persist multi-project workspace settings.');
+    }
+  };
+
+  const handleResetMultiProjectSettings = async () => {
+    const { resetMultiProjectSettings } = await import(
+      '../../services/workspace/multiProjectWorkspaceStore'
+    );
+    const defaults = resetMultiProjectSettings();
+    setMpEnabled(defaults.enabled);
+    setMpRestoreSession(defaults.restorePreviousSession);
+    setMpMaxOpen(String(defaults.maxOpenProjects));
+    setMpInactiveRuntimePolicy(defaults.inactiveRuntimePolicy);
+    setMpShowTabBar(defaults.showProjectTabBar);
+    window.dispatchEvent(new CustomEvent('gb-coder:multi-project-settings-updated', { detail: defaults }));
+    toast.success('Multi-project workspace settings reset to defaults.');
+  };
+
   const refreshStorageStatus = useCallback(async () => {
     const status = await storagePersistenceService.getStoragePersistenceStatus();
     setStorageStatus(status);
@@ -880,6 +938,104 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             icon={<Check className="h-3.5 w-3.5" aria-hidden />}
           >
             Save Syntax Settings
+          </VscButton>
+        </div>
+      </VscCard>
+
+      {/* Multi-project Workspace > Advanced (Phase 07) */}
+      <VscCard className="p-4 bg-surface-base space-y-3" data-testid="multi-project-settings-card">
+        <div className="flex items-center gap-2">
+          <Database className="h-4 w-4 text-accent" aria-hidden />
+          <h2 className="text-sm font-semibold text-content-primary">
+            Multi-project Workspace (Advanced)
+          </h2>
+        </div>
+        <p className="text-xs text-content-secondary">
+          Open multiple saved projects in isolated workspace tabs with separate Monaco buffers, undo histories, and diagnostics. Project isolation and unsaved-work close confirmations remain mandatory.
+        </p>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <VscInput
+            label="Max open projects (2-10)"
+            type="number"
+            min={2}
+            max={10}
+            value={mpMaxOpen}
+            onChange={(e) => setMpMaxOpen(e.target.value)}
+            data-testid="mp-max-open-input"
+          />
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-content-secondary">
+              Inactive runtime handling
+            </span>
+            <VscSelect
+              value={mpInactiveRuntimePolicy}
+              onChange={(val) =>
+                setMpInactiveRuntimePolicy(val === 'manual' ? 'manual' : 'stop-and-restart')
+              }
+              ariaLabel="Inactive runtime handling policy"
+              testId="mp-runtime-policy-select"
+              options={[
+                {
+                  value: 'stop-and-restart',
+                  label: 'Stop inactive runtime (restart on demand)',
+                },
+                {
+                  value: 'manual',
+                  label: 'Manual runtime management',
+                },
+              ]}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2 text-xs">
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={mpEnabled}
+              onChange={(e) => setMpEnabled(e.target.checked)}
+              data-testid="mp-toggle-enabled"
+            />
+            Enable multi-project workspace tabs
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={mpRestoreSession}
+              onChange={(e) => setMpRestoreSession(e.target.checked)}
+              data-testid="mp-toggle-restore"
+            />
+            Restore previously open workspace tabs after reload
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={mpShowTabBar}
+              onChange={(e) => setMpShowTabBar(e.target.checked)}
+              data-testid="mp-toggle-tabbar"
+            />
+            Show project tab bar inside workbench
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <VscButton
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleResetMultiProjectSettings()}
+            data-testid="mp-btn-reset"
+          >
+            Reset Defaults
+          </VscButton>
+          <VscButton
+            variant="primary"
+            size="sm"
+            onClick={() => void handleSaveMultiProjectSettings()}
+            data-testid="mp-btn-save"
+            icon={<Check className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Save Workspace Settings
           </VscButton>
         </div>
       </VscCard>

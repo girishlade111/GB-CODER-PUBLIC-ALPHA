@@ -69,7 +69,7 @@ export class TerminalSessionManager {
   public listSessions(projectId?: string): TerminalSessionSummary[] {
     if (projectId) {
       return this.cachedSummaries.filter(
-        (s) => !s.projectId || s.projectId === projectId,
+        (s) => s.projectId === projectId,
       );
     }
     return this.cachedSummaries;
@@ -109,7 +109,7 @@ export class TerminalSessionManager {
     const matching = Array.from(this.sessions.values()).find(
       (s) =>
         !s.isDisposed &&
-        (!options?.projectId || s.projectId === options.projectId),
+        (options?.projectId ? s.projectId === options.projectId : !s.projectId),
     );
     if (matching) {
       this.activeSessionId = matching.id;

@@ -1,3 +1,5 @@
+import { parseProjectModelUriPath } from '../../utils/monacoModelUri';
+
 export type DiagnosticSeverity = 'error' | 'warning' | 'info';
 
 export interface DiagnosticItem {
@@ -24,26 +26,59 @@ export interface DiagnosticsState {
 
 type DiagnosticsListener = () => void;
 
+interface ProjectDiagnosticsBucket {
+  editorDiagnostics: DiagnosticItem[];
+  runtimeDiagnostics: DiagnosticItem[];
+  buildDiagnostics: DiagnosticItem[];
+}
+
+const DEFAULT_BUCKET_KEY = '__default__';
+
+function emptyBucket(): ProjectDiagnosticsBucket {
+  return {
+    editorDiagnostics: [],
+    runtimeDiagnostics: [],
+    buildDiagnostics: [],
+  };
+}
+
 class DiagnosticsService {
-  private editorDiagnostics: DiagnosticItem[] = [];
-  private runtimeDiagnostics: DiagnosticItem[] = [];
-  private buildDiagnostics: DiagnosticItem[] = [];
+  private buckets = new Map<string, ProjectDiagnosticsBucket>();
   private currentProjectId: string | null = null;
   private listeners = new Set<DiagnosticsListener>();
   private cachedState: DiagnosticsState | null = null;
 
+  private getBucket(projectId?: string | null): ProjectDiagnosticsBucket {
+    const key = projectId ?? this.currentProjectId ?? DEFAULT_BUCKET_KEY;
+    let bucket = this.buckets.get(key);
+    if (!bucket) {
+      bucket = emptyBucket();
+      this.buckets.set(key, bucket);
+    }
+    return bucket;
+  }
+
   /**
-   * Scopes diagnostics to the given project ID.
-   * If switched to a different project, stale diagnostics are cleared.
+   * Scopes displayed diagnostics to the given project ID while preserving
+   * historical diagnostics for other open projects in isolated buckets.
    */
   setProjectId(projectId?: string | null): void {
     const id = projectId ?? null;
     if (this.currentProjectId !== id) {
       this.currentProjectId = id;
-      this.editorDiagnostics = [];
-      this.runtimeDiagnostics = [];
-      this.buildDiagnostics = [];
       this.cachedState = null;
+      this.notify();
+    }
+  }
+
+  /**
+   * Releases stored diagnostics for a closed project without touching others.
+   */
+  clearProjectDiagnostics(projectId: string): void {
+    if (this.buckets.delete(projectId)) {
+      if (this.currentProjectId === projectId) {
+        this.cachedState = null;
+      }
       this.notify();
     }
   }
@@ -69,9 +104,12 @@ class DiagnosticsService {
       return;
     }
 
+    const ownerId = projectId ?? this.currentProjectId;
+    const bucket = this.getBucket(ownerId);
+
     // Monaco MarkerSeverity:
     // Hint = 1, Info = 2, Warning = 4, Error = 8
-    this.editorDiagnostics = markers.map((m, idx) => {
+    bucket.editorDiagnostics = markers.map((m, idx) => {
       let severity: DiagnosticSeverity = 'info';
       if (m.severity === 8) severity = 'error';
       else if (m.severity === 4) severity = 'warning';
@@ -79,8 +117,10 @@ class DiagnosticsService {
 
       const codeVal = typeof m.code === 'object' && m.code ? m.code.value : m.code;
 
-      // Extract normalized relative path
-      let filePath = m.resource?.path || m.resource?.toString?.() || '';
+      // Extract normalized relative path (strip project-scoped Monaco URI prefix when present)
+      const rawResourcePath = m.resource?.toString?.() || m.resource?.path || '';
+      const parsedModelUri = parseProjectModelUriPath(rawResourcePath);
+      let filePath = parsedModelUri ? parsedModelUri.path : (m.resource?.path || m.resource?.toString?.() || '');
       if (filePath.startsWith('/')) {
         filePath = filePath.slice(1);
       }
@@ -96,7 +136,7 @@ class DiagnosticsService {
         endLine: m.endLineNumber,
         endColumn: m.endColumn,
         code: codeVal,
-        projectId: this.currentProjectId ?? undefined,
+        projectId: ownerId ?? undefined,
       };
     });
 
@@ -114,17 +154,20 @@ class DiagnosticsService {
       return;
     }
 
+    const ownerId = projectId ?? this.currentProjectId;
+    const bucket = this.getBucket(ownerId);
+
     if (!error) {
-      this.runtimeDiagnostics = [];
+      bucket.runtimeDiagnostics = [];
     } else {
-      this.runtimeDiagnostics = [
+      bucket.runtimeDiagnostics = [
         {
           id: `runtime-${error.phase || 'error'}-${Date.now()}`,
           source: 'runtime',
           severity: 'error',
           message: error.message,
           code: error.code || (error.phase ? `Phase: ${error.phase}` : undefined),
-          projectId: this.currentProjectId ?? undefined,
+          projectId: ownerId ?? undefined,
         },
       ];
     }
@@ -150,10 +193,12 @@ class DiagnosticsService {
     if (projectId && this.currentProjectId && projectId !== this.currentProjectId) {
       return;
     }
-    this.buildDiagnostics = items.map((d) => ({
+    const ownerId = projectId ?? this.currentProjectId;
+    const bucket = this.getBucket(ownerId);
+    bucket.buildDiagnostics = items.map((d) => ({
       ...d,
       source: 'build' as const,
-      projectId: projectId ?? this.currentProjectId ?? undefined,
+      projectId: ownerId ?? undefined,
     }));
     this.notify();
   }
@@ -162,21 +207,25 @@ class DiagnosticsService {
    * Clears all diagnostics for the active project.
    */
   clearDiagnostics(): void {
-    this.editorDiagnostics = [];
-    this.runtimeDiagnostics = [];
-    this.buildDiagnostics = [];
+    const key = this.currentProjectId ?? DEFAULT_BUCKET_KEY;
+    this.buckets.set(key, emptyBucket());
     this.notify();
   }
 
   /**
-   * Returns consolidated state.
+   * Returns consolidated state for the active project ONLY.
    */
   getState(): DiagnosticsState {
     if (this.cachedState) {
       return this.cachedState;
     }
 
-    const items = [...this.runtimeDiagnostics, ...this.buildDiagnostics, ...this.editorDiagnostics];
+    const bucket = this.getBucket(this.currentProjectId);
+    const items = [
+      ...bucket.runtimeDiagnostics,
+      ...bucket.buildDiagnostics,
+      ...bucket.editorDiagnostics,
+    ];
     let errorCount = 0;
     let warningCount = 0;
     let infoCount = 0;
