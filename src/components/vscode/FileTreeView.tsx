@@ -33,6 +33,8 @@ export interface FileTreeViewProps {
   onRename?: (oldPath: string, newPath: string) => boolean | void | Promise<boolean | void>;
   onDelete?: (path: string) => boolean | void | Promise<boolean | void>;
   onDuplicate?: (path: string) => void;
+  /** Opens the per-file Timeline history view for the target workspace path. */
+  onOpenTimeline?: (path: string) => void;
 }
 
 interface TreeNode {
@@ -424,6 +426,7 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
       onRename,
       onDelete,
       onDuplicate,
+      onOpenTimeline,
     },
     ref,
   ) => {
@@ -808,6 +811,20 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
                           <span>Open to the Side</span>
                         </span>
                         <span className="text-[10px] text-[#858585] font-mono">Ctrl+\</span>
+                      </button>
+                    )}
+                    {onOpenTimeline && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onOpenTimeline(contextMenu.node!.path);
+                          setContextMenu(null);
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-[#04395e] hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Codicon name="history" className="text-[13px]" />
+                        <span>Open Timeline</span>
                       </button>
                     )}
                     <div className="my-1 border-t border-[#3c3c3c]" />

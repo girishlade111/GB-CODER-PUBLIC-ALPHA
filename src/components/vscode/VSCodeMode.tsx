@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { OnMount } from '@monaco-editor/react';
 import {
   FilePlus,
@@ -82,7 +82,11 @@ import {
 import { codeAssistService } from '../../services/ai/codeAssistService';
 import { Snapshot } from '../../services/snapshotService';
 import { editorConflictService, type ExternalFileConflict } from '../../services/editor/editorConflictService';
-import { saveProjectFiles, snapshotOf } from '../../services/projects/projectDatabase';
+import { saveProjectFiles, readProjectFiles, snapshotOf } from '../../services/projects/projectDatabase';
+import type { FileRevisionSummary } from '../../services/checkpoints/checkpointTypes';
+import FileTimelinePanel from './FileTimelinePanel';
+
+const FileTimelineDiffModal = React.lazy(() => import('./FileTimelineDiffModal'));
 import { registerRecoveryGuard } from '../../utils/loadChunk';
 import { useAuth } from '../../features/auth/useAuth';
 import {
@@ -282,6 +286,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isOutlineOpen, setIsOutlineOpen] = useState(false);
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
+  const [timelineOverridePath, setTimelineOverridePath] = useState<string | null>(null);
+  const [timelineDiffState, setTimelineDiffState] = useState<{
+    filePath: string;
+    revision: FileRevisionSummary;
+    allRevisions: FileRevisionSummary[];
+  } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
   const [trustRevision, setTrustRevision] = useState(0);
@@ -464,6 +474,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       nextFiles: ProjectFile[],
       _meta: { projectId: string; preRestoreCheckpointId?: string },
     ) => {
+      if (effectiveProjectId && effectiveProjectId !== 'default-project') {
+        const saveRes = await saveProjectFiles(effectiveProjectId, nextFiles);
+        if (!saveRes.persisted) {
+          throw new Error('Failed to persist restored project files to IndexedDB.');
+        }
+      }
+
       const currentList = projectFilesMirrorRef.current;
       const currentMap = new Map(currentList.map((f) => [f.path, f]));
       const nextPaths = new Set(nextFiles.map((f) => f.path));
@@ -499,7 +516,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setSplitActivePath((prev) => (prev && removedSet.has(prev) ? null : prev));
       }
     },
-    [onChangeFile, onCreateFile, onDeleteFile],
+    [effectiveProjectId, onChangeFile, onCreateFile, onDeleteFile],
   );
 
   // Opt-in interval auto-checkpointing (disabled by default in Settings > Project Checkpoints > Advanced).
@@ -543,6 +560,81 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       if (timerId !== null) window.clearInterval(timerId);
     };
   }, [effectiveProjectId]);
+
+  // Single-file restore from File Timeline (#148): updates ONLY the target file,
+  // persists through projectDatabase, verifies readback, syncs WebContainer,
+  // and preserves every unrelated file, dirty buffer, and open tab.
+  const handleApplySingleFileRestore = useCallback(
+    async (
+      restoredFile: ProjectFile,
+      meta: {
+        projectId: string;
+        path: string;
+        recreated: boolean;
+        preRestoreCheckpointId?: string;
+      },
+    ) => {
+      const currentList = projectFilesMirrorRef.current;
+      const targetExists = currentList.some((f) => f.path === restoredFile.path);
+
+      // Persist ONLY the restored file against current IndexedDB records so unrelated
+      // unsaved buffers remain untouched both in memory and in persisted storage.
+      if (effectiveProjectId && effectiveProjectId !== 'default-project') {
+        const persistedBefore = await readProjectFiles(effectiveProjectId);
+        const existedInDb = persistedBefore.some((f) => f.path === restoredFile.path);
+        const nextDbFiles = existedInDb
+          ? persistedBefore.map((f) => (f.path === restoredFile.path ? restoredFile : f))
+          : [...persistedBefore, restoredFile];
+        const saveRes = await saveProjectFiles(effectiveProjectId, nextDbFiles);
+        if (!saveRes.persisted) {
+          throw new Error('Failed to persist restored file to IndexedDB.');
+        }
+        const verified = await readProjectFiles(effectiveProjectId);
+        const matched = verified.find((f) => f.path === restoredFile.path);
+        if (!matched || matched.content !== restoredFile.content) {
+          throw new Error('Restored file verification mismatch after persistence.');
+        }
+      }
+
+      if (targetExists) {
+        onChangeFile(restoredFile.path, restoredFile.content);
+      } else {
+        onCreateFile?.(restoredFile.path, restoredFile.content);
+        onChangeFile(restoredFile.path, restoredFile.content);
+      }
+      void webcontainerService.syncFile(restoredFile.path, restoredFile.content);
+
+      // Clear dirty flag ONLY for the restored file; keep all other dirty buffers intact.
+      if (dirtyPathsMirrorRef.current.has(restoredFile.path)) {
+        const nextDirty = new Set(dirtyPathsMirrorRef.current);
+        nextDirty.delete(restoredFile.path);
+        dirtyPathsMirrorRef.current = nextDirty;
+        setDirtyPaths(nextDirty);
+      }
+
+      if (meta.recreated) {
+        setOpenPaths((prev) =>
+          prev.includes(restoredFile.path) ? prev : [...prev, restoredFile.path],
+        );
+        setActivePath(restoredFile.path);
+      }
+    },
+    [effectiveProjectId, onChangeFile, onCreateFile],
+  );
+
+  const handleOpenTimelineForPath = useCallback((filePath?: string | null) => {
+    setTimelineOverridePath(filePath ?? null);
+    setIsTimelineOpen(true);
+    setWorkbenchLayout((prev) => ({
+      ...prev,
+      primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'explorer' },
+    }));
+  }, []);
+
+  // Automatically follow the active file whenever the user switches editor tabs.
+  useEffect(() => {
+    setTimelineOverridePath(null);
+  }, [activePath, effectiveProjectId]);
 
   const handleRestoreSnapshot = useCallback(
     (snapshot: Snapshot) => {
@@ -2887,6 +2979,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                       onRename={handleRenameFile}
                       onDelete={handleDeleteFile}
                       onDuplicate={handleDuplicateFile}
+                      onOpenTimeline={(p) => handleOpenTimelineForPath(p)}
                     />
                   )}
                 </div>
@@ -2917,6 +3010,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 <div className="border-b border-[#2b2b2b]">
                   <button
                     type="button"
+                    data-testid="explorer-timeline-accordion"
                     onClick={() => setIsTimelineOpen(!isTimelineOpen)}
                     className="flex h-[22px] w-full items-center gap-1.5 px-2 text-left text-[11px] font-bold tracking-wider text-[#cccccc] hover:bg-[#2a2d2e] uppercase select-none cursor-pointer"
                   >
@@ -2929,9 +3023,20 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                     <span>Timeline</span>
                   </button>
                   {isTimelineOpen && (
-                    <div className="px-5 py-2 text-[11px] text-[#858585] italic bg-[#1f1f1f]">
-                      Workspace file history active
-                    </div>
+                    <FileTimelinePanel
+                      projectId={effectiveProjectId}
+                      activePath={activePath}
+                      overridePath={timelineOverridePath}
+                      isActiveFileDirty={Boolean(activePath && dirtyPaths.has(activePath))}
+                      onSelectRevision={(targetPath, revision, allRevisions) => {
+                        setTimelineDiffState({
+                          filePath: targetPath,
+                          revision,
+                          allRevisions,
+                        });
+                      }}
+                      onOpenProjectTimeMachine={() => setIsSnapshotsOpen(true)}
+                    />
                   )}
                 </div>
               </div>
@@ -3730,6 +3835,22 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onApplyRestoredFiles={handleApplyRestoredFiles}
       />
 
+      {timelineDiffState && (
+        <Suspense fallback={null}>
+          <FileTimelineDiffModal
+            isOpen={Boolean(timelineDiffState)}
+            onClose={() => setTimelineDiffState(null)}
+            projectId={effectiveProjectId}
+            filePath={timelineDiffState.filePath}
+            selectedRevision={timelineDiffState.revision}
+            allRevisions={timelineDiffState.allRevisions}
+            currentFiles={project.files}
+            isDirty={dirtyPaths.has(timelineDiffState.filePath)}
+            onApplySingleFile={handleApplySingleFileRestore}
+          />
+        </Suspense>
+      )}
+
       {isTrustDialogOpen && (() => {
         const cmdInfo = webcontainerService.detectCommands(project.files);
         const hooks = inspectPackageLifecycleHooks(project.files);
@@ -3823,6 +3944,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <RotateCcw className="w-4 h-4 text-accent" />,
             perform: () => {
               setIsSnapshotsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openFileTimeline',
+            title: 'File Timeline: Open History for Active File',
+            section: 'Project',
+            icon: <RotateCcw className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              handleOpenTimelineForPath(null);
             },
           },
           {

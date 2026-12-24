@@ -1,4 +1,4 @@
-import type { ProjectFile } from '../../types/files';
+import { languageForPath, type ProjectFile } from '../../types/files';
 import { computeSha256, safeJsonParse } from '../backup/backupCrypto';
 import {
   CHECKPOINT_BLOBS_STORE,
@@ -11,7 +11,9 @@ import {
   CHECKPOINT_RECORDS_STORE,
   CHECKPOINT_SETTINGS_KEY,
   DEFAULT_CHECKPOINT_SETTINGS,
+  DEFAULT_TIMELINE_SETTINGS,
   MAX_DIFF_TEXT_BYTES,
+  TIMELINE_SETTINGS_KEY,
   type CheckpointBlobRecord,
   type CheckpointBundle,
   type CheckpointDiffEntry,
@@ -27,6 +29,8 @@ import {
   type FileRevisionSummary,
   type LegacyMigrationResult,
   type RestoreJournalRecord,
+  type SingleFileRestoreResult,
+  type TimelineSettings,
   normalizeProjectFileForCheckpoint,
 } from './checkpointTypes';
 import {
@@ -117,6 +121,49 @@ export function resetCheckpointSettings(): CheckpointSettings {
   return { ...DEFAULT_CHECKPOINT_SETTINGS };
 }
 
+export function sanitizeTimelineSettings(
+  raw: Partial<TimelineSettings> | null | undefined,
+): TimelineSettings {
+  return {
+    sortOrder: raw?.sortOrder === 'oldest' ? 'oldest' : 'newest',
+    compareMode: raw?.compareMode === 'inline' ? 'inline' : 'side-by-side',
+    autoRefresh:
+      typeof raw?.autoRefresh === 'boolean'
+        ? raw.autoRefresh
+        : DEFAULT_TIMELINE_SETTINGS.autoRefresh,
+    showIdenticalRevisions:
+      typeof raw?.showIdenticalRevisions === 'boolean'
+        ? raw.showIdenticalRevisions
+        : DEFAULT_TIMELINE_SETTINGS.showIdenticalRevisions,
+  };
+}
+
+export function loadTimelineSettings(): TimelineSettings {
+  try {
+    if (typeof localStorage === 'undefined') return { ...DEFAULT_TIMELINE_SETTINGS };
+    const raw = localStorage.getItem(TIMELINE_SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_TIMELINE_SETTINGS };
+    return sanitizeTimelineSettings(safeJsonParse<Partial<TimelineSettings>>(raw));
+  } catch {
+    return { ...DEFAULT_TIMELINE_SETTINGS };
+  }
+}
+
+export function saveTimelineSettings(partial: Partial<TimelineSettings>): TimelineSettings {
+  const next = sanitizeTimelineSettings({ ...loadTimelineSettings(), ...partial });
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(TIMELINE_SETTINGS_KEY, JSON.stringify(next));
+  }
+  return next;
+}
+
+export function resetTimelineSettings(): TimelineSettings {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(TIMELINE_SETTINGS_KEY);
+  }
+  return { ...DEFAULT_TIMELINE_SETTINGS };
+}
+
 function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
@@ -135,6 +182,7 @@ function txDone(tx: IDBTransaction): Promise<void> {
 class CheckpointStore {
   private dbPromise: Promise<IDBDatabase> | null = null;
   private readonly activeRestores = new Set<string>();
+  private readonly activeFileRestores = new Set<string>();
 
   private openDb(): Promise<IDBDatabase> {
     if (this.dbPromise) return this.dbPromise;
@@ -1007,6 +1055,150 @@ class CheckpointStore {
       isBinary: entry.isBinary,
       content: blob.content,
     };
+  }
+
+  /**
+   * Restores exactly ONE file from a verified checkpoint revision without
+   * performing a whole-project rollback. Detects post-preview conflicts,
+   * supports explicit deleted-file recreation, creates a pre-restore recovery
+   * checkpoint, and preserves all unrelated files and dirty buffers.
+   */
+  public async executeSingleFileRestore(options: {
+    projectId: string;
+    checkpointId: string;
+    filePath: string;
+    currentFiles: ProjectFile[];
+    expectedExisted: boolean;
+    expectedCurrentContent?: string;
+    recreateIfMissing?: boolean;
+    createPreRestoreCheckpoint?: boolean;
+    signal?: AbortSignal;
+    applySingleFile: (
+      restoredFile: ProjectFile,
+      meta: {
+        projectId: string;
+        path: string;
+        recreated: boolean;
+        preRestoreCheckpointId?: string;
+      },
+    ) => Promise<void>;
+  }): Promise<SingleFileRestoreResult> {
+    const projectId = String(options.projectId || '').trim();
+    if (!projectId) {
+      throw new Error('A valid projectId is required for single-file restore.');
+    }
+    const cleanPath = validateCheckpointPath(options.filePath);
+    const lockKey = `${projectId}:${cleanPath}`;
+
+    if (this.activeRestores.has(projectId)) {
+      throw new Error('A project-wide restore is currently in progress. Please wait and retry.');
+    }
+    if (this.activeFileRestores.has(lockKey)) {
+      throw new Error(`A restore is already in progress for "${cleanPath}".`);
+    }
+    this.activeFileRestores.add(lockKey);
+
+    try {
+      if (options.signal?.aborted) {
+        throw new Error('Single-file restore cancelled before starting.');
+      }
+
+      const revision = await this.readFileAtCheckpoint(projectId, options.checkpointId, cleanPath);
+      if (!revision) {
+        throw new Error('Selected file revision was not found in this project.');
+      }
+
+      const existingFile = options.currentFiles.find((f) => {
+        try {
+          return validateCheckpointPath(f.path) === cleanPath;
+        } catch {
+          return false;
+        }
+      });
+      const currentlyExists = Boolean(existingFile);
+
+      // Guard against concurrent changes made after the user opened the diff preview.
+      if (currentlyExists !== options.expectedExisted) {
+        return {
+          ok: false,
+          conflict: true,
+          reason: currentlyExists
+            ? `"${cleanPath}" was created after the diff preview opened. Reload the comparison before restoring.`
+            : `"${cleanPath}" was deleted after the diff preview opened. Reload the comparison before restoring.`,
+        };
+      }
+      if (
+        currentlyExists &&
+        options.expectedCurrentContent !== undefined &&
+        existingFile?.content !== options.expectedCurrentContent
+      ) {
+        return {
+          ok: false,
+          conflict: true,
+          reason: `"${cleanPath}" changed after the diff preview opened. Reload the comparison to review the latest edits before restoring.`,
+        };
+      }
+
+      if (!currentlyExists && !options.recreateIfMissing) {
+        throw new Error(`"${cleanPath}" does not exist in the current workspace. Confirm recreation to restore it.`);
+      }
+
+      if (options.signal?.aborted) {
+        throw new Error('Single-file restore cancelled before modifying files.');
+      }
+
+      let preRestoreCheckpointId: string | undefined;
+      if (options.createPreRestoreCheckpoint !== false) {
+        const pre = await this.createCheckpoint({
+          projectId,
+          name: `Before file restore: ${cleanPath}`,
+          description: `Automatic recovery checkpoint before restoring "${cleanPath}" from "${revision.checkpointName}".`,
+          trigger: 'auto:pre-restore',
+          files: options.currentFiles.map(normalizeProjectFileForCheckpoint),
+          protected: false,
+        });
+        preRestoreCheckpointId = pre.checkpoint.id;
+      }
+
+      const checkpointRecord = await this.getCheckpoint(projectId, options.checkpointId);
+      const cpEntry = checkpointRecord?.files.find((f) => f.path === cleanPath);
+      const restoredFile: ProjectFile = {
+        path: cleanPath,
+        content: revision.content,
+        encoding: revision.encoding === 'base64' ? 'base64' : 'utf-8',
+        language:
+          existingFile?.language ??
+          ((cpEntry?.language as ProjectFile['language'] | undefined) ?? languageForPath(cleanPath)),
+      };
+
+      try {
+        await options.applySingleFile(restoredFile, {
+          projectId,
+          path: cleanPath,
+          recreated: !currentlyExists,
+          preRestoreCheckpointId,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          `Could not restore "${cleanPath}": ${msg}.${
+            preRestoreCheckpointId
+              ? ' A pre-restore recovery checkpoint is available.'
+              : ''
+          }`,
+        );
+      }
+
+      notifyCheckpointsUpdated(projectId);
+      return {
+        ok: true,
+        restoredFile,
+        recreated: !currentlyExists,
+        preRestoreCheckpointId,
+      };
+    } finally {
+      this.activeFileRestores.delete(lockKey);
+    }
   }
 
   // ---------------------------------------------------------------------------

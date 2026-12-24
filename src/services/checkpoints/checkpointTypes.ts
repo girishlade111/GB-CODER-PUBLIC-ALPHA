@@ -7,6 +7,7 @@ export const CHECKPOINT_RECORDS_STORE = 'checkpoints' as const;
 export const CHECKPOINT_JOURNAL_STORE = 'journal' as const;
 export const CHECKPOINT_MIGRATIONS_STORE = 'migrations' as const;
 export const CHECKPOINT_SETTINGS_KEY = 'gbcoder_checkpoint_settings' as const;
+export const TIMELINE_SETTINGS_KEY = 'gbcoder_timeline_settings' as const;
 export const CHECKPOINT_BACKUP_PATH = 'checkpoints/bundle.json' as const;
 export const CHECKPOINT_BUNDLE_FORMAT = 'gb-coder-checkpoints-bundle' as const;
 export const CHECKPOINT_BUNDLE_VERSION = 1 as const;
@@ -156,6 +157,33 @@ export interface FileRevisionSummary {
 export interface FileRevisionContent extends FileRevisionSummary {
   content: string;
 }
+
+export interface TimelineSettings {
+  sortOrder: 'newest' | 'oldest';
+  compareMode: 'side-by-side' | 'inline';
+  autoRefresh: boolean;
+  showIdenticalRevisions: boolean;
+}
+
+export const DEFAULT_TIMELINE_SETTINGS: Readonly<TimelineSettings> = {
+  sortOrder: 'newest',
+  compareMode: 'side-by-side',
+  autoRefresh: true,
+  showIdenticalRevisions: true,
+};
+
+export type SingleFileRestoreResult =
+  | {
+      ok: true;
+      restoredFile: ProjectFile;
+      recreated: boolean;
+      preRestoreCheckpointId?: string;
+    }
+  | {
+      ok: false;
+      conflict: true;
+      reason: string;
+    };
 
 export interface CheckpointProjectFileInput {
   path: string;
