@@ -51,6 +51,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const [exportError, setExportError] = useState<string | null>(null);
   const [includeWorkspace, setIncludeWorkspace] = useState(true);
   const [includePreferences, setIncludePreferences] = useState(true);
+  const [includeCheckpoints, setIncludeCheckpoints] = useState(false);
   const [encryptBackup, setEncryptBackup] = useState(false);
   const [exportPassphrase, setExportPassphrase] = useState('');
   const [exportPassphraseConfirm, setExportPassphraseConfirm] = useState('');
@@ -63,6 +64,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const [restoreWorkspace, setRestoreWorkspace] = useState(false);
   const [restorePreferences, setRestorePreferences] = useState(false);
   const [restoreCollections, setRestoreCollections] = useState(true);
+  const [restoreCheckpoints, setRestoreCheckpoints] = useState(true);
   const [restoreResult, setRestoreResult] = useState<RestoreExecutionResult | null>(null);
   const [pendingEncryptedFile, setPendingEncryptedFile] = useState<File | null>(null);
   const [restorePassphrase, setRestorePassphrase] = useState('');
@@ -118,6 +120,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       const result = await exportAllProjects({
         includeWorkspace,
         includePreferences,
+        includeCheckpoints,
         passphrase: encryptBackup ? exportPassphrase : undefined,
         onProgress: (stage, percent) => {
           setExportStage(stage);
@@ -149,6 +152,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       setRestoreWorkspace(false);
       setRestorePreferences(false);
       setRestoreCollections(Boolean(parsedAnalysis.plan.hasCollections));
+      setRestoreCheckpoints(Boolean(parsedAnalysis.plan.hasCheckpoints));
     } catch (err) {
       if (err instanceof BackupPassphraseRequiredError) {
         setPendingEncryptedFile(file);
@@ -193,6 +197,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         restoreWorkspace,
         restorePreferences,
         restoreCollections,
+        restoreCheckpoints,
       });
       setRestoreResult(result);
       if (result.success && onRestored) {
@@ -347,6 +352,21 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   <label className="flex items-start gap-2.5 text-content-secondary cursor-pointer">
                     <input
                       type="checkbox"
+                      checked={includeCheckpoints}
+                      onChange={(e) => setIncludeCheckpoints(e.target.checked)}
+                      data-testid="checkbox-backup-checkpoints"
+                      className="mt-0.5 rounded border-stroke-subtle text-accent focus:ring-accent"
+                    />
+                    <div>
+                      <span className="font-medium text-content-primary">Include project checkpoint history</span>
+                      <p className="text-[11px] text-content-muted">
+                        Exports IndexedDB checkpoints and deduplicated file blobs in <code>checkpoints/bundle.json</code>. Combine with passphrase encryption for sensitive history.
+                      </p>
+                    </div>
+                  </label>
+                  <label className="flex items-start gap-2.5 text-content-secondary cursor-pointer">
+                    <input
+                      type="checkbox"
                       checked={encryptBackup}
                       onChange={(e) => {
                         setEncryptBackup(e.target.checked);
@@ -415,7 +435,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                     <div>
                       <p className="text-sm font-semibold">Backup downloaded successfully!</p>
                       <p className="text-xs text-emerald-400/80 mt-0.5">
-                        {exportResult.filename} ({formatBytes(exportResult.sizeBytes)} · {exportResult.projectCount} projects · {exportResult.fileCount} files{exportResult.manifest.exportedCollectionCount ? ` · ${exportResult.manifest.exportedCollectionCount} collections` : ''})
+                        {exportResult.filename} ({formatBytes(exportResult.sizeBytes)} | {exportResult.projectCount} projects | {exportResult.fileCount} files{exportResult.manifest.exportedCollectionCount ? ` | ${exportResult.manifest.exportedCollectionCount} collections` : ''}{exportResult.manifest.exportedCheckpointCount ? ` | ${exportResult.manifest.exportedCheckpointCount} checkpoints` : ''})
                       </p>
                     </div>
                   </div>
@@ -628,6 +648,20 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                         </span>
                       </label>
                     )}
+                    {analysis.plan.hasCheckpoints && (
+                      <label className="flex items-center gap-2 text-xs text-content-secondary cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={restoreCheckpoints}
+                          onChange={(e) => setRestoreCheckpoints(e.target.checked)}
+                          data-testid="checkbox-restore-checkpoints"
+                          className="rounded border-stroke-subtle text-accent focus:ring-accent"
+                        />
+                        <span>
+                          Restore {analysis.plan.exportedCheckpointCount || 0} project checkpoint(s)
+                        </span>
+                      </label>
+                    )}
                     {analysis.plan.hasWorkspace && (
                       <label className="flex items-center gap-2 text-xs text-content-secondary cursor-pointer">
                         <input
@@ -693,7 +727,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                     <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400 mb-2" />
                     <h3 className="text-base font-semibold">Restore Completed Successfully!</h3>
                     <p className="text-xs text-emerald-400/80 mt-1">
-                      Restored {restoreResult.restoredProjectCount} project(s) and {restoreResult.restoredFileCount} files{restoreResult.restoredCollectionCount ? ` across ${restoreResult.restoredCollectionCount} collection(s)` : ''} to your browser storage.
+                      Restored {restoreResult.restoredProjectCount} project(s) and {restoreResult.restoredFileCount} files{restoreResult.restoredCollectionCount ? ` across ${restoreResult.restoredCollectionCount} collection(s)` : ''}{restoreResult.restoredCheckpointCount ? ` with ${restoreResult.restoredCheckpointCount} checkpoint(s)` : ''} to your browser storage.
                     </p>
                   </div>
 

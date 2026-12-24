@@ -92,6 +92,8 @@ export interface ExportOptions {
   download?: boolean;
   includeWorkspace?: boolean;
   includePreferences?: boolean;
+  /** Optional: include IndexedDB project checkpoint history and deduplicated blobs. */
+  includeCheckpoints?: boolean;
   /** Optional passphrase for Web Crypto PBKDF2 + AES-256-GCM encrypted backup output. */
   passphrase?: string;
 }
@@ -105,6 +107,7 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     download = true,
     includeWorkspace = true,
     includePreferences = false,
+    includeCheckpoints = false,
     passphrase,
   } = options;
 
@@ -163,6 +166,29 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
   const collectionItems = collections.length > 0 ? await listCollectionItems() : [];
   const hasCollections = collections.length > 0;
 
+  // Read optional IndexedDB checkpoint history & deduplicated blobs
+  let checkpointsBundleJson: string | null = null;
+  let checkpointBundlePath = 'checkpoints/bundle.json';
+  let exportedCheckpointCount = 0;
+  let hasCheckpoints = false;
+  if (includeCheckpoints) {
+    try {
+      const [{ checkpointStore }, { CHECKPOINT_BACKUP_PATH }] = await Promise.all([
+        import('../checkpoints/checkpointStore'),
+        import('../checkpoints/checkpointTypes'),
+      ]);
+      checkpointBundlePath = CHECKPOINT_BACKUP_PATH;
+      const bundle = await checkpointStore.exportCheckpointsBundle(projects.map((p) => p.id));
+      if (bundle.checkpoints.length > 0) {
+        checkpointsBundleJson = JSON.stringify(bundle);
+        exportedCheckpointCount = bundle.checkpoints.length;
+        hasCheckpoints = true;
+      }
+    } catch {
+      // Checkpoint DB unavailable or empty; skip without blocking project backup.
+    }
+  }
+
   // Build manifest
   const now = Date.now();
   const exportedAtIso = new Date(now).toISOString();
@@ -183,6 +209,8 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     preferencesIncluded: hasPreferences,
     collectionsIncluded: hasCollections,
     exportedCollectionCount: collections.length,
+    checkpointsIncluded: hasCheckpoints,
+    exportedCheckpointCount,
     integrityAlgorithm: BACKUP_INTEGRITY_ALGORITHM,
     projects: projectEntries.map((pe) => pe.meta),
   };
@@ -242,6 +270,12 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     const collectionsPath = 'collections/index.json';
     zip.file(collectionsPath, collectionsJson);
     checksums[collectionsPath] = await computeSha256(collectionsJson);
+  }
+
+  // 3c. Optional project checkpoint history bundle (metadata + referenced SHA-256 blobs)
+  if (hasCheckpoints && checkpointsBundleJson) {
+    zip.file(checkpointBundlePath, checkpointsBundleJson);
+    checksums[checkpointBundlePath] = await computeSha256(checkpointsBundleJson);
   }
 
   // 4. Checksums manifest

@@ -44,6 +44,12 @@ import {
   validateAndNormalizeArchivePath,
 } from './backupCrypto';
 import { languageForPath, type ProjectFile, type ProjectType } from '../../types/files';
+import {
+  CHECKPOINT_BACKUP_PATH,
+  CHECKPOINT_BUNDLE_FORMAT,
+  CHECKPOINT_BUNDLE_VERSION,
+  type CheckpointBundle,
+} from '../checkpoints/checkpointTypes';
 
 /** Custom event dispatched when projects have been restored to trigger UI refreshes. */
 export const PROJECTS_RESTORED_EVENT = 'gb-coder:projects-updated';
@@ -297,10 +303,52 @@ export async function analyzeBackupArchive(
     }
   }
 
+  // 6c. Extract optional project checkpoint bundle (legacy backups without it remain valid)
+  let checkpointsBundle: CheckpointBundle | null = null;
+  const checkpointsEntry = loadedZip.file(CHECKPOINT_BACKUP_PATH);
+  if (checkpointsEntry) {
+    const cpRaw = await checkpointsEntry.async('string');
+    const parsedCp = safeJsonParse<Partial<CheckpointBundle>>(cpRaw);
+    if (
+      parsedCp.format !== CHECKPOINT_BUNDLE_FORMAT ||
+      parsedCp.version !== CHECKPOINT_BUNDLE_VERSION ||
+      !Array.isArray(parsedCp.checkpoints) ||
+      !Array.isArray(parsedCp.blobs)
+    ) {
+      throw new Error('Malformed checkpoint history bundle in backup archive.');
+    }
+    // Verify every blob hash and reference before returning a valid restore plan.
+    const blobHashes = new Set<string>();
+    for (const rawBlob of parsedCp.blobs) {
+      if (!rawBlob || typeof rawBlob.hash !== 'string' || typeof rawBlob.content !== 'string') {
+        throw new Error('Invalid content blob in checkpoint backup bundle.');
+      }
+      const encoding = rawBlob.encoding === 'base64' ? 'base64' : 'utf-8';
+      const actualHash = await computeSha256(`${encoding}:${rawBlob.content}`);
+      if (actualHash !== rawBlob.hash) {
+        throw new Error(`Checkpoint backup integrity failure for blob ${rawBlob.hash.slice(0, 12)}.`);
+      }
+      blobHashes.add(rawBlob.hash);
+    }
+    for (const cp of parsedCp.checkpoints) {
+      if (!cp || typeof cp.id !== 'string' || typeof cp.projectId !== 'string' || !Array.isArray(cp.files)) {
+        throw new Error('Malformed checkpoint record in backup archive.');
+      }
+      for (const f of cp.files) {
+        validateAndNormalizeArchivePath(f.path);
+        if (!blobHashes.has(f.hash)) {
+          throw new Error(`Checkpoint "${cp.name}" references missing blob for "${f.path}".`);
+        }
+      }
+    }
+    checkpointsBundle = parsedCp as CheckpointBundle;
+  }
+
   const rawArchiveData: BackupData = {
     manifest,
     projects: projectPayloads,
     collections: collectionsPayload,
+    checkpointsBundle,
     workspace,
     preferences,
     checksums,
@@ -370,6 +418,8 @@ export async function analyzeBackupArchive(
     restorePreferences: false, // Default: keep existing preferences untouched
     hasCollections: Boolean(collectionsPayload && collectionsPayload.collections.length > 0),
     exportedCollectionCount: collectionsPayload?.collections.length ?? 0,
+    hasCheckpoints: Boolean(checkpointsBundle && checkpointsBundle.checkpoints.length > 0),
+    exportedCheckpointCount: checkpointsBundle?.checkpoints.length ?? 0,
     totalFilesToRestore,
     conflictsCount,
   };
@@ -387,6 +437,7 @@ export interface RestoreOptions {
   restoreWorkspace?: boolean;
   restorePreferences?: boolean;
   restoreCollections?: boolean;
+  restoreCheckpoints?: boolean;
 }
 
 /**
@@ -527,6 +578,40 @@ export async function executeRestorePlan(
     }
   }
 
+  // 1c. Optional: Restore project checkpoint history with remapped project IDs (never overwrites other projects)
+  let restoredCheckpointCount = 0;
+  if (
+    options.restoreCheckpoints !== false &&
+    rawArchiveData.checkpointsBundle &&
+    rawArchiveData.checkpointsBundle.checkpoints.length > 0
+  ) {
+    try {
+      // Skip checkpoints belonging to skipped projects.
+      const filteredCheckpoints = rawArchiveData.checkpointsBundle.checkpoints.filter(
+        (cp) => !skippedProjectIds.has(cp.projectId),
+      );
+      if (filteredCheckpoints.length > 0) {
+        const neededHashes = new Set<string>();
+        for (const cp of filteredCheckpoints) {
+          for (const f of cp.files) neededHashes.add(f.hash);
+        }
+        const filteredBundle: CheckpointBundle = {
+          ...rawArchiveData.checkpointsBundle,
+          checkpoints: filteredCheckpoints,
+          blobs: rawArchiveData.checkpointsBundle.blobs.filter((b) => neededHashes.has(b.hash)),
+        };
+        const { checkpointStore } = await import('../checkpoints/checkpointStore');
+        const cpRes = await checkpointStore.validateAndImportCheckpointsBundle(
+          filteredBundle,
+          projectIdRemap,
+        );
+        restoredCheckpointCount = cpRes.importedCount;
+      }
+    } catch (err) {
+      errors.push(`Failed to restore checkpoints: ${(err as Error).message}`);
+    }
+  }
+
   // 2. Optional: Restore VS Code workspace
   let restoredWorkspace = false;
   if (options.restoreWorkspace && plan.hasWorkspace && rawArchiveData.workspace) {
@@ -572,6 +657,7 @@ export async function executeRestorePlan(
     success: errors.length === 0,
     restoredProjectCount: restoredProjects.length,
     restoredCollectionCount,
+    restoredCheckpointCount,
     restoredFileCount: totalFilesRestored,
     restoredProjects,
     restoredWorkspace,

@@ -421,6 +421,30 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   const handleApplyCodeAssistFiles = useCallback(
     (files: Array<{ path: string; content: string }>) => {
+      void (async () => {
+        try {
+          const { checkpointStore, loadCheckpointSettings } = await import(
+            '../../services/checkpoints/checkpointStore'
+          );
+          const cpSettings = loadCheckpointSettings();
+          if (cpSettings.autoEnabled && effectiveProjectId) {
+            await checkpointStore.createCheckpoint({
+              projectId: effectiveProjectId,
+              name: `Before AI edit (${files.length} file${files.length === 1 ? '' : 's'})`,
+              trigger: 'auto:ai-edit',
+              skipIfUnchanged: true,
+              files: projectFilesMirrorRef.current.map((f) => ({
+                path: f.path,
+                content: f.content,
+                encoding: f.encoding === 'base64' ? 'base64' : 'utf-8',
+                language: f.language,
+              })),
+            });
+          }
+        } catch {
+          // Non-blocking safety checkpoint best-effort
+        }
+      })();
       for (const file of files) {
         if (project.files.some((f) => f.path === file.path)) {
           onChangeFile(file.path, file.content);
@@ -431,8 +455,94 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       }
       toast.success(`${files.length} file(s) updated in workspace`);
     },
-    [project.files, onChangeFile, onCreateFile],
+    [project.files, onChangeFile, onCreateFile, effectiveProjectId],
   );
+
+  // Sync restored files from the Project Time Machine (updates, creations, and deletions).
+  const handleApplyRestoredFiles = useCallback(
+    async (
+      nextFiles: ProjectFile[],
+      _meta: { projectId: string; preRestoreCheckpointId?: string },
+    ) => {
+      const currentList = projectFilesMirrorRef.current;
+      const currentMap = new Map(currentList.map((f) => [f.path, f]));
+      const nextPaths = new Set(nextFiles.map((f) => f.path));
+
+      for (const nf of nextFiles) {
+        const existing = currentMap.get(nf.path);
+        if (existing) {
+          if (existing.content !== nf.content) {
+            onChangeFile(nf.path, nf.content);
+          }
+        } else {
+          onCreateFile?.(nf.path, nf.content);
+          onChangeFile(nf.path, nf.content);
+        }
+        void webcontainerService.syncFile(nf.path, nf.content);
+      }
+
+      const removedPaths: string[] = [];
+      for (const cur of currentList) {
+        if (!nextPaths.has(cur.path)) {
+          removedPaths.push(cur.path);
+          onDeleteFile?.(cur.path);
+        }
+      }
+
+      dirtyPathsMirrorRef.current = new Set();
+      setDirtyPaths(new Set());
+      if (removedPaths.length > 0) {
+        const removedSet = new Set(removedPaths);
+        setOpenPaths((prev) => prev.filter((p) => !removedSet.has(p)));
+        setSplitOpenPaths((prev) => prev.filter((p) => !removedSet.has(p)));
+        setActivePath((prev) => (prev && removedSet.has(prev) ? (nextFiles[0]?.path ?? null) : prev));
+        setSplitActivePath((prev) => (prev && removedSet.has(prev) ? null : prev));
+      }
+    },
+    [onChangeFile, onCreateFile, onDeleteFile],
+  );
+
+  // Opt-in interval auto-checkpointing (disabled by default in Settings > Project Checkpoints > Advanced).
+  useEffect(() => {
+    if (!effectiveProjectId) return;
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    void import('../../services/checkpoints/checkpointStore').then(
+      ({ checkpointStore, loadCheckpointSettings }) => {
+        if (cancelled) return;
+        const cfg = loadCheckpointSettings();
+        if (!cfg.autoEnabled) return;
+        const intervalMs = Math.max(60_000, cfg.autoIntervalMinutes * 60_000);
+        timerId = window.setInterval(() => {
+          const latest = loadCheckpointSettings();
+          if (!latest.autoEnabled) return;
+          void checkpointStore
+            .createCheckpoint({
+              projectId: effectiveProjectId,
+              name: `Auto checkpoint ${new Date().toLocaleTimeString()}`,
+              trigger: 'auto:interval',
+              skipIfUnchanged: true,
+              files: projectFilesMirrorRef.current.map((f) => ({
+                path: f.path,
+                content: f.content,
+                encoding: f.encoding === 'base64' ? 'base64' : 'utf-8',
+                language: f.language,
+              })),
+            })
+            .then(() => checkpointStore.applyRetentionCleanup(effectiveProjectId, latest))
+            .catch(() => {
+              // Best-effort background checkpoint; avoid interrupting editing flow.
+            });
+        }, intervalMs);
+      },
+    );
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearInterval(timerId);
+    };
+  }, [effectiveProjectId]);
 
   const handleRestoreSnapshot = useCallback(
     (snapshot: Snapshot) => {
@@ -3610,7 +3720,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         isOpen={isSnapshotsOpen}
         onClose={() => setIsSnapshotsOpen(false)}
         onRestore={handleRestoreSnapshot}
-        onPreview={() => {}}
+        onPreview={() => {
+          setIsSnapshotsOpen(true);
+        }}
+        projectId={effectiveProjectId}
+        projectType={project.projectType}
+        currentFiles={project.files}
+        dirtyPaths={dirtyPaths}
+        onApplyRestoredFiles={handleApplyRestoredFiles}
       />
 
       {isTrustDialogOpen && (() => {
@@ -3699,6 +3816,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 },
               ]
             : []),
+          {
+            id: 'workbench.action.openTimeMachine',
+            title: 'Project Time Machine: Open Checkpoints',
+            section: 'Project',
+            icon: <RotateCcw className="w-4 h-4 text-accent" />,
+            perform: () => {
+              setIsSnapshotsOpen(true);
+            },
+          },
           {
             id: 'workbench.action.openRuntimes',
             title: 'Runtimes: Open Runtime Manager',

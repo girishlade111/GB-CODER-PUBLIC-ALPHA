@@ -281,12 +281,21 @@ class CheckpointStore {
     const blobStore = tx.objectStore(CHECKPOINT_BLOBS_STORE);
     const recStore = tx.objectStore(CHECKPOINT_RECORDS_STORE);
 
-    for (const blob of blobCandidates.values()) {
-      const exists = await reqToPromise(blobStore.getKey(blob.hash));
-      if (exists === undefined) {
-        blobStore.put(blob);
-      }
-    }
+    // Issue all existence checks synchronously within the transaction, then put missing blobs.
+    await Promise.all(
+      Array.from(blobCandidates.values()).map((blob) =>
+        new Promise<void>((resolve, reject) => {
+          const getReq = blobStore.getKey(blob.hash);
+          getReq.onsuccess = () => {
+            if (getReq.result === undefined) {
+              blobStore.put(blob);
+            }
+            resolve();
+          };
+          getReq.onerror = () => reject(getReq.error ?? new Error('Blob check failed.'));
+        }),
+      ),
+    );
     recStore.put(record);
     await txDone(tx);
 
@@ -358,11 +367,19 @@ class CheckpointStore {
     const db = await this.openDb();
     const tx = db.transaction(CHECKPOINT_BLOBS_STORE, 'readonly');
     const blobStore = tx.objectStore(CHECKPOINT_BLOBS_STORE);
-    const out: ProjectFile[] = [];
+    const fetched: Array<{ entry: CheckpointFileEntry; safePath: string; blob: CheckpointBlobRecord | undefined }> = [];
 
-    for (const entry of checkpoint.files) {
+    // Issue all IDB reads synchronously within the active transaction before any Web Crypto await.
+    const readPromises = checkpoint.files.map(async (entry) => {
       const safePath = validateCheckpointPath(entry.path);
       const blob = (await reqToPromise(blobStore.get(entry.hash))) as CheckpointBlobRecord | undefined;
+      return { entry, safePath, blob };
+    });
+    fetched.push(...(await Promise.all(readPromises)));
+    await txDone(tx);
+
+    const out: ProjectFile[] = [];
+    for (const { entry, safePath, blob } of fetched) {
       if (!blob) {
         throw new Error(`Checkpoint integrity failure: missing content blob for "${safePath}".`);
       }
@@ -378,7 +395,6 @@ class CheckpointStore {
       });
     }
 
-    await txDone(tx);
     return out;
   }
 
@@ -1088,24 +1104,40 @@ class CheckpointStore {
     let importedCount = 0;
     let skippedCount = 0;
 
-    for (const blob of verifiedBlobs.values()) {
-      const exists = await reqToPromise(blobStore.getKey(blob.hash));
-      if (exists === undefined) blobStore.put(blob);
-    }
+    await Promise.all(
+      Array.from(verifiedBlobs.values()).map(
+        (blob) =>
+          new Promise<void>((resolve, reject) => {
+            const getReq = blobStore.getKey(blob.hash);
+            getReq.onsuccess = () => {
+              if (getReq.result === undefined) blobStore.put(blob);
+              resolve();
+            };
+            getReq.onerror = () => reject(getReq.error ?? new Error('Blob check failed.'));
+          }),
+      ),
+    );
 
     for (const cp of validCheckpoints) {
-      const existing = (await reqToPromise(recStore.get(cp.id))) as CheckpointRecord | undefined;
-      if (existing) {
-        // Never overwrite another project's checkpoint history.
-        if (existing.projectId === cp.projectId && existing.contentSignature === cp.contentSignature) {
-          skippedCount += 1;
-          continue;
-        }
-        recStore.put({ ...cp, id: makeCheckpointId('cp') });
-      } else {
-        recStore.put(cp);
-      }
-      importedCount += 1;
+      await new Promise<void>((resolve, reject) => {
+        const getReq = recStore.get(cp.id);
+        getReq.onsuccess = () => {
+          const existing = getReq.result as CheckpointRecord | undefined;
+          if (existing) {
+            if (existing.projectId === cp.projectId && existing.contentSignature === cp.contentSignature) {
+              skippedCount += 1;
+              resolve();
+              return;
+            }
+            recStore.put({ ...cp, id: makeCheckpointId('cp') });
+          } else {
+            recStore.put(cp);
+          }
+          importedCount += 1;
+          resolve();
+        };
+        getReq.onerror = () => reject(getReq.error ?? new Error('Checkpoint lookup failed.'));
+      });
     }
 
     await txDone(tx);

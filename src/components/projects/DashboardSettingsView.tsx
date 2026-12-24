@@ -57,6 +57,116 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
   const [storageStatus, setStorageStatus] = useState<StoragePersistenceStatus | null>(null);
   const [isRetryingPersistence, setIsRetryingPersistence] = useState(false);
 
+  // Project Checkpoints > Advanced (Phase 03)
+  const [cpAutoEnabled, setCpAutoEnabled] = useState(false);
+  const [cpIntervalMin, setCpIntervalMin] = useState('10');
+  const [cpMaxCount, setCpMaxCount] = useState('30');
+  const [cpMaxBudgetMb, setCpMaxBudgetMb] = useState('50');
+  const [cpExcludeSensitive, setCpExcludeSensitive] = useState(true);
+  const [cpStats, setCpStats] = useState<{
+    checkpointCount: number;
+    uniqueBlobBytes: number;
+    dedupSavedBytes: number;
+  } | null>(null);
+  const [cpRetentionPreviewCount, setCpRetentionPreviewCount] = useState<number | null>(null);
+
+  const loadCheckpointPrefs = useCallback(async () => {
+    try {
+      const { checkpointStore, loadCheckpointSettings } = await import(
+        '../../services/checkpoints/checkpointStore'
+      );
+      const cfg = loadCheckpointSettings();
+      setCpAutoEnabled(cfg.autoEnabled);
+      setCpIntervalMin(String(cfg.autoIntervalMinutes));
+      setCpMaxCount(String(cfg.maxCheckpointsPerProject));
+      setCpMaxBudgetMb(String(Math.round(cfg.maxStorageBytes / (1024 * 1024))));
+      setCpExcludeSensitive(cfg.excludeSensitiveByDefault);
+      const stats = await checkpointStore.getStorageStats();
+      setCpStats(stats);
+    } catch {
+      // Checkpoint DB unavailable; keep safe defaults
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCheckpointPrefs();
+  }, [loadCheckpointPrefs, projectCount]);
+
+  const handleSaveCheckpointSettings = async () => {
+    const { saveCheckpointSettings } = await import('../../services/checkpoints/checkpointStore');
+    const saved = saveCheckpointSettings({
+      autoEnabled: cpAutoEnabled,
+      autoIntervalMinutes: Number(cpIntervalMin) || 10,
+      maxCheckpointsPerProject: Number(cpMaxCount) || 30,
+      maxStorageBytes: (Number(cpMaxBudgetMb) || 50) * 1024 * 1024,
+      excludeSensitiveByDefault: cpExcludeSensitive,
+    });
+    setCpAutoEnabled(saved.autoEnabled);
+    setCpIntervalMin(String(saved.autoIntervalMinutes));
+    setCpMaxCount(String(saved.maxCheckpointsPerProject));
+    setCpMaxBudgetMb(String(Math.round(saved.maxStorageBytes / (1024 * 1024))));
+    setCpExcludeSensitive(saved.excludeSensitiveByDefault);
+    setCpRetentionPreviewCount(null);
+    toast.success('Checkpoint settings saved.');
+  };
+
+  const handlePreviewRetention = async () => {
+    const { checkpointStore, sanitizeCheckpointSettings } = await import(
+      '../../services/checkpoints/checkpointStore'
+    );
+    const cfg = sanitizeCheckpointSettings({
+      autoEnabled: cpAutoEnabled,
+      autoIntervalMinutes: Number(cpIntervalMin) || 10,
+      maxCheckpointsPerProject: Number(cpMaxCount) || 30,
+      maxStorageBytes: (Number(cpMaxBudgetMb) || 50) * 1024 * 1024,
+      excludeSensitiveByDefault: cpExcludeSensitive,
+    });
+    const all = await checkpointStore.listAllCheckpoints();
+    const projectIds = Array.from(new Set(all.map((c) => c.projectId)));
+    let pruneCount = 0;
+    for (const pid of projectIds) {
+      const preview = await checkpointStore.previewRetentionCleanup(pid, cfg);
+      pruneCount += preview.length;
+    }
+    setCpRetentionPreviewCount(pruneCount);
+    toast(
+      pruneCount === 0
+        ? 'No checkpoints exceed your retention limit.'
+        : `${pruneCount} unprotected checkpoint(s) would be pruned.`,
+    );
+  };
+
+  const handleApplyRetention = async () => {
+    const { checkpointStore, loadCheckpointSettings } = await import(
+      '../../services/checkpoints/checkpointStore'
+    );
+    const cfg = loadCheckpointSettings();
+    const all = await checkpointStore.listAllCheckpoints();
+    const projectIds = Array.from(new Set(all.map((c) => c.projectId)));
+    let pruned = 0;
+    let removedBlobs = 0;
+    for (const pid of projectIds) {
+      const res = await checkpointStore.applyRetentionCleanup(pid, cfg);
+      pruned += res.prunedCount;
+      removedBlobs += res.gcRemovedBlobs;
+    }
+    setCpRetentionPreviewCount(null);
+    await loadCheckpointPrefs();
+    toast.success(`Pruned ${pruned} checkpoint(s) and cleaned ${removedBlobs} unreferenced blob(s).`);
+  };
+
+  const handleResetCheckpointSettings = async () => {
+    const { resetCheckpointSettings } = await import('../../services/checkpoints/checkpointStore');
+    const defaults = resetCheckpointSettings();
+    setCpAutoEnabled(defaults.autoEnabled);
+    setCpIntervalMin(String(defaults.autoIntervalMinutes));
+    setCpMaxCount(String(defaults.maxCheckpointsPerProject));
+    setCpMaxBudgetMb(String(Math.round(defaults.maxStorageBytes / (1024 * 1024))));
+    setCpExcludeSensitive(defaults.excludeSensitiveByDefault);
+    setCpRetentionPreviewCount(null);
+    toast.success('Checkpoint settings reset to defaults.');
+  };
+
   const refreshStorageStatus = useCallback(async () => {
     const status = await storagePersistenceService.getStoragePersistenceStatus();
     setStorageStatus(status);
@@ -366,6 +476,120 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />}
           >
             Prune Old Snapshots
+          </VscButton>
+        </div>
+      </VscCard>
+
+      {/* Project Checkpoints > Advanced */}
+      <VscCard className="p-4 bg-surface-base space-y-3" data-testid="checkpoint-settings-card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Database className="h-4 w-4 text-accent" aria-hidden />
+            <h2 className="text-sm font-semibold text-content-primary">Project Checkpoints (Advanced)</h2>
+          </div>
+          {cpStats && (
+            <span className="text-[11px] text-content-muted">
+              {cpStats.checkpointCount} checkpoint(s) | {formatBytes(cpStats.uniqueBlobBytes)} stored ({formatBytes(cpStats.dedupSavedBytes)} deduplicated)
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-content-secondary">
+          Configure opt-in automatic checkpoints, retention limits, and sensitive-file exclusions. Manual checkpoints are always available from the Project Time Machine.
+        </p>
+
+        <div className="space-y-2 text-xs">
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cpAutoEnabled}
+              onChange={(e) => setCpAutoEnabled(e.target.checked)}
+              data-testid="toggle-cp-auto"
+            />
+            Enable automatic interval and pre-AI-edit checkpoints (opt-in)
+          </label>
+          <label className="flex items-center gap-2 text-content-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cpExcludeSensitive}
+              onChange={(e) => setCpExcludeSensitive(e.target.checked)}
+              data-testid="toggle-cp-exclude-sensitive"
+            />
+            Exclude sensitive files (.env, keys, build caches) by default
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <VscInput
+            label="Interval (minutes)"
+            type="number"
+            min={1}
+            max={180}
+            value={cpIntervalMin}
+            onChange={(e) => setCpIntervalMin(e.target.value)}
+            data-testid="input-cp-interval"
+          />
+          <VscInput
+            label="Max checkpoints / project"
+            type="number"
+            min={5}
+            max={200}
+            value={cpMaxCount}
+            onChange={(e) => setCpMaxCount(e.target.value)}
+            data-testid="input-cp-max-count"
+          />
+          <VscInput
+            label="Storage budget (MB)"
+            type="number"
+            min={1}
+            max={500}
+            value={cpMaxBudgetMb}
+            onChange={(e) => setCpMaxBudgetMb(e.target.value)}
+            data-testid="input-cp-max-budget"
+          />
+        </div>
+
+        {cpRetentionPreviewCount !== null && (
+          <p className="text-[11px] text-content-secondary">
+            Dry-run result: {cpRetentionPreviewCount} unprotected checkpoint(s) would be pruned across all projects. Protected checkpoints are always kept.
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <VscButton
+              variant="secondary"
+              size="sm"
+              onClick={() => void handlePreviewRetention()}
+              data-testid="btn-cp-preview-retention"
+            >
+              Preview Cleanup
+            </VscButton>
+            <VscButton
+              variant="ghost"
+              size="sm"
+              onClick={() => void handleApplyRetention()}
+              disabled={cpRetentionPreviewCount === 0}
+              data-testid="btn-cp-apply-retention"
+            >
+              Apply Retention
+            </VscButton>
+            <VscButton
+              variant="ghost"
+              size="sm"
+              onClick={() => void handleResetCheckpointSettings()}
+              data-testid="btn-cp-reset"
+            >
+              Reset Defaults
+            </VscButton>
+          </div>
+          <VscButton
+            variant="primary"
+            size="sm"
+            onClick={() => void handleSaveCheckpointSettings()}
+            data-testid="btn-cp-save"
+            icon={<Check className="h-3.5 w-3.5" aria-hidden />}
+          >
+            Save Checkpoint Policy
           </VscButton>
         </div>
       </VscCard>

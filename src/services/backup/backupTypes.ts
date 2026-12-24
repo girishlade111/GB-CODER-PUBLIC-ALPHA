@@ -9,6 +9,7 @@ import type { EditorStyle } from '../projects/projectDatabase';
 import type { ProjectFile, ProjectType } from '../../types/files';
 import type { StoredWorkspace } from '../vscodeWorkspaceStore';
 import type { CollectionMembershipRecord, CollectionRecord } from '../collections/collectionTypes';
+import type { CheckpointBundle } from '../checkpoints/checkpointTypes';
 
 /** Formal schema version for the backup archive format. */
 export const BACKUP_FORMAT_NAME = 'gb-coder-backup' as const;
@@ -88,6 +89,8 @@ export interface BackupManifest {
   preferencesIncluded: boolean;
   collectionsIncluded?: boolean;
   exportedCollectionCount?: number;
+  checkpointsIncluded?: boolean;
+  exportedCheckpointCount?: number;
   integrityAlgorithm: typeof BACKUP_INTEGRITY_ALGORITHM;
   projects: BackupProjectMeta[];
 }
@@ -112,6 +115,7 @@ export interface BackupData {
   manifest: BackupManifest;
   projects: BackupProjectPayload[];
   collections?: BackupCollectionsPayload | null;
+  checkpointsBundle?: CheckpointBundle | null;
   workspace?: StoredWorkspace | null;
   preferences?: Record<string, string>;
   checksums: BackupChecksums;
@@ -145,6 +149,8 @@ export interface RestorePlan {
   restorePreferences: boolean;
   hasCollections?: boolean;
   exportedCollectionCount?: number;
+  hasCheckpoints?: boolean;
+  exportedCheckpointCount?: number;
   totalFilesToRestore: number;
   conflictsCount: number;
 }
@@ -166,6 +172,7 @@ export interface RestoreExecutionResult {
   restoredFileCount: number;
   restoredProjects: Array<{ id: string; name: string }>;
   restoredCollectionCount?: number;
+  restoredCheckpointCount?: number;
   restoredWorkspace: boolean;
   restoredPreferences: boolean;
   errors?: string[];

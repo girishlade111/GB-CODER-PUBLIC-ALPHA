@@ -2570,7 +2570,7 @@ function App() {
 
   const commandPaletteActions = [
     { id: 'save-snapshot', title: 'Save Snapshot', section: 'Files', perform: () => handleSaveSnapshot() },
-    { id: 'open-snapshot-manager', title: 'Open Snapshot Manager', section: 'Navigation', perform: () => setShowSnapshotManager(true) },
+    { id: 'open-snapshot-manager', title: 'Open Project Time Machine / Checkpoints', section: 'Navigation', perform: () => setShowSnapshotManager(true) },
     { id: 'new-file', title: 'New Project', section: 'Files', perform: () => setShowNewProject(true) },
     { id: 'open-project', title: 'Open Project', section: 'Files', perform: () => void handleReturnToDashboard() },
     { id: 'open-templates', title: 'Open Templates Library', section: 'Navigation', perform: () => setShowTemplates(true) },
