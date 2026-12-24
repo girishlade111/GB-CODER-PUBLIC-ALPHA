@@ -188,6 +188,8 @@ export const PREVIEW_AUDIT_PROBE_SCRIPT = `<script data-gb-coder-audit-probe="1"
         }
       }
       if (ev.source && typeof ev.source.postMessage === 'function') {
+        var logicalW = Number(window.innerWidth) || 0;
+        var logicalH = Number(window.innerHeight) || 0;
         ev.source.postMessage({
           channel: CHANNEL,
           version: VERSION,
@@ -197,7 +199,8 @@ export const PREVIEW_AUDIT_PROBE_SCRIPT = `<script data-gb-coder-audit-probe="1"
           findings: findings,
           metrics: metrics,
           unavailableNotes: unavailable,
-          truncated: truncated
+          truncated: truncated,
+          viewport: (logicalW > 0 && logicalH > 0) ? { width: Math.round(logicalW), height: Math.round(logicalH) } : undefined
         }, '*');
       }
     } catch (err) {

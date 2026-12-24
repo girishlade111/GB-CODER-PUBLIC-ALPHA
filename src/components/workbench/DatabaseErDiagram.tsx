@@ -45,7 +45,7 @@ export const DatabaseErDiagram: React.FC<DatabaseErDiagramProps> = ({
     const map = new Map<string, (typeof model.nodes)[number]>();
     for (const n of model.nodes) map.set(n.name, n);
     return map;
-  }, [model.nodes]);
+  }, [model]);
 
   const selectedTableInfo = useMemo(() => {
     if (!schema || !selectedTableName) return null;

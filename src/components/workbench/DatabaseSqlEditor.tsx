@@ -6,11 +6,15 @@
  * Highlights error lines only when the engine explicitly reports a line number.
  * Never executes SQL automatically while typing.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { DatabaseSchemaInfo, SqlDialect } from '../../services/database/contracts';
 import { getSqlAutocompleteSuggestions } from '../../services/database/manifest';
+import {
+  buildDatabaseSqlModelUri,
+  extractSqlErrorLine,
+} from '../../services/database/sqlEditorUtils';
 
 export interface DatabaseSqlEditorProps {
   projectId: string;
@@ -22,31 +26,6 @@ export interface DatabaseSqlEditorProps {
   onChange: (nextValue: string) => void;
   onRunQuery: (sqlToRun: string) => void;
   height?: number;
-}
-
-/**
- * Extracts a 1-based line number from engine error text only when explicitly present.
- * Returns `null` when no reliable location exists (never invents error lines).
- */
-export function extractSqlErrorLine(errorMessage: string | null | undefined): number | null {
-  if (!errorMessage) return null;
-  const pgMatch = /\bLINE\s+(\d+)\s*:/i.exec(errorMessage);
-  if (pgMatch) {
-    const n = Number(pgMatch[1]);
-    return Number.isInteger(n) && n > 0 ? n : null;
-  }
-  const genMatch = /\b(?:at\s+)?line\s+(\d+)\b/i.exec(errorMessage);
-  if (genMatch) {
-    const n = Number(genMatch[1]);
-    return Number.isInteger(n) && n > 0 ? n : null;
-  }
-  return null;
-}
-
-export function buildDatabaseSqlModelUri(projectId: string, databaseId: string): string {
-  const safeProj = encodeURIComponent(projectId || 'default');
-  const safeDb = encodeURIComponent(databaseId || 'scratch');
-  return `file:///__gb_db__/${safeProj}/${safeDb}.sql`;
 }
 
 export const DatabaseSqlEditor: React.FC<DatabaseSqlEditorProps> = ({
@@ -73,7 +52,7 @@ export const DatabaseSqlEditor: React.FC<DatabaseSqlEditorProps> = ({
 
   const modelUri = buildDatabaseSqlModelUri(projectId, databaseId);
 
-  const registerCompletion = (monaco: typeof Monaco) => {
+  const registerCompletion = useCallback((monaco: typeof Monaco) => {
     completionDisposableRef.current?.dispose();
     completionDisposableRef.current = monaco.languages.registerCompletionItemProvider('sql', {
       triggerCharacters: ['.', ' '],
@@ -106,7 +85,7 @@ export const DatabaseSqlEditor: React.FC<DatabaseSqlEditorProps> = ({
         };
       },
     });
-  };
+  }, [modelUri]);
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -130,7 +109,7 @@ export const DatabaseSqlEditor: React.FC<DatabaseSqlEditorProps> = ({
       completionDisposableRef.current?.dispose();
       completionDisposableRef.current = null;
     };
-  }, [modelUri, schema, dialect]);
+  }, [modelUri, schema, dialect, registerCompletion]);
 
   useEffect(() => {
     const monaco = monacoRef.current;

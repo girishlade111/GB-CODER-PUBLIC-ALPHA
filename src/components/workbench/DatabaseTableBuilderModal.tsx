@@ -48,7 +48,7 @@ export const DatabaseTableBuilderModal: React.FC<DatabaseTableBuilderModalProps>
   schema,
   onExecuteSql,
 }) => {
-  const tables = schema?.tables ?? [];
+  const tables = useMemo(() => schema?.tables ?? [], [schema?.tables]);
   const typeOptions = DIALECT_COLUMN_TYPES[dialect];
 
   const [mode, setMode] = useState<BuilderMode>('create');

@@ -266,9 +266,25 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
       );
       if (!validated.ok) return;
 
+      const resolvedViewport: AuditViewport = validated.envelope.logicalViewport
+        ? {
+            label: 'Measured Preview',
+            width: validated.envelope.logicalViewport.width,
+            height: validated.envelope.logicalViewport.height,
+            measured: true,
+            requestedLabel: selectedViewport.label,
+          }
+        : effectiveViewport;
+      const resolvedViewportNote =
+        validated.envelope.logicalViewport &&
+        (validated.envelope.logicalViewport.width !== selectedViewport.width ||
+          validated.envelope.logicalViewport.height !== selectedViewport.height)
+          ? `Viewport resizing is not applied during audit. Requested "${selectedViewport.label} (${selectedViewport.width}x${selectedViewport.height})"; logical CSS preview viewport is ${validated.envelope.logicalViewport.width}x${validated.envelope.logicalViewport.height}.`
+          : viewportNote;
+
       const combinedFindings: AuditFinding[] = [
         ...sourceRes.findings,
-        ...validated.envelope.findings.map((f) => ({ ...f, viewport: effectiveViewport })),
+        ...validated.envelope.findings.map((f) => ({ ...f, viewport: resolvedViewport })),
       ].slice(0, settings.maxFindingsPerRun);
 
       finalizeRun({
@@ -278,12 +294,12 @@ export const WebsiteQualityAuditorModal: React.FC<WebsiteQualityAuditorModalProp
         timestamp: Date.now(),
         categories: [...selectedCategories],
         mode: 'rendered-dom',
-        viewport: effectiveViewport,
+        viewport: resolvedViewport,
         findings: combinedFindings,
         metrics: validated.envelope.metrics,
         unavailableNotes: [
           ...validated.envelope.unavailableNotes,
-          ...(viewportNote ? [viewportNote] : []),
+          ...(resolvedViewportNote ? [resolvedViewportNote] : []),
         ],
         manualReviewCount: combinedFindings.filter((f) => f.classification === 'manual-review').length,
         truncated: sourceRes.truncated || validated.envelope.truncated,

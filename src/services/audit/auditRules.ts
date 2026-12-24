@@ -575,6 +575,8 @@ export interface AuditBridgeEnvelope {
   metrics: AuditPerformanceMetric[];
   unavailableNotes: string[];
   truncated?: boolean;
+  /** Logical CSS viewport reported from inside the audited iframe (unaffected by parent CSS transform zoom). */
+  logicalViewport?: { width: number; height: number };
 }
 
 export interface BridgeValidationContext {
@@ -706,6 +708,20 @@ export function validateAuditBridgeMessage(
     ? raw.unavailableNotes.slice(0, 16).map((n) => truncateText(n, 200))
     : [];
 
+  const rawVp = raw.viewport as { width?: unknown; height?: unknown } | undefined;
+  const logicalViewport =
+    rawVp &&
+    typeof rawVp.width === 'number' &&
+    Number.isFinite(rawVp.width) &&
+    rawVp.width > 0 &&
+    rawVp.width <= 16384 &&
+    typeof rawVp.height === 'number' &&
+    Number.isFinite(rawVp.height) &&
+    rawVp.height > 0 &&
+    rawVp.height <= 16384
+      ? { width: Math.round(rawVp.width), height: Math.round(rawVp.height) }
+      : undefined;
+
   return {
     ok: true,
     envelope: {
@@ -718,6 +734,7 @@ export function validateAuditBridgeMessage(
       metrics: sanitizedMetrics,
       unavailableNotes,
       truncated: Boolean(raw.truncated || raw.findings.length > maxFindings),
+      logicalViewport,
     },
   };
 }
