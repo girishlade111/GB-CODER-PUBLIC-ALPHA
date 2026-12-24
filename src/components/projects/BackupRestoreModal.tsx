@@ -18,10 +18,12 @@ import {
   analyzeBackupArchive,
   executeRestorePlan,
 } from '../../services/backup/backupRestoreService';
-import type {
-  BackupExportResult,
-  RestoreAnalysis,
-  RestoreExecutionResult,
+import { BackupPassphraseRequiredError } from '../../services/backup/backupCrypto';
+import {
+  ENCRYPTED_BACKUP_MIN_PASSPHRASE_LENGTH,
+  type BackupExportResult,
+  type RestoreAnalysis,
+  type RestoreExecutionResult,
 } from '../../services/backup/backupTypes';
 
 interface BackupRestoreModalProps {
@@ -49,6 +51,9 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const [exportError, setExportError] = useState<string | null>(null);
   const [includeWorkspace, setIncludeWorkspace] = useState(true);
   const [includePreferences, setIncludePreferences] = useState(true);
+  const [encryptBackup, setEncryptBackup] = useState(false);
+  const [exportPassphrase, setExportPassphrase] = useState('');
+  const [exportPassphraseConfirm, setExportPassphraseConfirm] = useState('');
 
   // Restore State
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -59,6 +64,8 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const [restorePreferences, setRestorePreferences] = useState(false);
   const [restoreCollections, setRestoreCollections] = useState(true);
   const [restoreResult, setRestoreResult] = useState<RestoreExecutionResult | null>(null);
+  const [pendingEncryptedFile, setPendingEncryptedFile] = useState<File | null>(null);
+  const [restorePassphrase, setRestorePassphrase] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -67,9 +74,13 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     setActiveTab(initialTab);
     setExportResult(null);
     setExportError(null);
+    setExportPassphrase('');
+    setExportPassphraseConfirm('');
     setAnalysis(null);
     setRestoreError(null);
     setRestoreResult(null);
+    setPendingEncryptedFile(null);
+    setRestorePassphrase('');
   }, [initialTab, isOpen]);
 
   // Handle ESC key
@@ -88,13 +99,26 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
   // Handle Backup Export
   const handleStartExport = async () => {
-    setIsExporting(true);
     setExportError(null);
     setExportResult(null);
+    if (encryptBackup) {
+      if (exportPassphrase.length < ENCRYPTED_BACKUP_MIN_PASSPHRASE_LENGTH) {
+        setExportError(
+          `Passphrase must be at least ${ENCRYPTED_BACKUP_MIN_PASSPHRASE_LENGTH} characters.`,
+        );
+        return;
+      }
+      if (exportPassphrase !== exportPassphraseConfirm) {
+        setExportError('Passphrases do not match.');
+        return;
+      }
+    }
+    setIsExporting(true);
     try {
       const result = await exportAllProjects({
         includeWorkspace,
         includePreferences,
+        passphrase: encryptBackup ? exportPassphrase : undefined,
         onProgress: (stage, percent) => {
           setExportStage(stage);
           setExportPercent(percent);
@@ -102,6 +126,8 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         download: true,
       });
       setExportResult(result);
+      setExportPassphrase('');
+      setExportPassphraseConfirm('');
     } catch (err) {
       setExportError((err as Error).message || 'Export failed.');
     } finally {
@@ -109,30 +135,51 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     }
   };
 
-  // Handle Restore Archive Selection
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const analyzeSelectedFile = async (file: File, passphrase?: string) => {
     setIsAnalyzing(true);
     setRestoreError(null);
     setAnalysis(null);
     setRestoreResult(null);
 
     try {
-      const parsedAnalysis = await analyzeBackupArchive(file);
+      const parsedAnalysis = await analyzeBackupArchive(file, { passphrase });
       setAnalysis(parsedAnalysis);
+      setPendingEncryptedFile(null);
+      setRestorePassphrase('');
       setRestoreWorkspace(false);
       setRestorePreferences(false);
       setRestoreCollections(Boolean(parsedAnalysis.plan.hasCollections));
     } catch (err) {
-      setRestoreError((err as Error).message || 'Failed to read or validate archive.');
+      if (err instanceof BackupPassphraseRequiredError) {
+        setPendingEncryptedFile(file);
+        setRestoreError(err.message);
+      } else {
+        setRestoreError((err as Error).message || 'Failed to read or validate archive.');
+      }
     } finally {
       setIsAnalyzing(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
     }
+  };
+
+  // Handle Restore Archive Selection
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPendingEncryptedFile(null);
+    setRestorePassphrase('');
+    await analyzeSelectedFile(file);
+  };
+
+  const handleUnlockEncrypted = async () => {
+    if (!pendingEncryptedFile) return;
+    if (!restorePassphrase) {
+      setRestoreError('Enter the backup passphrase to continue.');
+      return;
+    }
+    await analyzeSelectedFile(pendingEncryptedFile, restorePassphrase);
   };
 
   // Handle Confirm Restore
@@ -297,6 +344,47 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                       </p>
                     </div>
                   </label>
+                  <label className="flex items-start gap-2.5 text-content-secondary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={encryptBackup}
+                      onChange={(e) => {
+                        setEncryptBackup(e.target.checked);
+                        setExportPassphrase('');
+                        setExportPassphraseConfirm('');
+                      }}
+                      data-testid="checkbox-backup-encrypt"
+                      className="mt-0.5 rounded border-stroke-subtle text-accent focus:ring-accent"
+                    />
+                    <div>
+                      <span className="font-medium text-content-primary">Encrypt backup with passphrase (AES-256-GCM)</span>
+                      <p className="text-[11px] text-content-muted">
+                        Uses browser-native Web Crypto (PBKDF2-SHA256). Passphrases are never stored or transmitted and cannot be recovered if lost.
+                      </p>
+                    </div>
+                  </label>
+                  {encryptBackup && (
+                    <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                      <input
+                        type="password"
+                        value={exportPassphrase}
+                        onChange={(e) => setExportPassphrase(e.target.value)}
+                        placeholder={`Passphrase (min ${ENCRYPTED_BACKUP_MIN_PASSPHRASE_LENGTH} chars)`}
+                        autoComplete="new-password"
+                        data-testid="input-backup-passphrase"
+                        className="rounded border border-stroke-subtle bg-surface-base px-3 py-2 text-xs text-content-primary focus:border-accent focus:outline-none"
+                      />
+                      <input
+                        type="password"
+                        value={exportPassphraseConfirm}
+                        onChange={(e) => setExportPassphraseConfirm(e.target.value)}
+                        placeholder="Confirm passphrase"
+                        autoComplete="new-password"
+                        data-testid="input-backup-passphrase-confirm"
+                        className="rounded border border-stroke-subtle bg-surface-base px-3 py-2 text-xs text-content-primary focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -391,7 +479,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                       Select or drop a GB Coder backup archive
                     </p>
                     <p className="text-xs text-content-secondary mt-1">
-                      Accepts <code className="text-accent">gb-coder-backup-*.zip</code>
+                      Accepts <code className="text-accent">gb-coder-backup-*.zip</code> or encrypted <code className="text-accent">.enc.json</code>
                     </p>
                     <button
                       type="button"
@@ -413,12 +501,46 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept=".zip,application/zip"
+                      accept=".zip,application/zip,.json,application/json"
                       className="hidden"
                       onChange={handleFileChange}
                       data-testid="input-restore-file"
                     />
                   </div>
+
+                  {pendingEncryptedFile && (
+                    <div
+                      className="rounded-lg border border-stroke-subtle bg-surface-canvas p-4 space-y-2.5"
+                      data-testid="encrypted-restore-prompt"
+                    >
+                      <p className="text-xs font-medium text-content-primary">
+                        Unlock encrypted backup: <span className="text-accent">{pendingEncryptedFile.name}</span>
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="password"
+                          value={restorePassphrase}
+                          onChange={(e) => setRestorePassphrase(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void handleUnlockEncrypted();
+                          }}
+                          placeholder="Enter backup passphrase"
+                          autoComplete="current-password"
+                          data-testid="input-restore-passphrase"
+                          className="min-w-[200px] flex-1 rounded border border-stroke-subtle bg-surface-base px-3 py-1.5 text-xs text-content-primary focus:border-accent focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleUnlockEncrypted()}
+                          disabled={isAnalyzing}
+                          data-testid="btn-unlock-backup"
+                          className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg hover:bg-accent-hover disabled:opacity-50"
+                        >
+                          {isAnalyzing ? 'Decrypting…' : 'Unlock & Preview'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="rounded-lg border border-stroke-subtle bg-surface-canvas p-3 text-xs text-content-secondary leading-relaxed">
                     <span className="font-semibold text-content-primary">Safe Restore Guarantee: </span>

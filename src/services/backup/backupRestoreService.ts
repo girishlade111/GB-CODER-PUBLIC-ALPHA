@@ -379,6 +379,7 @@ export async function analyzeBackupArchive(
     warnings,
     plan,
     rawArchiveData,
+    encrypted: wasEncrypted,
   };
 }
 

@@ -13,7 +13,7 @@ import {
   htmlFilename,
 } from '../services/projectArchiveService';
 import {
-  buildShareLink, openInCodePen, openInJsFiddle, prepareExternalExport,
+  buildShareLinkAsync, openInCodePen, openInJsFiddle, prepareExternalExport,
 } from '../services/shareLinkService';
 import { generatePreviewShareURL } from '../services/shareExportService';
 import { MultiFileProject, projectToTriple } from '../types/files';
@@ -210,14 +210,25 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
   // ─── Share ──────────────────────────────────────────────────────────────────
 
   const handleCopyShareLink = async () => {
-    const result = buildShareLink(project);
-    if (!result.ok) {
-      toast.error(result.message, { duration: 6000 });
-      return;
+    setBusy('share-link');
+    try {
+      const result = await buildShareLinkAsync(project);
+      if (!result.ok) {
+        if (result.reason === 'too-large') {
+          toast.error(`${result.message} Switching to Export options.`, { duration: 6000 });
+          setTab('export');
+        } else {
+          toast.error(result.message, { duration: 6000 });
+        }
+        return;
+      }
+      await navigator.clipboard.writeText(result.url);
+      flashCopied('link');
+      const modeLabel = result.encoding === 'deflate-raw-base64url' ? 'compressed' : 'uncompressed';
+      toast.success(`Share link copied (${formatBytes(result.length)}, ${modeLabel}).`);
+    } finally {
+      setBusy(null);
     }
-    await navigator.clipboard.writeText(result.url);
-    flashCopied('link');
-    toast.success(`Share link copied (${formatBytes(result.length)}).`);
   };
 
   const handleSharePreview = async () => {

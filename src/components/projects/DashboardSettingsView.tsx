@@ -1,4 +1,4 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Archive,
   Check,
@@ -24,6 +24,10 @@ import { useTheme } from '../../hooks/useTheme';
 import { useSnapshots } from '../../hooks/useSnapshots';
 import { formatBytes } from '../../services/projectArchiveService';
 import { keyManager } from '../../services/ai/keyManager';
+import {
+  storagePersistenceService,
+  type StoragePersistenceStatus,
+} from '../../services/storagePersistenceService';
 import { VscBadge, VscButton, VscCard, VscInput, VscSelect } from '../ui/vscPrimitives';
 
 const AiProviderSettingsModal = React.lazy(() =>
@@ -50,6 +54,34 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
   const [nvidiaKey, setNvidiaKey] = useState(() => keyManager.getApiKey('nvidia'));
   const [showKeys, setShowKeys] = useState(false);
   const [showProviderDirectory, setShowProviderDirectory] = useState(false);
+  const [storageStatus, setStorageStatus] = useState<StoragePersistenceStatus | null>(null);
+  const [isRetryingPersistence, setIsRetryingPersistence] = useState(false);
+
+  const refreshStorageStatus = useCallback(async () => {
+    const status = await storagePersistenceService.getStoragePersistenceStatus();
+    setStorageStatus(status);
+  }, []);
+
+  useEffect(() => {
+    void refreshStorageStatus();
+  }, [refreshStorageStatus, projectCount]);
+
+  const handleRetryPersistence = async () => {
+    setIsRetryingPersistence(true);
+    try {
+      const result = await storagePersistenceService.requestStoragePersistence({ force: true });
+      await refreshStorageStatus();
+      if (result.persisted) {
+        toast.success(result.reason || 'Persistent storage granted.');
+      } else if (!result.supported) {
+        toast(result.reason || 'Persistent storage is unavailable in this browser.');
+      } else {
+        toast(result.reason || 'Browser declined persistent storage.');
+      }
+    } finally {
+      setIsRetryingPersistence(false);
+    }
+  };
 
   const fontOptions: EditorFontFamily[] = [
     'JetBrains Mono',
@@ -253,6 +285,60 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
           {projectCount} local project{projectCount === 1 ? '' : 's'} in IndexedDB · Snapshots using{' '}
           {formatBytes(storageUsage.usedBytes)}.
         </p>
+        {storageStatus && (
+          <div className="rounded-md border border-stroke-subtle bg-surface-canvas p-3 space-y-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-content-primary">Storage Persistence:</span>
+                <VscBadge
+                  tone={
+                    storageStatus.isPersisted
+                      ? 'success'
+                      : !storageStatus.isSupported
+                        ? 'neutral'
+                        : 'warning'
+                  }
+                >
+                  {storageStatus.isPersisted
+                    ? 'Persisted'
+                    : !storageStatus.isSupported
+                      ? 'Unavailable'
+                      : 'Best-effort'}
+                </VscBadge>
+              </div>
+              {storageStatus.isSupported && !storageStatus.isPersisted && (
+                <VscButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleRetryPersistence()}
+                  disabled={isRetryingPersistence}
+                  data-testid="btn-retry-persistence"
+                >
+                  {isRetryingPersistence ? 'Requesting...' : 'Retry Persistence'}
+                </VscButton>
+              )}
+            </div>
+            {storageStatus.estimate && (
+              <p className="text-[11px] text-content-secondary">
+                Browser estimate: {formatBytes(storageStatus.estimate.usage)} of{' '}
+                {formatBytes(storageStatus.estimate.quota)} ({storageStatus.estimate.percentUsed.toFixed(1)}% used)
+              </p>
+            )}
+            {storageStatus.warning && (
+              <p
+                className={`text-[11px] ${
+                  storageStatus.isNearQuota ? 'text-amber-300' : 'text-content-muted'
+                }`}
+              >
+                {storageStatus.warning}
+              </p>
+            )}
+            <p className="text-[11px] text-content-muted">
+              Offline notes: editing, IndexedDB saving, static preview, and local backups work offline after first load.
+              npm installs, remote templates, GitHub sync, BYOK AI, and uncached WASM databases/compilers require connectivity.
+            </p>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <VscButton
             variant="secondary"

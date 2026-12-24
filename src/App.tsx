@@ -174,7 +174,8 @@ import { useProgressiveLoad } from './hooks/useProgressiveLoad';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { useFileWorkspace } from './hooks/useFileWorkspace';
 import type { ImportResult } from './services/projectImportService';
-import { clearShareHash, readShareLink } from './services/shareLinkService';
+import { clearShareHash, readShareLink, readShareLinkAsync } from './services/shareLinkService';
+import { OfflineWorkspaceBanner } from './components/ui/OfflineWorkspaceBanner';
 import {
   MultiFileProject,
   PLAIN_CSS_PATH,
@@ -512,6 +513,7 @@ function App() {
   } | null>(null);
   const [pendingWebsiteTemplateId, setPendingWebsiteTemplateId] = useState<string | null>(null);
   const [showSnapshotManager, setShowSnapshotManager] = useState<boolean>(false);
+  const [storageWriteError, setStorageWriteError] = useState<string | null>(null);
   const [sessionRecoveryData, setSessionRecoveryData] = useState<(SnapshotProjectState & { lastModified: string }) | null>(null);
   
   // Check for auto-save on mount
@@ -2487,6 +2489,12 @@ function App() {
   useEffect(() => {
     const handleStorageWarning = (e: Event) => {
       const detail = (e as CustomEvent<StorageWarningDetail>).detail;
+      const reason =
+        detail?.reason ||
+        (detail?.quotaExceeded
+          ? 'Local storage quota limit reached. Unsaved changes remain in memory.'
+          : 'Could not save to local browser storage. Unsaved changes remain in memory.');
+      setStorageWriteError(reason);
       if (detail?.quotaExceeded) {
         toast.error('Local storage quota limit reached. Earlier projects may need cleanup.', {
           id: 'storage-quota-warning',
@@ -2498,6 +2506,36 @@ function App() {
     void storagePersistenceService.requestStoragePersistence();
     return () => window.removeEventListener(STORAGE_WARNING_EVENT, handleStorageWarning);
   }, []);
+
+  const handleFlushBeforeUpdate = useCallback(async (): Promise<boolean> => {
+    if (activeProjectId) {
+      const result = await flushProjectSave();
+      if (result && !result.ok) {
+        setStorageWriteError('Could not flush pending project changes.');
+        return false;
+      }
+      setStorageWriteError(null);
+      return true;
+    }
+    if (fullStackProject && fullStackProject.files.length > 0) {
+      const saved = await saveWorkspace(fullStackProject, vsCodeReturn);
+      if (!saved) {
+        setStorageWriteError('Could not save active workspace before reload.');
+        return false;
+      }
+      setStorageWriteError(null);
+      return true;
+    }
+    return true;
+  }, [activeProjectId, flushProjectSave, fullStackProject, vsCodeReturn]);
+
+  const handleRetryStorageSave = useCallback(() => {
+    void handleFlushBeforeUpdate().then((ok) => {
+      if (ok) {
+        toast.success('Project saved locally.');
+      }
+    });
+  }, [handleFlushBeforeUpdate]);
 
   /*
    * Editor style preference is managed explicitly on mode transitions
@@ -2565,12 +2603,16 @@ function App() {
     const initialShared = readShareLink();
     if (initialShared) {
       applySharedProject(initialShared);
+    } else if (typeof window !== 'undefined' && window.location.hash.includes('project=')) {
+      void readShareLinkAsync().then((shared) => {
+        if (shared) applySharedProject(shared);
+      });
     }
 
     const onHashChange = () => {
-      const shared = readShareLink();
-      if (!shared) return;
-      applySharedProject(shared);
+      void readShareLinkAsync().then((shared) => {
+        if (shared) applySharedProject(shared);
+      });
     };
 
     window.addEventListener('hashchange', onHashChange);
@@ -3555,6 +3597,13 @@ function App() {
           </Suspense>
         )}
 
+        <OfflineWorkspaceBanner
+          onFlushBeforeReload={handleFlushBeforeUpdate}
+          onExportBackup={() => void handleExportZip()}
+          storageWriteError={storageWriteError}
+          onDismissStorageError={() => setStorageWriteError(null)}
+          onRetrySave={handleRetryStorageSave}
+        />
         <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </div>
     );
@@ -3868,6 +3917,13 @@ function App() {
           </div>
         )}
 
+        <OfflineWorkspaceBanner
+          onFlushBeforeReload={handleFlushBeforeUpdate}
+          onExportBackup={() => void handleExportZip()}
+          storageWriteError={storageWriteError}
+          onDismissStorageError={() => setStorageWriteError(null)}
+          onRetrySave={handleRetryStorageSave}
+        />
         <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </>
     );
