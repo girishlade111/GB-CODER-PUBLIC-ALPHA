@@ -429,6 +429,9 @@ export default defineConfig({
               cacheName: 'gbcoder-app-chunks-cache',
               matchOptions: {
                 ignoreSearch: true,
+                // Content-hashed same-origin bundles must match whether warmed by fetch()
+                // (no Origin header) or requested by ES module import() (sends Origin).
+                ignoreVary: true,
               },
               expiration: {
                 maxEntries: 150,
