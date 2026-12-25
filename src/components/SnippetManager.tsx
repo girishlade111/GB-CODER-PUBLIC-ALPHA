@@ -263,33 +263,33 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
   const renderForm = () => (
     <div className="space-y-4 p-4">
       <div>
-        <label className="block text-sm font-medium text-content-on-dark-soft mb-1">
+        <label className="block text-sm font-medium text-content-secondary mb-1">
           Name *
         </label>
         <input
           type="text"
           value={snippetName}
           onChange={(e) => setSnippetName(e.target.value)}
-          className="w-full bg-product-elevated border border-stroke-dark rounded-md px-3 py-2 text-content-on-dark focus:outline-none focus:border-accent"
+          className="w-full bg-product-elevated border border-stroke-dark rounded-md px-3 py-2 text-content-primary focus:outline-none focus:border-accent"
           placeholder="My Awesome Snippet"
         />
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-content-on-dark-soft mb-1">
+        <label className="block text-sm font-medium text-content-secondary mb-1">
           Description
         </label>
         <textarea
           value={snippetDescription}
           onChange={(e) => setSnippetDescription(e.target.value)}
-          className="w-full bg-product-elevated border border-stroke-dark rounded-md px-3 py-2 text-content-on-dark focus:outline-none focus:border-accent h-20 resize-none"
+          className="w-full bg-product-elevated border border-stroke-dark rounded-md px-3 py-2 text-content-primary focus:outline-none focus:border-accent h-20 resize-none"
           placeholder="What does this snippet do?"
         />
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-content-on-dark-soft mb-1">
+          <label className="block text-sm font-medium text-content-secondary mb-1">
             Type *
           </label>
           <div className="grid grid-cols-2 gap-2">
@@ -299,7 +299,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                 onClick={() => setSnippetType(type)}
                 className={`px-2 py-1.5 text-xs rounded-md border transition-colors ${snippetType === type
                   ? 'bg-accent/15 border-accent text-accent'
-                  : 'bg-product-elevated border-stroke-dark text-content-on-dark-soft hover:border-stroke-dark-strong'
+                  : 'bg-product-elevated border-stroke-dark text-content-secondary hover:border-stroke-dark-strong'
                   }`}
               >
                 {type === 'full' ? 'Full Page' : type.toUpperCase()}
@@ -309,7 +309,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-content-on-dark-soft mb-1">
+          <label className="block text-sm font-medium text-content-secondary mb-1">
             Scope *
           </label>
           <div className="grid grid-cols-2 gap-2">
@@ -319,7 +319,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                 onClick={() => setSnippetScope(scope)}
                 className={`px-2 py-1.5 text-xs rounded-md border transition-colors ${snippetScope === scope
                   ? 'bg-accent/15 border-accent text-accent'
-                  : 'bg-product-elevated border-stroke-dark text-content-on-dark-soft hover:border-stroke-dark-strong'
+                  : 'bg-product-elevated border-stroke-dark text-content-secondary hover:border-stroke-dark-strong'
                   }`}
               >
                 {scope.charAt(0).toUpperCase() + scope.slice(1)}
@@ -331,73 +331,73 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-content-on-dark-soft mb-1">
+          <label className="block text-sm font-medium text-content-secondary mb-1">
             Category
           </label>
           <input
             type="text"
             value={snippetCategory}
             onChange={(e) => setSnippetCategory(e.target.value)}
-            className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-content-on-dark focus:outline-none focus:border-accent"
+            className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-content-primary focus:outline-none focus:border-accent"
             placeholder="e.g., UI, Logic"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-content-on-dark-soft mb-1">
+          <label className="block text-sm font-medium text-content-secondary mb-1">
             Tags
           </label>
           <input
             type="text"
             value={snippetTags}
             onChange={(e) => setSnippetTags(e.target.value)}
-            className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-content-on-dark focus:outline-none focus:border-accent"
+            className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-content-primary focus:outline-none focus:border-accent"
             placeholder="comma, separated"
           />
         </div>
       </div>
 
       <div className="space-y-2">
-        <p className="text-xs text-content-on-dark-soft">
+        <p className="text-xs text-content-secondary">
           Code content (optional per language; leave blank when creating to capture the current active file buffer).
         </p>
         {(snippetType === 'full' || snippetType === 'html') && (
           <div>
-            <label htmlFor="snippet-code-html" className="block text-xs font-medium text-content-on-dark-soft mb-1">
+            <label htmlFor="snippet-code-html" className="block text-xs font-medium text-content-secondary mb-1">
               HTML Code
             </label>
             <textarea
               id="snippet-code-html"
               value={snippetHtml}
               onChange={(e) => setSnippetHtml(e.target.value)}
-              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-on-dark focus:outline-none focus:border-accent h-20 resize-y"
+              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-primary focus:outline-none focus:border-accent h-20 resize-y"
               placeholder="<section>...</section>"
             />
           </div>
         )}
         {(snippetType === 'full' || snippetType === 'css') && (
           <div>
-            <label htmlFor="snippet-code-css" className="block text-xs font-medium text-content-on-dark-soft mb-1">
+            <label htmlFor="snippet-code-css" className="block text-xs font-medium text-content-secondary mb-1">
               CSS Code
             </label>
             <textarea
               id="snippet-code-css"
               value={snippetCss}
               onChange={(e) => setSnippetCss(e.target.value)}
-              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-on-dark focus:outline-none focus:border-accent h-20 resize-y"
+              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-primary focus:outline-none focus:border-accent h-20 resize-y"
               placeholder=".box { display: grid; }"
             />
           </div>
         )}
         {(snippetType === 'full' || snippetType === 'javascript') && (
           <div>
-            <label htmlFor="snippet-code-js" className="block text-xs font-medium text-content-on-dark-soft mb-1">
+            <label htmlFor="snippet-code-js" className="block text-xs font-medium text-content-secondary mb-1">
               JavaScript Code
             </label>
             <textarea
               id="snippet-code-js"
               value={snippetJs}
               onChange={(e) => setSnippetJs(e.target.value)}
-              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-on-dark focus:outline-none focus:border-accent h-20 resize-y"
+              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-primary focus:outline-none focus:border-accent h-20 resize-y"
               placeholder="console.log('hello');"
             />
           </div>
@@ -412,7 +412,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
               if (viewMode === 'sidebar' && onTabChange) onTabChange('list');
               else setIsModalOpen(false);
             }}
-            className="flex-1 px-4 py-2 bg-product-elevated text-content-on-dark rounded hover:bg-product-active transition-colors"
+            className="flex-1 px-4 py-2 bg-product-elevated text-content-primary border border-stroke-dark rounded hover:bg-product-hover transition-colors"
           >
             Cancel
           </button>
@@ -420,7 +420,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
         <button
           onClick={handleSave}
           disabled={!snippetName.trim()}
-          className={`flex-1 px-4 py-2 bg-accent text-content-on-dark rounded hover:bg-accent-hover transition-colors flex items-center justify-center gap-2 ${!snippetName.trim() ? 'opacity-50 cursor-not-allowed' : ''
+          className={`flex-1 px-4 py-2 bg-accent text-accent-fg rounded hover:bg-accent-hover transition-colors flex items-center justify-center gap-2 ${!snippetName.trim() ? 'opacity-50 cursor-not-allowed' : ''
             }`}
         >
           <Save className="w-4 h-4" />
@@ -437,18 +437,18 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
       <div className="space-y-3 sticky top-0 bg-product z-10 pb-2">
         {/* Enhanced Search Bar */}
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-content-on-dark-soft" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-content-secondary" />
           <input
             type="text"
             placeholder="Search snippets by name, tags, or description..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-product-elevated border border-stroke-dark rounded-lg pl-9 pr-10 py-2.5 text-sm text-content-on-dark placeholder-content-on-dark-soft focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
+            className="w-full bg-product-elevated border border-stroke-dark rounded-lg pl-9 pr-10 py-2.5 text-sm text-content-primary placeholder-content-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-product-active rounded text-content-on-dark-soft hover:text-content-on-dark transition-colors"
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-product-hover rounded text-content-secondary hover:text-content-primary transition-colors"
               title="Clear search"
             >
               <X className="w-4 h-4" />
@@ -460,11 +460,11 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
         {allTags.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-content-on-dark-soft uppercase tracking-wider">Filter by Tag</span>
+              <span className="text-xs font-medium text-content-secondary uppercase tracking-wider">Filter by Tag</span>
               {selectedTag !== 'all' && (
                 <button
                   onClick={() => setSelectedTag('all')}
-                  className="text-xs text-teal hover:text-teal transition-colors"
+                  className="text-xs text-accent hover:text-accent-hover transition-colors"
                 >
                   Clear
                 </button>
@@ -474,8 +474,8 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
               <button
                 onClick={() => setSelectedTag('all')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${selectedTag === 'all'
-                    ? 'bg-accent text-content-on-dark '
-                    : 'bg-product-elevated text-content-on-dark-soft border border-stroke-dark hover:border-stroke-dark-strong hover:text-content-on-dark'
+                    ? 'bg-accent text-accent-fg'
+                    : 'bg-product-elevated text-content-secondary border border-stroke-dark hover:border-stroke-dark-strong hover:text-content-primary'
                   }`}
               >
                 All Tags
@@ -485,8 +485,8 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                   key={tag}
                   onClick={() => setSelectedTag(tag)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${selectedTag === tag
-                      ? 'bg-accent text-content-on-dark '
-                      : 'bg-product-elevated text-content-on-dark-soft border border-stroke-dark hover:border-stroke-dark-strong hover:text-content-on-dark'
+                      ? 'bg-accent text-accent-fg'
+                      : 'bg-product-elevated text-content-secondary border border-stroke-dark hover:border-stroke-dark-strong hover:text-content-primary'
                     }`}
                 >
                   #{tag}
@@ -547,8 +547,8 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
             <button
               onClick={() => setViewLayout('list')}
               className={`p-1.5 rounded transition-colors ${viewLayout === 'list'
-                  ? 'bg-product-active text-content-on-dark'
-                  : 'text-content-on-dark-soft hover:text-content-on-dark'
+                  ? 'bg-accent text-accent-fg'
+                  : 'text-content-secondary hover:text-content-primary'
                 }`}
               title="List view"
             >
@@ -557,8 +557,8 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
             <button
               onClick={() => setViewLayout('grid')}
               className={`p-1.5 rounded transition-colors ${viewLayout === 'grid'
-                  ? 'bg-product-active text-content-on-dark'
-                  : 'text-content-on-dark-soft hover:text-content-on-dark'
+                  ? 'bg-accent text-accent-fg'
+                  : 'text-content-secondary hover:text-content-primary'
                 }`}
               title="Grid view"
             >
@@ -570,7 +570,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
         {/* Recommended Toggle */}
         <button
           onClick={() => setShowRecommended(!showRecommended)}
-          className="flex items-center gap-2 text-xs text-teal hover:text-teal transition-colors w-full justify-center py-1 border border-stroke-dark rounded bg-accent-subtle"
+          className="flex items-center gap-2 text-xs text-accent hover:text-accent-hover transition-colors w-full justify-center py-1 border border-stroke-dark rounded bg-accent-subtle"
         >
           <Sparkles className="w-3 h-3" />
           {showRecommended ? 'Hide Recommended' : 'Show Recommended Snippets'}
@@ -580,19 +580,19 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
       {/* Recommended Snippets Section */}
       {showRecommended && (
         <div className="space-y-3 mb-6">
-          <h3 className="text-xs font-semibold text-content-on-dark-soft uppercase tracking-wider pl-1">Recommended</h3>
+          <h3 className="text-xs font-semibold text-content-secondary uppercase tracking-wider pl-1">Recommended</h3>
           <div className={viewLayout === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 gap-3' : 'space-y-3'}>
             {recommendedSnippets.map((snippet) => (
               <div key={snippet.id} className="bg-product-soft border border-stroke-dark/50 rounded-lg p-3 hover:border-accent/50 transition-colors group">
                 <div className="flex items-start justify-between mb-2">
                   <div className="flex items-center gap-2">
-                    <span className="p-1.5 bg-accent-subtle rounded text-teal">
+                    <span className="p-1.5 bg-accent-subtle rounded text-accent">
                       <Sparkles className="w-3 h-3" />
                     </span>
                     <div>
-                      <h4 className="font-medium text-content-on-dark text-sm">{snippet.name}</h4>
+                      <h4 className="font-medium text-content-primary text-sm">{snippet.name}</h4>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-product-active text-content-on-dark">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-accent text-accent-fg">
                           {snippet.type}
                         </span>
                       </div>
@@ -613,14 +613,14 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                       );
                       setShowRecommended(false);
                     }}
-                    className="p-1.5 hover:bg-accent rounded text-content-on-dark-soft hover:text-content-on-dark transition-colors"
+                    className="p-1.5 hover:bg-accent rounded text-content-secondary hover:text-accent-fg transition-colors"
                     title="Add to My Snippets"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
                 </div>
                 {snippet.description && (
-                  <p className="text-xs text-content-on-dark-soft line-clamp-2 mb-2">{snippet.description}</p>
+                  <p className="text-xs text-content-secondary line-clamp-2 mb-2">{snippet.description}</p>
                 )}
               </div>
             ))}
@@ -631,7 +631,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
       {/* Snippet List */}
       <div className={viewLayout === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 gap-3' : 'space-y-3'}>
         {filteredSnippets.length === 0 ? (
-          <div className="text-center py-8 text-content-on-dark-soft col-span-full">
+          <div className="text-center py-8 text-content-secondary col-span-full">
             <p>No snippets found</p>
             {(searchQuery || selectedTag !== 'all') && (
               <button
@@ -639,7 +639,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                   setSearchQuery('');
                   setSelectedTag('all');
                 }}
-                className="mt-2 text-sm text-teal hover:text-teal"
+                className="mt-2 text-sm text-accent hover:text-accent-hover"
               >
                 Clear filters
               </button>
@@ -668,15 +668,15 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                           <Globe className="w-3 h-3" />}
                   </span>
                   <div>
-                    <h4 className="font-medium text-content-on-dark text-sm">{snippet.name}</h4>
+                    <h4 className="font-medium text-content-primary text-sm">{snippet.name}</h4>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${snippet.scope === 'public'
                         ? 'border-stroke-dark bg-success-subtle text-success'
-                        : 'border-stroke-dark bg-product-elevated text-content-on-dark-soft'
+                        : 'border-stroke-dark bg-product-soft text-content-secondary'
                         }`}>
                         {snippet.scope || 'private'}
                       </span>
-                      <span className="text-[10px] text-content-on-dark-soft">
+                      <span className="text-[10px] text-content-secondary">
                         {new Date(snippet.updatedAt || snippet.createdAt).toLocaleDateString()}
                       </span>
                     </div>
@@ -689,7 +689,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                     type="button"
                     onClick={() => setOpenActionMenu(openActionMenu === snippet.id ? null : snippet.id)}
                     aria-label={`More actions for ${snippet.name}`}
-                    className="p-1 hover:bg-product-active rounded text-content-on-dark-soft hover:text-content-on-dark transition-colors"
+                    className="p-1 hover:bg-product-hover rounded text-content-secondary hover:text-content-primary transition-colors"
                   >
                     <ChevronDown className="w-4 h-4" />
                   </button>
@@ -702,7 +702,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                           onLoad(snippet);
                           setOpenActionMenu(null);
                         }}
-                        className="w-full px-3 py-2 text-left text-sm text-content-on-dark hover:bg-product-elevated hover:text-content-on-dark flex items-center gap-2"
+                        className="w-full px-3 py-2 text-left text-sm text-content-primary hover:bg-product-hover flex items-center gap-2"
                       >
                         <Archive className="w-4 h-4" />
                         Replace All
@@ -712,18 +712,18 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                           onInsert(snippet);
                           setOpenActionMenu(null);
                         }}
-                        className="w-full px-3 py-2 text-left text-sm text-content-on-dark hover:bg-product-elevated hover:text-content-on-dark flex items-center gap-2"
+                        className="w-full px-3 py-2 text-left text-sm text-content-primary hover:bg-product-hover flex items-center gap-2"
                       >
                         <Plus className="w-4 h-4" />
                         Insert Code
                       </button>
-                      <div className="h-px bg-product-elevated my-1" />
+                      <div className="h-px bg-stroke-dark my-1" />
                       <button
                         onClick={() => {
                           handleEdit(snippet);
                           setOpenActionMenu(null);
                         }}
-                        className="w-full px-3 py-2 text-left text-sm text-content-on-dark hover:bg-product-elevated hover:text-content-on-dark flex items-center gap-2"
+                        className="w-full px-3 py-2 text-left text-sm text-content-primary hover:bg-product-hover flex items-center gap-2"
                       >
                         <Edit3 className="w-4 h-4" />
                         Edit
@@ -733,12 +733,12 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                           exportSnippetAsJSON(snippet);
                           setOpenActionMenu(null);
                         }}
-                        className="w-full px-3 py-2 text-left text-sm text-content-on-dark hover:bg-product-elevated hover:text-content-on-dark flex items-center gap-2"
+                        className="w-full px-3 py-2 text-left text-sm text-content-primary hover:bg-product-hover flex items-center gap-2"
                       >
                         <Download className="w-4 h-4" />
                         Export
                       </button>
-                      <div className="h-px bg-product-elevated my-1" />
+                      <div className="h-px bg-stroke-dark my-1" />
                       <button
                         onClick={() => {
                           if (window.confirm(`Delete snippet "${snippet.name}"? Project files will not be affected.`)) {
@@ -746,7 +746,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                           }
                           setOpenActionMenu(null);
                         }}
-                        className="w-full px-3 py-2 text-left text-sm text-red-300 hover:bg-danger-subtle flex items-center gap-2"
+                        className="w-full px-3 py-2 text-left text-sm text-danger hover:bg-danger-subtle flex items-center gap-2"
                       >
                         <Trash2 className="w-4 h-4" />
                         Delete
@@ -757,7 +757,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
               </div>
 
               {snippet.description && (
-                <p className="text-xs text-content-on-dark-soft line-clamp-2 mb-2">{snippet.description}</p>
+                <p className="text-xs text-content-secondary line-clamp-2 mb-2">{snippet.description}</p>
               )}
 
               {snippet.tags && snippet.tags.length > 0 && (
@@ -766,7 +766,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                     <button
                       key={index}
                       onClick={() => setSelectedTag(tag)}
-                      className="text-[10px] px-1.5 py-0.5 bg-product-active text-content-on-dark-soft rounded hover:bg-product-active hover:text-content-on-dark transition-colors"
+                      className="text-[10px] px-1.5 py-0.5 bg-product-soft border border-stroke-dark text-content-secondary rounded hover:bg-product-hover hover:text-content-primary transition-colors"
                       title={`Filter by #${tag}`}
                     >
                       #{tag}
@@ -781,21 +781,21 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                   type="button"
                   onClick={() => void handleCopySnippet(snippet)}
                   aria-label={`Copy ${snippet.name}`}
-                  className="py-1.5 px-2.5 text-xs bg-product-active hover:bg-product-hover text-content-on-dark rounded transition-colors"
+                  className="py-1.5 px-2.5 text-xs bg-product-soft hover:bg-product-hover border border-stroke-dark text-content-primary rounded transition-colors"
                 >
                   {copiedId === snippet.id ? 'Copied' : 'Copy'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onLoad(snippet)}
-                  className="flex-1 py-1.5 text-xs bg-product-active hover:bg-product-hover text-content-on-dark rounded transition-colors"
+                  className="flex-1 py-1.5 text-xs bg-product-soft hover:bg-product-hover border border-stroke-dark text-content-primary rounded transition-colors"
                 >
                   Replace
                 </button>
                 <button
                   type="button"
                   onClick={() => onInsert(snippet)}
-                  className="flex-1 py-1.5 px-2 text-xs bg-success hover:brightness-110 text-content-on-dark rounded transition-colors font-medium flex items-center justify-center gap-1 "
+                  className="flex-1 py-1.5 px-2 text-xs bg-accent hover:bg-accent-hover text-accent-fg rounded transition-colors font-medium flex items-center justify-center gap-1"
                   title="Quick insert snippet code"
                 >
                   <Zap className="w-3 h-3" />
@@ -821,14 +821,14 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
       <div className="p-4 border-b border-stroke-dark flex flex-wrap gap-2">
         <button
           onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 px-3 py-1.5 bg-accent hover:bg-accent-hover text-content-on-dark rounded text-sm transition-colors"
+          className="flex items-center gap-2 px-3 py-1.5 bg-accent hover:bg-accent-hover text-accent-fg rounded text-sm transition-colors"
         >
           <Save className="w-4 h-4" />
           Save Snippet
         </button>
         <button
           onClick={() => setShowSnippets(!showSnippets)}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded text-sm transition-colors ${showSnippets ? 'bg-product-active text-content-on-dark' : 'bg-product-elevated text-content-on-dark hover:bg-product-active'
+          className={`flex items-center gap-2 px-3 py-1.5 rounded text-sm transition-colors ${showSnippets ? 'bg-accent text-accent-fg' : 'bg-product-elevated border border-stroke-dark text-content-primary hover:bg-product-hover'
             }`}
         >
           <FolderOpen className="w-4 h-4" />
@@ -836,12 +836,12 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
         </button>
         <button
           onClick={handleExportAll}
-          className="flex items-center gap-2 px-3 py-1.5 bg-product-elevated text-content-on-dark hover:bg-product-active rounded text-sm transition-colors"
+          className="flex items-center gap-2 px-3 py-1.5 bg-product-elevated border border-stroke-dark text-content-primary hover:bg-product-hover rounded text-sm transition-colors"
         >
           <Download className="w-4 h-4" />
           Export All
         </button>
-        <label className="flex items-center gap-2 px-3 py-1.5 bg-product-elevated text-content-on-dark hover:bg-product-active rounded text-sm transition-colors cursor-pointer">
+        <label className="flex items-center gap-2 px-3 py-1.5 bg-product-elevated border border-stroke-dark text-content-primary hover:bg-product-hover rounded text-sm transition-colors cursor-pointer">
           <Upload className="w-4 h-4" />
           Import
           <input
@@ -856,7 +856,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
 
       {/* Import Status Messages */}
       {importError && (
-        <div className="px-4 py-2 bg-danger-subtle border-b border-danger/30 text-red-300 text-sm flex items-center gap-2">
+        <div className="px-4 py-2 bg-danger-subtle border-b border-danger/30 text-danger text-sm flex items-center gap-2">
           <AlertCircle className="w-4 h-4" />
           {importError}
         </div>
@@ -873,7 +873,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-product border border-stroke-dark rounded-lg w-full max-w-md shadow-xl">
             <div className="flex items-center justify-between p-4 border-b border-stroke-dark">
-              <h3 className="text-lg font-semibold text-content-on-dark">
+              <h3 className="text-lg font-semibold text-content-primary">
                 {editingSnippet ? 'Edit Snippet' : 'Save New Snippet'}
               </h3>
               <button
@@ -881,7 +881,7 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                   resetForm();
                   setIsModalOpen(false);
                 }}
-                className="text-content-on-dark-soft hover:text-content-on-dark"
+                className="text-content-secondary hover:text-content-primary"
               >
                 <X className="w-5 h-5" />
               </button>

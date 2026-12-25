@@ -147,10 +147,10 @@ const SnippetManagerModal: React.FC<SnippetManagerModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stroke-dark bg-product-elevated px-4 py-3">
           <div className="flex items-center gap-2 min-w-0">
             <Code2 className="h-4 w-4 text-accent shrink-0" aria-hidden="true" />
-            <h2 id="snippet-manager-modal-title" className="text-sm font-semibold text-content-on-dark truncate">
+            <h2 id="snippet-manager-modal-title" className="text-sm font-semibold text-content-primary truncate">
               Snippet Manager
             </h2>
-            <span className="rounded border border-stroke-dark bg-product px-2 py-0.5 text-[11px] text-content-on-dark-soft">
+            <span className="rounded border border-stroke-dark bg-product px-2 py-0.5 text-[11px] text-content-secondary">
               Personal local library
             </span>
           </div>
@@ -159,12 +159,12 @@ const SnippetManagerModal: React.FC<SnippetManagerModalProps> = ({
               type="button"
               onClick={() => exportAllSnippets(loadState.snippets)}
               disabled={loadState.snippets.length === 0}
-              className="inline-flex items-center gap-1 rounded border border-stroke-dark bg-product px-2 py-1 text-xs text-content-on-dark hover:bg-product-active disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded border border-stroke-dark bg-product px-2 py-1 text-xs text-content-primary hover:bg-product-hover disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               Export
             </button>
-            <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-stroke-dark bg-product px-2 py-1 text-xs text-content-on-dark hover:bg-product-active">
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-stroke-dark bg-product px-2 py-1 text-xs text-content-primary hover:bg-product-hover">
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               Import
               <input
@@ -180,7 +180,7 @@ const SnippetManagerModal: React.FC<SnippetManagerModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close Snippet Manager dialog"
-              className="rounded p-1.5 text-content-on-dark-soft hover:bg-product-active hover:text-content-on-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="rounded p-1.5 text-content-secondary hover:bg-product-hover hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -194,7 +194,7 @@ const SnippetManagerModal: React.FC<SnippetManagerModalProps> = ({
             className={`rounded px-3 py-1 text-xs font-medium transition-colors ${
               activeTab === 'list'
                 ? 'bg-accent text-accent-fg'
-                : 'text-content-on-dark-soft hover:bg-product-active hover:text-content-on-dark'
+                : 'text-content-secondary hover:bg-product-hover hover:text-content-primary'
             }`}
           >
             My Snippets ({loadState.snippets.length})
@@ -206,7 +206,7 @@ const SnippetManagerModal: React.FC<SnippetManagerModalProps> = ({
             className={`inline-flex items-center gap-1 rounded px-3 py-1 text-xs font-medium transition-colors ${
               activeTab === 'create'
                 ? 'bg-accent text-accent-fg'
-                : 'text-content-on-dark-soft hover:bg-product-active hover:text-content-on-dark'
+                : 'text-content-secondary hover:bg-product-hover hover:text-content-primary'
             }`}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -226,7 +226,7 @@ const SnippetManagerModal: React.FC<SnippetManagerModalProps> = ({
               <div
                 role={statusMessage.kind === 'error' ? 'alert' : 'status'}
                 className={`flex items-center gap-2 text-xs ${
-                  statusMessage.kind === 'error' ? 'text-red-300' : 'text-emerald-300'
+                  statusMessage.kind === 'error' ? 'text-danger' : 'text-success'
                 }`}
               >
                 {statusMessage.kind === 'error' ? (
