@@ -252,3 +252,18 @@ Historical audit and QA-FIX-01/02/03/04/05 entries above are preserved verbatim 
 - Open: `GB-QA-014` overall remains **OPEN** solely for legacy ESLint warnings (`129`) and unmounted legacy components (`SessionManager`, `SnippetManager`).
 - Ongoing follow-ups retained: restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`; stricter engine-level read-only SQL enforcement under `#63`; Phase 11B `#91` and `#69` not implemented; `waitForFunction(async ...)` audit follow-up in `e2e-phase14-webcontainer-smoke.mjs` and `e2e-phase19-native-runtimes-smoke.mjs`.
 
+---
+
+## QA-FOLLOWUP-01 Remediation Update (2026-12-25)
+
+Historical audit and QA-FIX-01 through QA-FIX-06 entries above are preserved verbatim as baseline. See [QA-FOLLOWUP-01-REPORT.md](QA-FOLLOWUP-01-REPORT.md) for full evidence.
+
+| Bug ID | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| `GB-QA-006` | PARTIALLY FIXED (P2 MEDIUM) | **FIXED AND VERIFIED** | Connected `CodeHistoryPage` AI Operations tab to real, project-scoped `aiOperationHistoryStore` integrated at `AssistAgentService`, `AgentEngine`, and `visionToCodeService` boundaries; `scripts/qa-followup-01-verify.mjs` (unit `7/7` + E2E Scenarios A-G, `EXIT=0`, `docs/qa/evidence/qa-followup-01-{empty,operations,detail-modal}.png`), `docs/AI_OPERATIONS_HISTORY.md` |
+
+- Overall fully fixed & verified bug count: **`13`** (`GB-QA-001`, `002`, `003`, `004`, `005`, `006`, `007`, `008`, `009`, `010`, `011`, `012`, `013`).
+- Partially fixed bugs: **`0`**.
+- Open bugs: **`1`** (`GB-QA-014` overall remains **OPEN** solely for `129` legacy ESLint warnings and `5` unmounted legacy `VscSelect` controls in `SessionManager.tsx` / `SnippetManager.tsx`).
+- Ongoing follow-ups retained: legacy ESLint warnings (`129`), `SessionManager`/`SnippetManager` reachability decision, remaining `waitForFunction(async ...)` smoke scripts (`e2e-phase14-webcontainer-smoke.mjs`, `e2e-phase19-native-runtimes-smoke.mjs`), desktop `Ctrl+Plus` reflow zoom verification, restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`, Issue `#63` broader engine-level read-only SQL enforcement, and Phase 11B `#91` / `#69`.
+
