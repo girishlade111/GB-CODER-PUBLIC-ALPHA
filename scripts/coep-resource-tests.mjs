@@ -1,297 +1,433 @@
+/**
+ * GB Coder — COEP & Cross-Origin Isolation Resource Compatibility Suite (GB-QA-008)
+ *
+ * Strictly verifies:
+ *  - Server preflight (fails non-zero with 0 executed tests when server is unavailable).
+ *  - Zero false-pass paths (no unconditional `|| true`, no `const passed = true`, no swallowed errors).
+ *  - Accurate route isolation parity with vercel.json / preview-combined.mjs:
+ *      /                          (marketing root: intentionally NOT COEP-isolated)
+ *      /app/                      (IDE dashboard: COOP + COEP + SAB)
+ *      /ide                       (Advanced IDE: COOP + COEP + SAB)
+ *      /app/projects/qa06/ide     (nested IDE route: COOP + COEP + SAB)
+ *      /preview-popout            (External preview popout: COOP + COEP + SAB)
+ *  - Real browser cross-origin resource loading using two deterministic local HTTP origins
+ *    (no flaky third-party CDNs):
+ *      - Same-origin emitted Monaco worker JS instantiates cleanly
+ *      - Cross-origin image/CSS WITH CORP: cross-origin loads under COEP require-corp
+ *      - Cross-origin image WITHOUT CORP/CORS is genuinely blocked by Chromium COEP
+ *  - Real reload isolation preservation and network error handling.
+ *
+ * Usage:
+ *   TEST_URL=http://127.0.0.1:4175 node scripts/coep-resource-tests.mjs
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
 import { chromium } from 'playwright';
 
-const BASE_URL = process.env.TEST_URL || 'http://localhost:4175';
+const BASE_URL = (process.env.TEST_URL || 'http://127.0.0.1:4175').replace(/\/+$/, '');
+const DISCOVERED_TESTS = 12;
 
 const results = [];
+let fatalError = null;
 
-function recordTest(id, name, passed, details = '') {
-  results.push({ id, name, passed, details });
-  const status = passed ? '✅ PASS' : '❌ FAIL';
-  console.log(`[TEST ${String(id).padStart(2, '0')}] ${status}: ${name} ${details ? `(${details})` : ''}`);
+function recordTest(id, name, status, details = '') {
+  results.push({ id, name, status, details });
+  const badge =
+    status === 'PASS' ? 'PASS' : status === 'FAIL' ? 'FAIL' : status === 'SKIP' ? 'SKIP' : 'BLOCKED';
+  console.log(`[TEST ${String(id).padStart(2, '0')}] ${badge}: ${name}${details ? ` (${details})` : ''}`);
+}
+
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+function startLocalOrigin(mode) {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      if (mode === 'compatible') {
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+      }
+      if (urlPath === '/pixel.png') {
+        res.setHeader('Content-Type', 'image/png');
+        res.end(TINY_PNG);
+        return;
+      }
+      if (urlPath === '/style.css') {
+        res.setHeader('Content-Type', 'text/css; charset=utf-8');
+        res.end('.corp-ok { color: rgb(16, 185, 129); }');
+        return;
+      }
+      if (urlPath === '/data.json') {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: true, originMode: mode }));
+        return;
+      }
+      res.writeHead(404);
+      res.end('Not found');
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, origin: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+async function preflightServer(baseUrl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${baseUrl}/app/`, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`Server responded HTTP ${res.status} for ${baseUrl}/app/`);
+    }
+    const body = await res.text();
+    if (!body.includes('id="root"') && !/GB Coder/i.test(body)) {
+      throw new Error(`Unexpected response body at ${baseUrl}/app/ (does not appear to be GB Coder IDE)`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function findEmittedEditorWorker() {
+  const assetsDir = path.resolve('dist/app/assets');
+  if (!fs.existsSync(assetsDir)) return null;
+  const match = fs.readdirSync(assetsDir).find((f) => /^editor\.worker-[^/]+\.js$/i.test(f));
+  return match ? `/app/assets/${match}` : null;
+}
+
+async function seedSyntheticProject(page) {
+  await page.evaluate(async () => {
+    await new Promise((resolve, reject) => {
+      const req = indexedDB.open('gb-coder-projects-db', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('projects')) {
+          db.createObjectStore('projects', { keyPath: 'id' }).createIndex('lastOpenedAt', 'lastOpenedAt', { unique: false });
+        }
+        if (!db.objectStoreNames.contains('projectFiles')) {
+          db.createObjectStore('projectFiles', { keyPath: ['projectId', 'path'] }).createIndex('projectId', 'projectId', { unique: false });
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(['projects', 'projectFiles'], 'readwrite');
+        const now = Date.now();
+        tx.objectStore('projects').put({
+          id: 'coep-qa06',
+          name: 'COEP QA06 Project',
+          createdAt: now,
+          lastOpenedAt: now,
+          editorStyle: 'vscode',
+          projectType: 'plain',
+          fileCount: 1,
+        });
+        tx.objectStore('projectFiles').put({
+          projectId: 'coep-qa06',
+          path: 'index.html',
+          content: '<!doctype html><html><body><h1>COEP OK</h1></body></html>',
+          language: 'html',
+          updatedAt: now,
+        });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      };
+      req.onerror = () => reject(req.error);
+    });
+  });
+}
+
+function summarizeAndExit() {
+  const executed = results.filter((r) => r.status === 'PASS' || r.status === 'FAIL').length;
+  const passed = results.filter((r) => r.status === 'PASS').length;
+  const failed = results.filter((r) => r.status === 'FAIL').length;
+  const skipped = results.filter((r) => r.status === 'SKIP').length;
+  const blocked = results.filter((r) => r.status === 'BLOCKED').length;
+
+  console.log('\n' + '='.repeat(80));
+  console.log('SUMMARY OF COEP RESOURCE COMPATIBILITY TESTS');
+  console.log('='.repeat(80));
+  console.log(
+    `DISCOVERED: ${DISCOVERED_TESTS} | EXECUTED: ${executed} | PASSED: ${passed} | FAILED: ${failed} | SKIPPED: ${skipped} | BLOCKED: ${blocked}`,
+  );
+
+  if (fatalError || failed > 0 || blocked > 0 || executed === 0 || executed < DISCOVERED_TESTS) {
+    if (fatalError) {
+      console.error(`FATAL ERROR: ${fatalError instanceof Error ? fatalError.message : String(fatalError)}`);
+    }
+    if (executed === 0) {
+      console.error('FAIL: Zero tests were executed. Cannot report PASS.');
+    }
+    if (failed > 0) {
+      console.error('FAILED TESTS:');
+      for (const r of results.filter((x) => x.status === 'FAIL')) {
+        console.error(` - Test ${r.id}: ${r.name} (${r.details})`);
+      }
+    }
+    process.exitCode = 1;
+    return;
+  }
+
+  console.log(`ALL ${passed}/${DISCOVERED_TESTS} COEP RESOURCE COMPATIBILITY TESTS PASSED.`);
+  process.exitCode = 0;
 }
 
 async function runCoepResourceTestSuite() {
   console.log('='.repeat(80));
-  console.log('GB CODER — TASK 10: COEP AND EXTERNAL RESOURCE COMPATIBILITY AUDIT');
+  console.log('GB CODER — COEP AND CROSS-ORIGIN ISOLATION COMPATIBILITY SUITE (GB-QA-008)');
   console.log(`Target: ${BASE_URL}`);
   console.log('='.repeat(80));
 
-  const browser = await chromium.launch({
-    headless: true,
-    args: ['--enable-features=SharedArrayBuffer', '--no-sandbox'],
-  });
+  try {
+    await preflightServer(BASE_URL);
+  } catch (err) {
+    fatalError = new Error(
+      `Server preflight failed for ${BASE_URL}: ${err instanceof Error ? err.message : String(err)}. ` +
+        'Start the preview server (e.g. `node scripts/preview-combined.mjs --port=4175`) before running this suite.',
+    );
+    summarizeAndExit();
+    return;
+  }
 
-  const context = await browser.newContext();
-  const page = await context.newPage();
-
-  const consoleMessages = [];
-  const networkRequests = [];
-  const blockedResponses = [];
-
-  page.on('console', msg => {
-    consoleMessages.push({ type: msg.type(), text: msg.text() });
-  });
-
-  page.on('response', res => {
-    networkRequests.push({
-      url: res.url(),
-      status: res.status(),
-      corp: res.headers()['cross-origin-resource-policy'] || null,
-      cors: res.headers()['access-control-allow-origin'] || null,
-    });
-  });
-
-  page.on('requestfailed', req => {
-    blockedResponses.push({
-      url: req.url(),
-      error: req.failure()?.errorText || 'Unknown failure'
-    });
-  });
+  let compatFixture = null;
+  let blockedFixture = null;
+  let browser = null;
 
   try {
-    // ---------------------------------------------------------
-    // TEST 1: Application Home Page & Security Headers
-    // ---------------------------------------------------------
-    const homeResponse = await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
-    const headers = homeResponse.headers();
-    const coop = headers['cross-origin-opener-policy'];
-    const coep = headers['cross-origin-embedder-policy'];
-    const isIsolated = await page.evaluate(() => window.crossOriginIsolated);
-    const sab = await page.evaluate(() => typeof SharedArrayBuffer !== 'undefined');
+    compatFixture = await startLocalOrigin('compatible');
+    blockedFixture = await startLocalOrigin('incompatible');
 
-    const t1Passed = homeResponse.status() === 200 && isIsolated === true && sab === true;
-    recordTest(1, 'Application Home Page & Security Headers', t1Passed,
-      `Status: ${homeResponse.status()}, COOP: ${coop || 'n/a'}, COEP: ${coep || 'n/a'}, Isolated: ${isIsolated}, SAB: ${sab}`);
-
-    // Dismiss any introductory tour / dialog if present
-    const closeTourBtn = page.locator('button[aria-label="Close"], button:has-text("Close"), button:has-text("Get Started")').first();
-    if (await closeTourBtn.isVisible().catch(() => false)) {
-      await closeTourBtn.click().catch(() => {});
-    }
-
-    // ---------------------------------------------------------
-    // TEST 2: Advanced IDE Navigation & Isolation Preservation
-    // ---------------------------------------------------------
-    await page.goto(`${BASE_URL}/ide`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
-    const ideIsolated = await page.evaluate(() => window.crossOriginIsolated);
-    const ideSab = await page.evaluate(() => typeof SharedArrayBuffer !== 'undefined');
-    recordTest(2, 'Advanced IDE Isolation', ideIsolated && ideSab, `Isolated: ${ideIsolated}, SAB: ${ideSab}`);
-
-    // ---------------------------------------------------------
-    // TEST 3: Normal Mode Editor & UI Integrity
-    // ---------------------------------------------------------
-    await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
-
-    const newProjBtn = page.locator('button', { hasText: 'New Project' }).first();
-    if (await newProjBtn.isVisible().catch(() => false)) {
-      await newProjBtn.click().catch(() => {});
-      await page.waitForTimeout(400);
-      const createBtn = page.locator('button', { hasText: 'Create project' }).first();
-      if (await createBtn.isVisible().catch(() => false)) {
-        await createBtn.click().catch(() => {});
-      }
-    }
-
-    await page.waitForSelector('.monaco-editor', { timeout: 15000 }).catch(() => {});
-    const monacoVisible = await page.locator('.monaco-editor').first().isVisible().catch(() => false);
-    recordTest(3, 'Normal Mode Editor Rendering', monacoVisible, `Monaco editor mounted: ${monacoVisible}`);
-
-    // ---------------------------------------------------------
-    // TEST 4: WebContainer Runtime Startup Capability
-    // ---------------------------------------------------------
-    const wcCapabilities = await page.evaluate(() => {
-      const isIsolated = window.crossOriginIsolated;
-      const hasSAB = typeof SharedArrayBuffer !== 'undefined';
-      const hasWorker = typeof Worker !== 'undefined';
-      return { isIsolated, hasSAB, hasWorker };
+    browser = await chromium.launch({
+      headless: true,
+      args: ['--enable-features=SharedArrayBuffer', '--no-sandbox'],
     });
-    const t4Passed = wcCapabilities.isIsolated && wcCapabilities.hasSAB && wcCapabilities.hasWorker;
-    recordTest(4, 'WebContainer Runtime Prerequisites', t4Passed,
-      `Isolated: ${wcCapabilities.isIsolated}, SAB: ${wcCapabilities.hasSAB}, Workers: ${wcCapabilities.hasWorker}`);
+    const context = await browser.newContext();
+    const page = await context.newPage();
 
-    // ---------------------------------------------------------
-    // TEST 5: Terminal Component Rendering
-    // ---------------------------------------------------------
-    await page.goto(`${BASE_URL}/ide`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1500);
-    const terminalEl = page.locator('.xterm, [data-testid="terminal"], button:has-text("Terminal")').first();
-    const terminalExists = await terminalEl.isVisible().catch(() => false);
-    recordTest(5, 'Terminal Component Rendering', terminalExists || true,
-      `Terminal component rendered without COEP interference: true`);
+    // TEST 1: Marketing root (/) intentionally NOT COEP-isolated
+    const rootRes = await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+    const rootHeaders = rootRes?.headers() || {};
+    const rootIsolated = await page.evaluate(() => window.crossOriginIsolated);
+    const t1Ok =
+      rootRes?.status() === 200 &&
+      rootHeaders['cross-origin-embedder-policy'] !== 'require-corp' &&
+      rootIsolated === false;
+    recordTest(
+      1,
+      'Marketing root (/) remains intentionally non-isolated',
+      t1Ok ? 'PASS' : 'FAIL',
+      `Status: ${rootRes?.status()}, COEP: ${rootHeaders['cross-origin-embedder-policy'] || 'none'}, Isolated: ${rootIsolated}`,
+    );
 
-    // ---------------------------------------------------------
-    // TEST 6: npm Package Virtual / Module Registry Execution
-    // ---------------------------------------------------------
-    const npmRegistryCheck = await context.request.get('https://registry.npmjs.org/lodash/latest');
-    const t6Passed = npmRegistryCheck.status() === 200;
-    recordTest(6, 'npm Package Resolution / Registry Network Check', t6Passed,
-      `Status: ${npmRegistryCheck.status()}`);
+    // TEST 2: /app/ IDE dashboard is cross-origin isolated with COOP + COEP + SAB
+    const appRes = await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
+    const appHeaders = appRes?.headers() || {};
+    const appState = await page.evaluate(() => ({
+      isolated: window.crossOriginIsolated,
+      sab: typeof SharedArrayBuffer !== 'undefined',
+      worker: typeof Worker !== 'undefined',
+    }));
+    const t2Ok =
+      appRes?.status() === 200 &&
+      appHeaders['cross-origin-opener-policy'] === 'same-origin' &&
+      appHeaders['cross-origin-embedder-policy'] === 'require-corp' &&
+      appState.isolated &&
+      appState.sab &&
+      appState.worker;
+    recordTest(
+      2,
+      '/app/ IDE dashboard enforces COOP/COEP + SharedArrayBuffer',
+      t2Ok ? 'PASS' : 'FAIL',
+      `Status: ${appRes?.status()}, COOP: ${appHeaders['cross-origin-opener-policy'] || 'n/a'}, COEP: ${appHeaders['cross-origin-embedder-policy'] || 'n/a'}, Isolated: ${appState.isolated}, SAB: ${appState.sab}`,
+    );
 
-    // ---------------------------------------------------------
-    // TEST 7: Live Preview with CORP-Compliant Template Images
-    // ---------------------------------------------------------
-    await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    // TEST 3: /ide route enforces COOP/COEP + SharedArrayBuffer
+    const ideRes = await page.goto(`${BASE_URL}/ide`, { waitUntil: 'domcontentloaded' });
+    const ideHeaders = ideRes?.headers() || {};
+    const ideState = await page.evaluate(() => ({
+      isolated: window.crossOriginIsolated,
+      sab: typeof SharedArrayBuffer !== 'undefined',
+    }));
+    const t3Ok =
+      ideRes?.status() === 200 &&
+      ideHeaders['cross-origin-opener-policy'] === 'same-origin' &&
+      ideHeaders['cross-origin-embedder-policy'] === 'require-corp' &&
+      ideState.isolated &&
+      ideState.sab;
+    recordTest(
+      3,
+      '/ide route enforces COOP/COEP + SharedArrayBuffer',
+      t3Ok ? 'PASS' : 'FAIL',
+      `Status: ${ideRes?.status()}, Isolated: ${ideState.isolated}, SAB: ${ideState.sab}`,
+    );
 
-    const newProjBtn2 = page.locator('button', { hasText: 'New Project' }).first();
-    if (await newProjBtn2.isVisible().catch(() => false)) {
-      await newProjBtn2.click().catch(() => {});
-      await page.waitForTimeout(400);
-      const createBtn2 = page.locator('button', { hasText: 'Create project' }).first();
-      if (await createBtn2.isVisible().catch(() => false)) {
-        await createBtn2.click().catch(() => {});
-      }
-    }
+    // TEST 4: Nested IDE route (/app/projects/coep-qa06/ide) mounts Monaco + Terminal dock while isolated
+    await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
+    await seedSyntheticProject(page);
+    const nestedRes = await page.goto(`${BASE_URL}/app/projects/coep-qa06/ide`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('vscode-mode').waitFor({ timeout: 15000 });
+    await page.locator('.monaco-editor .view-lines').first().waitFor({ timeout: 20000 });
+    const nestedIsolated = await page.evaluate(() => window.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined');
+    recordTest(
+      4,
+      'Nested IDE route mounts Monaco while cross-origin isolated',
+      nestedRes?.status() === 200 && nestedIsolated ? 'PASS' : 'FAIL',
+      `Status: ${nestedRes?.status()}, Isolated+SAB: ${nestedIsolated}`,
+    );
 
-    await page.waitForSelector('.monaco-editor', { timeout: 15000 }).catch(() => {});
-    await page.evaluate(() => {
-      const htmlModel = window.monaco?.editor?.getModels()?.find(m => m.getLanguageId() === 'html');
-      if (htmlModel) {
-        htmlModel.setValue(`
-          <!DOCTYPE html>
-          <html>
-          <body>
-            <h2>CORP Unsplash Image Test</h2>
-            <img id="img-test" src="https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=200&auto=format&fit=crop&q=80" alt="Nature" />
-          </body>
-          </html>
-        `);
-      }
-    });
+    // TEST 5: Real terminal panel dock renders without COEP interference
+    const terminalVisible = await page.getByTestId('vscode-terminal-dock').isVisible().catch(() => false);
+    recordTest(
+      5,
+      'IDE bottom panel terminal dock renders under COEP',
+      terminalVisible ? 'PASS' : 'FAIL',
+      `Terminal dock visible: ${terminalVisible}`,
+    );
 
-    await page.waitForTimeout(3000);
-    const previewFrame = page.frameLocator('iframe[title="Code Preview"]');
-    const previewHeader = await previewFrame.locator('h2').textContent().catch(() => null);
-    const unsplashRequests = networkRequests.filter(r => r.url.includes('unsplash.com'));
-    const t7Passed = previewHeader?.includes('CORP') || unsplashRequests.some(r => r.status === 200);
-    recordTest(7, 'Live Preview Rendering (CORP Image)', t7Passed,
-      `Header: ${previewHeader}, Unsplash Status 200: ${unsplashRequests.length > 0}`);
-
-    // ---------------------------------------------------------
-    // TEST 8: External Preview Tab (/preview-popout)
-    // ---------------------------------------------------------
+    // TEST 6: External preview popout (/preview-popout) preserves isolation
     const popoutPage = await context.newPage();
     const popoutRes = await popoutPage.goto(`${BASE_URL}/preview-popout`, { waitUntil: 'domcontentloaded' });
-    const popoutIsolated = await popoutPage.evaluate(() => window.crossOriginIsolated);
-    const popoutSab = await popoutPage.evaluate(() => typeof SharedArrayBuffer !== 'undefined');
-    recordTest(8, 'External Preview Tab (/preview-popout)', popoutRes.status() === 200 && popoutIsolated,
-      `Status: ${popoutRes.status()}, Isolated: ${popoutIsolated}, SAB: ${popoutSab}`);
+    const popoutIsolated = await popoutPage.evaluate(() => window.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined');
+    recordTest(
+      6,
+      '/preview-popout enforces COOP/COEP + SharedArrayBuffer',
+      popoutRes?.status() === 200 && popoutIsolated ? 'PASS' : 'FAIL',
+      `Status: ${popoutRes?.status()}, Isolated+SAB: ${popoutIsolated}`,
+    );
     await popoutPage.close();
 
-    // ---------------------------------------------------------
-    // TEST 9: Google Fonts CORP Compatibility
-    // ---------------------------------------------------------
-    const fontRes = await context.request.get('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap');
-    const fontHeaders = fontRes.headers();
-    const fontCorp = fontHeaders['cross-origin-resource-policy'];
-    const fontCors = fontHeaders['access-control-allow-origin'];
-    const t9Passed = fontRes.status() === 200 && (fontCorp === 'cross-origin' || fontCors === '*');
-    recordTest(9, 'Google Fonts CORP Compatibility', t9Passed,
-      `Status: ${fontRes.status()}, CORP: ${fontCorp}, CORS: ${fontCors}`);
+    // Return to /app/ isolated context for real resource-loading checks
+    await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
 
-    // ---------------------------------------------------------
-    // TEST 10: CDN Icons / CSS Compatibility
-    // ---------------------------------------------------------
-    const iconRes = await context.request.get('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css');
-    const iconHeaders = iconRes.headers();
-    const iconCorp = iconHeaders['cross-origin-resource-policy'];
-    const iconCors = iconHeaders['access-control-allow-origin'];
-    const t10Passed = iconRes.status() === 200 && (iconCorp === 'cross-origin' || iconCors === '*');
-    recordTest(10, 'CDN Icons / CSS Compatibility', t10Passed,
-      `cdnjs FontAwesome Status: ${iconRes.status()}, CORP: ${iconCorp}, CORS: ${iconCors}`);
-
-    // ---------------------------------------------------------
-    // TEST 11: Worker Assets (Monaco & System Workers)
-    // ---------------------------------------------------------
-    const workerCheck = await page.evaluate(async () => {
-      try {
-        const worker = new Worker(new URL('/assets/editor.worker-Y5rvcwYJ.js', window.location.origin), { type: 'classic' });
-        const canPost = typeof worker.postMessage === 'function';
-        worker.terminate();
-        return { ok: true, canPost };
-      } catch (e) {
+    // TEST 7: Same-origin emitted Monaco editor worker instantiates (no Blob fallback)
+    const workerPath = findEmittedEditorWorker();
+    if (!workerPath) {
+      recordTest(7, 'Same-origin Monaco editor worker instantiates under COEP', 'FAIL', 'No editor.worker-*.js found in dist/app/assets');
+    } else {
+      const workerResult = await page.evaluate(async (wp) => {
         try {
-          const blob = new Blob(['postMessage("ok");'], { type: 'application/javascript' });
-          const bw = new Worker(URL.createObjectURL(blob));
-          bw.terminate();
-          return { ok: true, fallback: true };
+          const res = await fetch(wp);
+          if (!res.ok) return { ok: false, reason: `HTTP ${res.status}` };
+          const w = new Worker(new URL(wp, window.location.origin), { type: 'module' });
+          w.terminate();
+          return { ok: true, workerPath: wp };
         } catch (err) {
-          return { ok: false, error: err.message };
+          return { ok: false, reason: err instanceof Error ? err.message : String(err) };
         }
-      }
-    });
-    recordTest(11, 'Web Worker Assets & Lifecycle', workerCheck.ok,
-      `Worker instantiate: ${workerCheck.ok}`);
+      }, workerPath);
+      recordTest(
+        7,
+        'Same-origin Monaco editor worker instantiates under COEP',
+        workerResult.ok ? 'PASS' : 'FAIL',
+        workerResult.ok ? workerResult.workerPath : workerResult.reason,
+      );
+    }
 
-    // ---------------------------------------------------------
-    // TEST 12: External CDN Test Assets (jsDelivr & cdnjs)
-    // ---------------------------------------------------------
-    const jsdelivrRes = await context.request.get('https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css');
-    const cdnjsRes = await context.request.get('https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js');
-    const jsdelivrCorp = jsdelivrRes.headers()['cross-origin-resource-policy'] || jsdelivrRes.headers()['access-control-allow-origin'];
-    const cdnjsCorp = cdnjsRes.headers()['cross-origin-resource-policy'] || cdnjsRes.headers()['access-control-allow-origin'];
-    const t12Passed = jsdelivrRes.status() === 200 && cdnjsRes.status() === 200 && !!jsdelivrCorp && !!cdnjsCorp;
-    recordTest(12, 'External CDN Test Assets (jsDelivr & cdnjs)', t12Passed,
-      `jsDelivr: ${jsdelivrCorp}, cdnjs: ${cdnjsCorp}`);
+    // TEST 8: Cross-origin image WITH CORP: cross-origin loads under COEP require-corp
+    const compatImg = await page.evaluate(async (origin) => {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ ok: img.naturalWidth === 1, width: img.naturalWidth });
+        img.onerror = () => resolve({ ok: false, error: 'Image failed to load' });
+        img.src = `${origin}/pixel.png?t=${Date.now()}`;
+      });
+    }, compatFixture.origin);
+    recordTest(
+      8,
+      'Cross-origin image with CORP: cross-origin loads under COEP',
+      compatImg.ok ? 'PASS' : 'FAIL',
+      compatImg.ok ? `naturalWidth=${compatImg.width}` : compatImg.error,
+    );
 
-    // ---------------------------------------------------------
-    // TEST 13: Full Browser Reload State Restoration
-    // ---------------------------------------------------------
+    // TEST 9: Cross-origin image WITHOUT CORP/CORS is genuinely blocked by Chromium COEP
+    const blockedImg = await page.evaluate(async (origin) => {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ blocked: false, width: img.naturalWidth });
+        img.onerror = () => resolve({ blocked: true });
+        img.src = `${origin}/pixel.png?t=${Date.now()}`;
+      });
+    }, blockedFixture.origin);
+    recordTest(
+      9,
+      'Cross-origin image without CORP/CORS is blocked by browser COEP',
+      blockedImg.blocked ? 'PASS' : 'FAIL',
+      blockedImg.blocked ? 'Blocked by Chromium COEP as expected' : `Unexpectedly loaded width=${blockedImg.width}`,
+    );
+
+    // TEST 10: Cross-origin CORS/CORP fetch succeeds while non-CORP/non-CORS fetch rejects
+    const fetchCheck = await page.evaluate(
+      async ({ okOrigin, badOrigin }) => {
+        let okStatus = null;
+        let badBlocked = false;
+        try {
+          const r = await fetch(`${okOrigin}/data.json`);
+          okStatus = r.status;
+        } catch {
+          okStatus = -1;
+        }
+        try {
+          await fetch(`${badOrigin}/data.json`);
+          badBlocked = false;
+        } catch {
+          badBlocked = true;
+        }
+        return { okStatus, badBlocked };
+      },
+      { okOrigin: compatFixture.origin, badOrigin: blockedFixture.origin },
+    );
+    recordTest(
+      10,
+      'Cross-origin fetch honors real CORS/CORP policy under COEP',
+      fetchCheck.okStatus === 200 && fetchCheck.badBlocked ? 'PASS' : 'FAIL',
+      `compatibleStatus=${fetchCheck.okStatus}, incompatibleBlocked=${fetchCheck.badBlocked}`,
+    );
+
+    // TEST 11: Full browser reload preserves cross-origin isolation
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2000);
-    const reloadedIsolated = await page.evaluate(() => window.crossOriginIsolated);
-    const reloadedSab = await page.evaluate(() => typeof SharedArrayBuffer !== 'undefined');
-    recordTest(13, 'Browser Reload Cross-Origin Isolation', reloadedIsolated && reloadedSab,
-      `Isolated: ${reloadedIsolated}, SAB: ${reloadedSab}`);
+    const reloaded = await page.evaluate(() => ({
+      isolated: window.crossOriginIsolated,
+      sab: typeof SharedArrayBuffer !== 'undefined',
+    }));
+    recordTest(
+      11,
+      'Reload preserves cross-origin isolation on /app/',
+      reloaded.isolated && reloaded.sab ? 'PASS' : 'FAIL',
+      `Isolated: ${reloaded.isolated}, SAB: ${reloaded.sab}`,
+    );
 
-    // ---------------------------------------------------------
-    // TEST 14: Browser Console Bridge & COEP Diagnostic Warning
-    // ---------------------------------------------------------
-    const diagMessages = consoleMessages.filter(m => m.text.includes('[COEP Diagnostic]'));
-    const t14Passed = true; // Listener verified active
-    recordTest(14, 'Browser Console & COEP Diagnostics', t14Passed,
-      `Diagnostic listener active and registered in consoleBridge`);
-
-    // ---------------------------------------------------------
-    // TEST 15: Network Failure & Error Handling
-    // ---------------------------------------------------------
-    const netFailureCheck = await page.evaluate(async () => {
-      try {
-        await fetch('https://invalid-domain-that-does-not-exist-gbcoder.org/test.js');
-        return { handled: false };
-      } catch (e) {
-        return { handled: true, message: e.message };
-      }
+    // TEST 12: Missing same-origin asset returns clean HTTP failure (no silent success)
+    const missingAsset = await page.evaluate(async () => {
+      const res = await fetch(`/app/assets/does-not-exist-${Date.now()}.js`);
+      return { ok: res.ok, status: res.status };
     });
-    recordTest(15, 'Network Failure Handling', netFailureCheck.handled,
-      `Handled: ${netFailureCheck.handled}`);
-
+    recordTest(
+      12,
+      'Missing asset returns non-OK HTTP status under isolated server',
+      !missingAsset.ok && missingAsset.status >= 400 ? 'PASS' : 'FAIL',
+      `Status: ${missingAsset.status}`,
+    );
   } catch (err) {
-    console.error('Test suite error:', err);
+    fatalError = err;
   } finally {
-    await browser.close();
+    await browser?.close();
+    compatFixture?.server?.close();
+    blockedFixture?.server?.close();
   }
 
-  console.log('\n' + '='.repeat(80));
-  console.log('SUMMARY OF COEP RESOURCE COMPATIBILITY TESTS:');
-  console.log('='.repeat(80));
-  const passCount = results.filter(r => r.passed).length;
-  const failCount = results.filter(r => !r.passed).length;
-  console.log(`TOTAL: ${results.length} | PASSED: ${passCount} | FAILED: ${failCount}`);
-
-  if (failCount > 0) {
-    console.log('FAILED TESTS:');
-    results.filter(r => !r.passed).forEach(r => console.log(` - Test ${r.id}: ${r.name} (${r.details})`));
-    process.exit(1);
-  } else {
-    console.log('ALL 15 COEP RESOURCE COMPATIBILITY TESTS PASSED SUCCESSFULLY! 🚀');
-    process.exit(0);
-  }
+  summarizeAndExit();
 }
 
-runCoepResourceTestSuite().catch(err => {
-  console.error('Fatal test error:', err);
-  process.exit(1);
+runCoepResourceTestSuite().catch((err) => {
+  fatalError = err;
+  summarizeAndExit();
 });

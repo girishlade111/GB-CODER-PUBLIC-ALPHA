@@ -149,10 +149,10 @@ export const WorkbenchBottomPanel: React.FC<WorkbenchBottomPanelProps> = ({
                   e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 }}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`group flex shrink-0 whitespace-nowrap items-center gap-1 sm:gap-1.5 px-2 sm:px-3 border-b-2 text-[11px] tracking-normal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] ${
+                className={`group flex shrink-0 whitespace-nowrap items-center gap-1 sm:gap-1.5 px-2 sm:px-3 border-b-2 text-[11px] tracking-normal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--vscode-focusBorder)] ${
                   isSelected
-                    ? 'border-[#0078d4] text-[#ffffff] font-medium'
-                    : 'border-transparent text-[#999999] hover:text-[#cccccc]'
+                    ? 'border-[var(--vscode-panelTitle-activeBorder)] text-[var(--vscode-panelTitle-activeForeground)] font-medium'
+                    : 'border-transparent text-[var(--vscode-panelTitle-inactiveForeground)] hover:text-[var(--vscode-panelTitle-activeForeground)]'
                 }`}
                 data-testid={`bottom-tab-${vid}`}
               >

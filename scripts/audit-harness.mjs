@@ -168,6 +168,70 @@ function makeIndexedDB() {
               }, 0);
               return req;
             },
+            getAll(query, count) {
+              const req = { onsuccess: null, onerror: null, result: null };
+              if (transaction) transaction._pending += 1;
+              setTimeout(() => {
+                try {
+                  const matches = [];
+                  const limit = typeof count === 'number' && count >= 0 ? count : Infinity;
+                  if (storeRecord) {
+                    const targetKey = query !== undefined && query !== null ? serializeKey(query) : null;
+                    for (const [sKey, val] of storeRecord.data.entries()) {
+                      if (targetKey === null || sKey === targetKey) {
+                        matches.push(structuredClone(val));
+                        if (matches.length >= limit) break;
+                      }
+                    }
+                  }
+                  req.result = matches;
+                  req.onsuccess?.({ target: req });
+                } catch (err) {
+                  req.error = err;
+                  req.onerror?.({ target: req });
+                } finally {
+                  if (transaction) {
+                    transaction._pending -= 1;
+                    transaction._scheduleCheck?.();
+                  }
+                }
+              }, 0);
+              return req;
+            },
+            getAllKeys(query, count) {
+              const req = { onsuccess: null, onerror: null, result: null };
+              if (transaction) transaction._pending += 1;
+              setTimeout(() => {
+                try {
+                  const keys = [];
+                  const limit = typeof count === 'number' && count >= 0 ? count : Infinity;
+                  if (storeRecord) {
+                    const targetKey = query !== undefined && query !== null ? serializeKey(query) : null;
+                    for (const sKey of storeRecord.data.keys()) {
+                      if (targetKey === null || sKey === targetKey) {
+                        try {
+                          keys.push(JSON.parse(sKey));
+                        } catch {
+                          keys.push(sKey);
+                        }
+                        if (keys.length >= limit) break;
+                      }
+                    }
+                  }
+                  req.result = keys;
+                  req.onsuccess?.({ target: req });
+                } catch (err) {
+                  req.error = err;
+                  req.onerror?.({ target: req });
+                } finally {
+                  if (transaction) {
+                    transaction._pending -= 1;
+                    transaction._scheduleCheck?.();
+                  }
+                }
+              }, 0);
+              return req;
+            },
             createIndex(indexName, keyPath) {
               if (storeRecord) storeRecord.indexes.set(indexName, keyPath);
             },

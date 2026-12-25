@@ -186,7 +186,7 @@
   color: var(--vscode-editor-foreground, #1f1f1f) !important;
 }
 
-[data-theme="light"] [data-testid="vscode-mode"] .text-white:not(.bg-\[\#0078d4\]):not(.bg-\[\#f14c4c\]):not(.bg-accent):not(.bg-rose-500):not(.bg-emerald-600):not(.bg-\[\#04395e\]):not([data-testid="vscode-status-bar"] *) {
+[data-theme="light"] [data-testid="vscode-mode"] .text-white:not(.bg-\[\#0078d4\]):not(.bg-\[\#0e639c\]):not(.bg-\[\#f14c4c\]):not(.bg-accent):not(.bg-rose-500):not(.bg-emerald-600):not(.bg-\[\#04395e\]):not([data-testid="vscode-status-bar"] *) {
   color: var(--vscode-editor-foreground, #1f1f1f) !important;
 }
 
