@@ -221,3 +221,34 @@ Historical audit and QA-FIX-01/02/03/04 entries above are preserved verbatim as 
 - Remaining open bugs: `GB-QA-008` (P2, pending QA-FIX-06), `GB-QA-014` (P3, remaining sub-scopes).
 - Light-theme follow-up noted: pre-existing active bottom-panel tab `text-[#ffffff]` contrast and `Start WebContainer` button text color in light mode (`qa-fix-05-after-ide-390-light.png`).
 
+---
+
+## QA-FIX-06 Remediation Update (2026-12-25)
+
+Historical audit and QA-FIX-01/02/03/04/05 entries above are preserved verbatim as baseline. See [QA-FIX-06-REPORT.md](QA-FIX-06-REPORT.md) for full evidence.
+
+| Bug ID | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| `GB-QA-008` | CONFIRMED (P2 MEDIUM) | **FIXED AND VERIFIED** | `scripts/coep-resource-tests.mjs`: `0/12` executed + `EXIT=1` on unavailable port `49999`; `12/12 PASS` + `EXIT=0` on live `preview-combined.mjs --port=4175` with isolated local COOP/COEP fixture servers and emitted `editor.worker-BGelZEEP.js` |
+
+### `GB-QA-014` Individual Sub-Scope Status
+
+| Sub-Scope | Status | Verification Evidence |
+| --- | --- | --- |
+| Bundle and code splitting (`SnapshotManagerModal`, `FileTimelinePanel`) | **RESOLVED & VERIFIED (QA-FIX-04)** | Preserved intact (`scripts/qa-fix-04-verify.mjs` `EXIT=0`, manifest `ed-096e78c0`, `70` req / `1` opt) |
+| Duplicate CSS investigation | **RESOLVED & VERIFIED (QA-FIX-04)** | Preserved intact (`3` CSS files total; duplicate `workbenchTheme.css` stays removed) |
+| Mobile accessibility (`GB-QA-013`) | **RESOLVED & VERIFIED (QA-FIX-05)** | Preserved intact (`scripts/qa-fix-05-verify.mjs` `36` matrix rows, `0` pageerrors, `EXIT=0`) |
+| Dialog and tab semantics | **RESOLVED & VERIFIED (QA-FIX-05)** | Preserved intact (`CodeHistoryPage` dialogs, `StorageAndOfflineModal` ARIA tabs) |
+| Select migration (`9/9` native `<select>` -> `VscSelect`) | **RESOLVED & VERIFIED (QA-FIX-05)** | Preserved intact; `AiProviderSettingsModal` & `FileTimelineDiffModal` Escape conflict fixed in QA-FIX-06 |
+| Interactive select verification | **PARTIAL** | `4/9` live-verified (`ai-provider-model-select`, `CodeHistoryPage` x2, `OutputPanel`, plus `FileTimelineDiffModal`); `5/9` sit in unmounted legacy `SessionManager.tsx` / `SnippetManager.tsx` |
+| Light-theme contrast (bottom-panel tab & Start WebContainer button) | **RESOLVED & VERIFIED (QA-FIX-06)** | `scripts/qa-fix-06-verify.mjs`: active tab `14.85:1` light / `14.36:1` dark; Start WebContainer `6.11:1` light & dark (`docs/qa/evidence/qa-fix-06-after-ide-{390,1280}-{light,dark}.png`) |
+| E2E reliability (`Phase 11A` + `Phase 07C`) | **RESOLVED & VERIFIED (QA-FIX-06)** | `scripts/e2e-phase11a-storage-offline.mjs` `5/5` consecutive standalone PASS (`EXIT=0`, `0` pageerrors, `0` timeouts); `scripts/e2e-phase07c-advanced.mjs` `5/5` consecutive PASS (`0` `Canceled` errors) |
+| Actual offline UI testing (`Phase 02` + `Phase 11A`) | **RESOLVED & VERIFIED (QA-FIX-06)** | Direct-IDB shortcuts replaced with real UI Prepare -> offline Monaco edit -> `Ctrl+S` -> offline reload (`EXIT=0`); fixed real `Vary: Origin` SW cache mismatch via `ignoreVary: true` in `vite.config.ts` |
+| Mock IndexedDB (`store.getAll` / `store.getAllKeys`) | **RESOLVED & VERIFIED (QA-FIX-06)** | Implemented in `scripts/audit-harness.mjs` & `scripts/test-project-creation-template-bundle.mjs`; `MOCK_IDB_CONTRACT_OK`, `phase1h` `21/21`, `phase1h1` `33/33`, `phase12` `7/7`, `template-bundle` `43/43` (zero `getAll` warnings) |
+| Legacy ESLint warnings (`129` warnings, `0` errors) | **OPEN** | `113` `no-explicit-any`, `9` `only-export-components`, `7` `exhaustive-deps` inventoried in `QA-FIX-06-REPORT.md` |
+
+- Overall fully fixed & verified bug count: **`12`** (`GB-QA-001`, `002`, `003`, `004`, `005`, `007`, `008`, `009`, `010`, `011`, `012`, `013`).
+- Partially fixed (unchanged): `GB-QA-006` (AI Operations History honest unavailable notice retained).
+- Open: `GB-QA-014` overall remains **OPEN** solely for legacy ESLint warnings (`129`) and unmounted legacy components (`SessionManager`, `SnippetManager`).
+- Ongoing follow-ups retained: restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`; stricter engine-level read-only SQL enforcement under `#63`; Phase 11B `#91` and `#69` not implemented; `waitForFunction(async ...)` audit follow-up in `e2e-phase14-webcontainer-smoke.mjs` and `e2e-phase19-native-runtimes-smoke.mjs`.
+

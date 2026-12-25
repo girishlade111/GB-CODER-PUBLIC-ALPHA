@@ -97,6 +97,27 @@ async function waitForSavedContent(page, projectId, filePath, predicate, timeout
   throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label} in IndexedDB; last=${JSON.stringify(last)}`);
 }
 
+async function openCommandAndRun(page, query, exactTitle) {
+  await page.keyboard.press('Control+Shift+P');
+  const paletteModal = page.getByTestId('command-palette-modal');
+  await paletteModal.waitFor({ state: 'visible', timeout: 5000 });
+  const input = paletteModal.getByLabel('Command search input');
+  await input.waitFor({ state: 'visible', timeout: 5000 });
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('aria-label') === 'Command search input',
+    undefined,
+    { timeout: 5000 },
+  );
+  await input.fill(query);
+  const actualVal = await input.inputValue();
+  if (actualVal !== query) {
+    await input.fill(query);
+  }
+  const option = paletteModal.getByRole('option', { name: exactTitle }).first();
+  await option.waitFor({ state: 'visible', timeout: 5000 });
+  await option.click();
+}
+
 const SITE_A_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -362,15 +383,7 @@ try {
 
   // 6. Phase 10 Carry-over A: Restore original style.css from pre-edit checkpoint via Time Machine
   // Deterministic Command Palette interaction (no arbitrary 200ms sleep before Enter)
-  await page.keyboard.press('Control+Shift+P');
-  const paletteModal1 = page.getByTestId('command-palette-modal');
-  await paletteModal1.waitFor({ state: 'visible', timeout: 5000 });
-  const paletteInput1 = paletteModal1.getByPlaceholder(/Type a command|Search/i).first();
-  await paletteInput1.waitFor({ state: 'visible', timeout: 5000 });
-  await paletteInput1.fill('>Project Time Machine');
-  const tmOption = paletteModal1.getByText('Project Time Machine: Open Checkpoints').first();
-  await tmOption.waitFor({ state: 'visible', timeout: 5000 });
-  await tmOption.click();
+  await openCommandAndRun(page, '>Project Time Machine', 'Project Time Machine: Open Checkpoints');
   await page.waitForSelector('[data-testid="time-machine-modal"]', { timeout: 15000 });
   await page.waitForSelector('[data-testid="btn-checkpoint-restore"]', { timeout: 10000 });
   await page.getByTestId('btn-checkpoint-restore').first().click();
@@ -396,15 +409,7 @@ try {
   pass('Phase 10 carry-over A: Restored exact original style.css from pre-edit checkpoint and verified after reload');
 
   // 7. Command Palette entry point for Offline Readiness + external dependency scan token redaction
-  await page.keyboard.press('Control+Shift+P');
-  const paletteModal2 = page.getByTestId('command-palette-modal');
-  await paletteModal2.waitFor({ state: 'visible', timeout: 5000 });
-  const paletteInput2 = paletteModal2.getByPlaceholder(/Type a command|Search/i).first();
-  await paletteInput2.waitFor({ state: 'visible', timeout: 5000 });
-  await paletteInput2.fill('>Check Offline Readiness');
-  const offlineCmd = paletteModal2.getByText('Offline: Check Offline Readiness', { exact: true }).first();
-  await offlineCmd.waitFor({ state: 'visible', timeout: 5000 });
-  await offlineCmd.click();
+  await openCommandAndRun(page, '>Check Offline Readiness', 'Offline: Check Offline Readiness');
   await page.getByTestId('offline-readiness-panel').waitFor({ state: 'visible', timeout: 10000 });
   await page.getByTestId('offline-project-deps').waitFor({ timeout: 10000 });
   const depsText = await page.getByTestId('offline-project-deps').innerText();
@@ -416,13 +421,7 @@ try {
 
   // 8. Real UI offline edit/save/reload persistence check (NO direct IDB write shortcut)
   // Prepare editor assets explicitly via UI while online so cold offline IDE works reliably.
-  await page.keyboard.press('Control+Shift+P');
-  const paletteModal3 = page.getByTestId('command-palette-modal');
-  await paletteModal3.waitFor({ state: 'visible', timeout: 5000 });
-  await paletteModal3.getByPlaceholder(/Type a command|Search/i).first().fill('>Check Offline Readiness');
-  const offlineCmd3 = paletteModal3.getByText('Offline: Check Offline Readiness', { exact: true }).first();
-  await offlineCmd3.waitFor({ state: 'visible', timeout: 5000 });
-  await offlineCmd3.click();
+  await openCommandAndRun(page, '>Check Offline Readiness', 'Offline: Check Offline Readiness');
   await page.getByTestId('prep-checkbox-lazy-editor-chunks').waitFor({ timeout: 15000 });
   await page.getByTestId('prep-checkbox-lazy-editor-chunks').check();
   await page.getByTestId('btn-prepare-offline').click();
