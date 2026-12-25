@@ -122,7 +122,7 @@ async function seedProjectAndHistory(page) {
 
     // Seed code history for Scenario C
     localStorage.setItem(
-      'gbcoder_code_history',
+      'gb-coder-history',
       JSON.stringify([
         {
           id: 'hist-qa05-1',
@@ -299,35 +299,67 @@ async function runResponsiveMatrix(browser) {
   console.log('PASS SCENARIO D: StorageAndOfflineModal tablist/tab/tabpanel/ARIA/arrow-key navigation verified');
 
   // Scenario C: CodeHistoryPage accessible dialogs & VscSelect
-  await page.goto(`${BASE_URL}history`, { waitUntil: 'networkidle' });
+  await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new CustomEvent('voice-command', {
+        detail: { action: 'open_modal', param: 'history', transcript: 'open history' },
+      }),
+    );
+  });
+  await page.getByRole('heading', { name: 'Code History' }).waitFor({ timeout: 15000 });
   const historyLangBtn = page.getByTestId('history-language-filter');
-  const hasHistoryRoute = await historyLangBtn.waitFor({ timeout: 4000 }).then(() => true).catch(() => false);
-  if (hasHistoryRoute) {
-    assert.equal(await page.locator('select').count(), 0, 'Expected 0 native <select> in CodeHistoryPage');
-    await historyLangBtn.click();
-    await page.getByRole('listbox', { name: 'Filter history by language' }).waitFor({ timeout: 5000 });
-    await page.keyboard.press('ArrowDown'); // HTML
-    await page.keyboard.press('Enter');
-    assert.ok((await historyLangBtn.innerText()).includes('HTML'), 'Language VscSelect did not switch to HTML');
+  await historyLangBtn.waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('select').count(), 0, 'Expected 0 native <select> in CodeHistoryPage');
 
-    const previewBtn = page.getByRole('button', { name: /Preview/i }).first();
-    await previewBtn.focus();
-    await previewBtn.click();
-    const dialog = page.getByTestId('code-history-preview-modal');
-    await dialog.waitFor({ timeout: 5000 });
-    assert.equal(await dialog.getAttribute('role'), 'dialog');
-    assert.equal(await dialog.getAttribute('aria-modal'), 'true');
-    assert.ok(await dialog.getAttribute('aria-labelledby'));
-    assert.ok(await dialog.getAttribute('aria-describedby'));
-    const closeLabel = await dialog.getByRole('button', { name: 'Close code preview dialog' }).isVisible();
-    assert.equal(closeLabel, true, 'Missing accessible close label on preview dialog');
-    await page.screenshot({ path: path.join(OUT_DIR, 'qa-fix-05-after-code-history-dialog.png') });
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'detached', timeout: 5000 });
-    console.log('PASS SCENARIO C: CodeHistoryPage dialog ARIA/Escape/focus + VscSelect verified');
-  } else {
-    console.log('INFO SCENARIO C: /app/history route redirected; verifying CodeHistoryPage separately via e2e-code-history.mjs');
-  }
+  await historyLangBtn.click();
+  await page.getByRole('listbox', { name: 'Filter history by language' }).waitFor({ timeout: 5000 });
+  await page.keyboard.press('ArrowDown'); // HTML
+  await page.keyboard.press('Enter');
+  assert.ok((await historyLangBtn.innerText()).includes('HTML'), 'Language VscSelect did not switch to HTML');
+
+  const historySortBtn = page.getByTestId('history-sort-select');
+  await historySortBtn.click();
+  await page.getByRole('listbox', { name: 'Sort saved code files' }).waitFor({ timeout: 5000 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.ok((await historySortBtn.innerText()).includes('Title'), 'Sort VscSelect did not switch to Title');
+
+  // Verify focus enters preview dialog, traps Tab, closes on Escape, and restores focus
+  const previewBtn = page.getByRole('button', { name: /Preview/i }).first();
+  await previewBtn.focus();
+  await previewBtn.click();
+  const dialog = page.getByTestId('code-history-preview-modal');
+  await dialog.waitFor({ timeout: 5000 });
+  assert.equal(await dialog.getAttribute('role'), 'dialog');
+  assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+  assert.ok(await dialog.getAttribute('aria-labelledby'));
+  assert.ok(await dialog.getAttribute('aria-describedby'));
+  const closeBtn = dialog.getByRole('button', { name: 'Close code preview dialog' });
+  assert.equal(await closeBtn.isVisible(), true, 'Missing accessible close label on preview dialog');
+  const initialFocusInDialog = await page.evaluate(() =>
+    Boolean(document.querySelector('[data-testid="code-history-preview-modal"]')?.contains(document.activeElement)),
+  );
+  assert.equal(initialFocusInDialog, true, 'Initial focus did not move inside preview dialog');
+  // Shift+Tab from first focusable wraps to last inside dialog (focus trap)
+  await page.keyboard.press('Shift+Tab');
+  const trappedInDialog = await page.evaluate(() =>
+    Boolean(document.querySelector('[data-testid="code-history-preview-modal"]')?.contains(document.activeElement)),
+  );
+  assert.equal(trappedInDialog, true, 'Focus escaped preview dialog on Shift+Tab');
+  await page.screenshot({ path: path.join(OUT_DIR, 'qa-fix-05-after-code-history-dialog.png') });
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached', timeout: 5000 });
+
+  const focusRestored = await page.evaluate(() =>
+    Boolean(document.activeElement && /Preview/i.test(document.activeElement.textContent || document.activeElement.getAttribute('aria-label') || '')),
+  );
+  assert.equal(focusRestored, true, 'Focus did not restore to invoking Preview button after Escape');
+
+  // Verify GB-QA-006 honest AI Operations notice remains intact
+  await page.getByRole('button', { name: /AI Operations/i }).click();
+  await page.getByText(/AI selection history is unavailable/i).waitFor({ timeout: 5000 });
+  console.log('PASS SCENARIO C: CodeHistoryPage dialog ARIA/focus-trap/Escape/restore + 2x VscSelect + GB-QA-006 notice verified');
 
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
   console.log(`\nALL QA-FIX-05 CHECKS PASSED (${results.length} matrix rows, 0 pageerrors).`);
