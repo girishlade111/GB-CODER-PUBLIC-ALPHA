@@ -173,3 +173,25 @@ Historical audit, QA-FIX-01, and QA-FIX-02 entries above are preserved verbatim 
 - Remaining open P2 bugs: `GB-QA-008` (COEP test infrastructure false-pass — pending QA-FIX-06).
 - Remaining open P3 bugs: `GB-QA-013` (mobile clipping — pending QA-FIX-05), `GB-QA-014` (accessibility, bundle, lint warnings, flaky `time-machine-modal` — pending QA-FIX-04/05/06).
 
+---
+
+## QA-FIX-04 Remediation Update (2026-12-25)
+
+Historical audit and QA-FIX-01/02/03 entries above are preserved verbatim as baseline. See [QA-FIX-04-REPORT.md](QA-FIX-04-REPORT.md) for full evidence.
+
+### `GB-QA-014` Sub-Scope Status
+
+| Sub-Scope | Status | Verification Evidence |
+| --- | --- | --- |
+| Bundle / code-splitting (`SnapshotManagerModal`, `FileTimelinePanel`) | **RESOLVED & VERIFIED (QA-FIX-04)** | `fullstackFeature` static closure `43 -> 40` JS files (`2,725.42 -> 2,659.75 kB` raw, `766.30 -> 746.20 kB` gzip); `fullstackFeature` `788.46 -> 785.60 kB`; `scripts/qa-fix-04-verify.mjs` (Scenarios A–F, `EXIT 0`) |
+| CSS duplication investigation & cleanup | **RESOLVED & VERIFIED (QA-FIX-04)** | Eliminated exact byte-for-byte duplicate `fullstackFeature-1-mwkiA8.css` (`7.90 kB` raw / `1.34 kB` gzip) from `WorkbenchShell.tsx:19`; confirmed historical `editor` CSS pair is now single `editor-Cd0CMedU.css` (`127.85 kB`) |
+| UI accessibility (`CodeHistoryPage` modals, `StorageAndOfflineModal` tabs, 9 native `<select>`) | **OPEN** | Pending QA-FIX-05 |
+| ESLint warning debt (`132` warnings) | **OPEN** | Exact baseline retained (`0` errors, `132` warnings) |
+| Test reliability (`e2e-phase11a-storage-offline.mjs` `time-machine-modal` timeout + direct IDB write) | **OPEN** | Reproduced at line 358 during QA-FIX-04 regression; pending QA-FIX-06 |
+| Mock IDB `getAll()` infrastructure | **OPEN** | Pending QA-FIX-06 |
+
+- Overall fixed & verified bug count remains **`10`** (`GB-QA-014` is NOT closed as a whole; only its bundle and CSS sub-scopes are resolved).
+- Partially fixed (unchanged): `GB-QA-006` (AI Operations History).
+- Remaining open bugs: `GB-QA-008` (P2, pending QA-FIX-06), `GB-QA-013` (P3, pending QA-FIX-05), `GB-QA-014` (P3, remaining UI/lint/test/mock sub-scopes).
+- Ongoing follow-ups retained: restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`; stricter engine-level read-only SQL enforcement under `#63`.
+
