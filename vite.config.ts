@@ -263,6 +263,82 @@ function localApiPlugin(): Plugin {
   };
 }
 
+function offlineEditorManifestPlugin(): Plugin {
+  return {
+    name: 'offline-editor-manifest',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const required = new Set<string>();
+      const optional = new Set<string>();
+      const visitChunk = (fileName: string, seen: Set<string>) => {
+        if (seen.has(fileName)) return;
+        seen.add(fileName);
+        const item = bundle[fileName];
+        if (!item) return;
+        required.add(`/app/${fileName}`);
+        if (item.type === 'chunk') {
+          for (const imp of item.imports) visitChunk(imp, seen);
+          const meta = (item as { viteMetadata?: { importedCss?: Set<string>; importedAssets?: Set<string> } }).viteMetadata;
+          if (meta?.importedCss) {
+            for (const css of meta.importedCss) required.add(`/app/${css}`);
+          }
+          if (meta?.importedAssets) {
+            for (const asset of meta.importedAssets) {
+              if (/\.worker-[^/]+\.js$/i.test(asset)) {
+                if (/ts\.worker-/i.test(asset)) optional.add(`/app/${asset}`);
+                else required.add(`/app/${asset}`);
+              } else if (/\.(?:ttf|woff2?)$/i.test(asset)) {
+                required.add(`/app/${asset}`);
+              }
+            }
+          }
+        }
+      };
+
+      const seen = new Set<string>();
+      for (const [fileName, item] of Object.entries(bundle)) {
+        if (item.type !== 'chunk') continue;
+        if (/^assets\/(?:fullstackFeature|monaco-react|editor\.main|editor\.api)-[^/]+\.js$/i.test(fileName)) {
+          visitChunk(fileName, seen);
+        }
+      }
+
+      for (const fileName of Object.keys(bundle)) {
+        if (/^assets\/(?:editor|html|css|json)\.worker-[^/]+\.js$/i.test(fileName)) {
+          required.add(`/app/${fileName}`);
+        } else if (/^assets\/ts\.worker-[^/]+\.js$/i.test(fileName)) {
+          optional.add(`/app/${fileName}`);
+        }
+      }
+
+      // Exclude already-precached entry files? Keep them harmlessly so readiness confirms them too.
+      const sortedRequired = Array.from(required).sort();
+      const sortedOptional = Array.from(optional).sort();
+      let h = 2166136261;
+      const joined = `${sortedRequired.join('\n')}::${sortedOptional.join('\n')}`;
+      for (let i = 0; i < joined.length; i += 1) {
+        h ^= joined.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'offline-editor-manifest.json',
+        source: JSON.stringify(
+          {
+            schemaVersion: 1,
+            buildId: `ed-${h.toString(16).padStart(8, '0')}`,
+            required: sortedRequired,
+            optional: sortedOptional,
+          },
+          null,
+          2,
+        ),
+      });
+    },
+  };
+}
+
 const appBase = process.env.VITE_BASE_PATH || '/app/';
 const outDir = process.env.VITE_OUT_DIR || 'dist/app';
 
@@ -271,6 +347,7 @@ export default defineConfig({
   base: appBase,
   plugins: [
     localApiPlugin(),
+    offlineEditorManifestPlugin(),
     react({
       // Exclude storybook stories
       exclude: [],
@@ -321,6 +398,7 @@ export default defineConfig({
         globPatterns: [
           'index.html',
           'manifest.webmanifest',
+          'offline-editor-manifest.json',
           'assets/index-*.{js,css}',
           'assets/react-core-*.js',
           'assets/SessionRecoveryModal-*.js',
