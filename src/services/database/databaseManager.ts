@@ -86,8 +86,16 @@ function generateInternalStagingTableName(): string {
   return `__gbc_stage_${Date.now().toString(36)}_${virtualImportSeq}_${rand}`;
 }
 
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function assertNoControlChars(value: string, label: string, engineId?: DatabaseEngineId): void {
-  if (/[\x00-\x1f\x7f]/.test(value)) {
+  if (hasControlChars(value)) {
     throw new DatabaseError(`${label} contains forbidden control characters.`, 'DB_POLICY_BLOCKED', {
       engineId,
     });
@@ -260,7 +268,9 @@ export class DatabaseManager {
     };
     await this.store.saveMeta(meta);
     const databases = await this.store.listMetaByProject(targetProjectId);
-    if (!this.state.projectId || this.state.projectId === targetProjectId) {
+    if (this.state.projectId === targetProjectId) {
+      this.patch({ databases, error: null });
+    } else if (!this.state.projectId && options.openAfterCreate !== false) {
       this.patch({ projectId: targetProjectId, databases, error: null });
     }
 

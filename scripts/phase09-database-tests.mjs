@@ -43,6 +43,7 @@ async function bundleAndImport(entryFile, outName) {
 }
 
 const dbMod = await bundleAndImport('src/services/database/index.ts', 'db.mjs');
+const duckMod = await bundleAndImport('src/services/database/adapters/duckdbAdapter.ts', 'duck.mjs');
 const rtMod = await bundleAndImport('src/services/runtime/runtimeCacheManager.ts', 'rtCache.mjs');
 const auditHistMod = await bundleAndImport('src/services/audit/auditHistoryStore.ts', 'auditHist.mjs');
 
@@ -463,7 +464,7 @@ test('H1 (GB-QA-002): Parquet import isolates filenames, escapes SQL, blocks ove
   assert.equal(dropped.length, 4, 'Virtual file must be cleaned up even on failed import');
 
   // 7. DuckDbWasmAdapter.registerFile directly rejects quotes, semicolons, backslashes, traversal, null bytes
-  const adapter = new dbMod.DuckDbWasmAdapter();
+  const adapter = new duckMod.DuckDbWasmAdapter();
   adapter.db = { registerFileBuffer: async () => { throw new Error('Should not register'); } };
   for (const bad of ["a'b.parquet", 'a"b.parquet', 'a;b.parquet', '../a.parquet', 'a\\b.parquet', 'a\0b.parquet', '']) {
     await assert.rejects(() => adapter.registerFile(bad, new Uint8Array([1])), (err) => err.code === 'DB_POLICY_BLOCKED');

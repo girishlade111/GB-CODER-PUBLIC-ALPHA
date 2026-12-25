@@ -246,15 +246,22 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
   public async registerFile(name: string, bytes: Uint8Array): Promise<void> {
     if (!this.db) throw new DatabaseError('DuckDB is not open.', 'DB_NOT_OPEN', { engineId: this.id });
     const raw = String(name ?? '');
+    let hasControl = false;
+    for (let i = 0; i < raw.length; i += 1) {
+      const code = raw.charCodeAt(i);
+      if (code <= 0x1f || code === 0x7f) {
+        hasControl = true;
+        break;
+      }
+    }
     if (
       !raw ||
-      raw.includes('\0') ||
+      hasControl ||
       raw.includes('\\') ||
       raw.includes("'") ||
       raw.includes('"') ||
       raw.includes(';') ||
-      raw.includes('`') ||
-      /[\x00-\x1f\x7f]/.test(raw)
+      raw.includes('`')
     ) {
       throw new DatabaseError('Unsafe virtual file name rejected.', 'DB_POLICY_BLOCKED', { engineId: this.id });
     }
