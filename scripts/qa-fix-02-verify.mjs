@@ -216,7 +216,16 @@ try {
     await page.getByTestId('new-project-create').click();
 
     // Monaco MUST mount cleanly offline (NO 500 error boundary!)
-    await page.locator('.monaco-editor').first().waitFor({ timeout: 25000 });
+    try {
+      await page.locator('.monaco-editor').first().waitFor({ timeout: 25000 });
+    } catch (e) {
+      await page.screenshot({ path: path.join(EVIDENCE_DIR, 'qa-fix-02-offline-ide-debug.png'), fullPage: false });
+      console.error('URL at timeout:', page.url());
+      console.error('Offline Monaco failed. Failed URLs:', failedOfflineUrls);
+      console.error('Page errors:', pageErrors);
+      console.error('Body snippet:', (await page.locator('body').innerText()).slice(0, 600));
+      throw e;
+    }
 
     // Type real code into Monaco editor & save via Ctrl+S
     const marker = 'OFFLINE_FIX_02_VERIFIED_MARKER';
