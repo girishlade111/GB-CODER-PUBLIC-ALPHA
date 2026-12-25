@@ -259,6 +259,9 @@ try {
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
+    const previewConsole = [];
+    page.on('console', (m) => previewConsole.push(`${m.type()}: ${m.text()}`));
+    page.on('pageerror', (e) => previewConsole.push(`PAGEERROR: ${e.message}`));
     const payload = 'const msg = "</script><script>window.__BROKEN=true</script>"; document.body.dataset.msg = msg; let st = "UNKNOWN"; try { localStorage.setItem("qa_probe", "1"); st = window.localStorage.getItem("qa_parent_secret") === "DO_NOT_READ" ? "LEAK" : "SHIM_OR_ISOLATED"; } catch (e) { st = "BLOCKED"; } document.body.dataset.storage = st; document.body.dataset.broken = String(Boolean(window.__BROKEN));';
     await page.route('**/api/preview?id=SEC12345', (route) =>
       route.fulfill({
@@ -293,6 +296,9 @@ try {
       storage: b.dataset.storage,
       broken: b.dataset.broken,
     }));
+    if (data.msg === undefined) {
+      console.error('GB-QA-004 debug data:', data, 'console:', previewConsole, 'srcDoc tail:', srcDocAttr.slice(srcDocAttr.indexOf('const userScript'), srcDocAttr.indexOf('appendChild') + 25));
+    }
     assert.equal(data.h1, 'PREVIEW_SAFE_OK');
     assert.equal(data.msg, '</script><script>window.__BROKEN=true</script>');
     assert.notEqual(data.storage, 'LEAK');

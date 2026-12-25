@@ -92,7 +92,9 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
             try {
                 await waitForDocument();
                 const userScript = ${serializedUserScript};
-                eval(userScript);
+                const scriptEl = document.createElement('script');
+                scriptEl.textContent = userScript;
+                document.body.appendChild(scriptEl);
             } catch (error) {
                 console.error(error && error.message ? error.message : 'Execution error');
             }
