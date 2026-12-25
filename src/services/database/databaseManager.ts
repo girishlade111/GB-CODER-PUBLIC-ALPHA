@@ -19,7 +19,9 @@ import {
 } from './contracts';
 import {
   computeSha256Hex,
+  escapeSqlLiteral,
   MAX_IMPORT_FILE_BYTES,
+  quoteSqlIdentifier,
   serializeRowsToCsv,
 } from './manifest';
 import {
@@ -57,8 +59,39 @@ const DIALECT_BY_ENGINE: Record<DatabaseEngineId, SqlDialect> = {
   'duckdb-wasm': 'duckdb',
 };
 
+let virtualImportSeq = 0;
+
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function generateInternalVirtualFileName(extension: string): string {
+  const cleanExt = String(extension || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+  virtualImportSeq += 1;
+  let rand: string;
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    rand = crypto.randomUUID().replace(/-/g, '');
+  } else {
+    rand = `${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
+  }
+  return `__gbc_import_${Date.now().toString(36)}_${virtualImportSeq}_${rand}.${cleanExt}`;
+}
+
+function generateInternalStagingTableName(): string {
+  virtualImportSeq += 1;
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : Math.random().toString(36).slice(2, 10);
+  return `__gbc_stage_${Date.now().toString(36)}_${virtualImportSeq}_${rand}`;
+}
+
+function assertNoControlChars(value: string, label: string, engineId?: DatabaseEngineId): void {
+  if (/[\x00-\x1f\x7f]/.test(value)) {
+    throw new DatabaseError(`${label} contains forbidden control characters.`, 'DB_POLICY_BLOCKED', {
+      engineId,
+    });
+  }
 }
 
 async function createDatabaseAdapter(engineId: DatabaseEngineId): Promise<DatabaseAdapter> {
@@ -134,6 +167,34 @@ export class DatabaseManager {
     }
   }
 
+  private assertAuthorizedProjectScope(engineId?: DatabaseEngineId): string {
+    const activeProjectId = typeof this.state.projectId === 'string' ? this.state.projectId.trim() : '';
+    if (!activeProjectId) {
+      throw new DatabaseError(
+        'No active project scope is attached (project isolation policy).',
+        'DB_POLICY_BLOCKED',
+        { engineId },
+      );
+    }
+    return activeProjectId;
+  }
+
+  private assertProjectOwnership(
+    ownerProjectId: string | null | undefined,
+    authorizedProjectId: string,
+    resourceLabel: string,
+    engineId?: DatabaseEngineId,
+  ): void {
+    const owner = typeof ownerProjectId === 'string' ? ownerProjectId.trim() : '';
+    if (!owner || owner !== authorizedProjectId) {
+      throw new DatabaseError(
+        `Cross-project ${resourceLabel} access denied (project isolation policy).`,
+        'DB_POLICY_BLOCKED',
+        { engineId },
+      );
+    }
+  }
+
   public async attachProject(projectId: string): Promise<DatabaseRecordMeta[]> {
     if (this.state.projectId !== projectId) {
       await this.closeActive();
@@ -166,6 +227,19 @@ export class DatabaseManager {
     preferPersistent?: boolean;
     openAfterCreate?: boolean;
   }): Promise<DatabaseRecordMeta> {
+    const targetProjectId = String(options.projectId || '').trim();
+    if (!targetProjectId) {
+      throw new DatabaseError('Database creation requires a valid projectId.', 'DB_POLICY_BLOCKED', {
+        engineId: options.engineId,
+      });
+    }
+    if (this.state.projectId && this.state.projectId !== targetProjectId) {
+      throw new DatabaseError(
+        'Cross-project database creation denied (project isolation policy).',
+        'DB_POLICY_BLOCKED',
+        { engineId: options.engineId },
+      );
+    }
     const cleanName = String(options.name || '').trim();
     if (!cleanName || cleanName.length > 64 || /[\\/\0]/.test(cleanName)) {
       throw new DatabaseError(`Invalid database name: "${options.name}"`, 'DB_POLICY_BLOCKED', {
@@ -175,7 +249,7 @@ export class DatabaseManager {
     const now = Date.now();
     const meta: DatabaseRecordMeta = {
       id: makeId('db'),
-      projectId: options.projectId,
+      projectId: targetProjectId,
       name: cleanName,
       engineId: options.engineId,
       dialect: DIALECT_BY_ENGINE[options.engineId],
@@ -185,8 +259,10 @@ export class DatabaseManager {
       lastOpenedAt: now,
     };
     await this.store.saveMeta(meta);
-    const databases = await this.store.listMetaByProject(options.projectId);
-    this.patch({ projectId: options.projectId, databases, error: null });
+    const databases = await this.store.listMetaByProject(targetProjectId);
+    if (!this.state.projectId || this.state.projectId === targetProjectId) {
+      this.patch({ projectId: targetProjectId, databases, error: null });
+    }
 
     if (options.openAfterCreate !== false) {
       await this.openDatabase(meta.id, {
@@ -201,17 +277,12 @@ export class DatabaseManager {
     databaseId: string,
     options?: { initialSql?: string; preferPersistent?: boolean; initialBytes?: Uint8Array },
   ): Promise<DatabasePersistenceStatus> {
+    const authorizedProjectId = this.assertAuthorizedProjectScope();
     const meta = await this.store.getMeta(databaseId);
     if (!meta) {
       throw new DatabaseError(`Database "${databaseId}" not found.`, 'DB_NOT_OPEN');
     }
-    if (this.state.projectId && meta.projectId !== this.state.projectId) {
-      throw new DatabaseError(
-        'Cross-project database access denied (project isolation policy).',
-        'DB_POLICY_BLOCKED',
-        { engineId: meta.engineId },
-      );
-    }
+    this.assertProjectOwnership(meta.projectId, authorizedProjectId, 'database', meta.engineId);
 
     await this.closeActive();
     const gen = ++this.sessionGen;
@@ -291,25 +362,54 @@ export class DatabaseManager {
   }
 
   public async renameDatabase(databaseId: string, newName: string): Promise<DatabaseRecordMeta> {
+    const authorizedProjectId = this.assertAuthorizedProjectScope();
+    const gen = this.sessionGen;
     const clean = String(newName || '').trim();
     if (!clean || clean.length > 64 || /[\\/\0]/.test(clean)) {
       throw new DatabaseError(`Invalid database name: "${newName}"`, 'DB_POLICY_BLOCKED');
     }
     const meta = await this.store.getMeta(databaseId);
     if (!meta) throw new DatabaseError(`Database "${databaseId}" not found.`, 'DB_NOT_OPEN');
+    this.assertProjectOwnership(meta.projectId, authorizedProjectId, 'database rename', meta.engineId);
+    if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId) {
+      throw new DatabaseError(
+        'Database rename cancelled because the active project changed.',
+        'DB_POLICY_BLOCKED',
+        { engineId: meta.engineId },
+      );
+    }
     const updated: DatabaseRecordMeta = { ...meta, name: clean, updatedAt: Date.now() };
     await this.store.saveMeta(updated);
-    const databases = await this.store.listMetaByProject(meta.projectId);
-    this.patch({ databases });
+    const databases = await this.store.listMetaByProject(authorizedProjectId);
+    if (gen === this.sessionGen && this.state.projectId === authorizedProjectId) {
+      this.patch({ databases });
+    }
     return updated;
   }
 
   public async duplicateDatabase(databaseId: string, newName: string): Promise<DatabaseRecordMeta> {
+    const authorizedProjectId = this.assertAuthorizedProjectScope();
+    const gen = this.sessionGen;
     const source = await this.store.getMeta(databaseId);
     if (!source) throw new DatabaseError(`Database "${databaseId}" not found.`, 'DB_NOT_OPEN');
+    this.assertProjectOwnership(source.projectId, authorizedProjectId, 'database duplication', source.engineId);
+    if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId) {
+      throw new DatabaseError(
+        'Database duplication cancelled because the active project changed.',
+        'DB_POLICY_BLOCKED',
+        { engineId: source.engineId },
+      );
+    }
     const bytes = await this.store.loadBinaryBlob(databaseId);
+    if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId) {
+      throw new DatabaseError(
+        'Database duplication cancelled because the active project changed.',
+        'DB_POLICY_BLOCKED',
+        { engineId: source.engineId },
+      );
+    }
     const dup = await this.createDatabase({
-      projectId: source.projectId,
+      projectId: authorizedProjectId,
       name: newName,
       engineId: source.engineId,
       openAfterCreate: false,
@@ -317,12 +417,16 @@ export class DatabaseManager {
     if (bytes) {
       await this.store.saveBinaryBlob(dup.id, bytes);
     }
-    const databases = await this.store.listMetaByProject(source.projectId);
-    this.patch({ databases });
+    const databases = await this.store.listMetaByProject(authorizedProjectId);
+    if (gen === this.sessionGen && this.state.projectId === authorizedProjectId) {
+      this.patch({ databases });
+    }
     return dup;
   }
 
   public async deleteDatabase(databaseId: string, options: { confirmed: boolean }): Promise<void> {
+    const authorizedProjectId = this.assertAuthorizedProjectScope();
+    const gen = this.sessionGen;
     if (!options?.confirmed) {
       throw new DatabaseError(
         'Deleting a database requires explicit confirmation ({ confirmed: true }).',
@@ -331,19 +435,29 @@ export class DatabaseManager {
     }
     const meta = await this.store.getMeta(databaseId);
     if (!meta) return;
+    this.assertProjectOwnership(meta.projectId, authorizedProjectId, 'database deletion', meta.engineId);
+    if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId) {
+      throw new DatabaseError(
+        'Database deletion cancelled because the active project changed.',
+        'DB_POLICY_BLOCKED',
+        { engineId: meta.engineId },
+      );
+    }
     if (this.state.activeDatabaseId === databaseId) {
       await this.closeActive();
     }
     await this.store.deleteDatabaseArtifacts(databaseId);
-    const databases = await this.store.listMetaByProject(meta.projectId);
-    this.patch({
-      databases,
-      activeDatabaseId: this.state.activeDatabaseId === databaseId ? null : this.state.activeDatabaseId,
-      activeEngineId: this.state.activeDatabaseId === databaseId ? null : this.state.activeEngineId,
-      schema: this.state.activeDatabaseId === databaseId ? null : this.state.schema,
-      persistence: this.state.activeDatabaseId === databaseId ? null : this.state.persistence,
-      statusMessage: `Deleted database "${meta.name}"`,
-    });
+    const databases = await this.store.listMetaByProject(authorizedProjectId);
+    if (this.state.projectId === authorizedProjectId) {
+      this.patch({
+        databases,
+        activeDatabaseId: this.state.activeDatabaseId === databaseId ? null : this.state.activeDatabaseId,
+        activeEngineId: this.state.activeDatabaseId === databaseId ? null : this.state.activeEngineId,
+        schema: this.state.activeDatabaseId === databaseId ? null : this.state.schema,
+        persistence: this.state.activeDatabaseId === databaseId ? null : this.state.persistence,
+        statusMessage: `Deleted database "${meta.name}"`,
+      });
+    }
   }
 
   public async execute(sql: string, options?: DatabaseQueryOptions): Promise<DatabaseQueryResult> {
@@ -460,30 +574,45 @@ export class DatabaseManager {
   }
 
   public async runMigrations(migrations: DatabaseMigration[]): Promise<DatabaseMigrationResult> {
-    if (!this.activeAdapter || !this.state.activeDatabaseId || !this.state.projectId) {
+    const ownerProjectId = this.assertAuthorizedProjectScope();
+    if (!this.activeAdapter || !this.state.activeDatabaseId) {
       throw new DatabaseError('No active database is open.', 'DB_NOT_OPEN');
     }
-    const existing = await this.store.listMigrations(this.state.activeDatabaseId);
+    const ownerDatabaseId = this.state.activeDatabaseId;
+    const gen = this.sessionGen;
+    const adapter = this.activeAdapter;
+    const dbMeta = await this.store.getMeta(ownerDatabaseId);
+    if (dbMeta) {
+      this.assertProjectOwnership(dbMeta.projectId, ownerProjectId, 'database migration', dbMeta.engineId);
+    }
+    const existing = await this.store.listMigrations(ownerDatabaseId);
     const doneSet = new Set(existing.map((e) => e.migrationId));
     const applied: string[] = [];
     const skipped: string[] = [];
 
     for (const mig of migrations) {
+      if (gen !== this.sessionGen || this.state.projectId !== ownerProjectId || this.state.activeDatabaseId !== ownerDatabaseId) {
+        return {
+          applied,
+          skipped,
+          failed: { id: mig.id, error: 'Migration aborted because the active project or database changed.' },
+        };
+      }
       if (doneSet.has(mig.id)) {
         skipped.push(mig.id);
         continue;
       }
       try {
-        await this.activeAdapter.transaction(async (exec) => {
+        await adapter.transaction(async (exec) => {
           const r = await exec(mig.upSql);
           if (!r.ok) {
             throw new DatabaseError(r.error || `Migration ${mig.id} failed.`, 'DB_QUERY_FAILED');
           }
         });
         await this.store.recordMigration({
-          key: `${this.state.activeDatabaseId}:${mig.id}`,
-          databaseId: this.state.activeDatabaseId,
-          projectId: this.state.projectId,
+          key: `${ownerDatabaseId}:${mig.id}`,
+          databaseId: ownerDatabaseId,
+          projectId: ownerProjectId,
           migrationId: mig.id,
           checksum: mig.checksum ?? (await computeSha256Hex(mig.upSql)),
           appliedAt: Date.now(),
@@ -497,23 +626,30 @@ export class DatabaseManager {
         };
       }
     }
-    if (this.activeAdapter.persist) await this.activeAdapter.persist();
-    await this.refreshSchema();
+    if (gen === this.sessionGen && this.state.projectId === ownerProjectId && this.state.activeDatabaseId === ownerDatabaseId) {
+      if (adapter.persist) await adapter.persist();
+      await this.refreshSchema();
+    }
     return { applied, skipped };
   }
 
   public async createSnapshot(label: string): Promise<DatabaseSnapshotRecord> {
-    if (!this.activeAdapter || !this.state.activeDatabaseId || !this.state.projectId || !this.state.activeEngineId) {
+    const ownerProjectId = this.assertAuthorizedProjectScope();
+    if (!this.activeAdapter || !this.state.activeDatabaseId || !this.state.activeEngineId) {
       throw new DatabaseError('No active database is open.', 'DB_NOT_OPEN');
     }
+    const ownerDatabaseId = this.state.activeDatabaseId;
+    const ownerEngineId = this.state.activeEngineId;
+    const gen = this.sessionGen;
+    const adapter = this.activeAdapter;
     let snap: DatabaseSnapshotRecord;
-    if (this.activeAdapter.exportBinary) {
-      const bytes = await this.activeAdapter.exportBinary();
+    if (adapter.exportBinary) {
+      const bytes = await adapter.exportBinary();
       snap = {
         id: makeId('snap'),
-        databaseId: this.state.activeDatabaseId,
-        projectId: this.state.projectId,
-        engineId: this.state.activeEngineId,
+        databaseId: ownerDatabaseId,
+        projectId: ownerProjectId,
+        engineId: ownerEngineId,
         label: label || `Snapshot ${new Date().toISOString()}`,
         format: 'sqlite-binary',
         sizeBytes: bytes.byteLength,
@@ -522,13 +658,13 @@ export class DatabaseManager {
         payloadBase64: DatabasePersistenceStore.encodeBytes(bytes),
       };
     } else {
-      const dump = await this.activeAdapter.exportSqlDump();
+      const dump = await adapter.exportSqlDump();
       const bytes = new TextEncoder().encode(dump);
       snap = {
         id: makeId('snap'),
-        databaseId: this.state.activeDatabaseId,
-        projectId: this.state.projectId,
-        engineId: this.state.activeEngineId,
+        databaseId: ownerDatabaseId,
+        projectId: ownerProjectId,
+        engineId: ownerEngineId,
         label: label || `Snapshot ${new Date().toISOString()}`,
         format: 'sql-dump',
         sizeBytes: bytes.byteLength,
@@ -537,55 +673,106 @@ export class DatabaseManager {
         payloadText: dump,
       };
     }
+    if (gen !== this.sessionGen || this.state.projectId !== ownerProjectId || this.state.activeDatabaseId !== ownerDatabaseId) {
+      throw new DatabaseError(
+        'Snapshot creation cancelled because the active project or database changed.',
+        'DB_POLICY_BLOCKED',
+        { engineId: ownerEngineId },
+      );
+    }
     await this.store.saveSnapshot(snap);
-    const snapshots = await this.store.listSnapshots(this.state.activeDatabaseId);
-    this.patch({ snapshots, statusMessage: `Snapshot "${snap.label}" saved` });
+    const snapshots = await this.store.listSnapshots(ownerDatabaseId);
+    if (gen === this.sessionGen && this.state.projectId === ownerProjectId && this.state.activeDatabaseId === ownerDatabaseId) {
+      this.patch({ snapshots, statusMessage: `Snapshot "${snap.label}" saved` });
+    }
     return snap;
   }
 
   public async restoreSnapshot(snapshotId: string, options: { confirmed: boolean }): Promise<void> {
+    const authorizedProjectId = this.assertAuthorizedProjectScope();
     if (!options?.confirmed) {
       throw new DatabaseError('Restoring a snapshot overwrites current data; confirm explicitly.', 'DB_DESTRUCTIVE_BLOCKED');
     }
-    if (!this.activeAdapter) throw new DatabaseError('No active database is open.', 'DB_NOT_OPEN');
+    if (!this.activeAdapter || !this.state.activeDatabaseId || !this.state.activeEngineId) {
+      throw new DatabaseError('No active database is open.', 'DB_NOT_OPEN');
+    }
+    const targetDatabaseId = this.state.activeDatabaseId;
+    const targetEngineId = this.state.activeEngineId;
+    const gen = this.sessionGen;
+    const adapter = this.activeAdapter;
+
+    const targetMeta = await this.store.getMeta(targetDatabaseId);
+    if (targetMeta) {
+      this.assertProjectOwnership(targetMeta.projectId, authorizedProjectId, 'destination database', targetMeta.engineId);
+    }
     const snap = await this.store.getSnapshot(snapshotId);
     if (!snap) throw new DatabaseError(`Snapshot "${snapshotId}" not found.`, 'DB_CORRUPT_BACKUP');
+    this.assertProjectOwnership(snap.projectId, authorizedProjectId, 'snapshot restore', snap.engineId);
+    if (snap.engineId !== targetEngineId) {
+      throw new DatabaseError(
+        `Snapshot engine "${snap.engineId}" does not match active database engine "${targetEngineId}".`,
+        'DB_UNSUPPORTED_OPERATION',
+        { engineId: targetEngineId },
+      );
+    }
+    if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId || this.state.activeDatabaseId !== targetDatabaseId) {
+      throw new DatabaseError(
+        'Snapshot restore cancelled because the active project or database changed.',
+        'DB_POLICY_BLOCKED',
+        { engineId: targetEngineId },
+      );
+    }
 
-    if (snap.format === 'sqlite-binary' && snap.payloadBase64 && this.activeAdapter.importBinary) {
+    if (snap.format === 'sqlite-binary' && snap.payloadBase64 && adapter.importBinary) {
       const bytes = DatabasePersistenceStore.decodeBytes(snap.payloadBase64);
       const sha = await computeSha256Hex(bytes);
       if (sha !== snap.sha256) {
         throw new DatabaseError('Snapshot SHA-256 integrity check failed.', 'DB_CORRUPT_BACKUP');
       }
-      await this.activeAdapter.importBinary(bytes);
+      if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId || this.state.activeDatabaseId !== targetDatabaseId) {
+        throw new DatabaseError('Snapshot restore cancelled because the active project or database changed.', 'DB_POLICY_BLOCKED');
+      }
+      await adapter.importBinary(bytes);
     } else if (snap.format === 'sql-dump' && snap.payloadText) {
       const bytes = new TextEncoder().encode(snap.payloadText);
       const sha = await computeSha256Hex(bytes);
       if (sha !== snap.sha256) {
         throw new DatabaseError('Snapshot SHA-256 integrity check failed.', 'DB_CORRUPT_BACKUP');
       }
-      await this.activeAdapter.execute(snap.payloadText, { allowDestructive: true });
+      if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId || this.state.activeDatabaseId !== targetDatabaseId) {
+        throw new DatabaseError('Snapshot restore cancelled because the active project or database changed.', 'DB_POLICY_BLOCKED');
+      }
+      await adapter.execute(snap.payloadText, { allowDestructive: true });
     } else {
       throw new DatabaseError('Unsupported snapshot format for active engine.', 'DB_UNSUPPORTED_OPERATION');
     }
-    await this.refreshSchema();
-    this.patch({ statusMessage: `Restored snapshot "${snap.label}"` });
+    if (gen === this.sessionGen && this.state.projectId === authorizedProjectId && this.state.activeDatabaseId === targetDatabaseId) {
+      await this.refreshSchema();
+      this.patch({ statusMessage: `Restored snapshot "${snap.label}"` });
+    }
   }
 
   public async deleteSnapshot(snapshotId: string): Promise<void> {
+    const authorizedProjectId = this.assertAuthorizedProjectScope();
+    const gen = this.sessionGen;
     const snap = await this.store.getSnapshot(snapshotId);
     if (!snap) return;
-    if (this.state.projectId && snap.projectId !== this.state.projectId) {
+    this.assertProjectOwnership(snap.projectId, authorizedProjectId, 'snapshot deletion', snap.engineId);
+    if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId) {
       throw new DatabaseError(
-        'Cross-project snapshot deletion denied (project isolation policy).',
+        'Snapshot deletion cancelled because the active project changed.',
         'DB_POLICY_BLOCKED',
+        { engineId: snap.engineId },
       );
     }
     await this.store.deleteSnapshot(snapshotId);
-    const snapshots = this.state.activeDatabaseId
-      ? await this.store.listSnapshots(this.state.activeDatabaseId)
-      : [];
-    this.patch({ snapshots, statusMessage: `Deleted snapshot "${snap.label}"` });
+    const snapshots =
+      this.state.projectId === authorizedProjectId && this.state.activeDatabaseId
+        ? await this.store.listSnapshots(this.state.activeDatabaseId)
+        : [];
+    if (this.state.projectId === authorizedProjectId) {
+      this.patch({ snapshots, statusMessage: `Deleted snapshot "${snap.label}"` });
+    }
   }
 
   public async exportDatabase(format: 'sql-dump' | 'sqlite-binary' | 'csv' | 'json', tableName?: string): Promise<DatabaseExportResult> {
@@ -654,44 +841,164 @@ export class DatabaseManager {
     filename?: string;
     replace?: boolean;
   }): Promise<DatabaseQueryResult> {
-    if (!this.activeAdapter) throw new DatabaseError('No active database is open.', 'DB_NOT_OPEN');
+    const ownerProjectId = this.assertAuthorizedProjectScope();
+    if (!this.activeAdapter || !this.state.activeDatabaseId || !this.state.activeEngineId) {
+      throw new DatabaseError('No active database is open.', 'DB_NOT_OPEN');
+    }
+    const ownerDatabaseId = this.state.activeDatabaseId;
+    const ownerEngineId = this.state.activeEngineId;
+    const gen = this.sessionGen;
+    const adapter = this.activeAdapter;
+    const ownerMeta = await this.store.getMeta(ownerDatabaseId);
+    if (ownerMeta) {
+      this.assertProjectOwnership(ownerMeta.projectId, ownerProjectId, 'database import', ownerMeta.engineId);
+    }
     const size = options.bytes?.byteLength ?? options.text?.length ?? 0;
     if (size > MAX_IMPORT_FILE_BYTES) {
       throw new DatabaseError(`Import exceeds ${MAX_IMPORT_FILE_BYTES / (1024 * 1024)} MB safety limit.`, 'DB_QUOTA_EXCEEDED');
     }
+    if (typeof options.filename === 'string') {
+      assertNoControlChars(options.filename, 'Import filename', ownerEngineId);
+    }
 
     let res: DatabaseQueryResult;
     if (options.kind === 'sqlite-binary') {
-      if (!options.bytes || !this.activeAdapter.importBinary) {
+      if (!options.bytes || !adapter.importBinary) {
         throw new DatabaseError('SQLite binary import requires sqlite-wasm and file bytes.', 'DB_UNSUPPORTED_OPERATION');
       }
-      await this.activeAdapter.importBinary(options.bytes);
+      await adapter.importBinary(options.bytes);
       res = { ok: true, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false, statementType: 'IMPORT_SQLITE' };
     } else if (options.kind === 'parquet') {
-      if (!options.bytes || !this.activeAdapter.registerFile) {
+      if (!options.bytes || !adapter.registerFile) {
         throw new DatabaseError('Parquet import requires duckdb-wasm and file bytes.', 'DB_UNSUPPORTED_OPERATION');
       }
-      const fname = options.filename || `import_${Date.now()}.parquet`;
-      await this.activeAdapter.registerFile(fname, options.bytes);
-      const tname = (options.tableName || 'imported_parquet').replace(/"/g, '""');
-      res = await this.activeAdapter.execute(
-        `CREATE OR REPLACE TABLE "${tname}" AS SELECT * FROM read_parquet('${fname}');`,
-        { allowDestructive: true },
-      );
+      const rawTableName = (options.tableName || 'imported_parquet').trim();
+      const dialect = DIALECT_BY_ENGINE[ownerEngineId] || 'duckdb';
+      let qTable: string;
+      try {
+        qTable = quoteSqlIdentifier(rawTableName, dialect);
+      } catch (err) {
+        throw new DatabaseError(
+          err instanceof Error ? err.message : 'Invalid target table name.',
+          'DB_POLICY_BLOCKED',
+          { engineId: ownerEngineId },
+        );
+      }
+
+      // Check existing table collision before mutating anything.
+      let tableExists = false;
+      try {
+        const schema = await adapter.inspectSchema();
+        const lowerTarget = rawTableName.toLowerCase();
+        tableExists = schema.tables.some((t) => t.name.toLowerCase() === lowerTarget);
+      } catch {
+        // Proceed conservatively (non-destructive CREATE TABLE fails safely if collision occurs).
+      }
+      if (tableExists && !options.replace) {
+        res = {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: 0,
+          truncated: false,
+          error: `Table "${rawTableName}" already exists. Explicit replacement confirmation is required to overwrite it.`,
+          errorCode: 'DB_DESTRUCTIVE_BLOCKED',
+          statementType: 'IMPORT_PARQUET',
+        };
+      } else {
+        // Never pass user-controlled filename into virtual FS registration or SQL.
+        const virtualName = generateInternalVirtualFileName('parquet');
+        const literalPath = escapeSqlLiteral(virtualName);
+        await adapter.registerFile(virtualName, options.bytes);
+        try {
+          if (tableExists && options.replace) {
+            // Stage into a fresh table first so failed imports never destroy the existing table.
+            const stagingName = generateInternalStagingTableName();
+            const qStaging = quoteSqlIdentifier(stagingName, dialect);
+            const stageRes = await adapter.execute(
+              `CREATE TABLE ${qStaging} AS SELECT * FROM read_parquet(${literalPath});`,
+              { allowDestructive: false },
+            );
+            if (!stageRes.ok) {
+              res = stageRes;
+            } else {
+              if (
+                gen !== this.sessionGen ||
+                this.state.projectId !== ownerProjectId ||
+                this.state.activeDatabaseId !== ownerDatabaseId
+              ) {
+                try {
+                  await adapter.execute(`DROP TABLE IF EXISTS ${qStaging};`, { allowDestructive: true });
+                } catch {
+                  // Ignore staging cleanup error
+                }
+                throw new DatabaseError(
+                  'Parquet import cancelled because the active project or database changed.',
+                  'DB_POLICY_BLOCKED',
+                  { engineId: ownerEngineId },
+                );
+              }
+              try {
+                await adapter.transaction(async (exec) => {
+                  const dropRes = await exec(`DROP TABLE ${qTable};`);
+                  if (!dropRes.ok) {
+                    throw new DatabaseError(dropRes.error || 'Failed to replace existing table.', 'DB_QUERY_FAILED');
+                  }
+                  const renameRes = await exec(`ALTER TABLE ${qStaging} RENAME TO ${qTable};`);
+                  if (!renameRes.ok) {
+                    throw new DatabaseError(renameRes.error || 'Failed to promote staged Parquet table.', 'DB_QUERY_FAILED');
+                  }
+                });
+                res = { ...stageRes, statementType: 'IMPORT_PARQUET' };
+              } catch (swapErr) {
+                try {
+                  await adapter.execute(`DROP TABLE IF EXISTS ${qStaging};`, { allowDestructive: true });
+                } catch {
+                  // Ignore staging cleanup error
+                }
+                res = {
+                  ok: false,
+                  columns: [],
+                  rows: [],
+                  rowCount: 0,
+                  durationMs: stageRes.durationMs,
+                  truncated: false,
+                  error: redactNativeOutput(swapErr instanceof Error ? swapErr.message : String(swapErr)),
+                  errorCode: 'DB_QUERY_FAILED',
+                  statementType: 'IMPORT_PARQUET',
+                };
+              }
+            }
+          } else {
+            res = await adapter.execute(
+              `CREATE TABLE ${qTable} AS SELECT * FROM read_parquet(${literalPath});`,
+              { allowDestructive: false },
+            );
+            if (res.ok) res = { ...res, statementType: 'IMPORT_PARQUET' };
+          }
+        } finally {
+          if (typeof adapter.dropFile === 'function') {
+            await adapter.dropFile(virtualName);
+          }
+        }
+      }
     } else if (options.kind === 'csv') {
-      res = await this.activeAdapter.importCsv(options.tableName || 'imported_csv', options.text || '', {
+      res = await adapter.importCsv(options.tableName || 'imported_csv', options.text || '', {
         replace: options.replace,
       });
     } else if (options.kind === 'json') {
       const parsed = JSON.parse(options.text || '[]') as Array<Record<string, unknown>>;
-      res = await this.activeAdapter.importJson(options.tableName || 'imported_json', parsed, {
+      res = await adapter.importJson(options.tableName || 'imported_json', parsed, {
         replace: options.replace,
       });
     } else {
-      res = await this.activeAdapter.execute(options.text || '', { allowDestructive: Boolean(options.replace) });
+      res = await adapter.execute(options.text || '', { allowDestructive: Boolean(options.replace) });
     }
-    await this.refreshSchema();
-    this.patch({ lastResult: res });
+    if (gen === this.sessionGen && this.state.projectId === ownerProjectId && this.state.activeDatabaseId === ownerDatabaseId) {
+      await this.refreshSchema();
+      this.patch({ lastResult: res });
+    }
     return res;
   }
 

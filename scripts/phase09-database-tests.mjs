@@ -369,3 +369,228 @@ test('G1: Phase 08 carry-over forces externalLinkCheckOptIn to false honestly', 
   const sanitized = auditHistMod.sanitizeAuditSettings({ externalLinkCheckOptIn: true });
   assert.equal(sanitized.externalLinkCheckOptIn, false);
 });
+
+test('H1 (GB-QA-002): Parquet import isolates filenames, escapes SQL, blocks overwrite, cleans virtual files', async () => {
+  const store = new dbMod.DatabasePersistenceStore();
+  const mgr = new dbMod.DatabaseManager(store);
+  const db = await mgr.createDatabase({ projectId: 'pq-proj', name: 'analytics', engineId: 'duckdb-wasm', openAfterCreate: false });
+  await mgr.attachProject('pq-proj');
+
+  const registered = [];
+  const dropped = [];
+  const executed = [];
+  let tables = ['sentinel', 'existing_tbl'];
+  let failNextStage = false;
+
+  mgr.activeAdapter = {
+    id: 'duckdb-wasm',
+    capabilities: { supportsParquet: true },
+    isOpen: () => true,
+    getPersistenceStatus: () => ({ mode: 'memory-volatile', persistent: false, label: 'MockDuck' }),
+    registerFile: async (name) => { registered.push(name); },
+    dropFile: async (name) => { dropped.push(name); },
+    inspectSchema: async () => ({
+      engineId: 'duckdb-wasm',
+      databaseName: 'analytics',
+      inspectedAt: Date.now(),
+      views: [],
+      extensions: [],
+      tables: tables.map((n) => ({ schema: 'main', name: n, type: 'table', columns: [], indexes: [], constraints: [] })),
+    }),
+    execute: async (sql, opts) => {
+      executed.push({ sql, allowDestructive: opts?.allowDestructive });
+      if (failNextStage) {
+        failNextStage = false;
+        return { ok: false, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false, error: 'Corrupt parquet' };
+      }
+      const m = /^CREATE TABLE "([^"]+)"/.exec(sql);
+      if (m) tables.push(m[1]);
+      return { ok: true, columns: ['id'], rows: [{ id: 1 }], rowCount: 1, durationMs: 1, truncated: false };
+    },
+    transaction: async (fn) => fn(async (sql) => {
+      executed.push({ sql, tx: true });
+      return { ok: true, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false };
+    }),
+    exportSqlDump: async () => '',
+    importCsv: async () => ({ ok: true, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false }),
+    importJson: async () => ({ ok: true, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false }),
+    close: async () => {},
+    dispose: () => {},
+  };
+  mgr.state = { ...mgr.state, projectId: 'pq-proj', activeDatabaseId: db.id, activeEngineId: 'duckdb-wasm' };
+
+  // 1. SQL-sensitive filename never reaches registerFile or SQL; allowDestructive stays false
+  const evilName = "x'); DROP TABLE sentinel; --.parquet";
+  const r1 = await mgr.importFileData({ kind: 'parquet', bytes: new Uint8Array([1, 2]), filename: evilName, tableName: 'sales' });
+  assert.equal(r1.ok, true);
+  assert.equal(registered.length, 1);
+  assert.match(registered[0], /^__gbc_import_[a-zA-Z0-9_-]+\.parquet$/);
+  assert.ok(!registered[0].includes('DROP'));
+  assert.ok(!executed[0].sql.includes('DROP TABLE sentinel'));
+  assert.equal(executed[0].allowDestructive, false);
+  assert.deepEqual(dropped, [registered[0]]);
+
+  // 2. Null-byte filename rejected before registration
+  await assert.rejects(
+    () => mgr.importFileData({ kind: 'parquet', bytes: new Uint8Array([1]), filename: 'bad\0.parquet', tableName: 't2' }),
+    (err) => err.code === 'DB_POLICY_BLOCKED',
+  );
+  assert.equal(registered.length, 1);
+
+  // 3. Path traversal & Unicode display filenames stay isolated inside safe generated virtual name
+  const r2 = await mgr.importFileData({ kind: 'parquet', bytes: new Uint8Array([3, 4]), filename: '../../मराठी.parquet', tableName: 'unicode_tbl' });
+  assert.equal(r2.ok, true);
+  assert.notEqual(registered[1], registered[0], 'Concurrent/sequential virtual names must never collide');
+  assert.match(registered[1], /^__gbc_import_[a-zA-Z0-9_-]+\.parquet$/);
+  assert.equal(dropped[1], registered[1]);
+
+  // 4. Unsafe table identifier is double-quote escaped (never raw)
+  const r3 = await mgr.importFileData({ kind: 'parquet', bytes: new Uint8Array([5]), filename: 'ok.parquet', tableName: 'bad"name' });
+  assert.equal(r3.ok, true);
+  assert.ok(executed.at(-1).sql.includes('"bad""name"'));
+
+  // 5. Duplicate table blocked without explicit replace
+  const rDup = await mgr.importFileData({ kind: 'parquet', bytes: new Uint8Array([6]), filename: 'new.parquet', tableName: 'existing_tbl' });
+  assert.equal(rDup.ok, false);
+  assert.equal(rDup.errorCode, 'DB_DESTRUCTIVE_BLOCKED');
+
+  // 6. Failed explicit replacement does NOT drop original table and still cleans virtual file
+  failNextStage = true;
+  const txCountBefore = executed.filter((e) => e.tx).length;
+  const rFail = await mgr.importFileData({ kind: 'parquet', bytes: new Uint8Array([7]), filename: 'corrupt.parquet', tableName: 'existing_tbl', replace: true });
+  assert.equal(rFail.ok, false);
+  assert.equal(executed.filter((e) => e.tx).length, txCountBefore, 'Swap transaction must NOT run if staging fails');
+  assert.equal(dropped.length, 4, 'Virtual file must be cleaned up even on failed import');
+
+  // 7. DuckDbWasmAdapter.registerFile directly rejects quotes, semicolons, backslashes, traversal, null bytes
+  const adapter = new dbMod.DuckDbWasmAdapter();
+  adapter.db = { registerFileBuffer: async () => { throw new Error('Should not register'); } };
+  for (const bad of ["a'b.parquet", 'a"b.parquet', 'a;b.parquet', '../a.parquet', 'a\\b.parquet', 'a\0b.parquet', '']) {
+    await assert.rejects(() => adapter.registerFile(bad, new Uint8Array([1])), (err) => err.code === 'DB_POLICY_BLOCKED');
+  }
+});
+
+test('I1 (GB-QA-003): DatabaseManager enforces project ownership across all mutating ops and async switches', async () => {
+  const store = new dbMod.DatabasePersistenceStore();
+  const mgr = new dbMod.DatabaseManager(store);
+
+  // Missing active project scope must block openDatabase / rename / duplicate / delete / restore / deleteSnapshot
+  const dbA = await mgr.createDatabase({ projectId: 'own-A', name: 'mainA', engineId: 'sqlite-wasm', openAfterCreate: false });
+  mgr.state = { ...mgr.state, projectId: null };
+  await assert.rejects(() => mgr.openDatabase(dbA.id), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.renameDatabase(dbA.id, 'hack'), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.duplicateDatabase(dbA.id, 'dup'), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.deleteDatabase(dbA.id, { confirmed: true }), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.deleteSnapshot('any-snap'), (e) => e.code === 'DB_POLICY_BLOCKED');
+
+  // Create Project B DB and snapshot
+  const dbB = await mgr.createDatabase({ projectId: 'own-B', name: 'mainB', engineId: 'sqlite-wasm', openAfterCreate: false });
+  await store.saveBinaryBlob(dbB.id, new Uint8Array([9, 8, 7]));
+  const snapBSha = await dbMod.computeSha256Hex('SELECT 42;');
+  await store.saveSnapshot({
+    id: 'snap-own-B',
+    databaseId: dbB.id,
+    projectId: 'own-B',
+    engineId: 'sqlite-wasm',
+    label: 'B Snapshot',
+    format: 'sql-dump',
+    sizeBytes: 10,
+    sha256: snapBSha,
+    createdAt: Date.now(),
+    payloadText: 'SELECT 42;',
+  });
+  // Also create a snapshot with missing projectId owner
+  await store.saveSnapshot({
+    id: 'snap-orphan',
+    databaseId: dbA.id,
+    projectId: '',
+    engineId: 'sqlite-wasm',
+    label: 'Orphan',
+    format: 'sql-dump',
+    sizeBytes: 10,
+    sha256: snapBSha,
+    createdAt: Date.now(),
+    payloadText: 'SELECT 42;',
+  });
+
+  // Attach Project A with active adapter on dbA
+  await mgr.attachProject('own-A');
+  let closedCalled = false;
+  let restoredSql = null;
+  mgr.activeAdapter = {
+    id: 'sqlite-wasm',
+    capabilities: {},
+    isOpen: () => true,
+    getPersistenceStatus: () => ({ mode: 'memory-volatile', persistent: false, label: 'Test' }),
+    execute: async (sql) => { restoredSql = sql; return { ok: true, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false }; },
+    inspectSchema: async () => ({ engineId: 'sqlite-wasm', databaseName: 'mainA', tables: [], views: [], extensions: [], inspectedAt: 0 }),
+    exportSqlDump: async () => 'SELECT 1;',
+    importCsv: async () => ({ ok: true, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false }),
+    importJson: async () => ({ ok: true, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false }),
+    transaction: async (fn) => fn(async () => ({ ok: true, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false })),
+    cancel: () => {},
+    close: async () => { closedCalled = true; },
+    dispose: () => {},
+  };
+  mgr.state = { ...mgr.state, projectId: 'own-A', activeDatabaseId: dbA.id, activeEngineId: 'sqlite-wasm' };
+
+  // Foreign operations MUST all reject with DB_POLICY_BLOCKED
+  await assert.rejects(() => mgr.createDatabase({ projectId: 'own-B', name: 'evil', engineId: 'sqlite-wasm', openAfterCreate: false }), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.renameDatabase(dbB.id, 'PWNED'), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.duplicateDatabase(dbB.id, 'STOLEN'), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.deleteDatabase(dbB.id, { confirmed: true }), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.restoreSnapshot('snap-own-B', { confirmed: true }), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.restoreSnapshot('snap-orphan', { confirmed: true }), (e) => e.code === 'DB_POLICY_BLOCKED');
+  await assert.rejects(() => mgr.deleteSnapshot('snap-own-B'), (e) => e.code === 'DB_POLICY_BLOCKED');
+
+  // Engine mismatch rejected even within same project
+  await store.saveSnapshot({
+    id: 'snap-wrong-engine',
+    databaseId: dbA.id,
+    projectId: 'own-A',
+    engineId: 'duckdb-wasm',
+    label: 'Wrong Engine',
+    format: 'sql-dump',
+    sizeBytes: 10,
+    sha256: snapBSha,
+    createdAt: Date.now(),
+    payloadText: 'SELECT 42;',
+  });
+  await assert.rejects(() => mgr.restoreSnapshot('snap-wrong-engine', { confirmed: true }), (e) => e.code === 'DB_UNSUPPORTED_OPERATION');
+
+  // Invalid/non-existent IDs handled safely
+  await assert.rejects(() => mgr.renameDatabase('missing-db', 'x'), (e) => e.code === 'DB_NOT_OPEN');
+  await assert.rejects(() => mgr.duplicateDatabase('missing-db', 'x'), (e) => e.code === 'DB_NOT_OPEN');
+  await assert.rejects(() => mgr.restoreSnapshot('missing-snap', { confirmed: true }), (e) => e.code === 'DB_CORRUPT_BACKUP');
+
+  // Verify Project B data & Project A handle stayed 100% untouched
+  const dbBAfter = await store.getMeta(dbB.id);
+  assert.equal(dbBAfter?.name, 'mainB');
+  assert.equal(dbBAfter?.projectId, 'own-B');
+  assert.equal((await store.listMetaByProject('own-B')).length, 1);
+  assert.ok(await store.getSnapshot('snap-own-B'));
+  assert.equal(closedCalled, false, 'Active handle must not be closed by denied foreign delete');
+  assert.equal(restoredSql, null, 'Foreign snapshot must never execute on active DB');
+
+  // Legitimate same-project operations succeed
+  const renamedA = await mgr.renameDatabase(dbA.id, 'mainA_renamed');
+  assert.equal(renamedA.name, 'mainA_renamed');
+  const dupA = await mgr.duplicateDatabase(dbA.id, 'mainA_copy');
+  assert.equal(dupA.projectId, 'own-A');
+  const snapA = await mgr.createSnapshot('valid A snap');
+  await mgr.restoreSnapshot(snapA.id, { confirmed: true });
+  assert.equal(restoredSql, 'SELECT 1;');
+  await mgr.deleteDatabase(dupA.id, { confirmed: true });
+  assert.equal(await store.getMeta(dupA.id), null);
+
+  // Async project-switch race guard on renameDatabase
+  const origGetMeta = store.getMeta.bind(store);
+  store.getMeta = async (id) => {
+    const res = await origGetMeta(id);
+    await mgr.attachProject('own-B');
+    return res;
+  };
+  await assert.rejects(() => mgr.renameDatabase(dbA.id, 'race_write'), (e) => e.code === 'DB_POLICY_BLOCKED');
+  store.getMeta = origGetMeta;
+  assert.equal((await store.getMeta(dbA.id))?.name, 'mainA_renamed', 'Race-switched rename must not persist');
+});
