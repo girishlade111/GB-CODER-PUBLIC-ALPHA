@@ -719,6 +719,8 @@ function App() {
     shouldSave: () => !activeProjectId || pendingProjectSaveRef.current !== null,
   });
 
+  const handledForkIdRef = React.useRef<string | null>(null);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
 

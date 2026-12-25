@@ -86,6 +86,13 @@ export interface OfflinePrepItem {
   note: string;
 }
 
+export interface OfflineEditorManifest {
+  schemaVersion: 1;
+  buildId: string;
+  required: string[];
+  optional?: string[];
+}
+
 export interface OfflineReadinessOptions {
   signal?: AbortSignal;
   projectFiles?: readonly ProjectFile[];
@@ -100,9 +107,104 @@ export interface OfflineReadinessOptions {
   navigatorOnlineOverride?: boolean | null;
   /** Override for tests: pre-computed database readiness checks. */
   databaseReadinessOverride?: EngineOfflineReadiness[];
+  /** Override for tests: build-specific editor offline asset manifest. */
+  editorManifestOverride?: OfflineEditorManifest | null;
 }
 
 const APP_CHUNKS_CACHE_NAME = 'gbcoder-app-chunks-cache';
+const OFFLINE_EDITOR_MANIFEST_URL = '/app/offline-editor-manifest.json';
+const FALLBACK_REQUIRED_EDITOR_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+  { label: 'IDE route chunk (fullstackFeature)', pattern: /assets\/fullstackFeature-[^/?]+\.js/i },
+  { label: 'Monaco React wrapper (monaco-react)', pattern: /assets\/monaco-react-[^/?]+\.js/i },
+  { label: 'Monaco core bundle (editor.main)', pattern: /assets\/editor\.main-[^/?]+\.js/i },
+  { label: 'Monaco API bundle (editor.api)', pattern: /assets\/editor\.api-[^/?]+\.js/i },
+  { label: 'Monaco base worker (editor.worker)', pattern: /assets\/editor\.worker-[^/?]+\.js/i },
+];
+
+function isSafeAppAssetPath(raw: unknown): raw is string {
+  return (
+    typeof raw === 'string' &&
+    raw.startsWith('/app/assets/') &&
+    !raw.includes('..') &&
+    !raw.includes('\\') &&
+    !raw.includes('\0')
+  );
+}
+
+function toPathname(url: string): string {
+  try {
+    return new URL(url, 'http://localhost').pathname;
+  } catch {
+    return url.split('?')[0].split('#')[0];
+  }
+}
+
+export async function loadOfflineEditorManifest(
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<OfflineEditorManifest | null> {
+  if (typeof fetchFn !== 'function') return null;
+  try {
+    const res = await fetchFn(OFFLINE_EDITOR_MANIFEST_URL, { signal, cache: 'no-cache' });
+    if (!res.ok) return null;
+    const raw = (await res.json()) as Partial<OfflineEditorManifest>;
+    if (!raw || raw.schemaVersion !== 1 || typeof raw.buildId !== 'string' || !Array.isArray(raw.required)) {
+      return null;
+    }
+    const required = raw.required.filter(isSafeAppAssetPath);
+    if (required.length === 0) return null;
+    const optional = Array.isArray(raw.optional) ? raw.optional.filter(isSafeAppAssetPath) : [];
+    return { schemaVersion: 1, buildId: raw.buildId, required, optional };
+  } catch {
+    return null;
+  }
+}
+
+function checkEditorOfflineAssets(
+  allAppUrls: readonly string[],
+  manifest: OfflineEditorManifest | null,
+): {
+  ready: boolean;
+  anyCached: boolean;
+  cachedCount: number;
+  totalCount: number;
+  missing: string[];
+  mode: 'manifest' | 'fallback';
+  buildId?: string;
+} {
+  if (manifest && manifest.required.length > 0) {
+    const cachedPaths = new Set(allAppUrls.map(toPathname));
+    const missing = manifest.required.filter((reqPath) => !cachedPaths.has(reqPath));
+    const cachedCount = manifest.required.length - missing.length;
+    return {
+      ready: missing.length === 0,
+      anyCached: cachedCount > 0,
+      cachedCount,
+      totalCount: manifest.required.length,
+      missing,
+      mode: 'manifest',
+      buildId: manifest.buildId,
+    };
+  }
+
+  const missing: string[] = [];
+  let cachedCount = 0;
+  for (const spec of FALLBACK_REQUIRED_EDITOR_PATTERNS) {
+    if (hasMatchingUrl(allAppUrls, spec.pattern)) {
+      cachedCount += 1;
+    } else {
+      missing.push(spec.label);
+    }
+  }
+  return {
+    ready: missing.length === 0,
+    anyCached: cachedCount > 0,
+    cachedCount,
+    totalCount: FALLBACK_REQUIRED_EDITOR_PATTERNS.length,
+    missing,
+    mode: 'fallback',
+  };
+}
 const CDN_CACHE_NAMES = [
   'gbcoder-cdn-jsdelivr-cache',
   'gbcoder-unpkg-cache',
@@ -291,7 +393,7 @@ export async function runOfflineReadinessCheck(
         ? globalThis.caches
         : null;
 
-  const [sw, cacheUrls, dbEngines] = await Promise.all([
+  const [sw, cacheUrls, dbEngines, editorManifest] = await Promise.all([
     detectServiceWorkerState(options.serviceWorkerStateOverride),
     collectKnownCacheUrls(cacheStorage),
     options.databaseReadinessOverride
@@ -301,6 +403,11 @@ export async function runOfflineReadinessCheck(
           checkEngineOfflineReadiness('pglite', { cacheStorage }),
           checkEngineOfflineReadiness('duckdb-wasm', { cacheStorage }),
         ]),
+    options.editorManifestOverride !== undefined
+      ? Promise.resolve(options.editorManifestOverride)
+      : options.cacheStorage !== undefined
+        ? Promise.resolve(null)
+        : loadOfflineEditorManifest(fetch, signal),
   ]);
 
   const projectDependencies =
@@ -311,7 +418,8 @@ export async function runOfflineReadinessCheck(
   const allAppUrls = [...cacheUrls.shellUrls, ...cacheUrls.appChunkUrls];
   const hasAppShellIndex = hasMatchingUrl(cacheUrls.shellUrls, /index\.html/i);
   const hasMainAppBundle = hasMatchingUrl(cacheUrls.shellUrls, /assets\/index-[^/?]+\.js/i);
-  const hasMonacoChunk = hasMatchingUrl(allAppUrls, /(?:editor\.main|monaco-react|editor\.api)[^/?]*\.js/i);
+  const editorAssets = checkEditorOfflineAssets(allAppUrls, editorManifest);
+  const hasMonacoChunk = editorAssets.ready;
   const hasVueCompilerChunk = hasMatchingUrl(allAppUrls, /vue-compiler[^/?]*\.js/i);
   const hasTsCompilerChunk = hasMatchingUrl(allAppUrls, /typescript-compiler[^/?]*\.js/i);
   const hasEsbuildChunk = hasMatchingUrl(allAppUrls, /esbuild[^/?]*\.js/i);
@@ -365,11 +473,11 @@ export async function runOfflineReadinessCheck(
         : 'IndexedDB API unavailable; edits cannot be persisted locally.',
     },
     {
-      name: 'Lazy Monaco editor chunks',
+      name: 'Lazy Monaco editor & IDE chunks',
       state: !cacheUrls.available ? 'unknown' : hasMonacoChunk ? 'cached' : 'missing',
       detail: hasMonacoChunk
-        ? 'Monaco editor chunk detected in local cache.'
-        : 'Monaco lazy chunk not yet cached; initial online visit or explicit preparation required.',
+        ? `All ${editorAssets.totalCount} required editor/IDE assets verified cached${editorAssets.buildId ? ` (${editorAssets.buildId})` : ''}.`
+        : `${editorAssets.cachedCount}/${editorAssets.totalCount} required editor/IDE assets cached. Missing: ${editorAssets.missing.slice(0, 4).join(', ')}${editorAssets.missing.length > 4 ? ` (+${editorAssets.missing.length - 4} more)` : ''}.`,
       cacheName: APP_CHUNKS_CACHE_NAME,
     },
   ];
@@ -379,7 +487,11 @@ export async function runOfflineReadinessCheck(
     editMissing.push('Precached app shell (index.html / main JS)');
   }
   if (!indexedDbAvailable) editMissing.push('IndexedDB API');
-  if (cacheUrls.available && !hasMonacoChunk) editMissing.push('Lazy Monaco editor chunks');
+  if (cacheUrls.available && !hasMonacoChunk) {
+    editMissing.push(
+      `Editor/IDE offline chunks (${editorAssets.cachedCount}/${editorAssets.totalCount} cached; missing ${editorAssets.missing.slice(0, 3).join(', ')}${editorAssets.missing.length > 3 ? '...' : ''})`,
+    );
+  }
 
   const editStatus: OfflineReadinessStatus = !indexedDbAvailable
     ? 'not-ready'
@@ -715,15 +827,23 @@ export async function prepareSelectedOfflineAssets(
     prepareEngineFn?: typeof prepareEngineForOffline;
     warmEditorFn?: () => Promise<unknown>;
     warmBackupFn?: () => Promise<unknown>;
+    cacheStorage?: CacheStorage | null;
+    fetchFn?: typeof fetch;
+    editorManifestOverride?: OfflineEditorManifest | null;
   } = {},
 ): Promise<OfflinePrepResult> {
   const completedIds: string[] = [];
   const failed: Array<{ id: string; error: string }> = [];
   const notes: string[] = [];
   const prepEngine = options.prepareEngineFn ?? prepareEngineForOffline;
-  const warmEditor =
-    options.warmEditorFn ?? (() => import('monaco-editor/esm/vs/editor/editor.api.js'));
   const warmBackup = options.warmBackupFn ?? (() => import('jszip'));
+  const fetchFn = options.fetchFn ?? fetch;
+  const cacheStorage =
+    options.cacheStorage !== undefined
+      ? options.cacheStorage
+      : typeof globalThis !== 'undefined' && 'caches' in globalThis && globalThis.caches
+        ? globalThis.caches
+        : null;
 
   for (const id of selectedIds) {
     if (options.signal?.aborted) {
@@ -758,11 +878,104 @@ export async function prepareSelectedOfflineAssets(
         failed.push({ id, error: res.error || 'Unknown preparation error.' });
       }
     } else if (id === 'lazy-editor-chunks') {
-      options.onProgress?.('Warming approved Monaco editor module chunk...');
+      if (options.warmEditorFn) {
+        options.onProgress?.('Warming editor module chunk...');
+        try {
+          await options.warmEditorFn();
+          completedIds.push(id);
+          notes.push('Editor module warmed via injected callback.');
+        } catch (err) {
+          failed.push({ id, error: err instanceof Error ? err.message : String(err) });
+        }
+        continue;
+      }
+
+      options.onProgress?.('Inspecting required offline editor & IDE asset manifest...');
       try {
-        await warmEditor();
-        completedIds.push(id);
-        notes.push('Editor module loaded via dynamic import (cached if service worker is active).');
+        const sw = await detectServiceWorkerState();
+        if (!sw.active) {
+          failed.push({
+            id,
+            error: 'Active service worker is required to persist editor chunks for offline reloads. Reload once online and retry.',
+          });
+          continue;
+        }
+        const manifest =
+          options.editorManifestOverride !== undefined
+            ? options.editorManifestOverride
+            : await loadOfflineEditorManifest(fetchFn, options.signal);
+
+        if (manifest && manifest.required.length > 0) {
+          const appChunksCache = cacheStorage ? await cacheStorage.open(APP_CHUNKS_CACHE_NAME) : null;
+          let fetched = 0;
+          const fetchErrors: string[] = [];
+          for (const assetPath of manifest.required) {
+            if (options.signal?.aborted) {
+              return {
+                ok: false,
+                cancelled: true,
+                completedIds,
+                failed,
+                notes: [...notes, 'Editor offline preparation cancelled by user.'],
+              };
+            }
+            fetched += 1;
+            options.onProgress?.(`Caching editor/IDE asset ${fetched}/${manifest.required.length}...`);
+            try {
+              const res = await fetchFn(assetPath, { signal: options.signal });
+              if (!res.ok) {
+                fetchErrors.push(`${assetPath} (HTTP ${res.status})`);
+                continue;
+              }
+              if (appChunksCache) {
+                await appChunksCache.put(assetPath, res.clone());
+              }
+            } catch (err) {
+              if (options.signal?.aborted) {
+                return {
+                  ok: false,
+                  cancelled: true,
+                  completedIds,
+                  failed,
+                  notes: [...notes, 'Editor offline preparation cancelled by user.'],
+                };
+              }
+              fetchErrors.push(`${assetPath} (${err instanceof Error ? err.message : String(err)})`);
+            }
+          }
+          if (fetchErrors.length > 0) {
+            failed.push({
+              id,
+              error: `Failed to cache ${fetchErrors.length} required editor asset(s): ${fetchErrors.slice(0, 3).join(', ')}.`,
+            });
+            continue;
+          }
+        } else {
+          options.onProgress?.('Warming IDE route and Monaco editor modules...');
+          await Promise.all([
+            import('monaco-editor'),
+            import('@monaco-editor/react'),
+            import('../../features/fullstack/fullstackFeature'),
+          ]);
+        }
+
+        // Verify cached assets actually exist in CacheStorage before reporting success.
+        const postCache = await collectKnownCacheUrls(cacheStorage);
+        const postCheck = checkEditorOfflineAssets(
+          [...postCache.shellUrls, ...postCache.appChunkUrls],
+          manifest,
+        );
+        if (!postCache.available || !postCheck.ready) {
+          failed.push({
+            id,
+            error: `Editor offline verification incomplete (${postCheck.cachedCount}/${postCheck.totalCount} cached). Missing: ${postCheck.missing.slice(0, 4).join(', ')}.`,
+          });
+        } else {
+          completedIds.push(id);
+          notes.push(
+            `Editor/IDE offline pack verified (${postCheck.cachedCount}/${postCheck.totalCount} required assets cached${postCheck.buildId ? `, ${postCheck.buildId}` : ''}).`,
+          );
+        }
       } catch (err) {
         failed.push({ id, error: err instanceof Error ? err.message : String(err) });
       }
