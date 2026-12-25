@@ -195,3 +195,29 @@ Historical audit and QA-FIX-01/02/03 entries above are preserved verbatim as bas
 - Remaining open bugs: `GB-QA-008` (P2, pending QA-FIX-06), `GB-QA-013` (P3, pending QA-FIX-05), `GB-QA-014` (P3, remaining UI/lint/test/mock sub-scopes).
 - Ongoing follow-ups retained: restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`; stricter engine-level read-only SQL enforcement under `#63`.
 
+---
+
+## QA-FIX-05 Remediation Update (2026-12-25)
+
+Historical audit and QA-FIX-01/02/03/04 entries above are preserved verbatim as baseline. See [QA-FIX-05-REPORT.md](QA-FIX-05-REPORT.md) for full evidence.
+
+| Bug ID | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| `GB-QA-013` | CONFIRMED (P3 LOW) | **FIXED AND VERIFIED** | `scripts/qa-fix-05-verify.mjs` (`36/36` responsive matrix checks across `320x568`–`1920x1080` × light/dark, `0` overlaps, `0` outer overflow); `docs/qa/evidence/qa-fix-05-after-dashboard-390-dark.png`, `qa-fix-05-after-ide-390-dark.png` |
+
+### `GB-QA-014` Updated Sub-Scope Status
+
+| Sub-Scope | Status | Verification Evidence |
+| --- | --- | --- |
+| Bundle / code-splitting (`SnapshotManagerModal`, `FileTimelinePanel`) | **RESOLVED & VERIFIED (QA-FIX-04)** | Preserved intact (`scripts/qa-fix-04-verify.mjs` `EXIT 0`, manifest `ed-ff4b3c9c`) |
+| CSS duplication investigation & cleanup | **RESOLVED & VERIFIED (QA-FIX-04)** | Preserved intact (`3` CSS files total; duplicate `workbenchTheme.css` stays removed) |
+| UI accessibility (`CodeHistoryPage` dialogs, `StorageAndOfflineModal` tabs, `9/9` native `<select>` -> `VscSelect`) | **RESOLVED & VERIFIED (QA-FIX-05)** | `scripts/qa-fix-05-verify.mjs` (`EXIT 0`), `scripts/e2e-code-history.mjs` (`6/6`), `scripts/e2e-phase04-timeline.mjs` (`8/8` after `zIndex: 100010` portal fix), zero live `<select>` in `src/components/` |
+| ESLint warning debt (`129` warnings remaining, `-3` from `132`) | **OPEN** | Exact baseline reduced cleanly via removing `as any` in migrated controls |
+| Test reliability (`e2e-phase11a-storage-offline.mjs` historical flake + direct IDB write) | **OPEN** | Passed `9/9` in QA-FIX-05 run; still pending QA-FIX-06 hardening |
+| Mock IDB `getAll()` infrastructure | **OPEN** | Pending QA-FIX-06 |
+
+- Overall fully fixed & verified bug count: **`11`** (`GB-QA-001`, `002`, `003`, `004`, `005`, `007`, `009`, `010`, `011`, `012`, `013`). `GB-QA-014` remains **OPEN** for remaining lint/test/mock sub-scopes.
+- Partially fixed (unchanged): `GB-QA-006` (AI Operations History).
+- Remaining open bugs: `GB-QA-008` (P2, pending QA-FIX-06), `GB-QA-014` (P3, remaining sub-scopes).
+- Light-theme follow-up noted: pre-existing active bottom-panel tab `text-[#ffffff]` contrast and `Start WebContainer` button text color in light mode (`qa-fix-05-after-ide-390-light.png`).
+
