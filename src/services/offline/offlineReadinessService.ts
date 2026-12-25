@@ -351,7 +351,7 @@ export function getOfflinePrepCatalog(
       label: 'Editor lazy chunks (Monaco)',
       kind: 'app-chunks',
       approximateBytes: null,
-      description: 'Triggers approved same-origin dynamic import of Monaco editor modules so the active SW caches them.',
+      description: 'Downloads and verifies required Monaco editor, IDE route, and worker assets listed in the build manifest.',
       integrityVerified: false,
       alreadyPrepared: editCat?.status === 'ready',
       note: 'Size varies by browser transfer encoding. Requires an active service worker to persist offline.',
@@ -951,12 +951,11 @@ export async function prepareSelectedOfflineAssets(
             continue;
           }
         } else {
-          options.onProgress?.('Warming IDE route and Monaco editor modules...');
-          await Promise.all([
-            import('monaco-editor'),
-            import('@monaco-editor/react'),
-            import('../../features/fullstack/fullstackFeature'),
-          ]);
+          failed.push({
+            id,
+            error: 'Offline editor asset manifest (/app/offline-editor-manifest.json) is unavailable. Reload once online or run against a production build.',
+          });
+          continue;
         }
 
         // Verify cached assets actually exist in CacheStorage before reporting success.

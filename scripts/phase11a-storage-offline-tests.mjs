@@ -466,13 +466,38 @@ await test('C1: Does not infer readiness solely from navigator.onLine', async ()
   assert.equal(report.categories.find((c) => c.id === 'run').status, 'not-ready');
 });
 
-await test('C2: Reports edit READY when SW active, app shell cached, and Monaco chunk cached', async () => {
+await test('C2: Reports edit READY only when ALL required editor/IDE chunks & workers are cached', async () => {
   const cs = new MemoryCacheStorage();
   const pre = await cs.open('workbox-precache-v2');
   await pre.put('http://localhost/app/index.html', new MemoryResponse('ok'));
   await pre.put('http://localhost/app/assets/index-123.js', new MemoryResponse('ok'));
   const chunks = await cs.open('gbcoder-app-chunks-cache');
+  // Single editor.api.js or editor.main.js MUST remain PARTIAL (GB-QA-001 regression guard)
+  await chunks.put('http://localhost/app/assets/editor.api-111.js', new MemoryResponse('ok'));
+  const partialApiOnly = await mod.runOfflineReadinessCheck({
+    cacheStorage: cs,
+    serviceWorkerStateOverride: 'active',
+    indexedDbAvailableOverride: true,
+    navigatorOnlineOverride: false,
+    databaseReadinessOverride: [],
+  });
+  assert.equal(partialApiOnly.categories.find((c) => c.id === 'edit').status, 'partial');
+
+  // Missing worker keeps status PARTIAL
   await chunks.put('http://localhost/app/assets/editor.main-456.js', new MemoryResponse('ok'));
+  await chunks.put('http://localhost/app/assets/monaco-react-222.js', new MemoryResponse('ok'));
+  await chunks.put('http://localhost/app/assets/fullstackFeature-333.js', new MemoryResponse('ok'));
+  const missingWorker = await mod.runOfflineReadinessCheck({
+    cacheStorage: cs,
+    serviceWorkerStateOverride: 'active',
+    indexedDbAvailableOverride: true,
+    navigatorOnlineOverride: false,
+    databaseReadinessOverride: [],
+  });
+  assert.equal(missingWorker.categories.find((c) => c.id === 'edit').status, 'partial');
+
+  // Adding required worker promotes Edit to READY
+  await chunks.put('http://localhost/app/assets/editor.worker-444.js', new MemoryResponse('ok'));
   await chunks.put('http://localhost/app/assets/jszip-789.js', new MemoryResponse('ok'));
 
   const report = await mod.runOfflineReadinessCheck({
@@ -490,6 +515,21 @@ await test('C2: Reports edit READY when SW active, app shell cached, and Monaco 
   assert.equal(report.categories.find((c) => c.id === 'backup').status, 'ready');
   // Database stays partial honestly because ESM loader scripts may still need HTTP/SW cache
   assert.equal(report.categories.find((c) => c.id === 'database').status, 'partial');
+
+  // Stale build hash in manifest MUST downgrade back to PARTIAL
+  const staleCheck = await mod.runOfflineReadinessCheck({
+    cacheStorage: cs,
+    serviceWorkerStateOverride: 'active',
+    indexedDbAvailableOverride: true,
+    navigatorOnlineOverride: false,
+    databaseReadinessOverride: [],
+    editorManifestOverride: {
+      schemaVersion: 1,
+      buildId: 'ed-newhash',
+      required: ['/app/assets/editor.main-NEWHASH.js'],
+    },
+  });
+  assert.equal(staleCheck.categories.find((c) => c.id === 'edit').status, 'partial');
 });
 
 await test('C3: External dependency scanner redacts tokens and classifies dynamic imports', () => {

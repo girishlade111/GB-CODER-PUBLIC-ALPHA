@@ -16,7 +16,7 @@ interface PreviewSharePageProps {
  * element so untrusted characters (`<`, `>`, U+2028, U+2029) cannot terminate
  * the surrounding script block or corrupt string literals.
  */
-export const serializeForInlineScript = (value: string): string =>
+const serializeForInlineScript = (value: string): string =>
   JSON.stringify(String(value ?? ''))
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')
