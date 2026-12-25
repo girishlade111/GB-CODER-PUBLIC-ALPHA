@@ -1,7 +1,8 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Calendar, Code, Search, Filter, Eye, Edit3, Trash2, Download, X, History, Sparkles, AlertTriangle } from 'lucide-react';
 import { HistoryItem } from '../../types';
 import { downloadSingleFile } from '../../utils/downloadUtils';
+import { VscSelect } from '../ui/vscPrimitives';
 import {
   CODE_HISTORY_STORAGE_KEY,
   type CodeFile,
@@ -91,6 +92,61 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
       window.removeEventListener('storage', handleStorage);
     };
   }, []);
+
+  const previewModalRef = useRef<HTMLDivElement>(null);
+  const previewCloseRef = useRef<HTMLButtonElement>(null);
+  const historyModalRef = useRef<HTMLDivElement>(null);
+  const historyCloseRef = useRef<HTMLButtonElement>(null);
+  const lastFocusedBeforeModalRef = useRef<HTMLElement | null>(null);
+
+  const isAnyModalOpen = Boolean(selectedFile || selectedHistoryItem);
+
+  useEffect(() => {
+    if (!isAnyModalOpen) return;
+    if (!lastFocusedBeforeModalRef.current && document.activeElement instanceof HTMLElement) {
+      lastFocusedBeforeModalRef.current = document.activeElement;
+    }
+    const closeBtn = selectedFile ? previewCloseRef.current : historyCloseRef.current;
+    const modalEl = selectedFile ? previewModalRef.current : historyModalRef.current;
+    closeBtn?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSelectedFile(null);
+        setSelectedHistoryItem(null);
+        return;
+      }
+      if (event.key === 'Tab' && modalEl) {
+        const focusables = modalEl.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAnyModalOpen, selectedFile, selectedHistoryItem]);
+
+  useEffect(() => {
+    if (!isAnyModalOpen && lastFocusedBeforeModalRef.current) {
+      const target = lastFocusedBeforeModalRef.current;
+      lastFocusedBeforeModalRef.current = null;
+      target.focus();
+    }
+  }, [isAnyModalOpen]);
 
   // Filter and sort code files
   const filteredAndSortedFiles = useMemo(() => {
@@ -294,37 +350,43 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
 
             {/* Language Filter */}
             <div className="flex items-center gap-2">
-              <Filter className="w-5 h-5 text-content-on-dark-soft" />
-              <select
+              <Filter className="w-5 h-5 text-content-on-dark-soft shrink-0" aria-hidden="true" />
+              <VscSelect
                 value={languageFilter}
-                onChange={(e) => {
-                  setLanguageFilter(e.target.value as 'all' | 'html' | 'css' | 'javascript');
+                onChange={(val) => {
+                  setLanguageFilter(val as 'all' | 'html' | 'css' | 'javascript');
                   setCurrentPage(1);
                 }}
-                className="px-3 py-2 bg-product border border-stroke-dark-strong text-content-on-dark rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent"
-              >
-                <option value="all">All Languages</option>
-                <option value="html">HTML</option>
-                <option value="css">CSS</option>
-                <option value="javascript">JavaScript</option>
-              </select>
+                ariaLabel="Filter history by language"
+                testId="history-language-filter"
+                className="min-w-[140px]"
+                options={[
+                  { value: 'all', label: 'All Languages' },
+                  { value: 'html', label: 'HTML' },
+                  { value: 'css', label: 'CSS' },
+                  { value: 'javascript', label: 'JavaScript' },
+                ]}
+              />
             </div>
 
             {/* Sort (Only for Saved Files) */}
             {activeTab === 'saved' && (
               <div>
-                <select
+                <VscSelect
                   value={sortBy}
-                  onChange={(e) => {
-                    setSortBy(e.target.value as 'date' | 'title' | 'language');
+                  onChange={(val) => {
+                    setSortBy(val as 'date' | 'title' | 'language');
                     setCurrentPage(1);
                   }}
-                  className="px-3 py-2 bg-product border border-stroke-dark-strong text-content-on-dark rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent"
-                >
-                  <option value="date">Sort by Date</option>
-                  <option value="title">Sort by Title</option>
-                  <option value="language">Sort by Language</option>
-                </select>
+                  ariaLabel="Sort saved code files"
+                  testId="history-sort-select"
+                  className="min-w-[152px]"
+                  options={[
+                    { value: 'date', label: 'Sort by Date' },
+                    { value: 'title', label: 'Sort by Title' },
+                    { value: 'language', label: 'Sort by Language' },
+                  ]}
+                />
               </div>
             )}
           </div>
@@ -531,21 +593,38 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
 
         {/* File Preview Modal */}
         {selectedFile && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-product-soft rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+            onClick={() => setSelectedFile(null)}
+          >
+            <div
+              ref={previewModalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="code-history-preview-title"
+              aria-describedby="code-history-preview-desc"
+              data-testid="code-history-preview-modal"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-product-soft rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col"
+            >
               <div className="p-6 border-b border-stroke-dark">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold text-content-on-dark">{selectedFile.title}</h3>
-                    <p className="text-sm text-content-on-dark-soft">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 id="code-history-preview-title" className="text-lg font-semibold text-content-on-dark truncate">
+                      {selectedFile.title}
+                    </h3>
+                    <p id="code-history-preview-desc" className="text-sm text-content-on-dark-soft">
                       {selectedFile.language.toUpperCase()} • {formatDate(selectedFile.created_at)}
                     </p>
                   </div>
                   <button
+                    ref={previewCloseRef}
+                    type="button"
                     onClick={() => setSelectedFile(null)}
-                    className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft"
+                    aria-label="Close code preview dialog"
+                    className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-5 h-5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -556,21 +635,23 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                 </pre>
               </div>
 
-              <div className="p-6 border-t border-stroke-dark flex justify-end gap-3">
+              <div className="p-6 border-t border-stroke-dark flex flex-wrap justify-end gap-3">
                 {onLoadCode && isSupportedHistoryLanguage(selectedFile.language) && (
                   <button
+                    type="button"
                     onClick={() => {
                       onLoadCode(selectedFile);
                       setSelectedFile(null);
                     }}
-                    className="px-4 py-2 bg-accent hover:bg-accent-hover text-content-on-dark rounded-lg transition-colors"
+                    className="px-4 py-2 bg-accent hover:bg-accent-hover text-content-on-dark rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     Load into Editor
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => downloadFile(selectedFile)}
-                  className="px-4 py-2 bg-success hover:brightness-110 text-content-on-dark rounded-lg transition-colors"
+                  className="px-4 py-2 bg-success hover:brightness-110 text-content-on-dark rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   Download
                 </button>
@@ -581,23 +662,38 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
 
         {/* History Item Detail Modal */}
         {selectedHistoryItem && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-product-soft rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+            onClick={() => setSelectedHistoryItem(null)}
+          >
+            <div
+              ref={historyModalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="code-history-detail-title"
+              aria-describedby="code-history-detail-desc"
+              data-testid="code-history-detail-modal"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-product-soft rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col"
+            >
               <div className="p-6 border-b border-stroke-dark">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold text-content-on-dark capitalize">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 id="code-history-detail-title" className="text-lg font-semibold text-content-on-dark capitalize truncate">
                       {selectedHistoryItem.operation} Operation
                     </h3>
-                    <p className="text-sm text-content-on-dark-soft">
+                    <p id="code-history-detail-desc" className="text-sm text-content-on-dark-soft">
                       {selectedHistoryItem.language.toUpperCase()} • {formatDate(selectedHistoryItem.timestamp)}
                     </p>
                   </div>
                   <button
+                    ref={historyCloseRef}
+                    type="button"
                     onClick={() => setSelectedHistoryItem(null)}
-                    className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft"
+                    aria-label="Close history operation dialog"
+                    className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-5 h-5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -632,8 +728,9 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
 
               <div className="p-6 border-t border-stroke-dark flex justify-end">
                 <button
+                  type="button"
                   onClick={() => setSelectedHistoryItem(null)}
-                  className="px-4 py-2 bg-product-active hover:bg-product-hover text-content-on-dark rounded-lg transition-colors"
+                  className="px-4 py-2 bg-product-active hover:bg-product-hover text-content-on-dark rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   Close
                 </button>

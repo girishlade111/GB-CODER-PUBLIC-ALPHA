@@ -23,6 +23,7 @@ import {
   Zap
 } from 'lucide-react';
 import { CodeSnippet, SnippetType, SnippetScope } from '../types';
+import { VscSelect } from './ui/vscPrimitives';
 import {
   exportSnippetAsJSON,
   importSnippetFromJSON,
@@ -420,41 +421,47 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
         )}
 
         {/* Filters and View Toggle */}
-        <div className="flex gap-2 items-center">
-          <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide flex-1">
-            <select
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="flex flex-wrap gap-2 flex-1 min-w-0">
+            <VscSelect
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as SnippetType | 'all')}
-              className="bg-product-elevated border border-stroke-dark rounded px-2 py-1.5 text-xs text-content-on-dark focus:outline-none focus:border-accent"
-            >
-              <option value="all">All Types</option>
-              <option value="full">Full Page</option>
-              <option value="html">HTML</option>
-              <option value="css">CSS</option>
-              <option value="javascript">JavaScript</option>
-            </select>
+              onChange={(val) => setTypeFilter(val as SnippetType | 'all')}
+              ariaLabel="Filter snippets by type"
+              testId="snippet-type-filter"
+              className="min-w-[116px]"
+              options={[
+                { value: 'all', label: 'All Types' },
+                { value: 'full', label: 'Full Page' },
+                { value: 'html', label: 'HTML' },
+                { value: 'css', label: 'CSS' },
+                { value: 'javascript', label: 'JavaScript' },
+              ]}
+            />
 
-            <select
+            <VscSelect
               value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className="bg-product-elevated border border-stroke-dark rounded px-2 py-1.5 text-xs text-content-on-dark focus:outline-none focus:border-accent"
-            >
-              {categories.map(cat => (
-                <option key={cat} value={cat}>
-                  {cat === 'all' ? 'All Categories' : cat}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setSelectedCategory(val)}
+              ariaLabel="Filter snippets by category"
+              testId="snippet-category-filter"
+              className="min-w-[132px]"
+              options={categories.map((cat) => ({
+                value: cat,
+                label: cat === 'all' ? 'All Categories' : cat,
+              }))}
+            />
 
-            <select
+            <VscSelect
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="bg-product-elevated border border-stroke-dark rounded px-2 py-1.5 text-xs text-content-on-dark focus:outline-none focus:border-accent"
-            >
-              <option value="updated">Recent</option>
-              <option value="date">Newest</option>
-              <option value="name">Name</option>
-            </select>
+              onChange={(val) => setSortBy(val as SortOption)}
+              ariaLabel="Sort snippets"
+              testId="snippet-sort-select"
+              className="min-w-[104px]"
+              options={[
+                { value: 'updated', label: 'Recent' },
+                { value: 'date', label: 'Newest' },
+                { value: 'name', label: 'Name' },
+              ]}
+            />
           </div>
 
           {/* View Toggle */}

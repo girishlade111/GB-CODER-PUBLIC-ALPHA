@@ -6,6 +6,7 @@ interface LadeStackLogoProps {
   size?: number;
   showText?: boolean;
   subtitle?: string;
+  compactOnMobile?: boolean;
 }
 
 export const LadeStackLogo: React.FC<LadeStackLogoProps> = ({
@@ -13,9 +14,10 @@ export const LadeStackLogo: React.FC<LadeStackLogoProps> = ({
   size = 24,
   showText = true,
   subtitle = 'GB Coder',
+  compactOnMobile = false,
 }) => {
   return (
-    <div className={`flex items-center gap-2.5 select-none ${className}`}>
+    <div className={`flex items-center gap-2 sm:gap-2.5 select-none min-w-0 ${className}`}>
       {/* GB Coder App Logo Mark */}
       <img
         src={gbcoderLogo}
@@ -30,10 +32,12 @@ export const LadeStackLogo: React.FC<LadeStackLogoProps> = ({
       {/* Brand Wordmark & IDE Badge */}
       {showText && (
         <div className="flex items-center gap-2 min-w-0">
-          <span className="font-semibold text-sm tracking-tight text-content-primary flex items-center gap-1.5 font-sans truncate">
-            <span>LadeStack</span>
-            <span className="text-content-muted font-normal">/</span>
-            <span className="font-medium text-content-secondary">{subtitle}</span>
+          <span className="font-semibold text-sm tracking-tight text-content-primary flex items-center gap-1.5 font-sans min-w-0">
+            <span className={compactOnMobile ? 'hidden sm:inline' : ''}>LadeStack</span>
+            <span className={`text-content-muted font-normal ${compactOnMobile ? 'hidden sm:inline' : ''}`}>/</span>
+            <span className={`font-medium truncate ${compactOnMobile ? 'text-content-primary sm:text-content-secondary' : 'text-content-secondary'}`}>
+              {subtitle}
+            </span>
           </span>
           <span className="hidden sm:inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-accent-subtle text-accent border border-accent/30">
             IDE

@@ -7,6 +7,7 @@ import {
 } from '../../services/logging/outputLogService';
 import Tooltip from '../ui/Tooltip';
 import Codicon from '../ui/Codicon';
+import { VscSelect } from '../ui/vscPrimitives';
 
 interface OutputPanelProps {
   activeProjectId?: string | null;
@@ -106,31 +107,34 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({ activeProjectId }) => 
       aria-label="Output Console"
     >
       {/* VS Code Output Toolbar Header */}
-      <div className="flex h-[32px] shrink-0 items-center justify-between border-b border-[#2b2b2b] bg-[#181818] px-3 gap-2">
-        {/* VS Code Native Output Channel Dropdown */}
-        <div className="flex items-center gap-2">
-          <label htmlFor="output-channel-select" className="text-[11px] font-sans text-[#999999]">
+      <div className="flex min-h-[32px] flex-wrap shrink-0 items-center justify-between border-b border-[#2b2b2b] bg-[#181818] px-3 py-1 gap-2">
+        {/* VS Code Output Channel Dropdown */}
+        <div className="flex items-center gap-2 min-w-0">
+          <label htmlFor="output-channel-select" className="text-[11px] font-sans text-[#999999] shrink-0">
             Channel:
           </label>
-          <select
+          <VscSelect
             id="output-channel-select"
             value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value as any)}
-            className="h-[22px] rounded-[2px] border border-[#2b2b2b] bg-[#252526] px-2 text-[11px] font-sans text-[#cccccc] outline-none cursor-pointer hover:border-[#0078d4] focus:border-[#0078d4]"
-          >
-            <option value="all">All Channels</option>
-            <option value="server">Server (WebContainer Dev Server)</option>
-            <option value="system">System (IDE & Tasks)</option>
-            <option value="runtime">Runtime (Execution & Logs)</option>
-            <option value="build">Build (Vite / Transpiler)</option>
-            <option value="fs">File Sync (Virtual FS)</option>
-          </select>
+            onChange={(val) => setSelectedCategory(val as LogCategory | 'all')}
+            ariaLabel="Output channel"
+            testId="output-channel-select"
+            className="min-w-[160px] max-w-[240px]"
+            options={[
+              { value: 'all', label: 'All Channels' },
+              { value: 'server', label: 'Server (WebContainer Dev Server)' },
+              { value: 'system', label: 'System (IDE & Tasks)' },
+              { value: 'runtime', label: 'Runtime (Execution & Logs)' },
+              { value: 'build', label: 'Build (Vite / Transpiler)' },
+              { value: 'fs', label: 'File Sync (Virtual FS)' },
+            ]}
+          />
         </div>
 
         {/* Search, Lock, Copy & Clear Actions */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
           {/* Search Filter Input */}
-          <div className="relative flex items-center w-40">
+          <div className="relative flex items-center w-32 sm:w-40 min-w-0">
             <Codicon name="filter" className="text-[#6e7681] text-[12px] absolute left-2 pointer-events-none" />
             <input
               type="text"

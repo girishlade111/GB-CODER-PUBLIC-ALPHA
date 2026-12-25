@@ -41,9 +41,28 @@ export const WorkbenchBottomPanel: React.FC<WorkbenchBottomPanelProps> = ({
   onToggleSplitTerminal,
   onClearTerminal: _onClearTerminal,
 }) => {
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const isDraggingRef = useRef(false);
 
   if (!visible) return null;
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    if (availableViews.length === 0) return;
+    let nextIndex = -1;
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % availableViews.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + availableViews.length) % availableViews.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = availableViews.length - 1;
+    if (nextIndex === -1) return;
+    event.preventDefault();
+    const nextView = availableViews[nextIndex];
+    onSelectView(nextView);
+    const nextBtn = tabRefs.current[nextView];
+    if (nextBtn) {
+      nextBtn.focus();
+      nextBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  };
 
   const handlePointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -106,17 +125,31 @@ export const WorkbenchBottomPanel: React.FC<WorkbenchBottomPanelProps> = ({
       )}
 
       {/* VS Code Panel Tab Strip (35px height, underline active indicator) */}
-      <div className="flex h-[35px] shrink-0 items-stretch justify-between border-b border-[#2b2b2b] bg-[#181818] px-2">
-        <div className="flex items-stretch gap-1 overflow-x-auto">
-          {availableViews.map((vid) => {
+      <div className="flex h-[35px] shrink-0 items-stretch justify-between gap-2 border-b border-[#2b2b2b] bg-[#181818] px-2">
+        <div
+          role="tablist"
+          aria-label="Bottom panel views"
+          className="flex min-w-0 flex-1 items-stretch gap-0.5 sm:gap-1 overflow-x-auto"
+        >
+          {availableViews.map((vid, idx) => {
             const def = getViewDefinition(vid);
             const isSelected = vid === activeViewId;
             return (
               <button
                 key={vid}
+                ref={(el) => {
+                  tabRefs.current[vid] = el;
+                }}
                 type="button"
-                onClick={() => onSelectView(vid)}
-                className={`group flex items-center gap-1.5 px-3 border-b-2 text-[11px] tracking-normal transition-colors ${
+                role="tab"
+                aria-selected={isSelected}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={(e) => {
+                  onSelectView(vid);
+                  e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                }}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                className={`group flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 sm:px-3 border-b-2 text-[11px] tracking-normal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] ${
                   isSelected
                     ? 'border-[#0078d4] text-[#ffffff] font-medium'
                     : 'border-transparent text-[#999999] hover:text-[#cccccc]'
@@ -151,7 +184,7 @@ export const WorkbenchBottomPanel: React.FC<WorkbenchBottomPanelProps> = ({
         </div>
 
         {/* Panel Action Controls with official Codicons */}
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0 pl-1">
           {/* Specific Terminal Actions */}
           {activeViewId === 'terminal' && (
             <>

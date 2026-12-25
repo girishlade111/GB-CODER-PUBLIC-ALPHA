@@ -793,7 +793,23 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       }
     }
 
+    const hostEl = hostRef.current;
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && hostEl
+        ? new ResizeObserver(() => {
+            try {
+              fitAddon.fit();
+            } catch {
+              // ignore transient zero-size layout during transitions
+            }
+          })
+        : null;
+    if (resizeObserver && hostEl) {
+      resizeObserver.observe(hostEl);
+    }
+
     return () => {
+      resizeObserver?.disconnect();
       disposable.dispose();
       safeDisposeTerminal(term);
       termRef.current = null;
@@ -1007,7 +1023,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           [
             '',
             `${ANSI.bold}GB Coder Terminal${ANSI.reset} ${ANSI.gray}: Runtime Idle (Lazy Activation)${ANSI.reset}`,
-            `${ANSI.gray}No engine booted. Enter a command or click ${ANSI.brightCyan}Start WebContainer${ANSI.reset}${ANSI.gray} to authorize boot.${ANSI.reset}`,
+            `${ANSI.gray}Type a command or click ${ANSI.brightCyan}Start WebContainer${ANSI.reset}${ANSI.gray}.${ANSI.reset}`,
             '',
           ].join('\r\n'),
         );
@@ -1133,8 +1149,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   return (
     <div className="flex flex-col h-full min-h-0 bg-[#181818] text-[#cccccc]">
       {/* VS Code Terminal Instance Subheader Strip */}
-      <div className="flex h-7 items-center justify-between px-2 border-b border-[#2b2b2b] bg-[#181818] text-[#cccccc] flex-shrink-0 select-none text-xs">
-        <div className="flex items-center gap-1 overflow-x-auto min-w-0">
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-1 px-2 py-0.5 border-b border-[#2b2b2b] bg-[#181818] text-[#cccccc] flex-shrink-0 select-none text-xs">
+        <div className="flex flex-wrap items-center gap-1 min-w-0 flex-1">
           {mode === 'webcontainer' ? (
             sessions.map((s, idx) => (
               <button
@@ -1264,7 +1280,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           )}
           {runtimeBootError && (
             <span
-              className="ml-1 truncate max-w-[240px] text-[10px] text-[#f48771]"
+              className="ml-1 max-w-full break-words text-[10px] text-[#f48771]"
               title={runtimeBootError}
               data-testid="terminal-runtime-error"
             >
@@ -1330,7 +1346,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       {/* Trust Lock Banner when imported project has not consented to execution */}
       {!isExecutionAllowed && (
         <div
-          className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#252526] border-b border-[#3c3c3c] text-[11px] text-[#cca700]"
+          className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-[#252526] border-b border-[#3c3c3c] text-[11px] text-[#cca700] break-words"
           data-testid="terminal-trust-blocked-banner"
         >
           <span>

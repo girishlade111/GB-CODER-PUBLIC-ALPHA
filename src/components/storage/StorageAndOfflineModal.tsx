@@ -103,6 +103,22 @@ export const StorageAndOfflineModal: React.FC<StorageAndOfflineModalProps> = ({
   const storageAbortRef = useRef<AbortController | null>(null);
   const offlineAbortRef = useRef<AbortController | null>(null);
   const prepAbortRef = useRef<AbortController | null>(null);
+  const storageTabRef = useRef<HTMLButtonElement | null>(null);
+  const offlineTabRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tab: StorageOfflineTab) => {
+    const order: StorageOfflineTab[] = ['storage', 'offline'];
+    const currentIndex = order.indexOf(tab);
+    let nextTab: StorageOfflineTab | null = null;
+    if (event.key === 'ArrowRight') nextTab = order[(currentIndex + 1) % order.length];
+    else if (event.key === 'ArrowLeft') nextTab = order[(currentIndex - 1 + order.length) % order.length];
+    else if (event.key === 'Home') nextTab = order[0];
+    else if (event.key === 'End') nextTab = order[order.length - 1];
+    if (!nextTab) return;
+    event.preventDefault();
+    setActiveTab(nextTab);
+    (nextTab === 'storage' ? storageTabRef.current : offlineTabRef.current)?.focus();
+  };
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -336,12 +352,23 @@ export const StorageAndOfflineModal: React.FC<StorageAndOfflineModalProps> = ({
             <h2 className="text-sm font-semibold">Storage & Offline Readiness</h2>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex rounded border border-stroke-subtle bg-surface-canvas p-0.5 text-xs">
+            <div
+              role="tablist"
+              aria-label="Storage and offline sections"
+              className="flex rounded border border-stroke-subtle bg-surface-canvas p-0.5 text-xs"
+            >
               <button
+                ref={storageTabRef}
+                id="storage-offline-tab-storage"
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'storage'}
+                aria-controls="storage-offline-panel-storage"
+                tabIndex={activeTab === 'storage' ? 0 : -1}
                 data-testid="tab-storage-explorer"
                 onClick={() => setActiveTab('storage')}
-                className={`rounded px-2.5 py-1 font-medium ${
+                onKeyDown={(e) => handleTabKeyDown(e, 'storage')}
+                className={`rounded px-2.5 py-1 font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
                   activeTab === 'storage'
                     ? 'bg-accent text-accent-fg'
                     : 'text-content-secondary hover:text-content-primary'
@@ -350,10 +377,17 @@ export const StorageAndOfflineModal: React.FC<StorageAndOfflineModalProps> = ({
                 Storage Explorer
               </button>
               <button
+                ref={offlineTabRef}
+                id="storage-offline-tab-offline"
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'offline'}
+                aria-controls="storage-offline-panel-offline"
+                tabIndex={activeTab === 'offline' ? 0 : -1}
                 data-testid="tab-offline-readiness"
                 onClick={() => setActiveTab('offline')}
-                className={`rounded px-2.5 py-1 font-medium ${
+                onKeyDown={(e) => handleTabKeyDown(e, 'offline')}
+                className={`rounded px-2.5 py-1 font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
                   activeTab === 'offline'
                     ? 'bg-accent text-accent-fg'
                     : 'text-content-secondary hover:text-content-primary'
@@ -377,7 +411,14 @@ export const StorageAndOfflineModal: React.FC<StorageAndOfflineModalProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
           {activeTab === 'storage' && (
-            <div className="space-y-4" data-testid="storage-explorer-panel">
+            <div
+              id="storage-offline-panel-storage"
+              role="tabpanel"
+              aria-labelledby="storage-offline-tab-storage"
+              tabIndex={0}
+              className="space-y-4 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded"
+              data-testid="storage-explorer-panel"
+            >
               {/* Top actions */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-[11px] text-content-muted">
@@ -907,7 +948,14 @@ export const StorageAndOfflineModal: React.FC<StorageAndOfflineModalProps> = ({
           )}
 
           {activeTab === 'offline' && (
-            <div className="space-y-4" data-testid="offline-readiness-panel">
+            <div
+              id="storage-offline-panel-offline"
+              role="tabpanel"
+              aria-labelledby="storage-offline-tab-offline"
+              tabIndex={0}
+              className="space-y-4 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded"
+              data-testid="offline-readiness-panel"
+            >
               {/* Header status */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">

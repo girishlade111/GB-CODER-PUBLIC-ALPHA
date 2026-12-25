@@ -138,11 +138,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     >
       {/* Persistent Top Navigation Bar */}
       <header
-        className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-stroke-subtle bg-surface-base px-3 sm:px-4"
+        className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-1.5 sm:gap-2 border-b border-stroke-subtle bg-surface-base px-2 sm:px-4"
         data-testid="dashboard-topbar"
       >
         {/* Left: Sidebar toggles & Branding */}
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2 md:flex-initial">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((open) => !open)}
@@ -176,7 +176,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             className="flex min-w-0 items-center rounded-[4px] py-1 pr-1.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
             aria-label="GB Coder Dashboard Home"
           >
-            <LadeStackLogo size={24} subtitle="GB Coder" />
+            <LadeStackLogo size={24} subtitle="GB Coder" compactOnMobile />
           </button>
         </div>
 
@@ -215,7 +215,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         </form>
 
         {/* Right: Actions, Docs, Theme, Account */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <VscButton
             variant="primary"
             size="sm"

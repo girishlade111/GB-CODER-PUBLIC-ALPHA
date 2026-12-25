@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, Check, ChevronDown, Loader2, X } from 'lucide-react';
 
 export type VscButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -146,18 +147,67 @@ export const VscSelect: React.FC<VscSelectProps> = ({
   const [highlightedIndex, setHighlightedIndex] = useState(() =>
     Math.max(0, options.findIndex((o) => o.value === value)),
   );
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const listboxRef = useRef<HTMLUListElement>(null);
   const generatedId = useId();
   const listboxId = `${generatedId}-listbox`;
   const triggerId = id ?? `${generatedId}-trigger`;
 
   const selectedOption = options.find((opt) => opt.value === value) ?? options[0];
 
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const updatePosition = () => {
+      const btn = triggerRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const spaceBelow = vh - rect.bottom - 8;
+      const spaceAbove = rect.top - 8;
+      const openUpward = spaceBelow < 180 && spaceAbove > spaceBelow;
+      const maxH = Math.max(120, Math.min(240, openUpward ? spaceAbove : spaceBelow));
+      const desiredWidth = Math.min(Math.max(rect.width, 160), vw - 16);
+      const left = Math.max(8, Math.min(rect.left, vw - desiredWidth - 8));
+      setMenuStyle({
+        position: 'fixed',
+        left,
+        width: desiredWidth,
+        maxHeight: maxH,
+        top: openUpward ? undefined : rect.bottom + 4,
+        bottom: openUpward ? vh - rect.top + 4 : undefined,
+        zIndex: 1200,
+        visibility: 'visible',
+      });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const activeEl = listboxRef.current?.querySelector<HTMLElement>(
+      `[id="${listboxId}-opt-${highlightedIndex}"]`,
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen, highlightedIndex, listboxId]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!listboxRef.current || !listboxRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     };
@@ -271,6 +321,9 @@ export const VscSelect: React.FC<VscSelectProps> = ({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
+        aria-activedescendant={
+          isOpen && options[highlightedIndex] ? `${listboxId}-opt-${highlightedIndex}` : undefined
+        }
         data-testid={testId}
         onClick={() => {
           setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
@@ -279,7 +332,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
         onKeyDown={handleKeyDown}
         className="flex h-8 w-full items-center justify-between gap-2 rounded-[4px] border border-[var(--vscode-dropdown-border)] bg-[var(--vscode-dropdown-background)] px-2.5 text-xs text-[var(--vscode-dropdown-foreground)] transition-colors hover:border-stroke-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
       >
-        <span className="truncate text-left">{selectedOption?.label ?? value}</span>
+        <span className="truncate text-left">{selectedOption?.label ?? (value || 'No options')}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-content-muted transition-transform ${
             isOpen ? 'rotate-180' : ''
@@ -288,39 +341,51 @@ export const VscSelect: React.FC<VscSelectProps> = ({
         />
       </button>
 
-      {isOpen && (
-        <ul
-          id={listboxId}
-          role="listbox"
-          aria-label={ariaLabel}
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-[4px] border border-[var(--vscode-menu-border)] bg-[var(--vscode-menu-background)] py-1 shadow-[var(--vscode-shadow-dropdown)]"
-        >
-          {options.map((option, index) => {
-            const isSelected = option.value === value;
-            const isHighlighted = index === highlightedIndex;
-            return (
-              <li
-                key={option.value}
-                role="option"
-                aria-selected={isSelected}
-                aria-disabled={option.disabled || undefined}
-                onMouseEnter={() => setHighlightedIndex(index)}
-                onClick={() => commitIndex(index)}
-                className={`flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-xs transition-colors ${
-                  option.disabled
-                    ? 'cursor-not-allowed opacity-50 text-content-muted'
-                    : isHighlighted || isSelected
-                      ? 'bg-[var(--vscode-menu-selectionBackground)] text-[var(--vscode-menu-selectionForeground)]'
-                      : 'text-[var(--vscode-menu-foreground)] hover:bg-[var(--vscode-list-hoverBackground)]'
-                }`}
-              >
-                <span className="truncate">{option.label}</span>
-                {isSelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <ul
+            ref={listboxRef}
+            id={listboxId}
+            role="listbox"
+            aria-label={ariaLabel}
+            style={menuStyle}
+            className="overflow-y-auto rounded-[4px] border border-[var(--vscode-menu-border)] bg-[var(--vscode-menu-background)] py-1 shadow-[var(--vscode-shadow-dropdown)]"
+          >
+            {options.length === 0 ? (
+              <li role="option" aria-disabled="true" aria-selected="false" className="px-2.5 py-1.5 text-xs text-content-muted">
+                No options available
               </li>
-            );
-          })}
-        </ul>
-      )}
+            ) : (
+              options.map((option, index) => {
+                const isSelected = option.value === value;
+                const isHighlighted = index === highlightedIndex;
+                return (
+                  <li
+                    key={option.value}
+                    id={`${listboxId}-opt-${index}`}
+                    role="option"
+                    aria-selected={isSelected}
+                    aria-disabled={option.disabled || undefined}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onClick={() => commitIndex(index)}
+                    className={`flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-xs transition-colors ${
+                      option.disabled
+                        ? 'cursor-not-allowed opacity-50 text-content-muted'
+                        : isHighlighted || isSelected
+                          ? 'bg-[var(--vscode-menu-selectionBackground)] text-[var(--vscode-menu-selectionForeground)]'
+                          : 'text-[var(--vscode-menu-foreground)] hover:bg-[var(--vscode-list-hoverBackground)]'
+                    }`}
+                  >
+                    <span className="truncate">{option.label}</span>
+                    {isSelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                  </li>
+                );
+              })
+            )}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 };

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { sessionDataService } from '../services/sessionDataService';
 import { ConsoleSession } from '../types/console.types';
+import { VscSelect } from './ui/vscPrimitives';
 
 interface SessionManagerProps {
   isOpen: boolean;
@@ -302,15 +303,18 @@ const SessionManager: React.FC<SessionManagerProps> = ({
               />
             </div>
             
-            <select
+            <VscSelect
               value={filterType}
-              onChange={(e) => setFilterType(e.target.value as any)}
-              className="bg-gray-700 text-gray-200 rounded px-3 py-2 text-sm"
-            >
-              <option value="all">All Sessions</option>
-              <option value="manual">Manual</option>
-              <option value="auto">Auto-saved</option>
-            </select>
+              onChange={(val) => setFilterType(val as 'all' | 'manual' | 'auto')}
+              ariaLabel="Filter sessions by type"
+              testId="session-filter-select"
+              className="min-w-[136px]"
+              options={[
+                { value: 'all', label: 'All Sessions' },
+                { value: 'manual', label: 'Manual' },
+                { value: 'auto', label: 'Auto-saved' },
+              ]}
+            />
 
             <div className="flex gap-2">
               <button
@@ -512,16 +516,20 @@ const SessionManager: React.FC<SessionManagerProps> = ({
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm text-gray-400 mb-1">Format</label>
-                  <select
+                  <label htmlFor="session-export-format" className="block text-sm text-gray-400 mb-1">Format</label>
+                  <VscSelect
+                    id="session-export-format"
                     value={exportFormat}
-                    onChange={(e) => setExportFormat(e.target.value as any)}
-                    className="w-full bg-gray-700 text-gray-200 rounded px-3 py-2 text-sm"
-                  >
-                    <option value="json">JSON (Complete data)</option>
-                    <option value="csv">CSV (Tabular data)</option>
-                    <option value="txt">Plain Text (Readable)</option>
-                  </select>
+                    onChange={(val) => setExportFormat(val as 'json' | 'csv' | 'txt')}
+                    ariaLabel="Export format"
+                    testId="session-export-format-select"
+                    className="w-full"
+                    options={[
+                      { value: 'json', label: 'JSON (Complete data)' },
+                      { value: 'csv', label: 'CSV (Tabular data)' },
+                      { value: 'txt', label: 'Plain Text (Readable)' },
+                    ]}
+                  />
                 </div>
 
                 <div className="text-sm text-gray-400">

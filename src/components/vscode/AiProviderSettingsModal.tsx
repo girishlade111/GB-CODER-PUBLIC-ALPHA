@@ -14,6 +14,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { isMockProviderAllowed } from '../../services/ai/types';
 import { createPortal } from 'react-dom';
+import { VscSelect } from '../ui/vscPrimitives';
 import {
   X,
   Sliders,
@@ -1994,19 +1995,29 @@ export const AiProviderSettingsModal: React.FC<AiProviderSettingsModalProps> = (
                     {m.pricing && ` · USD/token: input ${m.pricing.prompt || 'unknown'}, output ${m.pricing.completion || 'unknown'}`}
                   </p> : null; })()}
                   {!models.some((m) => m.id === selectedModelId) && <p role="alert" className="text-amber-300">Selected model is unavailable. Select an available model.</p>}
-                  <select
-                    aria-label="Selected model"
+                  <VscSelect
+                    ariaLabel="Selected model"
+                    testId="ai-provider-model-select"
                     value={selectedModelId}
-                    onChange={(e) => setSelectedModelId(e.target.value)}
-                    className="w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--ring)]"
-                  >
-                    {!models.some((m) => m.id === selectedModelId) && <option value={selectedModelId}>{selectedModelId || 'Select a model'} — unavailable</option>}
-                    {models.filter((m) => m.id === selectedModelId || `${m.id} ${m.name}`.toLowerCase().includes(discoveredSearchQuery.toLowerCase())).slice(0, 150).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} — {m.id} ({m.contextWindow ? `${Math.round(m.contextWindow / 1000)}k context` : 'context unknown'})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setSelectedModelId(val)}
+                    className="w-full"
+                    options={[
+                      ...(!models.some((m) => m.id === selectedModelId)
+                        ? [{ value: selectedModelId, label: `${selectedModelId || 'Select a model'} (unavailable)` }]
+                        : []),
+                      ...models
+                        .filter(
+                          (m) =>
+                            m.id === selectedModelId ||
+                            `${m.id} ${m.name}`.toLowerCase().includes(discoveredSearchQuery.toLowerCase()),
+                        )
+                        .slice(0, 150)
+                        .map((m) => ({
+                          value: m.id,
+                          label: `${m.name}: ${m.id} (${m.contextWindow ? `${Math.round(m.contextWindow / 1000)}k context` : 'context unknown'})`,
+                        })),
+                    ]}
+                  />
                 </div>
               )}
 
