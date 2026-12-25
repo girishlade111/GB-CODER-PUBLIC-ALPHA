@@ -162,9 +162,11 @@ async function run() {
       await page.getByText('Showing 1 of 11 files').waitFor();
 
       // Language filter from page 2 -> resets to page 1 (1 CSS item)
-      await page.locator('select').first().selectOption('css');
+      await page.getByTestId('history-language-filter').click();
+      await page.getByRole('option', { name: 'CSS' }).click();
       await page.getByText('Showing 1 of 1 files').waitFor();
-      await page.locator('select').first().selectOption('all');
+      await page.getByTestId('history-language-filter').click();
+      await page.getByRole('option', { name: 'All Languages' }).click();
 
       // Delete sole item on page 2 -> clamps back to page 1 (Showing 10 of 10 files)
       await page.getByRole('button', { name: '2', exact: true }).click();

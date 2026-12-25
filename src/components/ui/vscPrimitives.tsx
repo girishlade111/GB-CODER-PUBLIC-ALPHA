@@ -178,7 +178,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
         maxHeight: maxH,
         top: openUpward ? undefined : rect.bottom + 4,
         bottom: openUpward ? vh - rect.top + 4 : undefined,
-        zIndex: 1200,
+        zIndex: 100010,
         visibility: 'visible',
       });
     };
