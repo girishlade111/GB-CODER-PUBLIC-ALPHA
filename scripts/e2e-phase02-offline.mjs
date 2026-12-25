@@ -155,8 +155,10 @@ async function run() {
       await page.keyboard.press('Control+A');
       await page.keyboard.type(marker);
       await page.keyboard.press('Control+S');
-      await page.waitForFunction(
-        async (expected) => {
+      const deadline = Date.now() + 10000;
+      let persistedContent = null;
+      while (Date.now() < deadline) {
+        persistedContent = await page.evaluate(async () => {
           return await new Promise((resolve) => {
             const req = indexedDB.open('gb-coder-projects-db', 1);
             req.onsuccess = () => {
@@ -164,15 +166,19 @@ async function run() {
               const getReq = tx.objectStore('projectFiles').get(['offline-e2e-proj', 'index.html']);
               getReq.onsuccess = () => {
                 req.result.close();
-                resolve(Boolean(getReq.result?.content?.includes(expected)));
+                resolve(getReq.result?.content ?? null);
               };
-              getReq.onerror = () => { req.result.close(); resolve(false); };
+              getReq.onerror = () => { req.result.close(); resolve(null); };
             };
-            req.onerror = () => resolve(false);
+            req.onerror = () => resolve(null);
           });
-        },
-        marker,
-        { timeout: 10000 },
+        });
+        if (typeof persistedContent === 'string' && persistedContent.includes(marker)) break;
+        await page.waitForTimeout(150);
+      }
+      assert.ok(
+        typeof persistedContent === 'string' && persistedContent.includes(marker),
+        `Expected saved index.html offline to include ${marker}, got: ${JSON.stringify(persistedContent)}`,
       );
 
       // Reload while still offline and verify exact persisted content inside Monaco editor

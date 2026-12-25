@@ -86,6 +86,17 @@ async function readSavedFileContent(page, projectId, filePath) {
   );
 }
 
+async function waitForSavedContent(page, projectId, filePath, predicate, timeoutMs = 10000, label = filePath) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await readSavedFileContent(page, projectId, filePath);
+    if (predicate(last)) return last;
+    await page.waitForTimeout(150);
+  }
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label} in IndexedDB; last=${JSON.stringify(last)}`);
+}
+
 const SITE_A_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -366,22 +377,7 @@ try {
   await page.waitForSelector('[data-testid="checkpoint-diff-view"]', { timeout: 10000 });
   await page.waitForSelector('[data-testid="btn-confirm-checkpoint-restore"]', { timeout: 10000 });
   await page.getByTestId('btn-confirm-checkpoint-restore').click();
-  await page.waitForFunction(
-    async (expected) => {
-      return await new Promise((resolve) => {
-        const req = indexedDB.open('gb-coder-projects-db', 1);
-        req.onsuccess = () => {
-          const tx = req.result.transaction('projectFiles', 'readonly');
-          const g = tx.objectStore('projectFiles').get(['p11a-a', 'style.css']);
-          g.onsuccess = () => { req.result.close(); resolve(g.result?.content === expected); };
-          g.onerror = () => { req.result.close(); resolve(false); };
-        };
-        req.onerror = () => resolve(false);
-      });
-    },
-    SITE_A_CSS,
-    { timeout: 10000 },
-  );
+  await waitForSavedContent(page, 'p11a-a', 'style.css', (c) => c === SITE_A_CSS, 10000, 'restored style.css');
   const cssAfterRestore = await readSavedFileContent(page, 'p11a-a', 'style.css');
   assert.equal(cssAfterRestore, SITE_A_CSS, `Expected exact original style.css after checkpoint restore, got: ${cssAfterRestore}`);
   assert.equal(await readSavedFileContent(page, 'p11a-a', 'notes.txt'), 'UNTOUCHED_11A');
@@ -406,10 +402,10 @@ try {
   const paletteInput2 = paletteModal2.getByPlaceholder(/Type a command|Search/i).first();
   await paletteInput2.waitFor({ state: 'visible', timeout: 5000 });
   await paletteInput2.fill('>Check Offline Readiness');
-  const offlineCmd = paletteModal2.getByText(/Check Offline Readiness/i).first();
+  const offlineCmd = paletteModal2.getByText('Offline: Check Offline Readiness', { exact: true }).first();
   await offlineCmd.waitFor({ state: 'visible', timeout: 5000 });
   await offlineCmd.click();
-  await page.getByTestId('offline-readiness-panel').waitFor({ timeout: 5000 });
+  await page.getByTestId('offline-readiness-panel').waitFor({ state: 'visible', timeout: 10000 });
   await page.getByTestId('offline-project-deps').waitFor({ timeout: 10000 });
   const depsText = await page.getByTestId('offline-project-deps').innerText();
   assert.ok(depsText.includes('cdn.example.com/theme.css'), 'External CSS dependency must be reported');
@@ -424,7 +420,9 @@ try {
   const paletteModal3 = page.getByTestId('command-palette-modal');
   await paletteModal3.waitFor({ state: 'visible', timeout: 5000 });
   await paletteModal3.getByPlaceholder(/Type a command|Search/i).first().fill('>Check Offline Readiness');
-  await paletteModal3.getByText(/Check Offline Readiness/i).first().click();
+  const offlineCmd3 = paletteModal3.getByText('Offline: Check Offline Readiness', { exact: true }).first();
+  await offlineCmd3.waitFor({ state: 'visible', timeout: 5000 });
+  await offlineCmd3.click();
   await page.getByTestId('prep-checkbox-lazy-editor-chunks').waitFor({ timeout: 15000 });
   await page.getByTestId('prep-checkbox-lazy-editor-chunks').check();
   await page.getByTestId('btn-prepare-offline').click();
@@ -448,21 +446,7 @@ try {
   await page.keyboard.press('Control+A');
   await page.keyboard.type('OFFLINE_UI_SAVED_11A');
   await page.keyboard.press('Control+S');
-  await page.waitForFunction(
-    async () => {
-      return await new Promise((resolve) => {
-        const req = indexedDB.open('gb-coder-projects-db', 1);
-        req.onsuccess = () => {
-          const tx = req.result.transaction('projectFiles', 'readonly');
-          const g = tx.objectStore('projectFiles').get(['p11a-a', 'notes.txt']);
-          g.onsuccess = () => { req.result.close(); resolve(g.result?.content === 'OFFLINE_UI_SAVED_11A'); };
-          g.onerror = () => { req.result.close(); resolve(false); };
-        };
-        req.onerror = () => resolve(false);
-      });
-    },
-    { timeout: 10000 },
-  );
+  await waitForSavedContent(page, 'p11a-a', 'notes.txt', (c) => c === 'OFFLINE_UI_SAVED_11A', 10000, 'offline saved notes.txt');
 
   // Reload offline and confirm real UI content persists
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
