@@ -463,6 +463,11 @@ async function runScenarioE(browser) {
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
 
+  const failedOfflineUrls = [];
+  page.on('requestfailed', (req) => {
+    if (failedOfflineUrls.length < 30) failedOfflineUrls.push(`${req.url()} (${req.failure()?.errorText || 'failed'})`);
+  });
+
   // 1. Fresh /app/ -> wait for controlling SW
   await page.goto(BASE_URL, { waitUntil: 'networkidle' });
   await page.waitForFunction(async () => {
@@ -487,14 +492,21 @@ async function runScenarioE(browser) {
   await page.getByTestId('prep-checkbox-lazy-editor-chunks').waitFor({ timeout: 15000 });
   await page.getByTestId('prep-checkbox-lazy-editor-chunks').check();
   await page.getByTestId('btn-prepare-offline').click();
-  await page.getByText(/Preparation completed|verified/i).first().waitFor({ timeout: 120000 });
+  await page.getByText(/Preparation completed/i).first().waitFor({ timeout: 120000 });
+  failedOfflineUrls.length = 0;
 
   // 3. Disconnect network & reload offline
   await context.setOffline(true);
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
   await page.getByText('QA04 Offline').first().waitFor({ timeout: 15000 });
   await page.getByText('QA04 Offline').first().click();
-  await page.locator('.monaco-editor .view-lines').first().waitFor({ timeout: 20000 });
+  try {
+    await page.locator('.monaco-editor .view-lines').first().waitFor({ timeout: 20000 });
+  } catch (err) {
+    console.error('Offline Monaco failed. Failed URLs:', failedOfflineUrls);
+    console.error('Offline pageErrors:', pageErrors);
+    throw err;
+  }
 
   // 4. Edit & save via real UI offline
   const marker = '<!-- QA_FIX_04_OFFLINE_SAVED -->';
