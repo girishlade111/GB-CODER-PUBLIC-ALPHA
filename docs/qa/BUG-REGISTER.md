@@ -137,3 +137,21 @@ Historical audit entries above are preserved verbatim as baseline. See [QA-FIX-0
 - Remaining open P1 bug: `GB-QA-001` (Phase 11A offline Monaco preparation).
 - Remaining open database finding: `GB-QA-010` (P3 LOW — `PRAGMA name(val)` read-only syntactic guard bypass). Local Database Studio (`F-P09-01`) remains `PARTIALLY WORKING`.
 
+---
+
+## QA-FIX-02 Remediation Update (2026-12-25)
+
+Historical audit and QA-FIX-01 entries above are preserved verbatim as baseline. See [QA-FIX-02-REPORT.md](QA-FIX-02-REPORT.md) for full evidence.
+
+| Bug ID | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| `GB-QA-001` | CONFIRMED (P1 HIGH) | **FIXED AND VERIFIED** | `scripts/qa-fix-02-verify.mjs` (`PASS E2E GB-QA-001`), `scripts/phase11a-storage-offline-tests.mjs` (`C2`, 15/15), `docs/qa/evidence/qa-fix-02-p11a-ready-verified.png`, `docs/qa/evidence/qa-fix-02-offline-ide-saved.png` |
+| `GB-QA-004` | CONFIRMED (P2 MEDIUM) | **FIXED AND VERIFIED** | `scripts/qa-fix-02-verify.mjs` (`PASS E2E GB-QA-004` on real `/preview/SEC12345` with strict CSP, `sandbox="allow-scripts"`, `\u003c/script\u003e` escaping, DOM `<script>` `textContent` execution) |
+| `GB-QA-005` | CONFIRMED (P2 MEDIUM) | **FIXED AND VERIFIED** | `scripts/qa-fix-02-verify.mjs` (`PASS E2E GB-QA-005` mocked `/api/preview?id=TEST1234` + invalid ID rejection; `href="/app/?fork=SEC12345"`) |
+| `GB-QA-006` | CONFIRMED (P2 MEDIUM) | **PARTIALLY FIXED** | `scripts/qa-fix-02-verify.mjs` (`PASS UNIT GB-QA-006`); honest unavailable notice shown because no legacy `HistoryItem[]` writer exists in `src/` |
+| `GB-QA-009` | CONFIRMED (P2 MEDIUM) | **FIXED AND VERIFIED** | `scripts/qa-fix-02-verify.mjs` (`PASS UNIT GB-QA-009`: secret blocking before `<form>` creation in `prepareExternalExport`, `openInCodePen`, `openInJsFiddle`) |
+
+- Remaining open P1 bugs: **0**.
+- Remaining open P2 bugs: `GB-QA-007` (Monaco cancellation reliability), `GB-QA-008` (COEP test infrastructure false-pass).
+- Remaining open P3 bugs: `GB-QA-010`, `GB-QA-011`, `GB-QA-012`, `GB-QA-013`, `GB-QA-014` (`e2e-phase11a-storage-offline.mjs` step 7 `time-machine-modal` flake reproduced during QA-FIX-02 regression run).
+
