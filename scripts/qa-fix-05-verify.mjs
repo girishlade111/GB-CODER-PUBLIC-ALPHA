@@ -222,11 +222,11 @@ async function runResponsiveMatrix(browser) {
         const newTerm = document.querySelector('[data-testid="terminal-new-btn"]');
         const maxBtn = document.querySelector('[data-testid="bottom-panel-maximize-btn"]');
         const closeBtn = document.querySelector('[data-testid="bottom-panel-close-btn"]');
-        const actionsLeft = Math.min(
-          newTerm?.getBoundingClientRect().left ?? Infinity,
-          maxBtn?.getBoundingClientRect().left ?? Infinity,
-          closeBtn?.getBoundingClientRect().left ?? Infinity,
-        );
+        const actionLefts = [newTerm, maxBtn, closeBtn]
+          .map((el) => el?.getBoundingClientRect())
+          .filter((r) => r && r.width > 0 && r.height > 0)
+          .map((r) => r.left);
+        const actionsLeft = actionLefts.length ? Math.min(...actionLefts) : Infinity;
         const tablist = document.querySelector('[data-testid="vscode-terminal-dock"] [role="tablist"]');
         const tablistRect = tablist?.getBoundingClientRect();
         const outRect = outTab?.getBoundingClientRect();
