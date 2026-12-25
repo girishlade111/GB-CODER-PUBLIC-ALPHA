@@ -122,3 +122,18 @@ All confirmed defects from the 2026-12-25 QA Audit. Zero product files were modi
   - `132` legacy ESLint warnings (`@typescript-eslint/no-explicit-any`).
   - `e2e-phase11a-storage-offline.mjs` flaky `time-machine-modal` timeout (Run 1 fail, Run 2 pass) and direct IDB write in offline step 8 instead of UI edit.
   - `phase1h-security-acceptance-tests.mjs` and template test mock IDB lacks `store.getAll()`.
+
+---
+
+## QA-FIX-01 Remediation Update (2026-12-25)
+
+Historical audit entries above are preserved verbatim as baseline. See [QA-FIX-01-REPORT.md](QA-FIX-01-REPORT.md) for full evidence.
+
+| Bug ID | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| `GB-QA-002` | CONFIRMED (P1 HIGH) | **FIXED AND VERIFIED** | `scripts/phase09-database-tests.mjs` (`H1`), `scripts/qa-fix-01-duckdb-browser-verify.mjs` (PASS 1–5 on real DuckDB-WASM) |
+| `GB-QA-003` | CONFIRMED (P1 HIGH) | **FIXED AND VERIFIED** | `scripts/phase09-database-tests.mjs` (`I1`), `scripts/qa-fix-01-duckdb-browser-verify.mjs` (PASS 6 on real IndexedDB), `scripts/mr11-database-tests.mjs` (`T06`) |
+
+- Remaining open P1 bug: `GB-QA-001` (Phase 11A offline Monaco preparation).
+- Remaining open database finding: `GB-QA-010` (P3 LOW — `PRAGMA name(val)` read-only syntactic guard bypass). Local Database Studio (`F-P09-01`) remains `PARTIALLY WORKING`.
+
