@@ -1,0 +1,124 @@
+# GB Coder — Bug Register
+
+All confirmed defects from the 2026-12-25 QA Audit. Zero product files were modified during this audit.
+
+| Bug ID | Title | Severity | Feature / Phase | Related Issue | Status |
+| --- | --- | :---: | --- | --- | --- |
+| `GB-QA-001` | `Prepare for Offline` for Monaco falsely reports `Cached` / `READY` while leaving `editor.main` and workers uncached | **P1 HIGH** | Phase 11A Offline Readiness | #59, #158 | CONFIRMED |
+| `GB-QA-002` | SQL injection via unescaped Parquet `options.filename` in `DatabaseManager.importFileData` | **P1 HIGH** | Phase 09 Database Studio | #160 | CONFIRMED |
+| `GB-QA-003` | Missing cross-project `projectId` ownership checks in `DatabaseManager` mutating methods | **P1 HIGH** | Phase 09 Database Studio | #160, #167 | CONFIRMED |
+| `GB-QA-004` | `PreviewSharePage` embeds unescaped `JSON.stringify(javascript)` inside inline `<script>` in `srcDoc` | **P2 MEDIUM** | Preview Sharing | — | CONFIRMED |
+| `GB-QA-005` | `PreviewSharePage` "Fork in GB Coder" link points to `/` instead of `/app/` | **P2 MEDIUM** | Preview Sharing | — | CONFIRMED |
+| `GB-QA-006` | `CodeHistoryPage` "AI Operations" tab hardcoded to `selectionHistory={[]}` in `App.tsx` | **P2 MEDIUM** | Phase 01 Code History | #142–#145 | CONFIRMED |
+| `GB-QA-007` | Intermittent unhandled `Canceled` `pageerror` after Close All Projects in multi-project IDE | **P2 MEDIUM** | Phase 07C Multi-Project | #167 | CONFIRMED (Flaky 1/2) |
+| `GB-QA-008` | `coep-resource-tests.mjs` reports false-pass 0/0 on `ERR_CONNECTION_REFUSED` & tests `/` for COEP | **P2 MEDIUM** | Test Infrastructure / COEP | — | CONFIRMED |
+| `GB-QA-009` | `openInCodePen` / `openInJsFiddle` omit `detectPotentialSecrets()` check | **P2 MEDIUM** | Phase 02 External Export | #134 | CONFIRMED |
+| `GB-QA-010` | Read-only SQL syntactic guard allows mutating SQLite `PRAGMA name(value)` form | **P3 LOW** | Phase 09/11A DB Guard | #160, #63 | CONFIRMED |
+| `GB-QA-011` | `assertNoPrototypePollution` stops recursing at `depth > 20`; `base64ToBytes` leaks `DOMException` | **P3 LOW** | Phase 02 Backup Crypto | #158 | CONFIRMED |
+| `GB-QA-012` | `previewAuditBridge` probe does not check `ev.source === window.parent` | **P3 LOW** | Phase 08 Auditor Bridge | #164 | CONFIRMED |
+| `GB-QA-013` | Mobile `390x844` clipping on Dashboard top bar and IDE bottom panel | **P3 LOW** | Responsive UI | — | CONFIRMED |
+| `GB-QA-014` | A11y gaps (`CodeHistoryPage` modals, `StorageAndOfflineModal` tabs, 9 native `<select>`), eager `VSCodeMode` imports, flaky `e2e-phase11a` selector timing | **P3 LOW** | UI/A11y/Perf/Tests | — | CONFIRMED |
+
+---
+
+## Detailed Defect Entries
+
+### GB-QA-001 — False-Positive Offline Readiness for Monaco Editor (`P1 HIGH`)
+- **Affected Feature / Phase:** Phase 11A — Offline Readiness Checker & Prepare for Offline (`#59`, `#158`)
+- **Environment:** Production build (`5924ac65`), Chromium `151.0.7922.34`, `preview-combined.mjs`
+- **Preconditions:** Fresh browser context; SW registered and controlling `/app/`; Monaco editor not yet opened online.
+- **Reproduction Steps:**
+  1. Navigate to `/app/`, reload once so SW controls the page.
+  2. Open Settings -> Offline Readiness.
+  3. Check only `Editor lazy chunks (Monaco)` (`prep-checkbox-lazy-editor-chunks`).
+  4. Click `Prepare Selected (1)` (`btn-prepare-offline`).
+  5. Observe `Cached` badge and `Preparation completed` notice.
+  6. Disconnect network (`setOffline(true)`) and navigate to `/app/projects/<id>/ide`.
+- **Expected Behavior:** Either all required chunks (`monaco-react`, `editor.main`, `editor.api`, `fullstackFeature`, Monaco workers) are cached and offline IDE opens Monaco cleanly, OR the checker honestly remains `PARTIAL` and discloses missing chunks.
+- **Actual Behavior:** Checker uses OR matching `/(?:editor\.main|monaco-react|editor\.api)[^/?]*\.js/i`, displays `Cached` after warming only `editor.api.js`, and opening `/app/projects/p11a-repro/ide` offline renders the 500 error boundary.
+- **Reproducibility:** 100% deterministic (reproduced live).
+- **Evidence:** `docs/qa/evidence/qa-p11a-false-ready-edit.png`, `docs/qa/evidence/qa-p11a-offline-ide-broken.png`, `scripts/qa-phase11a-monaco-bug-repro.mjs`.
+- **Suspected Files / Root Cause (Verified):** `src/services/offline/offlineReadinessService.ts:314` (OR regex) and `src/services/offline/offlineReadinessService.ts:725` (`import('monaco-editor/esm/vs/editor/editor.api.js')` instead of `import('monaco-editor')` + `@monaco-editor/react` + workers).
+- **Recommended Fix:** Warm `import('monaco-editor')` and `import('@monaco-editor/react')` (and document/warm required IDE shell/worker chunks); change line 314 from OR to AND checking every required chunk.
+- **Regression Test:** Real-browser Playwright test: fresh SW-controlled context -> Prepare Editor chunks -> go offline -> open `/app/projects/<id>/ide` -> assert `.monaco-editor` mounts, edits, and saves cleanly.
+
+### GB-QA-002 — DuckDB Parquet Filename SQL Injection (`P1 HIGH`)
+- **Affected Feature / Phase:** Phase 09 — Local Database Studio (`#160`)
+- **Suspected Files / Root Cause (Verified):** `src/services/database/databaseManager.ts:678` interpolates raw `fname` directly into ``CREATE OR REPLACE TABLE "${tname}" AS SELECT * FROM read_parquet('${fname}');`` with `{ allowDestructive: true }`. `src/services/database/adapters/duckdbAdapter.ts:247` only checks `..`, `\0`, and slashes — it does not escape or reject single quotes (`'`).
+- **Reproduction:** Pass `filename: "x'); DROP TABLE users; --.parquet"` to `DatabaseManager.importFileData({ kind: 'parquet', ... })` on an open DuckDB database.
+- **Impact:** Arbitrary SQL execution inside the active local DuckDB database via crafted filename, bypassing destructive-SQL confirmation because `allowDestructive: true` is set.
+- **Recommended Fix:** Strictly sanitize/validate `fname` to safe basename characters (or generate a fixed internal virtual filename like `__import_<timestamp>.parquet`) and escape SQL literals via `escapeSqlLiteral`; never pass `allowDestructive: true` unless `options.replace` is explicitly confirmed.
+- **Regression Test:** Unit + DuckDB test asserting malicious filenames containing `'`, `;`, or `--` are rejected or safely parameterized without dropping tables.
+
+### GB-QA-003 — Missing Cross-Project Ownership Checks in `DatabaseManager` (`P1 HIGH`)
+- **Affected Feature / Phase:** Phase 09 / Phase 07 — Project Isolation (`#160`, `#167`)
+- **Suspected Files / Root Cause (Verified):** `src/services/database/databaseManager.ts` checks `if (this.state.projectId && meta.projectId !== this.state.projectId)` in `openDatabase` (line 208) and `deleteSnapshot` (line 578), but omits it in:
+  - `renameDatabase` (lines 293–305)
+  - `duplicateDatabase` (lines 307–323)
+  - `deleteDatabase` (lines 325–347)
+  - `restoreSnapshot` (lines 546–573)
+- **Impact:** If called with a foreign `databaseId` or `snapshotId`, Project A session can rename, duplicate, delete, or overwrite with Project B's database artifacts.
+- **Recommended Fix:** Add a shared `assertProjectOwnership(ownerProjectId, label)` helper and invoke it in all 4 methods (and return `DB_POLICY_BLOCKED`).
+- **Regression Test:** Add cross-project rejection assertions for all 4 methods in `scripts/phase09-database-tests.mjs`.
+
+### GB-QA-004 — `PreviewSharePage` Unescaped `</script>` Inside Inline `<script>` (`P2 MEDIUM`)
+- **Affected Feature:** Shared Preview Page (`/preview/:id`)
+- **Suspected Files / Root Cause (Verified):** `src/components/PreviewSharePage.tsx:40, 82-83` injects `JSON.stringify(javascript)` directly inside `<script> ... const sanitizedJs = ${compiledJavaScriptString}; eval(sanitizedJs); </script>`. `JSON.stringify` does not escape `</script>` or `\u2028`/`\u2029`.
+- **Impact:** A shared preview containing `</script><script>...` breaks out of the inline script block inside `srcDoc`, bypassing the HTML sanitizer on lines 22–29. Parent origin remains isolated because `sandbox="allow-scripts"` omits `allow-same-origin`.
+- **Recommended Fix:** Escape `<` as `\u003c` (and `>` as `\u003e`, line separators as `\u2028`/`\u2029`), remove misleading `sanitizedJs` naming, and avoid regex-only HTML sanitization where feasible.
+
+### GB-QA-005 — `PreviewSharePage` Fork Link Targets Marketing Root `/` (`P2 MEDIUM`)
+- **Affected Feature:** Shared Preview Fork Flow
+- **Suspected Files / Root Cause (Verified):** `src/components/PreviewSharePage.tsx:95` builds `https://code.ladestack.in/?fork=${encodeURIComponent(shortId)}`, while `?fork=` is only read in `src/App.tsx:817` (mounted at `/app/`), and `vercel.json` has no rewrite for `/?fork=` to `/app/`.
+- **Recommended Fix:** Change line 95 to `https://code.ladestack.in/app/?fork=${encodeURIComponent(shortId)}`.
+
+### GB-QA-006 — `CodeHistoryPage` AI Operations Tab Hardcoded Empty (`P2 MEDIUM`)
+- **Affected Feature / Phase:** Phase 01 — Code History (`#142–#145`)
+- **Suspected Files / Root Cause (Verified):** `src/App.tsx:3815` renders `<CodeHistoryPage onLoadCode={handleLoadHistoryCode} selectionHistory={[]} />`.
+- **Impact:** The "AI Operations" tab is always empty regardless of user activity.
+- **Recommended Fix:** Either pass persisted AI selection history state from `App.tsx` or hide/clearly label the tab as unavailable until wired.
+
+### GB-QA-007 — Intermittent Unhandled `Canceled` `pageerror` After Close All Projects (`P2 MEDIUM`)
+- **Affected Feature / Phase:** Phase 07C — Multi-Project Workspace (`#167`)
+- **Evidence:** `scripts/e2e-phase07c-advanced.mjs` Run 1 exited `1` with `AssertionError: Unexpected page errors: Canceled` after passing all 5 checks; Run 2 passed (`5/5`, 0 pageerrors).
+- **Recommended Fix:** Audit Monaco model disposal and async cancellation hooks invoked during `Close All Projects` so disposed-editor promises catch Monaco's `Canceled` sentinel error cleanly.
+
+### GB-QA-008 — `coep-resource-tests.mjs` False-Pass & Outdated Route Assumptions (`P2 MEDIUM`)
+- **Affected Feature:** Automated Test Infrastructure
+- **Evidence:**
+  - Without server on `:4175`, threw `ERR_CONNECTION_REFUSED`, ran `0/0` tests, printed `"ALL 15 COEP RESOURCE COMPATIBILITY TESTS PASSED SUCCESSFULLY!"`, and exited `0`.
+  - With live `preview-combined.mjs --port=4175`, exited `1` (`10/15 PASS, 5/15 FAIL`): Tests 1, 3, 4, 13 checked `/` (marketing root, intentionally without COEP/COOP); Test 7 Unsplash failed/null CORP.
+- **Recommended Fix:** Fail non-zero on 0 executed tests or catch blocks; point Tests 1, 3, 4, 13 to `/app/` or `/ide`; use deterministic local/self-hosted or mocked CORP asset check for Test 7.
+
+### GB-QA-009 — External CodePen/JSFiddle Export Omits Secret Scan (`P2 MEDIUM`)
+- **Affected Feature / Phase:** Phase 02 — Share & Export (`#134`)
+- **Suspected Files / Root Cause (Verified):** `src/services/shareLinkService.ts:239-302` (`prepareExternalExport`, `openInCodePen`, `openInJsFiddle`) posts code directly to third-party endpoints without calling `detectPotentialSecrets()` (unlike `buildShareLink` / `buildShareLinkAsync`).
+- **Recommended Fix:** Run `detectPotentialSecrets()` inside `prepareExternalExport()` and block/warn before posting to external domains.
+
+### GB-QA-010 — Read-Only SQL Guard Allows `PRAGMA name(val)` Form (`P3 LOW`)
+- **Affected File:** `src/services/database/manifest.ts:232` only checks `stmt.includes('=')`, missing SQLite mutating syntax like `PRAGMA journal_mode(WAL)` or `PRAGMA user_version(42)`.
+- **Recommended Fix:** Block `PRAGMA` statements containing `(` or `=`, or allowlist read-only `PRAGMA` info names only.
+
+### GB-QA-011 — `backupCrypto.ts` Depth Limit & `atob` Error Wrapping (`P3 LOW`)
+- **Affected File:** `src/services/backup/backupCrypto.ts:51-54, 277`. `assertNoPrototypePollution` silently returns when `depth > 20`; `base64ToBytes` does not wrap `atob()` exceptions in `BackupDecryptionError`.
+- **Recommended Fix:** Use a `JSON.parse` reviver that rejects dangerous keys at any depth (or reject nesting > max depth) and wrap `atob` in `try/catch`.
+
+### GB-QA-012 — `previewAuditBridge.ts` Probe Missing `ev.source === window.parent` (`P3 LOW`)
+- **Affected File:** `src/services/audit/previewAuditBridge.ts:60`. Any nested iframe could send `audit-request` and receive contrast/duplicate-ID findings.
+- **Recommended Fix:** Guard `if (ev.source !== window.parent) return;` at line 61.
+
+### GB-QA-013 — Mobile `390x844` Viewport Clipping (`P3 LOW`)
+- **Evidence:**
+  - `docs/qa/evidence/qa-dashboard-390-dark.png`: Dashboard header clips `LadeStack / GB` behind `+ New`.
+  - `docs/qa/evidence/qa-ide-390-dark.png`: IDE bottom panel clips `OUTPUT` tab label (`OUTPU`) behind `+`, and clips `Start WebContainer` banner text on the right edge.
+- **Recommended Fix:** Shorten mobile brand label / hide secondary text below `sm:`, enable horizontal scroll/compact icons for mobile bottom panel tabs, and wrap terminal idle banner text.
+
+### GB-QA-014 — Accessibility, Eager Imports, ESLint Warnings, & Flaky Test Debt (`P3 LOW`)
+- **Details:**
+  - `CodeHistoryPage.tsx` preview modals lack `Escape` handling, `role="dialog"`, `aria-modal`, and close `aria-label`.
+  - `StorageAndOfflineModal.tsx` tabs lack `role="tablist"`, `role="tab"`, `aria-selected`.
+  - 9 legacy native `<select>` elements remain (`CodeHistoryPage.tsx:298,316`, `SessionManager.tsx:305,516`, `SnippetManager.tsx:425,437,449`, `AiProviderSettingsModal.tsx:1997`, `OutputPanel.tsx:115`).
+  - `VSCodeMode.tsx` eagerly imports `SnapshotManagerModal` (1,202 lines) and `FileTimelinePanel` (405 lines) into `fullstackFeature` (`807.10 kB`).
+  - `132` legacy ESLint warnings (`@typescript-eslint/no-explicit-any`).
+  - `e2e-phase11a-storage-offline.mjs` flaky `time-machine-modal` timeout (Run 1 fail, Run 2 pass) and direct IDB write in offline step 8 instead of UI edit.
+  - `phase1h-security-acceptance-tests.mjs` and template test mock IDB lacks `store.getAll()`.
