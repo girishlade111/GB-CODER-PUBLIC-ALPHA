@@ -30,12 +30,22 @@ import { ToolExecutor } from './tools/toolExecutor.ts';
 import { PermissionController } from './tools/permissionController.ts';
 import { ToolCallRecord } from './tools/types.ts';
 import { agentEngine } from './agent/agentEngine.ts';
+import {
+  completeAiOperation,
+  createAiOperationId,
+  recordAiOperation,
+} from './aiOperationHistoryStore.ts';
 
 class AssistAgentService {
   private state: CodeAssistState;
   private generationId = 0;
   private listeners = new Set<() => void>();
   private abortController: AbortController | null = null;
+  private activeGenerationOp: {
+    id: string;
+    projectId: string;
+    mode: CodeAssistMode;
+  } | null = null;
 
   constructor() {
     this.state = this.createInitialState('default');
@@ -121,6 +131,16 @@ class AssistAgentService {
     agentEngine.setProject(projectId);
 
     // Abort active generation from previous project
+    if (this.activeGenerationOp) {
+      const pendingOp = this.activeGenerationOp;
+      this.activeGenerationOp = null;
+      completeAiOperation({
+        id: pendingOp.id,
+        projectId: pendingOp.projectId,
+        status: 'cancelled',
+        summary: `${pendingOp.mode} request cancelled (project switched).`,
+      });
+    }
     if (this.abortController) {
       try {
         this.abortController.abort();
@@ -261,6 +281,16 @@ class AssistAgentService {
 
   public cancelGeneration(): void {
     this.generationId++;
+    if (this.activeGenerationOp) {
+      const pendingOp = this.activeGenerationOp;
+      this.activeGenerationOp = null;
+      completeAiOperation({
+        id: pendingOp.id,
+        projectId: pendingOp.projectId,
+        status: 'cancelled',
+        summary: `${pendingOp.mode} request cancelled by user.`,
+      });
+    }
     if (this.state.isGenerating && this.state.currentStreamContent.trim() && this.state.selectedMode !== 'Agent') {
       const partial: CodeAssistMessage = { id: `partial-${Date.now()}-${this.generationId}`, role: 'assistant',
         content: this.state.currentStreamContent, timestamp: Date.now(), providerId: this.state.selectedProvider,
@@ -315,9 +345,38 @@ class AssistAgentService {
     const generationId = ++this.generationId;
     const selectedProvider = this.state.selectedProvider;
     const selectedModel = this.state.selectedModel;
+    const selectedMode = this.state.selectedMode;
     const targetProjectId = this.state.currentProjectId;
     const sessionId = this.state.activeSessionId;
     const userMsgId = `msg-${Date.now()}`;
+    const opId = createAiOperationId('assist');
+    const opType = selectedMode === 'Ask' ? 'assist_ask' : 'assist_code';
+    const providerDisplayName = (() => {
+      try {
+        return providerRegistry.getProvider(selectedProvider).name;
+      } catch {
+        return selectedProvider;
+      }
+    })();
+    const activeKeyForRedaction = (() => {
+      try {
+        return keyManager.getApiKey(selectedProvider);
+      } catch {
+        return '';
+      }
+    })();
+    this.activeGenerationOp = { id: opId, projectId: targetProjectId, mode: selectedMode };
+    recordAiOperation({
+      id: opId,
+      projectId: targetProjectId,
+      operationType: opType,
+      status: 'started',
+      providerId: selectedProvider,
+      providerName: providerDisplayName,
+      modelId: selectedModel,
+      fileRef: activePath || undefined,
+      summary: `${selectedMode} request started${activePath ? ` (active: ${activePath})` : ''}.`,
+    });
 
     // 1. Calculate model-aware context budget
     const modelContextLimit = providerRegistry.getModelContextLimit(
@@ -551,6 +610,23 @@ class AssistAgentService {
       };
 
       // Guard against project context switch while waiting for stream response
+      if (this.activeGenerationOp?.id === opId) {
+        this.activeGenerationOp = null;
+      }
+      completeAiOperation({
+        id: opId,
+        projectId: targetProjectId,
+        status: 'completed',
+        fileRef: activePath || undefined,
+        summary: `${selectedMode} request completed${
+          allProposedEdits.length > 0
+            ? ` (${allProposedEdits.length} edit proposal${allProposedEdits.length === 1 ? '' : 's'})`
+            : processedToolCalls.length > 0
+              ? ` (${processedToolCalls.length} tool call${processedToolCalls.length === 1 ? '' : 's'})`
+              : ''
+        }.`,
+      });
+
       if (this.state.currentProjectId !== targetProjectId) {
         // Project was switched: isolate response by saving to target project's store without mutating active state
         const targetSessions = ConversationStore.loadSessions(targetProjectId);
@@ -607,12 +683,23 @@ class AssistAgentService {
         return;
       }
 
+      if (this.activeGenerationOp?.id === opId) {
+        this.activeGenerationOp = null;
+      }
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      completeAiOperation({
+        id: opId,
+        projectId: targetProjectId,
+        status: 'failed',
+        fileRef: activePath || undefined,
+        summary: `${selectedMode} request failed.`,
+        errorSummary: errorMsg,
+        extraSecrets: activeKeyForRedaction ? [activeKeyForRedaction] : undefined,
+      });
+
       if (this.state.currentProjectId !== targetProjectId) {
         return;
       }
-
-
-      const errorMsg = err instanceof Error ? err.message : String(err);
 
       const assistantErrorMsg: CodeAssistMessage = {
         id: `msg-${Date.now() + 1}`,
@@ -693,6 +780,19 @@ class AssistAgentService {
       createRollbackCheckpoint: true,
     });
 
+    recordAiOperation({
+      id: createAiOperationId('edit'),
+      projectId: originProjectId,
+      operationType: 'edit_apply',
+      status: res.success ? 'completed' : 'failed',
+      completedAt: Date.now(),
+      fileRef: edit.path,
+      summary: res.success
+        ? `Applied proposed ${edit.action} to ${edit.path}.`
+        : `Failed to apply proposed ${edit.action} to ${edit.path}.`,
+      errorSummary: res.success ? undefined : res.error,
+    });
+
     if (res.success) {
       // Guard against project context switch while waiting for async snapshot
       if (originProjectId && this.state.currentProjectId !== originProjectId) {
@@ -768,6 +868,15 @@ class AssistAgentService {
       };
 
       ConversationStore.saveSessions(this.state.currentProjectId, nextSessions);
+      recordAiOperation({
+        id: createAiOperationId('edit-rej'),
+        projectId: this.state.currentProjectId,
+        operationType: 'edit_reject',
+        status: 'cancelled',
+        completedAt: Date.now(),
+        fileRef: edit.path,
+        summary: `Rejected proposed ${edit.action} for ${edit.path}.`,
+      });
       this.notify();
     }
   }
@@ -806,6 +915,15 @@ class AssistAgentService {
     }
 
     // Set running state and notify UI
+    const toolOpId = createAiOperationId('tool');
+    recordAiOperation({
+      id: toolOpId,
+      projectId: originProjectId,
+      operationType: 'tool_execute',
+      status: 'started',
+      fileRef: context.activePath || undefined,
+      summary: `Executing approved tool: ${toolCall.toolName}.`,
+    });
     toolCall.status = 'running';
     toolCall.startedAt = Date.now();
     this.notify();
@@ -852,6 +970,15 @@ class AssistAgentService {
       };
 
       ConversationStore.saveSessions(this.state.currentProjectId, nextSessions);
+      completeAiOperation({
+        id: toolOpId,
+        projectId: originProjectId,
+        status: execResult.success ? 'completed' : 'failed',
+        summary: execResult.success
+          ? `Tool completed: ${toolCall.toolName}.`
+          : `Tool failed: ${toolCall.toolName}.`,
+        errorSummary: execResult.success ? undefined : execResult.error,
+      });
       this.notify();
 
       return {
@@ -862,6 +989,13 @@ class AssistAgentService {
       const msgError = err instanceof Error ? err.message : String(err);
       toolCall.status = 'failed';
       toolCall.error = msgError;
+      completeAiOperation({
+        id: toolOpId,
+        projectId: originProjectId,
+        status: 'failed',
+        summary: `Tool failed: ${toolCall.toolName}.`,
+        errorSummary: msgError,
+      });
       this.notify();
       return { success: false, error: msgError };
     }
@@ -896,6 +1030,14 @@ class AssistAgentService {
     };
 
     ConversationStore.saveSessions(this.state.currentProjectId, nextSessions);
+    recordAiOperation({
+      id: createAiOperationId('tool-deny'),
+      projectId: this.state.currentProjectId,
+      operationType: 'tool_deny',
+      status: 'cancelled',
+      completedAt: Date.now(),
+      summary: `Denied tool call: ${toolCall.toolName}.`,
+    });
     this.notify();
   }
 

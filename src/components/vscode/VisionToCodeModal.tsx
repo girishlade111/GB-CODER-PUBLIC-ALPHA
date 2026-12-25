@@ -22,6 +22,7 @@ export interface VisionToCodeModalProps {
   onOpenSettings: () => void;
   getExistingContent: (path: string) => string | undefined;
   onReviewDiff: (proposal: ProposedFileEdit) => void;
+  projectId?: string;
 }
 
 export const VisionToCodeModal: React.FC<VisionToCodeModalProps> = ({
@@ -30,6 +31,7 @@ export const VisionToCodeModal: React.FC<VisionToCodeModalProps> = ({
   onOpenSettings,
   getExistingContent,
   onReviewDiff,
+  projectId,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -99,6 +101,7 @@ export const VisionToCodeModal: React.FC<VisionToCodeModalProps> = ({
         userPrompt: instructions,
         consentToSendImage: consent,
         signal: controller.signal,
+        projectId,
       });
       if (!res.ok) {
         setError(res.error || 'Vision-to-Code generation failed.');

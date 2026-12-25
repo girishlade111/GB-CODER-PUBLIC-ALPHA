@@ -8,6 +8,11 @@
 
 import { keyManager } from './keyManager.ts';
 import type { AiProviderId, ProposedFileEdit } from './types.ts';
+import {
+  completeAiOperation,
+  createAiOperationId,
+  recordAiOperation,
+} from './aiOperationHistoryStore.ts';
 
 export const ALLOWED_VISION_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export type VisionMimeType = (typeof ALLOWED_VISION_MIME_TYPES)[number];
@@ -52,6 +57,7 @@ export interface VisionToCodeRequest {
   consentToSendImage: boolean;
   apiKey?: string;
   signal?: AbortSignal;
+  projectId?: string;
 }
 
 export interface VisionToCodeResponse {
@@ -183,6 +189,21 @@ export async function generateCodeFromScreenshot(
     };
   }
 
+  const opId = request.projectId ? createAiOperationId('vision') : null;
+  if (opId && request.projectId) {
+    recordAiOperation({
+      id: opId,
+      projectId: request.projectId,
+      operationType: 'vision_to_code',
+      status: 'started',
+      providerId: 'gemini',
+      providerName: 'Google Gemini (BYOK)',
+      modelId: request.model,
+      fileRef: targetPath,
+      summary: `Vision-to-Code (${request.framework}) started.`,
+    });
+  }
+
   try {
     const resp = await fetcher('/api/vision-to-code', {
       method: 'POST',
@@ -206,6 +227,17 @@ export async function generateCodeFromScreenshot(
     };
 
     if (!resp.ok) {
+      const safeErr = redactApiKey(data.error || `Vision-to-Code request failed (HTTP ${resp.status}).`, apiKey);
+      if (opId && request.projectId) {
+        completeAiOperation({
+          id: opId,
+          projectId: request.projectId,
+          status: 'failed',
+          summary: `Vision-to-Code (${request.framework}) failed (HTTP ${resp.status}).`,
+          errorSummary: safeErr,
+          extraSecrets: [apiKey],
+        });
+      }
       return {
         ok: false,
         code: '',
@@ -213,12 +245,22 @@ export async function generateCodeFromScreenshot(
         model: request.model,
         targetPath,
         statusCode: resp.status,
-        error: redactApiKey(data.error || `Vision-to-Code request failed (HTTP ${resp.status}).`, apiKey),
+        error: safeErr,
       };
     }
 
     const code = typeof data.code === 'string' ? data.code.trim() : '';
     if (!code) {
+      if (opId && request.projectId) {
+        completeAiOperation({
+          id: opId,
+          projectId: request.projectId,
+          status: 'failed',
+          summary: `Vision-to-Code (${request.framework}) returned empty output.`,
+          errorSummary: 'Empty response from vision provider.',
+          extraSecrets: [apiKey],
+        });
+      }
       return {
         ok: false,
         code: '',
@@ -230,6 +272,14 @@ export async function generateCodeFromScreenshot(
       };
     }
 
+    if (opId && request.projectId) {
+      completeAiOperation({
+        id: opId,
+        projectId: request.projectId,
+        status: 'completed',
+        summary: `Vision-to-Code (${request.framework}) generated proposal for ${targetPath}.`,
+      });
+    }
     return {
       ok: true,
       code,
@@ -240,6 +290,14 @@ export async function generateCodeFromScreenshot(
     };
   } catch (err) {
     if (request.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+      if (opId && request.projectId) {
+        completeAiOperation({
+          id: opId,
+          projectId: request.projectId,
+          status: 'cancelled',
+          summary: `Vision-to-Code (${request.framework}) cancelled.`,
+        });
+      }
       return {
         ok: false,
         code: '',
@@ -250,13 +308,24 @@ export async function generateCodeFromScreenshot(
       };
     }
     const msg = err instanceof Error ? err.message : String(err);
+    const safeErr = redactApiKey(`Vision-to-Code network error: ${msg}`, apiKey);
+    if (opId && request.projectId) {
+      completeAiOperation({
+        id: opId,
+        projectId: request.projectId,
+        status: 'failed',
+        summary: `Vision-to-Code (${request.framework}) failed.`,
+        errorSummary: safeErr,
+        extraSecrets: [apiKey],
+      });
+    }
     return {
       ok: false,
       code: '',
       framework: request.framework,
       model: request.model,
       targetPath,
-      error: redactApiKey(`Vision-to-Code network error: ${msg}`, apiKey),
+      error: safeErr,
     };
   }
 }

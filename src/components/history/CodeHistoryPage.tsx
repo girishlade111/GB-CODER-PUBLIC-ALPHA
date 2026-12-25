@@ -1,8 +1,18 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { Calendar, Code, Search, Filter, Eye, Edit3, Trash2, Download, X, History, Sparkles, AlertTriangle } from 'lucide-react';
+import { Calendar, Code, Search, Filter, Eye, Edit3, Trash2, Download, X, History, Sparkles, AlertTriangle, Clock, FileCode2, FolderGit2 } from 'lucide-react';
 import { HistoryItem } from '../../types';
 import { downloadSingleFile } from '../../utils/downloadUtils';
 import { VscSelect } from '../ui/vscPrimitives';
+import {
+  AI_OPS_HISTORY_STORAGE_KEY,
+  AI_OPERATION_TYPE_LABELS,
+  type AiOperationRecord,
+  type AiOperationStatus,
+  type AiOpsHistoryLoadResult,
+  clearAllAiOperations,
+  deleteAiOperationsForProject,
+  loadAiOperationHistory,
+} from '../../services/ai/aiOperationHistoryStore';
 import {
   CODE_HISTORY_STORAGE_KEY,
   type CodeFile,
@@ -23,6 +33,8 @@ export type { CodeFile };
 interface CodeHistoryPageProps {
   onLoadCode?: (codeFile: CodeFile) => void;
   selectionHistory?: HistoryItem[];
+  activeProjectId?: string | null;
+  projects?: Array<{ id: string; name: string }>;
 }
 
 function readCodeHistoryFromStorage(): HistoryLoadResult {
@@ -47,8 +59,18 @@ function readCodeHistoryFromStorage(): HistoryLoadResult {
   }
 }
 
-const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selectionHistory = [] }) => {
+const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
+  onLoadCode,
+  selectionHistory = [],
+  activeProjectId = null,
+  projects = [],
+}) => {
   const [historyState, setHistoryState] = useState<HistoryLoadResult>(() => readCodeHistoryFromStorage());
+  const [aiScope, setAiScope] = useState<string>(() => activeProjectId || 'all');
+  const [aiStatusFilter, setAiStatusFilter] = useState<'all' | AiOperationStatus>('all');
+  const [aiOpsState, setAiOpsState] = useState<AiOpsHistoryLoadResult>(() =>
+    loadAiOperationHistory(activeProjectId || null),
+  );
   const [actionError, setActionError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState<'all' | 'html' | 'css' | 'javascript'>('all');
@@ -56,8 +78,17 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedFile, setSelectedFile] = useState<CodeFile | null>(null);
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<HistoryItem | null>(null);
+  const [selectedAiOp, setSelectedAiOp] = useState<AiOperationRecord | null>(null);
   const [activeTab, setActiveTab] = useState<'saved' | 'ai'>('saved');
   const itemsPerPage = 10;
+
+  const projectNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of projects) {
+      map.set(p.id, p.name);
+    }
+    return map;
+  }, [projects]);
 
   const codeFiles = historyState.files;
 
@@ -66,22 +97,43 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
     [selectionHistory],
   );
 
+  // Sync AI scope when active project changes
+  useEffect(() => {
+    if (activeProjectId) {
+      setAiScope(activeProjectId);
+    } else {
+      setAiScope('all');
+    }
+  }, [activeProjectId]);
+
+  useEffect(() => {
+    setAiOpsState(loadAiOperationHistory(aiScope === 'all' ? null : aiScope));
+  }, [aiScope]);
+
   // Sync with external storage changes without ever writing on read.
   useEffect(() => {
-    const refresh = () => {
+    const refreshCodeHistory = () => {
       setHistoryState(readCodeHistoryFromStorage());
+    };
+    const refreshAiOps = () => {
+      setAiOpsState(loadAiOperationHistory(aiScope === 'all' ? null : aiScope));
     };
 
     const handleCustomChange = (e: Event) => {
       const detail = (e as CustomEvent<{ key?: string }>).detail;
       if (detail?.key === CODE_HISTORY_STORAGE_KEY) {
-        refresh();
+        refreshCodeHistory();
+      } else if (detail?.key === AI_OPS_HISTORY_STORAGE_KEY) {
+        refreshAiOps();
       }
     };
 
     const handleStorage = (e: StorageEvent) => {
       if (e.key === CODE_HISTORY_STORAGE_KEY || e.key === null) {
-        refresh();
+        refreshCodeHistory();
+      }
+      if (e.key === AI_OPS_HISTORY_STORAGE_KEY || e.key === null) {
+        refreshAiOps();
       }
     };
 
@@ -91,23 +143,33 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
       window.removeEventListener('local-storage-change', handleCustomChange);
       window.removeEventListener('storage', handleStorage);
     };
-  }, []);
+  }, [aiScope]);
 
   const previewModalRef = useRef<HTMLDivElement>(null);
   const previewCloseRef = useRef<HTMLButtonElement>(null);
   const historyModalRef = useRef<HTMLDivElement>(null);
   const historyCloseRef = useRef<HTMLButtonElement>(null);
+  const aiOpModalRef = useRef<HTMLDivElement>(null);
+  const aiOpCloseRef = useRef<HTMLButtonElement>(null);
   const lastFocusedBeforeModalRef = useRef<HTMLElement | null>(null);
 
-  const isAnyModalOpen = Boolean(selectedFile || selectedHistoryItem);
+  const isAnyModalOpen = Boolean(selectedFile || selectedHistoryItem || selectedAiOp);
 
   useEffect(() => {
     if (!isAnyModalOpen) return;
     if (!lastFocusedBeforeModalRef.current && document.activeElement instanceof HTMLElement) {
       lastFocusedBeforeModalRef.current = document.activeElement;
     }
-    const closeBtn = selectedFile ? previewCloseRef.current : historyCloseRef.current;
-    const modalEl = selectedFile ? previewModalRef.current : historyModalRef.current;
+    const closeBtn = selectedFile
+      ? previewCloseRef.current
+      : selectedAiOp
+        ? aiOpCloseRef.current
+        : historyCloseRef.current;
+    const modalEl = selectedFile
+      ? previewModalRef.current
+      : selectedAiOp
+        ? aiOpModalRef.current
+        : historyModalRef.current;
     closeBtn?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -115,6 +177,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
         event.preventDefault();
         setSelectedFile(null);
         setSelectedHistoryItem(null);
+        setSelectedAiOp(null);
         return;
       }
       if (event.key === 'Tab' && modalEl) {
@@ -138,7 +201,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isAnyModalOpen, selectedFile, selectedHistoryItem]);
+  }, [isAnyModalOpen, selectedFile, selectedHistoryItem, selectedAiOp]);
 
   useEffect(() => {
     if (!isAnyModalOpen && lastFocusedBeforeModalRef.current) {
@@ -176,7 +239,29 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
     return filtered;
   }, [codeFiles, searchQuery, languageFilter, sortBy]);
 
-  // Filter and sort AI history
+  // Filter and sort real AI operations metadata (GB-QA-006)
+  const filteredAndSortedAiOps = useMemo(() => {
+    const normalizedQuery = searchQuery.toLowerCase();
+    const filtered = aiOpsState.records.filter((op) => {
+      if (aiStatusFilter !== 'all' && op.status !== aiStatusFilter) return false;
+      if (!normalizedQuery) return true;
+      const label = AI_OPERATION_TYPE_LABELS[op.operationType].toLowerCase();
+      const projLabel = (projectNames.get(op.projectId) || op.projectId).toLowerCase();
+      return (
+        label.includes(normalizedQuery) ||
+        op.summary.toLowerCase().includes(normalizedQuery) ||
+        projLabel.includes(normalizedQuery) ||
+        (op.providerName || '').toLowerCase().includes(normalizedQuery) ||
+        (op.modelId || '').toLowerCase().includes(normalizedQuery) ||
+        (op.fileRef || '').toLowerCase().includes(normalizedQuery) ||
+        (op.errorSummary || '').toLowerCase().includes(normalizedQuery)
+      );
+    });
+    filtered.sort((a, b) => b.startedAt - a.startedAt);
+    return filtered;
+  }, [aiOpsState.records, aiStatusFilter, searchQuery, projectNames]);
+
+  // Filter and sort legacy AI selection history (kept only when explicitly passed via props)
   const filteredAndSortedHistory = useMemo(() => {
     const normalizedQuery = searchQuery.toLowerCase();
     const filtered = safeSelectionHistory.filter((item) => {
@@ -188,14 +273,20 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
       return matchesSearch && matchesLanguage;
     });
 
-    // Sort history (always by date for now as they don't have titles)
     filtered.sort((a, b) => getHistoryTimestamp(b.timestamp) - getHistoryTimestamp(a.timestamp));
 
     return filtered;
   }, [safeSelectionHistory, searchQuery, languageFilter]);
 
+  const usingLegacySelectionHistory = safeSelectionHistory.length > 0 && aiOpsState.records.length === 0;
+
   // Pagination (always clamped to valid bounds even immediately after deletions)
-  const currentItems = activeTab === 'saved' ? filteredAndSortedFiles : filteredAndSortedHistory;
+  const currentItems =
+    activeTab === 'saved'
+      ? filteredAndSortedFiles
+      : usingLegacySelectionHistory
+        ? filteredAndSortedHistory
+        : filteredAndSortedAiOps;
   const totalPages = Math.ceil(currentItems.length / itemsPerPage);
   const safePage = clampHistoryPage(currentPage, currentItems.length, itemsPerPage);
   const paginatedItems = currentItems.slice(
@@ -219,6 +310,83 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
       default: return 'bg-product-active text-content-on-dark-soft border-stroke-dark';
     }
   };
+
+  const getStatusBadgeClasses = (status: AiOperationStatus) => {
+    switch (status) {
+      case 'completed':
+        return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+      case 'failed':
+        return 'bg-red-500/15 text-red-300 border-red-500/30';
+      case 'cancelled':
+        return 'bg-amber/15 text-amber border-amber/30';
+      case 'started':
+        return 'bg-accent/15 text-accent border-accent/30';
+    }
+  };
+
+  const getStatusLabel = (status: AiOperationStatus) => {
+    switch (status) {
+      case 'completed':
+        return 'Completed';
+      case 'failed':
+        return 'Failed';
+      case 'cancelled':
+        return 'Cancelled';
+      case 'started':
+        return 'In Progress';
+    }
+  };
+
+  const formatDuration = (durationMs?: number) => {
+    if (durationMs === undefined || !Number.isFinite(durationMs)) return null;
+    if (durationMs < 1000) return `${Math.round(durationMs)} ms`;
+    return `${(durationMs / 1000).toFixed(2)} s`;
+  };
+
+  const getProjectLabel = (projectId: string) => projectNames.get(projectId) || projectId;
+
+  const aiScopeOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [
+      { value: 'all', label: 'All Projects' },
+    ];
+    const seen = new Set<string>(['all']);
+    if (activeProjectId && !seen.has(activeProjectId)) {
+      seen.add(activeProjectId);
+      opts.push({
+        value: activeProjectId,
+        label: `Current: ${projectNames.get(activeProjectId) || activeProjectId}`,
+      });
+    }
+    for (const p of projects) {
+      if (!seen.has(p.id)) {
+        seen.add(p.id);
+        opts.push({ value: p.id, label: p.name });
+      }
+    }
+    return opts;
+  }, [activeProjectId, projects, projectNames]);
+
+  const handleClearAiOperations = useCallback(() => {
+    const scopeLabel =
+      aiScope === 'all'
+        ? 'all projects'
+        : `project "${projectNames.get(aiScope) || aiScope}"`;
+    if (!window.confirm(`Clear recorded AI operation metadata for ${scopeLabel}? Saved files and project code will not be affected.`)) {
+      return;
+    }
+    const res =
+      aiScope === 'all'
+        ? clearAllAiOperations()
+        : deleteAiOperationsForProject(aiScope);
+    if (!res.ok) {
+      setActionError(res.error || 'Failed to clear AI operation history.');
+      return;
+    }
+    setAiOpsState(loadAiOperationHistory(aiScope === 'all' ? null : aiScope));
+    setSelectedAiOp(null);
+    setCurrentPage(1);
+    setActionError(null);
+  }, [aiScope, projectNames]);
 
   const handleDelete = useCallback((file: CodeFile) => {
     const warningSuffix =
@@ -267,7 +435,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
         </div>
 
         {/* Non-blocking recovery / action warnings */}
-        {historyState.storageWarning && (
+        {activeTab === 'saved' && historyState.storageWarning && (
           <div
             role="status"
             aria-live="polite"
@@ -275,6 +443,17 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber" />
             <span>{historyState.storageWarning}</span>
+          </div>
+        )}
+
+        {activeTab === 'ai' && aiOpsState.storageWarning && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-6 flex items-start gap-3 rounded-lg border border-amber/40 bg-amber/10 p-4 text-sm text-content-on-dark"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber" />
+            <span>{aiOpsState.storageWarning}</span>
           </div>
         )}
 
@@ -348,45 +527,89 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
               </div>
             </div>
 
-            {/* Language Filter */}
-            <div className="flex items-center gap-2">
-              <Filter className="w-5 h-5 text-content-on-dark-soft shrink-0" aria-hidden="true" />
-              <VscSelect
-                value={languageFilter}
-                onChange={(val) => {
-                  setLanguageFilter(val as 'all' | 'html' | 'css' | 'javascript');
-                  setCurrentPage(1);
-                }}
-                ariaLabel="Filter history by language"
-                testId="history-language-filter"
-                className="min-w-[140px]"
-                options={[
-                  { value: 'all', label: 'All Languages' },
-                  { value: 'html', label: 'HTML' },
-                  { value: 'css', label: 'CSS' },
-                  { value: 'javascript', label: 'JavaScript' },
-                ]}
-              />
-            </div>
+            {/* Language Filter (Saved Files) / Scope & Status Filters (AI Operations) */}
+            {activeTab === 'saved' ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <Filter className="w-5 h-5 text-content-on-dark-soft shrink-0" aria-hidden="true" />
+                  <VscSelect
+                    value={languageFilter}
+                    onChange={(val) => {
+                      setLanguageFilter(val as 'all' | 'html' | 'css' | 'javascript');
+                      setCurrentPage(1);
+                    }}
+                    ariaLabel="Filter history by language"
+                    testId="history-language-filter"
+                    className="min-w-[140px]"
+                    options={[
+                      { value: 'all', label: 'All Languages' },
+                      { value: 'html', label: 'HTML' },
+                      { value: 'css', label: 'CSS' },
+                      { value: 'javascript', label: 'JavaScript' },
+                    ]}
+                  />
+                </div>
 
-            {/* Sort (Only for Saved Files) */}
-            {activeTab === 'saved' && (
-              <div>
+                <div>
+                  <VscSelect
+                    value={sortBy}
+                    onChange={(val) => {
+                      setSortBy(val as 'date' | 'title' | 'language');
+                      setCurrentPage(1);
+                    }}
+                    ariaLabel="Sort saved code files"
+                    testId="history-sort-select"
+                    className="min-w-[152px]"
+                    options={[
+                      { value: 'date', label: 'Sort by Date' },
+                      { value: 'title', label: 'Sort by Title' },
+                      { value: 'language', label: 'Sort by Language' },
+                    ]}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <Filter className="w-5 h-5 text-content-on-dark-soft shrink-0" aria-hidden="true" />
                 <VscSelect
-                  value={sortBy}
+                  value={aiScope}
                   onChange={(val) => {
-                    setSortBy(val as 'date' | 'title' | 'language');
+                    setAiScope(val);
                     setCurrentPage(1);
                   }}
-                  ariaLabel="Sort saved code files"
-                  testId="history-sort-select"
-                  className="min-w-[152px]"
+                  ariaLabel="Filter AI operations by project"
+                  testId="ai-ops-scope-select"
+                  className="min-w-[168px]"
+                  options={aiScopeOptions}
+                />
+                <VscSelect
+                  value={aiStatusFilter}
+                  onChange={(val) => {
+                    setAiStatusFilter(val as 'all' | AiOperationStatus);
+                    setCurrentPage(1);
+                  }}
+                  ariaLabel="Filter AI operations by status"
+                  testId="ai-ops-status-filter"
+                  className="min-w-[140px]"
                   options={[
-                    { value: 'date', label: 'Sort by Date' },
-                    { value: 'title', label: 'Sort by Title' },
-                    { value: 'language', label: 'Sort by Language' },
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'completed', label: 'Completed' },
+                    { value: 'failed', label: 'Failed' },
+                    { value: 'cancelled', label: 'Cancelled' },
+                    { value: 'started', label: 'In Progress' },
                   ]}
                 />
+                {aiOpsState.records.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAiOperations}
+                    data-testid="btn-clear-ai-ops-history"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[4px] border border-red-500/40 bg-red-500/10 px-2.5 text-xs font-medium text-red-300 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Clear
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -410,18 +633,16 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
             <h3 className="text-lg font-medium text-content-on-dark mb-2">
               {activeTab === 'saved'
                 ? 'No code files found'
-                : safeSelectionHistory.length === 0
-                  ? 'AI selection history is unavailable'
-                  : 'No AI operations found'}
+                : aiOpsState.records.length === 0 && safeSelectionHistory.length === 0
+                  ? 'No AI operations recorded yet.'
+                  : 'No matching AI operations found'}
             </h3>
-            <p className="text-content-on-dark-soft">
-              {searchQuery || languageFilter !== 'all'
+            <p className="text-content-on-dark-soft max-w-2xl mx-auto">
+              {searchQuery || (activeTab === 'saved' ? languageFilter !== 'all' : aiStatusFilter !== 'all')
                 ? 'Try adjusting your search or filters'
                 : activeTab === 'saved'
                   ? 'Start coding to see your saved files here'
-                  : safeSelectionHistory.length === 0
-                    ? 'Legacy selection-based AI operation history is not connected in this version. For project-scoped AI chat history, open GB Assist inside the VS Code IDE.'
-                    : 'No matching AI operations found'
+                  : 'Run an operation in GB Assist (Ask, Code, or Agent mode), apply or reject an edit proposal, execute a tool, or use Vision-to-Code to record local metadata here. Prompts, responses, source code, and API keys are never stored.'
               }
             </p>
           </div>
@@ -503,8 +724,8 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                   </div>
                 </div>
               ))
-            ) : (
-              // AI History List
+            ) : usingLegacySelectionHistory ? (
+              // Legacy Selection History List (when explicitly supplied via props)
               (paginatedItems as HistoryItem[]).map((item) => (
                 <div
                   key={item.id}
@@ -546,6 +767,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                         onClick={() => setSelectedHistoryItem(item)}
                         className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft hover:text-content-on-dark transition-colors"
                         title="View details"
+                        aria-label="View operation details"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
@@ -553,6 +775,79 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                   </div>
                 </div>
               ))
+            ) : (
+              // Real AI Operations Metadata List (GB-QA-006)
+              (paginatedItems as AiOperationRecord[]).map((op) => {
+                const durationLabel = formatDuration(op.durationMs);
+                return (
+                  <div
+                    key={op.id}
+                    data-testid="ai-op-history-row"
+                    className="bg-product-soft rounded-lg shadow-sm border border-stroke-dark p-6 hover:shadow-md transition-shadow"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <span className="text-base font-medium text-content-on-dark">
+                            {AI_OPERATION_TYPE_LABELS[op.operationType]}
+                          </span>
+                          <span className={`px-2 py-0.5 text-xs font-medium rounded border ${getStatusBadgeClasses(op.status)}`}>
+                            {getStatusLabel(op.status)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded border border-stroke-dark bg-product text-content-on-dark-soft">
+                            <FolderGit2 className="w-3 h-3" aria-hidden="true" />
+                            {getProjectLabel(op.projectId)}
+                          </span>
+                        </div>
+
+                        <p className="text-sm text-content-on-dark mb-3">{op.summary}</p>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-content-on-dark-soft">
+                          <span className="flex items-center gap-1">
+                            <History className="w-3.5 h-3.5" aria-hidden="true" />
+                            {formatDate(op.startedAt)}
+                          </span>
+                          {durationLabel && (
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                              {durationLabel}
+                            </span>
+                          )}
+                          {(op.providerName || op.modelId) && (
+                            <span>
+                              {[op.providerName, op.modelId].filter(Boolean).join(' / ')}
+                            </span>
+                          )}
+                          {op.fileRef && (
+                            <span className="flex items-center gap-1 font-mono truncate max-w-[260px]">
+                              <FileCode2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              {op.fileRef}
+                            </span>
+                          )}
+                        </div>
+
+                        {op.errorSummary && (
+                          <p className="mt-2 text-xs text-red-300 line-clamp-2">
+                            Error: {op.errorSummary}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAiOp(op)}
+                          className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft hover:text-content-on-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          title="View operation metadata"
+                          aria-label="View operation metadata"
+                        >
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
         )}
@@ -730,6 +1025,103 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
                 <button
                   type="button"
                   onClick={() => setSelectedHistoryItem(null)}
+                  className="px-4 py-2 bg-product-active hover:bg-product-hover text-content-on-dark rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Real AI Operation Metadata Detail Modal */}
+        {selectedAiOp && (
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+            onClick={() => setSelectedAiOp(null)}
+          >
+            <div
+              ref={aiOpModalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="code-history-ai-op-title"
+              aria-describedby="code-history-ai-op-desc"
+              data-testid="code-history-ai-op-detail-modal"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-product-soft rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
+            >
+              <div className="p-6 border-b border-stroke-dark">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 id="code-history-ai-op-title" className="text-lg font-semibold text-content-on-dark truncate">
+                      {AI_OPERATION_TYPE_LABELS[selectedAiOp.operationType]}
+                    </h3>
+                    <p id="code-history-ai-op-desc" className="text-sm text-content-on-dark-soft">
+                      {getStatusLabel(selectedAiOp.status)} • {formatDate(selectedAiOp.startedAt)}
+                    </p>
+                  </div>
+                  <button
+                    ref={aiOpCloseRef}
+                    type="button"
+                    onClick={() => setSelectedAiOp(null)}
+                    aria-label="Close AI operation details dialog"
+                    className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+                  >
+                    <X className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-6 overflow-auto flex-1 space-y-4 text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="bg-product rounded-lg p-3 border border-stroke-dark">
+                    <div className="text-xs text-content-on-dark-soft mb-1">Project</div>
+                    <div className="text-content-on-dark break-all">{getProjectLabel(selectedAiOp.projectId)}</div>
+                  </div>
+                  <div className="bg-product rounded-lg p-3 border border-stroke-dark">
+                    <div className="text-xs text-content-on-dark-soft mb-1">Status</div>
+                    <div className="text-content-on-dark">{getStatusLabel(selectedAiOp.status)}</div>
+                  </div>
+                  <div className="bg-product rounded-lg p-3 border border-stroke-dark">
+                    <div className="text-xs text-content-on-dark-soft mb-1">Provider / Model</div>
+                    <div className="text-content-on-dark break-all">
+                      {[selectedAiOp.providerName || selectedAiOp.providerId, selectedAiOp.modelId].filter(Boolean).join(' / ') || 'Not recorded'}
+                    </div>
+                  </div>
+                  <div className="bg-product rounded-lg p-3 border border-stroke-dark">
+                    <div className="text-xs text-content-on-dark-soft mb-1">Duration</div>
+                    <div className="text-content-on-dark">{formatDuration(selectedAiOp.durationMs) || 'Not measured'}</div>
+                  </div>
+                </div>
+
+                {selectedAiOp.fileRef && (
+                  <div className="bg-product rounded-lg p-3 border border-stroke-dark">
+                    <div className="text-xs text-content-on-dark-soft mb-1">File Reference</div>
+                    <div className="font-mono text-content-on-dark break-all">{selectedAiOp.fileRef}</div>
+                  </div>
+                )}
+
+                <div className="bg-product rounded-lg p-3 border border-stroke-dark">
+                  <div className="text-xs text-content-on-dark-soft mb-1">Summary</div>
+                  <div className="text-content-on-dark whitespace-pre-wrap">{selectedAiOp.summary}</div>
+                </div>
+
+                {selectedAiOp.errorSummary && (
+                  <div className="bg-red-500/10 rounded-lg p-3 border border-red-500/30">
+                    <div className="text-xs text-red-300 mb-1">Error Summary (redacted)</div>
+                    <div className="text-red-200 whitespace-pre-wrap break-words">{selectedAiOp.errorSummary}</div>
+                  </div>
+                )}
+
+                <p className="text-xs text-content-on-dark-soft">
+                  For privacy, only operation metadata is stored locally. Raw prompts, AI responses, API keys, and source code contents are not recorded here.
+                </p>
+              </div>
+
+              <div className="p-6 border-t border-stroke-dark flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSelectedAiOp(null)}
                   className="px-4 py-2 bg-product-active hover:bg-product-hover text-content-on-dark rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   Close

@@ -25,6 +25,7 @@ import { ToolCallRecord } from '../tools/types';
 import { ProviderChatMessage } from '../providers/baseProvider';
 import { EditProposalService } from '../editProposalService';
 import { ContextBudget } from '../contextBudget';
+import { completeAiOperation, recordAiOperation } from '../aiOperationHistoryStore';
 import {
   AgentPlan,
   AgentTaskState,
@@ -188,6 +189,30 @@ export class AgentEngine {
     };
 
     this.currentTask = taskState;
+    const activeProviderInfo = (() => {
+      try {
+        const p = providerRegistry.getActiveProvider();
+        return {
+          id: p.id,
+          name: p.name,
+          model: providerRegistry.getActiveModel(p.id),
+        };
+      } catch {
+        return null;
+      }
+    })();
+    recordAiOperation({
+      id: taskId,
+      projectId: context.projectId,
+      operationType: 'agent_task',
+      status: 'started',
+      startedAt: taskState.startedAt,
+      providerId: activeProviderInfo?.id,
+      providerName: activeProviderInfo?.name,
+      modelId: activeProviderInfo?.model,
+      fileRef: context.activePath || undefined,
+      summary: 'Autonomous Agent task started.',
+    });
     this.notify();
     this.persistTask(taskState);
 
@@ -198,6 +223,14 @@ export class AgentEngine {
         this.currentTask.status = 'failed';
         this.currentTask.error = err instanceof Error ? err.message : String(err);
         this.currentTask.completedAt = Date.now();
+        completeAiOperation({
+          id: this.currentTask.taskId,
+          projectId: this.currentTask.projectId,
+          status: 'failed',
+          completedAt: this.currentTask.completedAt,
+          summary: `Autonomous Agent task failed (${this.currentTask.usage.stepCount} step(s)).`,
+          errorSummary: this.currentTask.error,
+        });
         this.notify();
         this.persistTask(this.currentTask);
       }
@@ -724,6 +757,16 @@ export class AgentEngine {
     if (task.status === 'completed' && !task.completedAt) {
       task.completedAt = Date.now();
     }
+    if (task.status === 'completed' || task.status === 'failed' || task.status === 'cancelled') {
+      completeAiOperation({
+        id: task.taskId,
+        projectId: task.projectId,
+        status: task.status,
+        completedAt: task.completedAt || task.cancelledAt || Date.now(),
+        summary: `Autonomous Agent task ${task.status} (${task.usage.stepCount} step(s), ${task.usage.toolCallCount} tool call(s)).`,
+        errorSummary: task.status === 'failed' ? task.error : undefined,
+      });
+    }
     this.notify();
     this.persistTask(task);
   }
@@ -838,6 +881,13 @@ export class AgentEngine {
     this.currentTask.status = 'cancelled';
     this.currentTask.cancelledAt = Date.now();
     this.currentTask.error = reason;
+    completeAiOperation({
+      id: this.currentTask.taskId,
+      projectId: this.currentTask.projectId,
+      status: 'cancelled',
+      completedAt: this.currentTask.cancelledAt,
+      summary: `Autonomous Agent task cancelled (${reason}).`,
+    });
 
     this.notify();
     this.persistTask(this.currentTask);

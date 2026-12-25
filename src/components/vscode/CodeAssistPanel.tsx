@@ -1215,6 +1215,7 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
       <VisionToCodeModal
         isOpen={isVisionModalOpen}
         onClose={() => setIsVisionModalOpen(false)}
+        projectId={projectId || (project as { id?: string })?.id}
         onOpenSettings={() => {
           setIsVisionModalOpen(false);
           setIsSettingsModalOpen(true);
