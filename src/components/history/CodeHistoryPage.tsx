@@ -346,14 +346,20 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({ onLoadCode, selection
               <Sparkles className="w-12 h-12 text-content-on-dark-soft mx-auto mb-4" />
             )}
             <h3 className="text-lg font-medium text-content-on-dark mb-2">
-              {activeTab === 'saved' ? 'No code files found' : 'No AI operations found'}
+              {activeTab === 'saved'
+                ? 'No code files found'
+                : safeSelectionHistory.length === 0
+                  ? 'AI selection history is unavailable'
+                  : 'No AI operations found'}
             </h3>
             <p className="text-content-on-dark-soft">
               {searchQuery || languageFilter !== 'all'
                 ? 'Try adjusting your search or filters'
                 : activeTab === 'saved'
                   ? 'Start coding to see your saved files here'
-                  : 'Use AI tools like Explain or Debug to see history here'
+                  : safeSelectionHistory.length === 0
+                    ? 'Legacy selection-based AI operation history is not connected in this version. For project-scoped AI chat history, open GB Assist inside the VS Code IDE.'
+                    : 'No matching AI operations found'
               }
             </p>
           </div>

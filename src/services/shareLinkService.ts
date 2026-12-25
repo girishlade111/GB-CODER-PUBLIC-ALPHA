@@ -236,6 +236,9 @@ interface ExternalTarget {
   title: string;
 }
 
+const assertNoSecretsForExternalExport = (target: ExternalTarget): string[] =>
+  detectPotentialSecrets(`${target.html}\n${target.css}\n${target.javascript}`);
+
 export const prepareExternalExport = (
   project: MultiFileProject,
   title = 'GB Coder Project',
@@ -254,6 +257,14 @@ export const prepareExternalExport = (
 
   if (!html.trim() && !css.trim() && !javascript.trim()) {
     return { ok: false, message: 'Nothing to export yet: write some code first.' };
+  }
+
+  const secrets = assertNoSecretsForExternalExport({ html, css, javascript, title });
+  if (secrets.length > 0) {
+    return {
+      ok: false,
+      message: `External export blocked: detected potential secret (${secrets.join(', ')}). Remove credentials before exporting.`,
+    };
   }
 
   return { ok: true, payload: { html, css, javascript, title } };
@@ -280,6 +291,12 @@ const postToNewTab = (action: string, fields: Record<string, string>): void => {
 };
 
 export const openInCodePen = (payload: ExternalTarget): void => {
+  const secrets = assertNoSecretsForExternalExport(payload);
+  if (secrets.length > 0) {
+    throw new Error(
+      `External export blocked: detected potential secret (${secrets.join(', ')}). Remove credentials before exporting.`,
+    );
+  }
   postToNewTab('https://codepen.io/pen/define', {
     data: JSON.stringify({
       title: payload.title,
@@ -292,6 +309,12 @@ export const openInCodePen = (payload: ExternalTarget): void => {
 };
 
 export const openInJsFiddle = (payload: ExternalTarget): void => {
+  const secrets = assertNoSecretsForExternalExport(payload);
+  if (secrets.length > 0) {
+    throw new Error(
+      `External export blocked: detected potential secret (${secrets.join(', ')}). Remove credentials before exporting.`,
+    );
+  }
   postToNewTab('https://jsfiddle.net/api/post/library/pure/', {
     title: payload.title,
     html: payload.html,

@@ -816,6 +816,8 @@ function App() {
 
     const forkId = new URLSearchParams(window.location.search).get('fork') || '';
     if (forkId) {
+      if (handledForkIdRef.current === forkId) return;
+      handledForkIdRef.current = forkId;
       if (forkId.length !== 8) {
         toast.error("This preview has expired or doesn't exist.");
         return;

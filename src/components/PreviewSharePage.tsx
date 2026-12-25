@@ -11,6 +11,18 @@ interface PreviewSharePageProps {
   error?: string | null;
 }
 
+/**
+ * Safely serializes a JavaScript string for embedding inside an HTML `<script>`
+ * element so untrusted characters (`<`, `>`, U+2028, U+2029) cannot terminate
+ * the surrounding script block or corrupt string literals.
+ */
+export const serializeForInlineScript = (value: string): string =>
+  JSON.stringify(String(value ?? ''))
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+
 const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
   html,
   css,
@@ -37,7 +49,7 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
   const srcDoc = useMemo(() => {
     const sanitizedHtml = sanitizeCode(html, 'html');
     const sanitizedCss = sanitizeCode(css, 'css');
-    const compiledJavaScriptString = JSON.stringify(javascript);
+    const serializedUserScript = serializeForInlineScript(javascript);
 
     return `
 <!DOCTYPE html>
@@ -79,8 +91,8 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
         const executeUserCode = async () => {
             try {
                 await waitForDocument();
-                const sanitizedJs = ${compiledJavaScriptString};
-                eval(sanitizedJs);
+                const userScript = ${serializedUserScript};
+                eval(userScript);
             } catch (error) {
                 console.error(error && error.message ? error.message : 'Execution error');
             }
@@ -92,7 +104,7 @@ const PreviewSharePage: React.FC<PreviewSharePageProps> = ({
 </html>`;
   }, [html, css, javascript]);
 
-  const editorUrl = `https://code.ladestack.in/?fork=${encodeURIComponent(shortId)}`;
+  const editorUrl = shortId ? `/app/?fork=${encodeURIComponent(shortId)}` : '/app/';
 
   useEffect(() => {
     const previousHtmlOverflow = document.documentElement.style.overflow;
