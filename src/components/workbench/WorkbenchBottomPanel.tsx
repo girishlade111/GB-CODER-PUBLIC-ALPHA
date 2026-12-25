@@ -149,7 +149,7 @@ export const WorkbenchBottomPanel: React.FC<WorkbenchBottomPanelProps> = ({
                   e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 }}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`group flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 sm:px-3 border-b-2 text-[11px] tracking-normal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] ${
+                className={`group flex shrink-0 whitespace-nowrap items-center gap-1 sm:gap-1.5 px-2 sm:px-3 border-b-2 text-[11px] tracking-normal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] ${
                   isSelected
                     ? 'border-[#0078d4] text-[#ffffff] font-medium'
                     : 'border-transparent text-[#999999] hover:text-[#cccccc]'
@@ -185,9 +185,9 @@ export const WorkbenchBottomPanel: React.FC<WorkbenchBottomPanelProps> = ({
 
         {/* Panel Action Controls with official Codicons */}
         <div className="flex items-center gap-0.5 shrink-0 pl-1">
-          {/* Specific Terminal Actions */}
+          {/* Specific Terminal Actions (duplicated in TerminalTab subheader below; hide duplicates on narrow phones so tabs fit unclipped) */}
           {activeViewId === 'terminal' && (
-            <>
+            <div className="hidden sm:flex items-center gap-0.5">
               {onNewTerminal && (
                 <Tooltip label="New Terminal (Ctrl+Shift+`)" side="top">
                   <button
@@ -215,7 +215,7 @@ export const WorkbenchBottomPanel: React.FC<WorkbenchBottomPanelProps> = ({
                   </button>
                 </Tooltip>
               )}
-            </>
+            </div>
           )}
 
           {/* Maximize / Restore Toggle */}

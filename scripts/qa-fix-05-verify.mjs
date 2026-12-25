@@ -316,14 +316,16 @@ async function runResponsiveMatrix(browser) {
   await page.getByRole('listbox', { name: 'Filter history by language' }).waitFor({ timeout: 5000 });
   await page.keyboard.press('ArrowDown'); // HTML
   await page.keyboard.press('Enter');
-  assert.ok((await historyLangBtn.innerText()).includes('HTML'), 'Language VscSelect did not switch to HTML');
+  await page.getByRole('listbox', { name: 'Filter history by language' }).waitFor({ state: 'detached', timeout: 5000 });
+  await historyLangBtn.getByText('HTML', { exact: true }).waitFor({ timeout: 5000 });
 
   const historySortBtn = page.getByTestId('history-sort-select');
   await historySortBtn.click();
   await page.getByRole('listbox', { name: 'Sort saved code files' }).waitFor({ timeout: 5000 });
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  assert.ok((await historySortBtn.innerText()).includes('Title'), 'Sort VscSelect did not switch to Title');
+  await page.getByRole('listbox', { name: 'Sort saved code files' }).waitFor({ state: 'detached', timeout: 5000 });
+  await historySortBtn.getByText('Sort by Title', { exact: true }).waitFor({ timeout: 5000 });
 
   // Verify focus enters preview dialog, traps Tab, closes on Escape, and restores focus
   const previewBtn = page.getByRole('button', { name: /Preview/i }).first();
