@@ -16,7 +16,6 @@ import { WorkbenchEditorArea } from './WorkbenchEditorArea';
 import { CustomizeLayoutModal } from './CustomizeLayoutModal';
 import { createDefaultWorkbenchLayout } from '../../services/workbench/workbenchLayoutStore';
 import type { RuntimeStatusSummary } from '../../services/runtime/ideRuntimeBridge';
-import './workbenchTheme.css';
 
 interface WorkbenchShellProps {
   projectName: string;

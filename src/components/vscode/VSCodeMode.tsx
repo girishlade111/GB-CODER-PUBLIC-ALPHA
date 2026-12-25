@@ -22,7 +22,6 @@ import CodeAssistPanel from './CodeAssistPanel';
 import { GBAssistIcon } from '../icons/GBAssistIcon';
 import DependenciesPanel from '../DependenciesPanel';
 import VoiceCommandPanel from '../VoiceCommandPanel';
-import SnapshotManagerModal from '../SnapshotManagerModal';
 import TerminalTab from '../Console/TerminalTab';
 import WorkspaceSearchPanel from './WorkspaceSearchPanel';
 import ProblemsPanel from './ProblemsPanel';
@@ -104,8 +103,18 @@ import { Snapshot } from '../../services/snapshotService';
 import { editorConflictService, type ExternalFileConflict } from '../../services/editor/editorConflictService';
 import { saveProjectFiles, readProjectFiles, snapshotOf } from '../../services/projects/projectDatabase';
 import type { FileRevisionSummary } from '../../services/checkpoints/checkpointTypes';
-import FileTimelinePanel from './FileTimelinePanel';
+import { LazyChunkBoundary, loadIdeFeatureChunk } from './LazyChunkBoundary';
 
+const loadSnapshotManagerModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../SnapshotManagerModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadFileTimelineModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('./FileTimelinePanel'), attempt, lastFailedUrl, onErrorUrl);
 const FileTimelineDiffModal = React.lazy(() => import('./FileTimelineDiffModal'));
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
@@ -490,6 +499,28 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<string | null>(null);
   const [isVoiceCommandsOpen, setIsVoiceCommandsOpen] = useState(false);
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
+  const [snapshotChunkAttempt, setSnapshotChunkAttempt] = useState(0);
+  const [timelineChunkAttempt, setTimelineChunkAttempt] = useState(0);
+  const snapshotFailedUrlRef = useRef<string | null>(null);
+  const timelineFailedUrlRef = useRef<string | null>(null);
+  const LazySnapshotManagerModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadSnapshotManagerModule(snapshotChunkAttempt, snapshotFailedUrlRef.current, (url) => {
+          snapshotFailedUrlRef.current = url;
+        }),
+      ),
+    [snapshotChunkAttempt],
+  );
+  const LazyFileTimelinePanel = useMemo(
+    () =>
+      React.lazy(() =>
+        loadFileTimelineModule(timelineChunkAttempt, timelineFailedUrlRef.current, (url) => {
+          timelineFailedUrlRef.current = url;
+        }),
+      ),
+    [timelineChunkAttempt],
+  );
   const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false);
 
   // Command Palette & Quick Open state
@@ -854,6 +885,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   useEffect(() => {
     setTimelineOverridePath(null);
   }, [activePath, effectiveProjectId]);
+
+  // Never allow a late modal/diff import from one project to appear over another.
+  useEffect(() => {
+    setIsSnapshotsOpen(false);
+    setTimelineDiffState(null);
+  }, [effectiveProjectId]);
 
   const handleRestoreSnapshot = useCallback(
     (snapshot: Snapshot) => {
@@ -3421,20 +3458,41 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                     <span>Timeline</span>
                   </button>
                   {isTimelineOpen && (
-                    <FileTimelinePanel
-                      projectId={effectiveProjectId}
-                      activePath={activePath}
-                      overridePath={timelineOverridePath}
-                      isActiveFileDirty={Boolean(activePath && dirtyPaths.has(activePath))}
-                      onSelectRevision={(targetPath, revision, allRevisions) => {
-                        setTimelineDiffState({
-                          filePath: targetPath,
-                          revision,
-                          allRevisions,
-                        });
-                      }}
-                      onOpenProjectTimeMachine={() => setIsSnapshotsOpen(true)}
-                    />
+                    <LazyChunkBoundary
+                      key={`timeline-boundary-${effectiveProjectId}-${timelineChunkAttempt}`}
+                      label="File Timeline"
+                      variant="panel"
+                      testId="timeline-chunk-error"
+                      onRetry={() => setTimelineChunkAttempt((n) => n + 1)}
+                      onClose={() => setIsTimelineOpen(false)}
+                    >
+                      <Suspense
+                        fallback={
+                          <div
+                            data-testid="file-timeline-loading"
+                            className="px-3 py-3 text-[11px] text-[#858585] bg-[#1f1f1f]"
+                          >
+                            Loading timeline...
+                          </div>
+                        }
+                      >
+                        <LazyFileTimelinePanel
+                          key={effectiveProjectId}
+                          projectId={effectiveProjectId}
+                          activePath={activePath}
+                          overridePath={timelineOverridePath}
+                          isActiveFileDirty={Boolean(activePath && dirtyPaths.has(activePath))}
+                          onSelectRevision={(targetPath, revision, allRevisions) => {
+                            setTimelineDiffState({
+                              filePath: targetPath,
+                              revision,
+                              allRevisions,
+                            });
+                          }}
+                          onOpenProjectTimeMachine={() => setIsSnapshotsOpen(true)}
+                        />
+                      </Suspense>
+                    </LazyChunkBoundary>
                   )}
                 </div>
               </div>
@@ -3996,6 +4054,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       handleIframeLoad,
       handleIframeError,
       openTerminal,
+      LazyFileTimelinePanel,
+      timelineChunkAttempt,
       handleStartDevServer,
       handleInstallDependencies,
       handleRestartDevServer,
@@ -4301,19 +4361,55 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onClose={() => setIsVoiceCommandsOpen(false)}
       />
 
-      <SnapshotManagerModal
-        isOpen={isSnapshotsOpen}
-        onClose={() => setIsSnapshotsOpen(false)}
-        onRestore={handleRestoreSnapshot}
-        onPreview={() => {
-          setIsSnapshotsOpen(true);
-        }}
-        projectId={effectiveProjectId}
-        projectType={project.projectType}
-        currentFiles={project.files}
-        dirtyPaths={dirtyPaths}
-        onApplyRestoredFiles={handleApplyRestoredFiles}
-      />
+      {isSnapshotsOpen && (
+        <LazyChunkBoundary
+          key={`snapshot-boundary-${effectiveProjectId}-${snapshotChunkAttempt}`}
+          label="Project Time Machine"
+          variant="modal"
+          testId="snapshot-chunk-error"
+          onRetry={() => setSnapshotChunkAttempt((n) => n + 1)}
+          onClose={() => setIsSnapshotsOpen(false)}
+        >
+          <Suspense
+            fallback={
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Loading Project Time Machine"
+                data-testid="time-machine-loading"
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-[1px] p-4"
+              >
+                <div className="flex items-center gap-3 rounded-md border border-[#3c3c3c] bg-[#252526] px-4 py-3 text-xs text-[#cccccc] shadow-2xl">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#0078d4] border-t-transparent" aria-hidden="true" />
+                  <span>Loading Project Time Machine...</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsSnapshotsOpen(false)}
+                    className="ml-2 rounded border border-[#3c3c3c] px-2 py-0.5 text-[11px] text-[#cccccc] hover:bg-[#37373d]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            }
+          >
+            <LazySnapshotManagerModal
+              key={effectiveProjectId}
+              isOpen={isSnapshotsOpen}
+              onClose={() => setIsSnapshotsOpen(false)}
+              onRestore={handleRestoreSnapshot}
+              onPreview={() => {
+                setIsSnapshotsOpen(true);
+              }}
+              projectId={effectiveProjectId}
+              projectType={project.projectType}
+              currentFiles={project.files}
+              dirtyPaths={dirtyPaths}
+              onApplyRestoredFiles={handleApplyRestoredFiles}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
 
       {timelineDiffState && (
         <Suspense fallback={null}>
