@@ -298,7 +298,7 @@ function offlineEditorManifestPlugin(): Plugin {
       const seen = new Set<string>();
       for (const [fileName, item] of Object.entries(bundle)) {
         if (item.type !== 'chunk') continue;
-        if (/^assets\/(?:fullstackFeature|monaco-react|editor\.main|editor\.api|NewProjectModal)-[^/]+\.js$/i.test(fileName)) {
+        if (/^assets\/(?:fullstackFeature|monaco-react|editor\.main|editor\.api|NewProjectModal|ProjectTabBar|html|htmlMode|css|cssMode|jsonMode|javascript|typescript|tsMode)-[^/]+\.js$/i.test(fileName)) {
           visitChunk(fileName, seen);
         }
       }
@@ -424,6 +424,9 @@ export default defineConfig({
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'gbcoder-app-chunks-cache',
+              matchOptions: {
+                ignoreSearch: true,
+              },
               expiration: {
                 maxEntries: 150,
                 maxAgeSeconds: 60 * 60 * 24 * 14,
