@@ -1,0 +1,140 @@
+{
+  "timestamp": "2026-12-25T11:36:11.163Z",
+  "baseUrl": "http://127.0.0.1:4275",
+  "headers": {
+    "/": {
+      "status": 200,
+      "coop": null,
+      "coep": null,
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: blob: data:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
+      "xcto": "nosniff",
+      "refPolicy": "strict-origin-when-cross-origin"
+    },
+    "/app/": {
+      "status": 200,
+      "coop": "same-origin",
+      "coep": "require-corp",
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://va.vercel-scripts.com https://cdn.jsdelivr.net https://esm.sh https://webr.r-wasm.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: ws: blob: data:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
+      "xcto": "nosniff",
+      "refPolicy": "strict-origin-when-cross-origin"
+    },
+    "/ide": {
+      "status": 200,
+      "coop": "same-origin",
+      "coep": "require-corp",
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://va.vercel-scripts.com https://cdn.jsdelivr.net https://esm.sh https://webr.r-wasm.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: ws: blob: data:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
+      "xcto": "nosniff",
+      "refPolicy": "strict-origin-when-cross-origin"
+    },
+    "/api/health": {
+      "status": 200,
+      "coop": null,
+      "coep": null,
+      "csp": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+      "xcto": "nosniff",
+      "refPolicy": "strict-origin-when-cross-origin"
+    }
+  },
+  "baseline": {
+    "dashboardTitle": "GB Coder - AI-Powered HTML, CSS & JavaScript Code Playground",
+    "crossOriginIsolated": true,
+    "sabAvailable": true,
+    "swInfo": {
+      "supported": true,
+      "scope": "http://127.0.0.1:4275/app/",
+      "active": true
+    },
+    "consoleErrorCount": 0,
+    "pageErrorCount": 0,
+    "failedRequestCount": 0
+  },
+  "performance": {
+    "dashboardLoadMs": 6348,
+    "navigation": {
+      "domContentLoadedMs": 2824,
+      "loadEventEndMs": 5831,
+      "transferSizeBytes": 10147
+    },
+    "ideFirstMonacoMs": 1965,
+    "dbPanelClickMs": 486,
+    "heapAfterIdeLoad": {
+      "usedMB": 33.47,
+      "totalMB": 37.77
+    }
+  },
+  "coldOffline": {
+    "loaded": false,
+    "error": "page.goto: net::ERR_INTERNET_DISCONNECTED at http://127.0.0.1:4275/app/"
+  },
+  "warmOfflineBug": {
+    "swControlled": true,
+    "didPrep": false,
+    "beforeEditStatusLine": "Edit | PARTIAL | Checked 03:36:26 | ",
+    "afterEditStatusLine": "Edit | PARTIAL | Checked 03:36:26 | ",
+    "cacheBefore": {
+      "workbox-precache-v2-http://127.0.0.1:4275/app/": [],
+      "gbcoder-google-fonts-cache": [],
+      "gbcoder-app-chunks-cache": [
+        "/app/assets/editorConflictService-CvUDIZR9.js"
+      ],
+      "gb-coder-runtime-assets-v1": []
+    },
+    "cacheAfter": {
+      "workbox-precache-v2-http://127.0.0.1:4275/app/": [],
+      "gbcoder-google-fonts-cache": [],
+      "gbcoder-app-chunks-cache": [
+        "/app/assets/editorConflictService-CvUDIZR9.js"
+      ],
+      "gb-coder-runtime-assets-v1": []
+    },
+    "monacoVisibleOffline": false,
+    "offlineErrors": [],
+    "offlineFailed": [
+      {
+        "url": "http://127.0.0.1:4275/app/assets/monaco-react-9yP1n-RX.js",
+        "reason": "net::ERR_FAILED"
+      }
+    ],
+    "bodySample": "Skip to main content GB GB Coder LadeStack Open studio 5 0 0 A pause on our side. Something went wrong on our side. It’s not your fault. Retry Go back Go to Home Try again in a moment, or let us know if it keeps happening. 500 · Internal Server Error /app/proj"
+  },
+  "viewports": {
+    "desktop-1440x900": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "hasHorizontalOverflow": false
+    },
+    "laptop-1024x768": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024,
+      "hasHorizontalOverflow": false
+    },
+    "tablet-768x1024": {
+      "scrollWidth": 768,
+      "clientWidth": 768,
+      "hasHorizontalOverflow": false
+    },
+    "mobile-390x844": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "hasHorizontalOverflow": false
+    },
+    "ide-mobile-390x844": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "hasHorizontalOverflow": false
+    }
+  },
+  "codeHistoryAiTab": {
+    "reachable": false,
+    "note": "History button not visible in editor header"
+  },
+  "workflowA": {
+    "ideLoaded": true,
+    "pageErrors": [],
+    "setupMs": 3201
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "browserVersion": "151.0.7922.34"
+}
