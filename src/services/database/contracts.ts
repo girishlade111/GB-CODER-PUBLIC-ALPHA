@@ -240,6 +240,7 @@ export interface DatabaseAdapter {
   importCsv(tableName: string, csvText: string, options?: { replace?: boolean }): Promise<DatabaseQueryResult>;
   importJson(tableName: string, rows: Array<Record<string, unknown>>, options?: { replace?: boolean }): Promise<DatabaseQueryResult>;
   registerFile?(name: string, bytes: Uint8Array): Promise<void>;
+  dropFile?(name: string): Promise<void>;
   persist?(): Promise<DatabasePersistenceStatus>;
   close(): Promise<void>;
   dispose(): void;

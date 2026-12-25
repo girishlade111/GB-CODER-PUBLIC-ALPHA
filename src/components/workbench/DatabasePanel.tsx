@@ -421,15 +421,27 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
           return;
         }
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const tname = file.name.replace(/\.parquet$/i, '').replace(/[^a-zA-Z0-9_]/g, '_');
-        await defaultDatabaseManager.importFileData({ kind: 'parquet', bytes, filename: file.name, tableName: tname });
+        const tname = file.name.replace(/\.parquet$/i, '').replace(/[^a-zA-Z0-9_]/g, '_') || 'imported_parquet';
+        const res = await defaultDatabaseManager.importFileData({ kind: 'parquet', bytes, filename: file.name, tableName: tname });
+        if (!res.ok) {
+          setStatusNote(res.error || `Failed to import ${file.name}`);
+          return;
+        }
       } else if (lower.endsWith('.csv')) {
         const text = await file.text();
-        const tname = file.name.replace(/\.csv$/i, '').replace(/[^a-zA-Z0-9_]/g, '_');
-        await defaultDatabaseManager.importFileData({ kind: 'csv', text, tableName: tname });
+        const tname = file.name.replace(/\.csv$/i, '').replace(/[^a-zA-Z0-9_]/g, '_') || 'imported_csv';
+        const res = await defaultDatabaseManager.importFileData({ kind: 'csv', text, tableName: tname });
+        if (!res.ok) {
+          setStatusNote(res.error || `Failed to import ${file.name}`);
+          return;
+        }
       } else {
         const text = await file.text();
-        await defaultDatabaseManager.importFileData({ kind: 'sql', text });
+        const res = await defaultDatabaseManager.importFileData({ kind: 'sql', text });
+        if (!res.ok) {
+          setStatusNote(res.error || `Failed to import ${file.name}`);
+          return;
+        }
       }
       setStatusNote(`Imported ${file.name}`);
     } catch (err) {

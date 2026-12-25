@@ -88,6 +88,7 @@ interface DuckDbInstance {
   connect(): Promise<DuckDbConnection>;
   registerFileBuffer(name: string, buffer: Uint8Array): Promise<void>;
   registerFileText(name: string, text: string): Promise<void>;
+  dropFile?(name: string): Promise<void>;
   copyFileToBuffer(name: string): Promise<Uint8Array>;
   terminate(): Promise<void>;
 }
@@ -244,11 +245,40 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
 
   public async registerFile(name: string, bytes: Uint8Array): Promise<void> {
     if (!this.db) throw new DatabaseError('DuckDB is not open.', 'DB_NOT_OPEN', { engineId: this.id });
-    const safeName = String(name || '').replace(/\\/g, '/').replace(/^\/+/, '');
-    if (!safeName || safeName.includes('..') || safeName.includes('\0')) {
-      throw new DatabaseError(`Unsafe virtual file name: "${name}"`, 'DB_POLICY_BLOCKED', { engineId: this.id });
+    const raw = String(name ?? '');
+    if (
+      !raw ||
+      raw.includes('\0') ||
+      raw.includes('\\') ||
+      raw.includes("'") ||
+      raw.includes('"') ||
+      raw.includes(';') ||
+      raw.includes('`') ||
+      /[\x00-\x1f\x7f]/.test(raw)
+    ) {
+      throw new DatabaseError('Unsafe virtual file name rejected.', 'DB_POLICY_BLOCKED', { engineId: this.id });
+    }
+    const safeName = raw.replace(/^\/+/, '');
+    if (
+      !safeName ||
+      safeName.includes('..') ||
+      safeName.includes('//') ||
+      !/^[A-Za-z0-9_-][A-Za-z0-9._/-]{0,127}$/.test(safeName)
+    ) {
+      throw new DatabaseError('Unsafe virtual file name rejected.', 'DB_POLICY_BLOCKED', { engineId: this.id });
     }
     await this.db.registerFileBuffer(safeName, new Uint8Array(bytes));
+  }
+
+  public async dropFile(name: string): Promise<void> {
+    if (!this.db || !name) return;
+    if (typeof this.db.dropFile === 'function') {
+      try {
+        await this.db.dropFile(name);
+      } catch {
+        // Ignore cleanup errors for already-removed or unsupported virtual files
+      }
+    }
   }
 
   public async exportParquetBytes(tableName: string): Promise<Uint8Array> {
