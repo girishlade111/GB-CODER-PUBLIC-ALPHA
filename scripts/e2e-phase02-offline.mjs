@@ -125,6 +125,16 @@ async function run() {
         });
       });
 
+      // Explicitly prepare supported offline editor assets via UI (never open Monaco online before prep)
+      await page.getByRole('button', { name: /settings/i }).first().click();
+      await page.getByTestId('settings-view').waitFor({ timeout: 5000 });
+      await page.getByRole('button', { name: /Check Offline Readiness|Offline Readiness/i }).first().click();
+      await page.getByTestId('prep-checkbox-lazy-editor-chunks').waitFor({ timeout: 15000 });
+      await page.getByTestId('prep-checkbox-lazy-editor-chunks').check();
+      await page.getByTestId('btn-prepare-offline').click();
+      await page.getByText(/Preparation completed/i).first().waitFor({ timeout: 120000 });
+      await page.getByTestId('btn-close-storage-offline').click();
+
       // Go offline -> Offline indicator appears + expandable honest limits
       await ctx.setOffline(true);
       await page.evaluate(() => window.dispatchEvent(new Event('offline')));
@@ -135,22 +145,49 @@ async function run() {
       passed += 1;
       console.log('PASS E2E: Offline indicator renders honest available vs network-required limits');
 
-      // Reload completely offline at Dashboard root -> precached shell boots cleanly and project persists in IndexedDB
+      // Reload completely offline at Dashboard root -> open project -> real Monaco UI edit -> Ctrl+S -> offline reload
       await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
       await page.getByText('Offline Test Project').waitFor({ timeout: 10000 });
-      const persistedHtml = await page.evaluate(async () => {
-        return new Promise((resolve) => {
-          const req = indexedDB.open('gb-coder-projects-db', 1);
-          req.onsuccess = () => {
-            const tx = req.result.transaction('projectFiles', 'readonly');
-            const getReq = tx.objectStore('projectFiles').get(['offline-e2e-proj', 'index.html']);
-            getReq.onsuccess = () => resolve(getReq.result?.content ?? null);
-          };
-        });
-      });
-      assert.equal(persistedHtml, '<h1>Offline Verified</h1>');
+      await page.getByText('Offline Test Project').first().click();
+      await page.locator('.monaco-editor .view-lines').first().waitFor({ timeout: 20000 });
+      const marker = '<!-- PHASE02_OFFLINE_UI_EDIT_OK -->';
+      await page.locator('.monaco-editor').first().click();
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type(marker);
+      await page.keyboard.press('Control+S');
+      await page.waitForFunction(
+        async (expected) => {
+          return await new Promise((resolve) => {
+            const req = indexedDB.open('gb-coder-projects-db', 1);
+            req.onsuccess = () => {
+              const tx = req.result.transaction('projectFiles', 'readonly');
+              const getReq = tx.objectStore('projectFiles').get(['offline-e2e-proj', 'index.html']);
+              getReq.onsuccess = () => {
+                req.result.close();
+                resolve(Boolean(getReq.result?.content?.includes(expected)));
+              };
+              getReq.onerror = () => { req.result.close(); resolve(false); };
+            };
+            req.onerror = () => resolve(false);
+          });
+        },
+        marker,
+        { timeout: 10000 },
+      );
+
+      // Reload while still offline and verify exact persisted content inside Monaco editor
+      await page.goto(`${BASE_URL}projects/offline-e2e-proj/ide`, { waitUntil: 'domcontentloaded' });
+      await page.locator('.monaco-editor .view-lines').first().waitFor({ timeout: 20000 });
+      await page.waitForFunction(
+        (expected) => {
+          const ed = window.monaco?.editor?.getEditors?.()?.[0];
+          return Boolean(ed?.getModel()?.getValue()?.includes(expected));
+        },
+        marker,
+        { timeout: 10000 },
+      );
       passed += 1;
-      console.log('PASS E2E: Offline reload boots precached shell and preserves IndexedDB project');
+      console.log('PASS E2E: Offline reload boots precached shell, real Monaco edit + Ctrl+S + reload verified');
 
       await ctx.setOffline(false);
       await ctx.close();

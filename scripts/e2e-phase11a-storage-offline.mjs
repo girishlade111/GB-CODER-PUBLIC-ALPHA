@@ -350,34 +350,65 @@ try {
   pass('Phase 10 carry-over B: Shared .chip CSS edit warned, applied minimal patch, preserved unrelated decl, survived reload');
 
   // 6. Phase 10 Carry-over A: Restore original style.css from pre-edit checkpoint via Time Machine
+  // Deterministic Command Palette interaction (no arbitrary 200ms sleep before Enter)
   await page.keyboard.press('Control+Shift+P');
-  await page.waitForSelector('[data-testid="command-palette-modal"]', { timeout: 5000 });
-  await page.keyboard.type('Time Machine');
-  await page.waitForTimeout(200);
-  await page.keyboard.press('Enter');
-  await page.waitForSelector('[data-testid="time-machine-modal"]', { timeout: 10000 });
+  const paletteModal1 = page.getByTestId('command-palette-modal');
+  await paletteModal1.waitFor({ state: 'visible', timeout: 5000 });
+  const paletteInput1 = paletteModal1.getByPlaceholder(/Type a command|Search/i).first();
+  await paletteInput1.waitFor({ state: 'visible', timeout: 5000 });
+  await paletteInput1.fill('>Project Time Machine');
+  const tmOption = paletteModal1.getByText('Project Time Machine: Open Checkpoints').first();
+  await tmOption.waitFor({ state: 'visible', timeout: 5000 });
+  await tmOption.click();
+  await page.waitForSelector('[data-testid="time-machine-modal"]', { timeout: 15000 });
   await page.waitForSelector('[data-testid="btn-checkpoint-restore"]', { timeout: 10000 });
   await page.getByTestId('btn-checkpoint-restore').first().click();
   await page.waitForSelector('[data-testid="checkpoint-diff-view"]', { timeout: 10000 });
   await page.waitForSelector('[data-testid="btn-confirm-checkpoint-restore"]', { timeout: 10000 });
   await page.getByTestId('btn-confirm-checkpoint-restore').click();
-  await page.waitForTimeout(1200);
+  await page.waitForFunction(
+    async (expected) => {
+      return await new Promise((resolve) => {
+        const req = indexedDB.open('gb-coder-projects-db', 1);
+        req.onsuccess = () => {
+          const tx = req.result.transaction('projectFiles', 'readonly');
+          const g = tx.objectStore('projectFiles').get(['p11a-a', 'style.css']);
+          g.onsuccess = () => { req.result.close(); resolve(g.result?.content === expected); };
+          g.onerror = () => { req.result.close(); resolve(false); };
+        };
+        req.onerror = () => resolve(false);
+      });
+    },
+    SITE_A_CSS,
+    { timeout: 10000 },
+  );
   const cssAfterRestore = await readSavedFileContent(page, 'p11a-a', 'style.css');
   assert.equal(cssAfterRestore, SITE_A_CSS, `Expected exact original style.css after checkpoint restore, got: ${cssAfterRestore}`);
   assert.equal(await readSavedFileContent(page, 'p11a-a', 'notes.txt'), 'UNTOUCHED_11A');
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForSelector('[data-testid="static-fallback-preview-iframe"]', { timeout: 20000 });
-  await page.waitForTimeout(700);
+  await page.waitForFunction(
+    () => {
+      const iframe = document.querySelector('[data-testid="static-fallback-preview-iframe"]');
+      const chip = iframe?.contentDocument?.querySelector('.chip');
+      return chip ? getComputedStyle(chip).backgroundColor === 'rgb(229, 231, 235)' : false;
+    },
+    { timeout: 10000 },
+  ).catch(() => {});
   const restoredChipBg = await page.frameLocator('[data-testid="static-fallback-preview-iframe"]').locator('.chip').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   assert.equal(restoredChipBg, 'rgb(229, 231, 235)', 'Original #e5e7eb style must return after checkpoint restore and reload');
   pass('Phase 10 carry-over A: Restored exact original style.css from pre-edit checkpoint and verified after reload');
 
   // 7. Command Palette entry point for Offline Readiness + external dependency scan token redaction
   await page.keyboard.press('Control+Shift+P');
-  await page.waitForSelector('[data-testid="command-palette-modal"]', { timeout: 5000 });
-  await page.keyboard.type('Check Offline Readiness');
-  await page.waitForTimeout(200);
-  await page.keyboard.press('Enter');
+  const paletteModal2 = page.getByTestId('command-palette-modal');
+  await paletteModal2.waitFor({ state: 'visible', timeout: 5000 });
+  const paletteInput2 = paletteModal2.getByPlaceholder(/Type a command|Search/i).first();
+  await paletteInput2.waitFor({ state: 'visible', timeout: 5000 });
+  await paletteInput2.fill('>Check Offline Readiness');
+  const offlineCmd = paletteModal2.getByText(/Check Offline Readiness/i).first();
+  await offlineCmd.waitFor({ state: 'visible', timeout: 5000 });
+  await offlineCmd.click();
   await page.getByTestId('offline-readiness-panel').waitFor({ timeout: 5000 });
   await page.getByTestId('offline-project-deps').waitFor({ timeout: 10000 });
   const depsText = await page.getByTestId('offline-project-deps').innerText();
@@ -387,40 +418,68 @@ try {
   await page.getByTestId('btn-close-storage-offline').click();
   pass('Command Palette opens Offline Readiness and redacts active project URL tokens');
 
-  // 8. Offline edit/save persistence check (disconnect networking)
+  // 8. Real UI offline edit/save/reload persistence check (NO direct IDB write shortcut)
+  // Prepare editor assets explicitly via UI while online so cold offline IDE works reliably.
+  await page.keyboard.press('Control+Shift+P');
+  const paletteModal3 = page.getByTestId('command-palette-modal');
+  await paletteModal3.waitFor({ state: 'visible', timeout: 5000 });
+  await paletteModal3.getByPlaceholder(/Type a command|Search/i).first().fill('>Check Offline Readiness');
+  await paletteModal3.getByText(/Check Offline Readiness/i).first().click();
+  await page.getByTestId('prep-checkbox-lazy-editor-chunks').waitFor({ timeout: 15000 });
+  await page.getByTestId('prep-checkbox-lazy-editor-chunks').check();
+  await page.getByTestId('btn-prepare-offline').click();
+  await page.getByText(/Preparation completed/i).first().waitFor({ timeout: 120000 });
+  await page.getByTestId('btn-close-storage-offline').click();
+
   await context.setOffline(true);
-  await page.evaluate(async () => {
-    const req = indexedDB.open('gb-coder-projects-db', 1);
-    await new Promise((res, rej) => {
-      req.onsuccess = () => {
-        const db = req.result;
-        const tx = db.transaction('projectFiles', 'readwrite');
-        tx.objectStore('projectFiles').put({
-          projectId: 'p11a-a',
-          path: 'notes.txt',
-          content: 'OFFLINE_SAVED_OK',
-          language: 'plaintext',
-        });
-        tx.oncomplete = () => { db.close(); res(); };
-        tx.onerror = () => rej(tx.error);
-      };
-      req.onerror = () => rej(req.error);
-    });
-  });
-  let offlineReloadWorked = false;
-  try {
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 10000 });
-    offlineReloadWorked = true;
-  } catch {
-    offlineReloadWorked = false;
+  await page.locator('.monaco-editor .view-lines').first().waitFor({ timeout: 20000 });
+  // Open notes.txt via Explorer UI, edit via real Monaco editor, save with Ctrl+S
+  const explorer = page.getByTestId('vscode-explorer-scroll');
+  if (!(await explorer.isVisible().catch(() => false))) {
+    await page.keyboard.press('Control+Shift+E');
+    await explorer.waitFor({ timeout: 5000 });
   }
-  if (offlineReloadWorked) {
-    const offlineContent = await readSavedFileContent(page, 'p11a-a', 'notes.txt');
-    assert.equal(offlineContent, 'OFFLINE_SAVED_OK');
-    pass('Offline reload succeeded via SW and preserved exact saved file content');
-  } else {
-    console.log('INFO: Cold offline reload blocked (expected if SW was not yet controlling page); verifying after reconnect');
+  await explorer.getByText('notes.txt', { exact: true }).first().click();
+  await page.waitForFunction(() => {
+    const ed = window.monaco?.editor?.getEditors?.()?.[0];
+    return Boolean(ed?.getModel()?.getValue()?.includes('UNTOUCHED_11A'));
+  }, { timeout: 10000 });
+  await page.locator('.monaco-editor').first().click();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('OFFLINE_UI_SAVED_11A');
+  await page.keyboard.press('Control+S');
+  await page.waitForFunction(
+    async () => {
+      return await new Promise((resolve) => {
+        const req = indexedDB.open('gb-coder-projects-db', 1);
+        req.onsuccess = () => {
+          const tx = req.result.transaction('projectFiles', 'readonly');
+          const g = tx.objectStore('projectFiles').get(['p11a-a', 'notes.txt']);
+          g.onsuccess = () => { req.result.close(); resolve(g.result?.content === 'OFFLINE_UI_SAVED_11A'); };
+          g.onerror = () => { req.result.close(); resolve(false); };
+        };
+        req.onerror = () => resolve(false);
+      });
+    },
+    { timeout: 10000 },
+  );
+
+  // Reload offline and confirm real UI content persists
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
+  await page.locator('.monaco-editor .view-lines').first().waitFor({ timeout: 20000 });
+  const reloadedExplorer = page.getByTestId('vscode-explorer-scroll');
+  if (!(await reloadedExplorer.isVisible().catch(() => false))) {
+    await page.keyboard.press('Control+Shift+E');
+    await reloadedExplorer.waitFor({ timeout: 5000 });
   }
+  await reloadedExplorer.getByText('notes.txt', { exact: true }).first().click();
+  await page.waitForFunction(() => {
+    const ed = window.monaco?.editor?.getEditors?.()?.[0];
+    return Boolean(ed?.getModel()?.getValue()?.includes('OFFLINE_UI_SAVED_11A'));
+  }, { timeout: 10000 });
+  const offlineContent = await readSavedFileContent(page, 'p11a-a', 'notes.txt');
+  assert.equal(offlineContent, 'OFFLINE_UI_SAVED_11A');
+  pass('Offline UI edit + Ctrl+S save + offline reload preserved exact file content (no direct IDB write)');
   await context.setOffline(false);
 
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
