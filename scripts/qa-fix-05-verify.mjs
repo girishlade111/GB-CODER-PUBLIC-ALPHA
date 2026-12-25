@@ -328,7 +328,7 @@ async function runResponsiveMatrix(browser) {
   await historySortBtn.getByText('Sort by Title', { exact: true }).waitFor({ timeout: 5000 });
 
   // Verify focus enters preview dialog, traps Tab, closes on Escape, and restores focus
-  const previewBtn = page.getByRole('button', { name: /Preview/i }).first();
+  const previewBtn = page.getByTitle('View full content').first();
   await previewBtn.focus();
   await previewBtn.click();
   const dialog = page.getByTestId('code-history-preview-modal');
@@ -354,7 +354,7 @@ async function runResponsiveMatrix(browser) {
   await dialog.waitFor({ state: 'detached', timeout: 5000 });
 
   const focusRestored = await page.evaluate(() =>
-    Boolean(document.activeElement && /Preview/i.test(document.activeElement.textContent || document.activeElement.getAttribute('aria-label') || '')),
+    Boolean(document.activeElement && /View full content/i.test(document.activeElement.getAttribute('title') || document.activeElement.getAttribute('aria-label') || '')),
   );
   assert.equal(focusRestored, true, 'Focus did not restore to invoking Preview button after Escape');
 
