@@ -141,22 +141,78 @@ interface DisposableModelLike {
   dispose?: () => void;
 }
 
+interface MonacoEditorLike {
+  getModel?: () => DisposableModelLike | null;
+  setModel?: (model: DisposableModelLike | null) => void;
+}
+
 interface MonacoModelsLike {
   editor?: {
     getModels?: () => DisposableModelLike[];
+    getEditors?: () => MonacoEditorLike[];
   };
 }
 
 /**
+ * Detaches any live Monaco editor currently displaying a model owned by `projectId`.
+ * Calling this before model disposal prevents in-flight editor/worker RPCs from
+ * rejecting with unhandled `Canceled` errors on a disposed model.
+ */
+export function detachProjectMonacoEditors(
+  monaco: MonacoModelsLike | null | undefined,
+  projectId: string,
+  extraEditor?: MonacoEditorLike | null,
+): number {
+  const seen = new Set<MonacoEditorLike>();
+  const editors: MonacoEditorLike[] = [];
+  if (extraEditor) {
+    seen.add(extraEditor);
+    editors.push(extraEditor);
+  }
+  const getEditors = monaco?.editor?.getEditors;
+  if (typeof getEditors === 'function') {
+    try {
+      for (const ed of getEditors()) {
+        if (ed && !seen.has(ed)) {
+          seen.add(ed);
+          editors.push(ed);
+        }
+      }
+    } catch {
+      // Ignore editor enumeration errors during teardown.
+    }
+  }
+
+  let detached = 0;
+  for (const editor of editors) {
+    try {
+      const model = editor.getModel?.();
+      const uriString = model?.uri?.toString?.() ?? model?.uri?.path ?? '';
+      if (model && isModelOwnedByProject(uriString, projectId)) {
+        editor.setModel?.(null);
+        detached += 1;
+      }
+    } catch {
+      // Editor already disposed or detached.
+    }
+  }
+  return detached;
+}
+
+/**
  * Safely disposes all Monaco models owned by `projectId` ONLY.
- * Leaves every other open project's models, dirty buffers, and undo stacks untouched.
+ * Detaches any live editor viewing those models first and leaves every other
+ * open project's models, dirty buffers, and undo stacks untouched.
  */
 export function disposeProjectMonacoModels(
   monaco: MonacoModelsLike | null | undefined,
   projectId: string,
+  extraEditor?: MonacoEditorLike | null,
 ): number {
   const getModels = monaco?.editor?.getModels;
   if (typeof getModels !== 'function') return 0;
+
+  detachProjectMonacoEditors(monaco, projectId, extraEditor);
 
   let disposedCount = 0;
   for (const model of getModels()) {
