@@ -24,15 +24,30 @@ export const importSnippetFromJSON = (file: File): Promise<CodeSnippet> => {
         const content = e.target?.result as string;
         const snippet = JSON.parse(content) as CodeSnippet;
 
-        // Validate snippet structure
-        if (!snippet.name || !snippet.html || !snippet.css || !snippet.javascript) {
-          throw new Error('Invalid snippet format');
+        // Validate snippet structure (allows HTML-only, CSS-only, or JS-only snippets)
+        const html = typeof snippet.html === 'string' ? snippet.html : '';
+        const css = typeof snippet.css === 'string' ? snippet.css : '';
+        const javascript = typeof snippet.javascript === 'string' ? snippet.javascript : '';
+        if (
+          typeof snippet.name !== 'string' ||
+          snippet.name.trim().length === 0 ||
+          (html.trim().length === 0 && css.trim().length === 0 && javascript.trim().length === 0)
+        ) {
+          throw new Error('Invalid snippet format: name and at least one code field are required');
         }
 
         // Generate new ID and timestamp for imported snippet
         const importedSnippet: CodeSnippet = {
-          ...snippet,
           id: Date.now().toString(),
+          name: snippet.name.trim(),
+          description: typeof snippet.description === 'string' ? snippet.description : undefined,
+          category: typeof snippet.category === 'string' ? snippet.category : undefined,
+          tags: Array.isArray(snippet.tags) ? snippet.tags.filter((t): t is string => typeof t === 'string') : undefined,
+          html,
+          css,
+          javascript,
+          type: snippet.type && ['full', 'html', 'css', 'javascript'].includes(snippet.type) ? snippet.type : undefined,
+          scope: snippet.scope === 'public' ? 'public' : 'private',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };

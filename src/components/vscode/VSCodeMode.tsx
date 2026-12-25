@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Database,
   Shield,
+  Code2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FileTreeView, { FileTreeViewHandle } from './FileTreeView';
@@ -116,6 +117,11 @@ const loadFileTimelineModule = (
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('./FileTimelinePanel'), attempt, lastFailedUrl, onErrorUrl);
 const FileTimelineDiffModal = React.lazy(() => import('./FileTimelineDiffModal'));
+const loadSnippetManagerModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('./SnippetManagerModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -499,10 +505,22 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<string | null>(null);
   const [isVoiceCommandsOpen, setIsVoiceCommandsOpen] = useState(false);
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
+  const [isSnippetManagerOpen, setIsSnippetManagerOpen] = useState(false);
   const [snapshotChunkAttempt, setSnapshotChunkAttempt] = useState(0);
   const [timelineChunkAttempt, setTimelineChunkAttempt] = useState(0);
+  const [snippetChunkAttempt, setSnippetChunkAttempt] = useState(0);
   const snapshotFailedUrlRef = useRef<string | null>(null);
   const timelineFailedUrlRef = useRef<string | null>(null);
+  const snippetFailedUrlRef = useRef<string | null>(null);
+  const LazySnippetManagerModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadSnippetManagerModule(snippetChunkAttempt, snippetFailedUrlRef.current, (url) => {
+          snippetFailedUrlRef.current = url;
+        }),
+      ),
+    [snippetChunkAttempt],
+  );
   const LazySnapshotManagerModal = useMemo(
     () =>
       React.lazy(() =>
@@ -889,6 +907,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   // Never allow a late modal/diff import from one project to appear over another.
   useEffect(() => {
     setIsSnapshotsOpen(false);
+    setIsSnippetManagerOpen(false);
     setTimelineDiffState(null);
   }, [effectiveProjectId]);
 
@@ -4427,6 +4446,93 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </Suspense>
       )}
 
+      {isSnippetManagerOpen && (
+        <LazyChunkBoundary
+          label="Snippet Manager"
+          variant="modal"
+          testId="snippet-chunk-error"
+          onRetry={() => setSnippetChunkAttempt((n) => n + 1)}
+          onClose={() => setIsSnippetManagerOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazySnippetManagerModal
+              key={effectiveProjectId}
+              isOpen={isSnippetManagerOpen}
+              onClose={() => setIsSnippetManagerOpen(false)}
+              currentCode={{
+                html: project.files.find((f) => f.path.endsWith('.html'))?.content ?? '',
+                css: project.files.find((f) => f.path.endsWith('.css'))?.content ?? '',
+                javascript:
+                  project.files.find((f) => /\.(?:js|mjs|jsx|ts|tsx)$/i.test(f.path))?.content ?? '',
+              }}
+              onInsertSnippet={(snippet) => {
+                const originProjectId = effectiveProjectId;
+                if (effectiveProjectId !== originProjectId) return;
+                const activeExt = activePath?.split('.').pop()?.toLowerCase() ?? '';
+                let text = '';
+                if (activeExt === 'css' && snippet.css.trim()) {
+                  text = snippet.css;
+                } else if (/^(?:js|mjs|jsx|ts|tsx)$/.test(activeExt) && snippet.javascript.trim()) {
+                  text = snippet.javascript;
+                } else if (activeExt === 'html' && snippet.html.trim()) {
+                  text = snippet.html;
+                } else {
+                  text = [snippet.html, snippet.css, snippet.javascript].filter((p) => p.trim()).join('\n\n');
+                }
+                if (!text) return;
+                const editor = editorRef.current;
+                const model = editor?.getModel();
+                if (editor && model && activePath) {
+                  const selection = editor.getSelection();
+                  if (selection) {
+                    editor.executeEdits('snippet-insert', [
+                      { range: selection, text, forceMoveMarkers: true },
+                    ]);
+                    editor.pushUndoStop();
+                    onChangeFile(activePath, model.getValue());
+                    editor.focus();
+                    toast.success(`Inserted snippet "${snippet.name}"`);
+                    return;
+                  }
+                }
+                if (activePath) {
+                  const existing = project.files.find((f) => f.path === activePath)?.content ?? '';
+                  onChangeFile(activePath, existing ? `${existing}\n\n${text}` : text);
+                  toast.success(`Inserted snippet "${snippet.name}" into ${activePath}`);
+                }
+              }}
+              onLoadSnippet={(snippet) => {
+                const targetPath =
+                  snippet.type === 'css'
+                    ? project.files.find((f) => f.path.endsWith('.css'))?.path ?? 'style.css'
+                    : snippet.type === 'javascript'
+                      ? project.files.find((f) => /\.(?:js|mjs|jsx|ts|tsx)$/i.test(f.path))?.path ?? 'script.js'
+                      : project.files.find((f) => f.path.endsWith('.html'))?.path ?? 'index.html';
+                const targetContent =
+                  snippet.type === 'css'
+                    ? snippet.css
+                    : snippet.type === 'javascript'
+                      ? snippet.javascript
+                      : snippet.html || [snippet.html, snippet.css, snippet.javascript].filter((p) => p.trim()).join('\n\n');
+                const existing = project.files.find((f) => f.path === targetPath);
+                if (existing && existing.content.length > 0 && existing.content !== targetContent) {
+                  const ok = window.confirm(
+                    `Replace "${targetPath}" with snippet "${snippet.name}"? Unrelated files will not be changed.`,
+                  );
+                  if (!ok) return;
+                }
+                if (existing) {
+                  onChangeFile(targetPath, targetContent);
+                } else {
+                  onCreateFile?.(targetPath, targetContent);
+                }
+                toast.success(`Loaded snippet "${snippet.name}" into ${targetPath}`);
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isSyntaxRewriteOpen && (
         <Suspense fallback={null}>
           <SyntaxRewriteModal
@@ -4591,6 +4697,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Shield className="w-4 h-4 text-emerald-400" />,
             perform: () => {
               window.dispatchEvent(new CustomEvent('gb-coder:open-storage-offline', { detail: { tab: 'offline' } }));
+            },
+          },
+          {
+            id: 'workbench.action.openSnippetManager',
+            title: 'Snippets: Open Snippet Manager',
+            section: 'Tools',
+            keywords: ['snippet', 'snippets', 'template', 'code'],
+            icon: <Code2 className="w-4 h-4 text-teal" />,
+            perform: () => {
+              setIsSnippetManagerOpen(true);
             },
           },
           {

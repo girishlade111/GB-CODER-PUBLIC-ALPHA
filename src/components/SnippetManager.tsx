@@ -84,6 +84,10 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
   const [snippetCategory, setSnippetCategory] = useState('');
   const [snippetType, setSnippetType] = useState<SnippetType>('full');
   const [snippetScope, setSnippetScope] = useState<SnippetScope>('private');
+  const [snippetHtml, setSnippetHtml] = useState('');
+  const [snippetCss, setSnippetCss] = useState('');
+  const [snippetJs, setSnippetJs] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Import/Export states
   const [importError, setImportError] = useState<string | null>(null);
@@ -134,12 +138,18 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
     setSnippetCategory('');
     setSnippetType('full');
     setSnippetScope('private');
+    setSnippetHtml('');
+    setSnippetCss('');
+    setSnippetJs('');
     setEditingSnippet(null);
   };
 
   const handleSave = () => {
     if (snippetName.trim()) {
       const tags = snippetTags.split(',').map(tag => tag.trim()).filter(Boolean);
+      const nextHtml = editingSnippet ? snippetHtml : (snippetHtml || currentCode.html);
+      const nextCss = editingSnippet ? snippetCss : (snippetCss || currentCode.css);
+      const nextJs = editingSnippet ? snippetJs : (snippetJs || currentCode.javascript);
 
       if (editingSnippet) {
         // Update existing snippet
@@ -148,9 +158,9 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
           description: snippetDescription.trim() || undefined,
           tags: tags.length > 0 ? tags : undefined,
           category: snippetCategory.trim() || undefined,
-          html: currentCode.html,
-          css: currentCode.css,
-          javascript: currentCode.javascript,
+          html: nextHtml,
+          css: nextCss,
+          javascript: nextJs,
           type: snippetType,
           scope: snippetScope,
           updatedAt: new Date().toISOString(),
@@ -159,9 +169,9 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
         // Create new snippet
         onSave(
           snippetName.trim(),
-          currentCode.html,
-          currentCode.css,
-          currentCode.javascript,
+          nextHtml,
+          nextCss,
+          nextJs,
           snippetDescription.trim() || undefined,
           tags.length > 0 ? tags : undefined,
           snippetCategory.trim() || undefined,
@@ -186,11 +196,29 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
     setSnippetCategory(snippet.category || '');
     setSnippetType(snippet.type || detectSnippetType(snippet));
     setSnippetScope(snippet.scope || 'private');
+    setSnippetHtml(snippet.html);
+    setSnippetCss(snippet.css);
+    setSnippetJs(snippet.javascript);
 
     if (viewMode === 'sidebar' && onTabChange) {
       onTabChange('create');
     } else {
       setIsModalOpen(true);
+    }
+  };
+
+  const handleCopySnippet = async (snippet: CodeSnippet) => {
+    const parts: string[] = [];
+    if (snippet.html.trim()) parts.push(snippet.html);
+    if (snippet.css.trim()) parts.push(snippet.css);
+    if (snippet.javascript.trim()) parts.push(snippet.javascript);
+    const payload = parts.join('\n\n');
+    try {
+      await navigator.clipboard.writeText(payload);
+      setCopiedId(snippet.id);
+      setTimeout(() => setCopiedId((prev) => (prev === snippet.id ? null : prev)), 2000);
+    } catch {
+      // Non-fatal in restricted clipboard contexts
     }
   };
 
@@ -326,6 +354,54 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
             placeholder="comma, separated"
           />
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-xs text-content-on-dark-soft">
+          Code content (optional per language; leave blank when creating to capture the current active file buffer).
+        </p>
+        {(snippetType === 'full' || snippetType === 'html') && (
+          <div>
+            <label htmlFor="snippet-code-html" className="block text-xs font-medium text-content-on-dark-soft mb-1">
+              HTML Code
+            </label>
+            <textarea
+              id="snippet-code-html"
+              value={snippetHtml}
+              onChange={(e) => setSnippetHtml(e.target.value)}
+              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-on-dark focus:outline-none focus:border-accent h-20 resize-y"
+              placeholder="<section>...</section>"
+            />
+          </div>
+        )}
+        {(snippetType === 'full' || snippetType === 'css') && (
+          <div>
+            <label htmlFor="snippet-code-css" className="block text-xs font-medium text-content-on-dark-soft mb-1">
+              CSS Code
+            </label>
+            <textarea
+              id="snippet-code-css"
+              value={snippetCss}
+              onChange={(e) => setSnippetCss(e.target.value)}
+              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-on-dark focus:outline-none focus:border-accent h-20 resize-y"
+              placeholder=".box { display: grid; }"
+            />
+          </div>
+        )}
+        {(snippetType === 'full' || snippetType === 'javascript') && (
+          <div>
+            <label htmlFor="snippet-code-js" className="block text-xs font-medium text-content-on-dark-soft mb-1">
+              JavaScript Code
+            </label>
+            <textarea
+              id="snippet-code-js"
+              value={snippetJs}
+              onChange={(e) => setSnippetJs(e.target.value)}
+              className="w-full bg-product-elevated border border-stroke-dark rounded px-3 py-2 text-xs font-mono text-content-on-dark focus:outline-none focus:border-accent h-20 resize-y"
+              placeholder="console.log('hello');"
+            />
+          </div>
+        )}
       </div>
 
       <div className="pt-4 flex gap-3">
@@ -573,6 +649,10 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
           filteredSnippets.map((snippet) => (
             <div
               key={snippet.id}
+              data-testid="snippet-card"
+              data-snippet-name={snippet.name}
+              data-snippet-type={snippet.type || detectSnippetType(snippet)}
+              data-snippet-category={snippet.category || ''}
               className="bg-product-elevated border border-stroke-dark rounded-lg p-3 hover:border-stroke-dark-strong transition-all group relative"
             >
               <div className="flex items-start justify-between mb-2">
@@ -606,7 +686,9 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                 {/* Action Menu Trigger */}
                 <div className="relative">
                   <button
+                    type="button"
                     onClick={() => setOpenActionMenu(openActionMenu === snippet.id ? null : snippet.id)}
+                    aria-label={`More actions for ${snippet.name}`}
                     className="p-1 hover:bg-product-active rounded text-content-on-dark-soft hover:text-content-on-dark transition-colors"
                   >
                     <ChevronDown className="w-4 h-4" />
@@ -659,7 +741,9 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                       <div className="h-px bg-product-elevated my-1" />
                       <button
                         onClick={() => {
-                          onDelete(snippet.id);
+                          if (window.confirm(`Delete snippet "${snippet.name}"? Project files will not be affected.`)) {
+                            onDelete(snippet.id);
+                          }
                           setOpenActionMenu(null);
                         }}
                         className="w-full px-3 py-2 text-left text-sm text-red-300 hover:bg-danger-subtle flex items-center gap-2"
@@ -691,15 +775,25 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                 </div>
               )}
 
-              {/* Quick Actions with Quick Insert Button */}
+              {/* Quick Actions with Quick Insert & Copy */}
               <div className="mt-3 flex gap-2">
                 <button
+                  type="button"
+                  onClick={() => void handleCopySnippet(snippet)}
+                  aria-label={`Copy ${snippet.name}`}
+                  className="py-1.5 px-2.5 text-xs bg-product-active hover:bg-product-hover text-content-on-dark rounded transition-colors"
+                >
+                  {copiedId === snippet.id ? 'Copied' : 'Copy'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => onLoad(snippet)}
                   className="flex-1 py-1.5 text-xs bg-product-active hover:bg-product-hover text-content-on-dark rounded transition-colors"
                 >
                   Replace
                 </button>
                 <button
+                  type="button"
                   onClick={() => onInsert(snippet)}
                   className="flex-1 py-1.5 px-2 text-xs bg-success hover:brightness-110 text-content-on-dark rounded transition-colors font-medium flex items-center justify-center gap-1 "
                   title="Quick insert snippet code"
