@@ -150,7 +150,11 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const pageErrors = [];
+    const failedOfflineUrls = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
+    page.on('requestfailed', (req) => {
+      if (failedOfflineUrls.length < 30) failedOfflineUrls.push(`${req.url()} (${req.failure()?.errorText || 'failed'})`);
+    });
 
     // Online visit 1 & 2 (no IDE visit!)
     await page.goto(APP_URL, { waitUntil: 'networkidle' });
@@ -194,12 +198,19 @@ try {
 
     // Close modal, create project directly offline via Dashboard UI after disconnecting!
     await page.getByTestId('btn-close-storage-offline').click();
+    failedOfflineUrls.length = 0;
     await ctx.setOffline(true);
     await page.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 15000 });
     await page.getByRole('button', { name: /\+?\s*New Project/i }).first().waitFor({ timeout: 10000 });
     await page.getByRole('button', { name: /\+?\s*New Project/i }).first().click();
     const modal = page.getByTestId('new-project-modal');
-    await modal.waitFor({ timeout: 10000 });
+    try {
+      await modal.waitFor({ timeout: 10000 });
+    } catch (e) {
+      console.error('Offline modal failed. Failed URLs:', failedOfflineUrls);
+      console.error('Page errors:', pageErrors);
+      throw e;
+    }
     const nameInput = modal.locator('input[type="text"]').first();
     await nameInput.fill('Offline QA Fix 02');
     await page.getByTestId('new-project-create').click();

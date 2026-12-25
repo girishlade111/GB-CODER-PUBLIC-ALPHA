@@ -298,7 +298,7 @@ function offlineEditorManifestPlugin(): Plugin {
       const seen = new Set<string>();
       for (const [fileName, item] of Object.entries(bundle)) {
         if (item.type !== 'chunk') continue;
-        if (/^assets\/(?:fullstackFeature|monaco-react|editor\.main|editor\.api)-[^/]+\.js$/i.test(fileName)) {
+        if (/^assets\/(?:fullstackFeature|monaco-react|editor\.main|editor\.api|NewProjectModal)-[^/]+\.js$/i.test(fileName)) {
           visitChunk(fileName, seen);
         }
       }
