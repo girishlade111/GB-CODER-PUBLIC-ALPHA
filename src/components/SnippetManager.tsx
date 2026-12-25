@@ -444,10 +444,12 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
               ariaLabel="Filter snippets by category"
               testId="snippet-category-filter"
               className="min-w-[132px]"
-              options={categories.map((cat) => ({
-                value: cat,
-                label: cat === 'all' ? 'All Categories' : cat,
-              }))}
+              options={categories
+                .filter((cat): cat is string => typeof cat === 'string' && cat.length > 0)
+                .map((cat) => ({
+                  value: cat,
+                  label: cat === 'all' ? 'All Categories' : cat,
+                }))}
             />
 
             <VscSelect
