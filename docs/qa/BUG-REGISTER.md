@@ -155,3 +155,21 @@ Historical audit and QA-FIX-01 entries above are preserved verbatim as baseline.
 - Remaining open P2 bugs: `GB-QA-007` (Monaco cancellation reliability), `GB-QA-008` (COEP test infrastructure false-pass).
 - Remaining open P3 bugs: `GB-QA-010`, `GB-QA-011`, `GB-QA-012`, `GB-QA-013`, `GB-QA-014` (`e2e-phase11a-storage-offline.mjs` step 7 `time-machine-modal` flake reproduced during QA-FIX-02 regression run).
 
+---
+
+## QA-FIX-03 Remediation Update (2026-12-25)
+
+Historical audit, QA-FIX-01, and QA-FIX-02 entries above are preserved verbatim as baseline. See [QA-FIX-03-REPORT.md](QA-FIX-03-REPORT.md) for full evidence.
+
+| Bug ID | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| `GB-QA-007` | CONFIRMED (P2 MEDIUM) | **FIXED AND VERIFIED** | `scripts/e2e-phase07c-advanced.mjs` (`5/5` consecutive PASS, `0` `Canceled` `pageerror`s), `scripts/qa-fix-03-verify.mjs` (`detachProjectMonacoEditors` unit check) |
+| `GB-QA-010` | CONFIRMED (P3 LOW) | **FIXED AND VERIFIED** | `scripts/qa-fix-03-verify.mjs` (14 blocked, 11 allowed), real SQLite WASM (`user_version` remained `0` after rejected PRAGMAs, writable mode set `7`) |
+| `GB-QA-011` | CONFIRMED (P3 LOW) | **FIXED AND VERIFIED** | `scripts/qa-fix-03-verify.mjs` (depths 1/25/60 rejected, depth 70 rejected, `BackupDecryptionError` on bad Base64, AES-256-GCM round-trip), `scripts/backup-restore-tests.mjs` (40/40) |
+| `GB-QA-012` | CONFIRMED (P3 LOW) | **FIXED AND VERIFIED** | `scripts/qa-fix-03-verify.mjs` (real sandboxed iframe ignored nested child/self/malformed spoofs, accepted authorized parent), `scripts/e2e-phase08-audit.mjs` (4/4) |
+
+- Partially fixed (unchanged): `GB-QA-006` (AI Operations History — honest unavailable notice retained).
+- Remaining open P1 bugs: **0**.
+- Remaining open P2 bugs: `GB-QA-008` (COEP test infrastructure false-pass — pending QA-FIX-06).
+- Remaining open P3 bugs: `GB-QA-013` (mobile clipping — pending QA-FIX-05), `GB-QA-014` (accessibility, bundle, lint warnings, flaky `time-machine-modal` — pending QA-FIX-04/05/06).
+
