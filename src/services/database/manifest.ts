@@ -180,11 +180,98 @@ function sanitizeSqlForReadOnlyCheck(sql: string): string {
 }
 
 /**
+ * Conservative allowlists of verified read-only SQLite PRAGMA forms (GB-QA-010).
+ *
+ * - Info PRAGMAs accept zero or one sanitized identifier/literal argument and
+ *   never mutate database state or connection settings.
+ * - Getter PRAGMAs are strictly read-only ONLY when called without `=` or `(...)`
+ *   arguments (in SQLite, `PRAGMA name(val)` is equivalent to `PRAGMA name = val`).
+ * - Any unknown or ambiguous PRAGMA fails safely in read-only mode.
+ */
+const READ_ONLY_SQLITE_INFO_PRAGMAS = new Set([
+  'table_info',
+  'table_xinfo',
+  'index_list',
+  'index_info',
+  'index_xinfo',
+  'foreign_key_list',
+  'foreign_key_check',
+  'integrity_check',
+  'quick_check',
+]);
+
+const READ_ONLY_SQLITE_GETTER_PRAGMAS = new Set([
+  'database_list',
+  'collation_list',
+  'compile_options',
+  'function_list',
+  'module_list',
+  'pragma_list',
+  'encoding',
+  'foreign_keys',
+  'journal_mode',
+  'page_size',
+  'page_count',
+  'freelist_count',
+  'schema_version',
+  'user_version',
+  'data_version',
+  'application_id',
+  'busy_timeout',
+  'cache_size',
+  'synchronous',
+  'temp_store',
+  'locking_mode',
+  'auto_vacuum',
+  'recursive_triggers',
+  'secure_delete',
+  'wal_autocheckpoint',
+  'query_only',
+  'read_uncommitted',
+  'defer_foreign_keys',
+  'ignore_check_constraints',
+  'legacy_alter_table',
+  'reverse_unordered_selects',
+]);
+
+function validateReadOnlySqlitePragma(sanitizedStmt: string): string | null {
+  if (sanitizedStmt.includes('=')) {
+    return 'Read-only mode blocks mutating PRAGMA assignments.';
+  }
+  const m = /^PRAGMA\s+(?:([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*)?([A-Za-z_][A-Za-z0-9_]*)(?:\s*\(([^()]*)\))?\s*$/i.exec(
+    sanitizedStmt.trim(),
+  );
+  if (!m) {
+    return 'Read-only mode blocks malformed, quoted, or ambiguous PRAGMA statements.';
+  }
+  const pragmaName = m[2].toLowerCase();
+  const hasParens = m[3] !== undefined;
+  const arg = (m[3] ?? '').trim();
+
+  if (READ_ONLY_SQLITE_INFO_PRAGMAS.has(pragmaName)) {
+    if (!hasParens) return null;
+    // Allow at most one simple identifier, sanitized quoted identifier ("id"), sanitized string (''), or positive integer.
+    if (/^(?:[A-Za-z_][A-Za-z0-9_]*|"id"|''|\d+)$/.test(arg)) return null;
+    return `Read-only mode blocks unsupported argument syntax for PRAGMA ${pragmaName}.`;
+  }
+
+  if (READ_ONLY_SQLITE_GETTER_PRAGMAS.has(pragmaName)) {
+    if (hasParens) {
+      return `Read-only mode blocks mutating parenthesized PRAGMA ${pragmaName}(...).`;
+    }
+    return null;
+  }
+
+  return `Read-only mode blocks unknown or potentially mutating PRAGMA "${pragmaName}".`;
+}
+
+/**
  * Client-side syntactic check for read-only query mode.
  *
  * NOTE: This is NOT strict engine-level read-only enforcement (tracked under #63).
- * It rejects multi-statement inputs, writable CTEs, SELECT INTO, PRAGMA assignments,
- * and write/DDL keywords outside literals/comments.
+ * It rejects multi-statement inputs, writable CTEs, SELECT INTO, mutating or unknown
+ * PRAGMAs (both `=` and parenthesized `name(val)` forms), and write/DDL keywords
+ * outside literals/comments.
  */
 export function validateReadOnlySql(
   sql: string,
@@ -229,13 +316,39 @@ export function validateReadOnlySql(
     };
   }
 
-  if (statementType === 'PRAGMA' && stmt.includes('=')) {
-    return {
-      allowed: false,
-      statementType,
-      statementCount: 1,
-      reason: 'Read-only mode blocks mutating PRAGMA assignments.',
-    };
+  if (statementType === 'PRAGMA') {
+    const pragmaError = validateReadOnlySqlitePragma(stmt);
+    if (pragmaError) {
+      return {
+        allowed: false,
+        statementType,
+        statementCount: 1,
+        reason: pragmaError,
+      };
+    }
+  }
+
+  if (statementType === 'EXPLAIN') {
+    const explainBody = stmt.replace(/^EXPLAIN(?:\s+QUERY\s+PLAN|\s+ANALYZE)?\s+/i, '').trim();
+    if (/^PRAGMA\b/i.test(explainBody)) {
+      if (dialect !== 'sqlite') {
+        return {
+          allowed: false,
+          statementType,
+          statementCount: 1,
+          reason: 'Read-only mode blocks EXPLAIN PRAGMA for this dialect.',
+        };
+      }
+      const pragmaError = validateReadOnlySqlitePragma(explainBody);
+      if (pragmaError) {
+        return {
+          allowed: false,
+          statementType,
+          statementCount: 1,
+          reason: pragmaError,
+        };
+      }
+    }
   }
 
   const forbidden = READ_ONLY_FORBIDDEN_KEYWORDS_RE.exec(stmt);

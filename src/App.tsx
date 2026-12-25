@@ -61,7 +61,7 @@ import {
   type MultiProjectWorkspaceSettings,
 } from './services/workspace/multiProjectWorkspaceStore';
 import type { ResourceSnapshot } from './services/runtime/runtimeScheduler';
-import { disposeProjectMonacoModels } from './utils/monacoModelUri';
+import { detachProjectMonacoEditors, disposeProjectMonacoModels } from './utils/monacoModelUri';
 import { diagnosticsService } from './services/diagnostics/diagnosticsService';
 /*
  * The project layer. Eager for the same reason as the route helpers: the first
@@ -2244,9 +2244,14 @@ function App() {
 
   const finalizeCloseProjectTab = useCallback(
     async (closingId: string) => {
-      // Dispose ONLY the closing project's Monaco models, view states, and diagnostics.
-      const win = typeof window !== 'undefined' ? (window as unknown as { monaco?: Parameters<typeof disposeProjectMonacoModels>[0] }) : undefined;
-      disposeProjectMonacoModels(win?.monaco, closingId);
+      // Clear non-Monaco session/diagnostic caches immediately; detach editor before async awaits.
+      const win = typeof window !== 'undefined'
+        ? (window as unknown as {
+            monaco?: Parameters<typeof disposeProjectMonacoModels>[0];
+            currentEditor?: Parameters<typeof detachProjectMonacoEditors>[2];
+          })
+        : undefined;
+      detachProjectMonacoEditors(win?.monaco, closingId, win?.currentEditor);
       workspaceSessionRegistry.clearProject(closingId);
       diagnosticsService.clearProjectDiagnostics(closingId);
       projectBuffersRef.current.delete(closingId);
@@ -2273,7 +2278,17 @@ function App() {
       setOpenProjectIds(nextIds);
       persistOpenProjectsMetadata(nextIds, nextActiveId);
 
+      // Defer disposal until after React detaches/unmounts the closing project's editor view.
+      // Re-check openProjectIdsRef so an immediate reopen never loses its fresh models.
+      const scheduleDispose = () => {
+        if (!openProjectIdsRef.current.includes(closingId)) {
+          disposeProjectMonacoModels(win?.monaco, closingId, win?.currentEditor);
+        }
+      };
+
       if (activeProjectIdRef.current !== closingId) {
+        if (typeof window !== 'undefined') window.setTimeout(scheduleDispose, 0);
+        else scheduleDispose();
         return;
       }
 
@@ -2284,6 +2299,8 @@ function App() {
           (await getProject(nextActiveId));
         if (nextRec) {
           await handleOpenProject(nextRec, { replaceUrl: true });
+          if (typeof window !== 'undefined') window.setTimeout(scheduleDispose, 0);
+          else scheduleDispose();
           return;
         }
       }
@@ -2298,6 +2315,8 @@ function App() {
       setIsRestoringWorkspace(false);
       setDashboardSection('projects');
       navigateTo(PROJECTS_ROUTE);
+      if (typeof window !== 'undefined') window.setTimeout(scheduleDispose, 0);
+      else scheduleDispose();
     },
     [handleOpenProject, persistOpenProjectsMetadata, projects],
   );
@@ -2442,19 +2461,22 @@ function App() {
       return;
     }
 
+    const { webcontainerService: wc } = await loadWebContainerService();
+    wc.detachProject();
+
     const win =
       typeof window !== 'undefined'
-        ? (window as unknown as { monaco?: Parameters<typeof disposeProjectMonacoModels>[0] })
+        ? (window as unknown as {
+            monaco?: Parameters<typeof disposeProjectMonacoModels>[0];
+            currentEditor?: Parameters<typeof detachProjectMonacoEditors>[2];
+          })
         : undefined;
     for (const id of ids) {
-      disposeProjectMonacoModels(win?.monaco, id);
+      detachProjectMonacoEditors(win?.monaco, id, win?.currentEditor);
       workspaceSessionRegistry.clearProject(id);
       diagnosticsService.clearProjectDiagnostics(id);
       projectBuffersRef.current.delete(id);
     }
-
-    const { webcontainerService: wc } = await loadWebContainerService();
-    wc.detachProject();
 
     setDirtyByProject({});
     setOpenProjectIds([]);
@@ -2470,23 +2492,41 @@ function App() {
     setIsCloseAllModalOpen(false);
     setDashboardSection('projects');
     navigateTo(PROJECTS_ROUTE);
+    // Dispose closing models on the next macrotask after React unmounts VSCodeMode/Editor
+    // to prevent in-flight Monaco worker RPCs from rejecting with unhandled `Canceled` errors.
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        for (const id of ids) {
+          if (!openProjectIdsRef.current.includes(id)) {
+            disposeProjectMonacoModels(win?.monaco, id, win?.currentEditor);
+          }
+        }
+      }, 0);
+    } else {
+      for (const id of ids) {
+        disposeProjectMonacoModels(win?.monaco, id, win?.currentEditor);
+      }
+    }
     toast.success('Closed all project tabs. Saved projects remain in your dashboard.');
   }, [flushProjectSave, persistOpenProjectsMetadata, projects, snapshotActiveProjectBuffer]);
 
   const handleCloseAllDiscardAndClose = useCallback(async () => {
     const ids = [...openProjectIdsRef.current];
+    const { webcontainerService: wc } = await loadWebContainerService();
+    wc.detachProject();
     const win =
       typeof window !== 'undefined'
-        ? (window as unknown as { monaco?: Parameters<typeof disposeProjectMonacoModels>[0] })
+        ? (window as unknown as {
+            monaco?: Parameters<typeof disposeProjectMonacoModels>[0];
+            currentEditor?: Parameters<typeof detachProjectMonacoEditors>[2];
+          })
         : undefined;
     for (const id of ids) {
-      disposeProjectMonacoModels(win?.monaco, id);
+      detachProjectMonacoEditors(win?.monaco, id, win?.currentEditor);
       workspaceSessionRegistry.clearProject(id);
       diagnosticsService.clearProjectDiagnostics(id);
       projectBuffersRef.current.delete(id);
     }
-    const { webcontainerService: wc } = await loadWebContainerService();
-    wc.detachProject();
     setDirtyByProject({});
     setOpenProjectIds([]);
     persistOpenProjectsMetadata([], null);
@@ -2502,6 +2542,19 @@ function App() {
     setCloseAllFailures([]);
     setDashboardSection('projects');
     navigateTo(PROJECTS_ROUTE);
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        for (const id of ids) {
+          if (!openProjectIdsRef.current.includes(id)) {
+            disposeProjectMonacoModels(win?.monaco, id, win?.currentEditor);
+          }
+        }
+      }, 0);
+    } else {
+      for (const id of ids) {
+        disposeProjectMonacoModels(win?.monaco, id, win?.currentEditor);
+      }
+    }
   }, [persistOpenProjectsMetadata]);
 
 

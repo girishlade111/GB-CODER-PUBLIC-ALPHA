@@ -51,7 +51,12 @@ function base64ToBytes(encoded: string): Uint8Array {
   if (typeof encoded !== 'string' || !encoded || !/^[A-Za-z0-9+/=]+$/.test(encoded)) {
     throw new BackupDecryptionError('Encrypted backup contains malformed base64 data.');
   }
-  const binary = atob(encoded);
+  let binary: string;
+  try {
+    binary = atob(encoded);
+  } catch {
+    throw new BackupDecryptionError('Encrypted backup contains malformed base64 data.');
+  }
   return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
@@ -261,35 +266,48 @@ export function validateAndNormalizeArchivePath(rawPath: string): string {
   return segments.join('/');
 }
 
+export const MAX_SAFE_JSON_DEPTH = 64;
+
+const DANGEROUS_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /**
- * Validates that an unparsed JSON string does not contain suspicious prototype pollution keys
- * before passing to JSON.parse.
+ * Parses JSON while rejecting prototype-pollution keys at any depth (via reviver)
+ * and explicitly rejecting payloads exceeding `MAX_SAFE_JSON_DEPTH` (never silently
+ * skipping deeper nested structures).
  */
 export function safeJsonParse<T = unknown>(jsonStr: string): T {
-  const parsed = JSON.parse(jsonStr) as T;
+  if (typeof jsonStr !== 'string') {
+    throw new Error('JSON input must be a string.');
+  }
+  const parsed = JSON.parse(jsonStr, (key, value: unknown) => {
+    if (DANGEROUS_JSON_KEYS.has(key)) {
+      throw new Error('Potential prototype pollution detected in JSON payload.');
+    }
+    return value;
+  }) as T;
   if (parsed && typeof parsed === 'object') {
     assertNoPrototypePollution(parsed);
   }
   return parsed;
 }
 
-function assertNoPrototypePollution(obj: unknown, depth = 0): void {
-  if (depth > 20 || !obj || typeof obj !== 'object') return;
-
-  if (Object.prototype.hasOwnProperty.call(obj, '__proto__') ||
-      Object.prototype.hasOwnProperty.call(obj, 'constructor') ||
-      Object.prototype.hasOwnProperty.call(obj, 'prototype')) {
-    // If these keys exist as own properties, check if they are malicious
-    const keys = Object.keys(obj);
-    if (keys.includes('__proto__') || keys.includes('constructor') || keys.includes('prototype')) {
-      throw new Error('Potential prototype pollution detected in JSON payload.');
+function assertNoPrototypePollution(root: unknown): void {
+  const stack: Array<{ value: unknown; depth: number }> = [{ value: root, depth: 0 }];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    const { value, depth } = current;
+    if (!value || typeof value !== 'object') continue;
+    if (depth > MAX_SAFE_JSON_DEPTH) {
+      throw new Error(`JSON payload exceeds maximum nesting depth (${MAX_SAFE_JSON_DEPTH}).`);
     }
-  }
-
-  for (const key of Object.keys(obj)) {
-    const val = (obj as Record<string, unknown>)[key];
-    if (val && typeof val === 'object') {
-      assertNoPrototypePollution(val, depth + 1);
+    for (const key of Object.getOwnPropertyNames(value)) {
+      if (DANGEROUS_JSON_KEYS.has(key)) {
+        throw new Error('Potential prototype pollution detected in JSON payload.');
+      }
+      const next = (value as Record<string, unknown>)[key];
+      if (next && typeof next === 'object') {
+        stack.push({ value: next, depth: depth + 1 });
+      }
     }
   }
 }

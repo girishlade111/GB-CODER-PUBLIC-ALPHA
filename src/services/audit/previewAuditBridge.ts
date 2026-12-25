@@ -58,9 +58,10 @@ export const PREVIEW_AUDIT_PROBE_SCRIPT = `<script data-gb-coder-audit-probe="1"
     return { color: { r:255, g:255, b:255, a:1 } };
   }
   window.addEventListener('message', function(ev){
-    var d = ev && ev.data;
-    if (!d || d.channel !== CHANNEL || d.version !== VERSION || d.type !== 'audit-request') return;
-    if (!d.projectId || !d.runId) return;
+    if (!ev || !window.parent || window.parent === window || ev.source !== window.parent) return;
+    var d = ev.data;
+    if (!d || typeof d !== 'object' || d.channel !== CHANNEL || d.version !== VERSION || d.type !== 'audit-request') return;
+    if (typeof d.projectId !== 'string' || !d.projectId || typeof d.runId !== 'string' || !d.runId) return;
     var cats = Array.isArray(d.categories) ? d.categories : ['seo','accessibility','performance','html'];
     var hasCat = function(c){ return cats.indexOf(c) !== -1; };
     var maxF = Math.min(250, Math.max(20, Number(d.maxFindings) || 150));
@@ -187,10 +188,10 @@ export const PREVIEW_AUDIT_PROBE_SCRIPT = `<script data-gb-coder-audit-probe="1"
           }
         }
       }
-      if (ev.source && typeof ev.source.postMessage === 'function') {
+      if (window.parent && window.parent !== window && typeof window.parent.postMessage === 'function') {
         var logicalW = Number(window.innerWidth) || 0;
         var logicalH = Number(window.innerHeight) || 0;
-        ev.source.postMessage({
+        window.parent.postMessage({
           channel: CHANNEL,
           version: VERSION,
           type: 'audit-result',
@@ -204,8 +205,8 @@ export const PREVIEW_AUDIT_PROBE_SCRIPT = `<script data-gb-coder-audit-probe="1"
         }, '*');
       }
     } catch (err) {
-      if (ev.source && typeof ev.source.postMessage === 'function') {
-        ev.source.postMessage({
+      if (window.parent && window.parent !== window && typeof window.parent.postMessage === 'function') {
+        window.parent.postMessage({
           channel: CHANNEL,
           version: VERSION,
           type: 'audit-result',
