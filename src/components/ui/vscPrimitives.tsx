@@ -288,6 +288,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
         if (isOpen) {
           event.preventDefault();
           event.stopPropagation();
+          event.nativeEvent.stopImmediatePropagation();
           setIsOpen(false);
           triggerRef.current?.focus();
         }
@@ -348,6 +349,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
             ref={listboxRef}
             id={listboxId}
             role="listbox"
+            data-vsc-select-listbox="true"
             aria-label={ariaLabel}
             style={menuStyle}
             className="overflow-y-auto rounded-[4px] border border-[var(--vscode-menu-border)] bg-[var(--vscode-menu-background)] py-1 shadow-[var(--vscode-shadow-dropdown)]"

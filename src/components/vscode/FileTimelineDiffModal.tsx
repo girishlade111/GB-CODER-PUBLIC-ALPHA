@@ -167,6 +167,7 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isRestoring) {
+        if (document.querySelector('[data-vsc-select-listbox="true"]')) return;
         onClose();
       }
     };

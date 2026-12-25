@@ -77,6 +77,28 @@ function startLocalOrigin(mode) {
   });
 }
 
+function startIsolatedFixtureHost() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      if (urlPath === '/coep-fixture') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+        res.end('<!doctype html><html><head><title>COEP Fixture Host</title></head><body><p>COEP Fixture</p></body></html>');
+        return;
+      }
+      res.writeHead(404);
+      res.end('Not found');
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, origin: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
 async function preflightServer(baseUrl) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
@@ -198,11 +220,13 @@ async function runCoepResourceTestSuite() {
     return;
   }
 
+  let fixtureHost = null;
   let compatFixture = null;
   let blockedFixture = null;
   let browser = null;
 
   try {
+    fixtureHost = await startIsolatedFixtureHost();
     compatFixture = await startLocalOrigin('compatible');
     blockedFixture = await startLocalOrigin('incompatible');
 
@@ -332,8 +356,18 @@ async function runCoepResourceTestSuite() {
       );
     }
 
+    // Tests 8, 9, 10 use a dedicated local COOP/COEP fixture origin without vercel.json's
+    // https-only img-src/connect-src CSP so Chromium's actual COEP decision (not CSP) is tested
+    // against loopback cross-origin fixture servers.
+    const fixturePage = await context.newPage();
+    await fixturePage.goto(`${fixtureHost.origin}/coep-fixture`, { waitUntil: 'domcontentloaded' });
+    const fixtureIsolated = await fixturePage.evaluate(() => window.crossOriginIsolated);
+    if (!fixtureIsolated) {
+      throw new Error('Isolated COEP fixture host did not achieve window.crossOriginIsolated = true');
+    }
+
     // TEST 8: Cross-origin image WITH CORP: cross-origin loads under COEP require-corp
-    const compatImg = await page.evaluate(async (origin) => {
+    const compatImg = await fixturePage.evaluate(async (origin) => {
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => resolve({ ok: img.naturalWidth === 1, width: img.naturalWidth });
@@ -345,11 +379,11 @@ async function runCoepResourceTestSuite() {
       8,
       'Cross-origin image with CORP: cross-origin loads under COEP',
       compatImg.ok ? 'PASS' : 'FAIL',
-      compatImg.ok ? `naturalWidth=${compatImg.width}` : compatImg.error,
+      compatImg.ok ? `naturalWidth=${compatImg.width} (COEP fixture host)` : compatImg.error,
     );
 
     // TEST 9: Cross-origin image WITHOUT CORP/CORS is genuinely blocked by Chromium COEP
-    const blockedImg = await page.evaluate(async (origin) => {
+    const blockedImg = await fixturePage.evaluate(async (origin) => {
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => resolve({ blocked: false, width: img.naturalWidth });
@@ -361,11 +395,11 @@ async function runCoepResourceTestSuite() {
       9,
       'Cross-origin image without CORP/CORS is blocked by browser COEP',
       blockedImg.blocked ? 'PASS' : 'FAIL',
-      blockedImg.blocked ? 'Blocked by Chromium COEP as expected' : `Unexpectedly loaded width=${blockedImg.width}`,
+      blockedImg.blocked ? 'Blocked by Chromium COEP as expected (COEP fixture host)' : `Unexpectedly loaded width=${blockedImg.width}`,
     );
 
     // TEST 10: Cross-origin CORS/CORP fetch succeeds while non-CORP/non-CORS fetch rejects
-    const fetchCheck = await page.evaluate(
+    const fetchCheck = await fixturePage.evaluate(
       async ({ okOrigin, badOrigin }) => {
         let okStatus = null;
         let badBlocked = false;
@@ -389,8 +423,9 @@ async function runCoepResourceTestSuite() {
       10,
       'Cross-origin fetch honors real CORS/CORP policy under COEP',
       fetchCheck.okStatus === 200 && fetchCheck.badBlocked ? 'PASS' : 'FAIL',
-      `compatibleStatus=${fetchCheck.okStatus}, incompatibleBlocked=${fetchCheck.badBlocked}`,
+      `compatibleStatus=${fetchCheck.okStatus}, incompatibleBlocked=${fetchCheck.badBlocked} (COEP fixture host)`,
     );
+    await fixturePage.close();
 
     // TEST 11: Full browser reload preserves cross-origin isolation
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -420,6 +455,7 @@ async function runCoepResourceTestSuite() {
     fatalError = err;
   } finally {
     await browser?.close();
+    fixtureHost?.server?.close();
     compatFixture?.server?.close();
     blockedFixture?.server?.close();
   }

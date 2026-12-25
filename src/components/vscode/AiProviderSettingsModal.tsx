@@ -283,6 +283,9 @@ export const AiProviderSettingsModal: React.FC<AiProviderSettingsModalProps> = (
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('[data-vsc-select-listbox="true"]')) {
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         cancelInFlightFetch();
