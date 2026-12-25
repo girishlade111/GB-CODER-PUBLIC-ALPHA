@@ -108,11 +108,12 @@ try {
   assert.ok(!sharePageSrc.includes('https://code.ladestack.in/?fork='));
   console.log('PASS UNIT GB-QA-004/005: PreviewSharePage serialization & /app/?fork= route verified');
 
-  // GB-QA-006 source check on CodeHistoryPage.tsx
+  // GB-QA-006 source check on CodeHistoryPage.tsx (updated for QA-FOLLOWUP-01 real AI ops history)
   const histSrc = fs.readFileSync('src/components/history/CodeHistoryPage.tsx', 'utf8');
-  assert.ok(histSrc.includes('AI selection history is unavailable'));
+  assert.ok(histSrc.includes('loadAiOperationHistory'), 'CodeHistoryPage must read from aiOperationHistoryStore');
+  assert.ok(histSrc.includes('No AI operations recorded yet.'), 'Empty state must be honest');
   assert.ok(!histSrc.includes('Use AI tools like Explain or Debug to see history here'));
-  console.log('PASS UNIT GB-QA-006: CodeHistoryPage renders honest unavailable state for legacy AI op history');
+  console.log('PASS UNIT GB-QA-006: CodeHistoryPage connected to real aiOperationHistoryStore');
 } finally {
   fs.rmSync(tmpdir, { recursive: true, force: true });
 }

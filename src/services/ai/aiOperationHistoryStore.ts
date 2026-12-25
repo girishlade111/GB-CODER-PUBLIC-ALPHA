@@ -94,7 +94,7 @@ const MAX_ERROR_LEN = 180;
 
 const FORBIDDEN_SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/Bearer\s+[A-Za-z0-9._~+/=-]{6,}/gi, 'Bearer [REDACTED]'],
-  [/Authorization\s*[:=]\s*['"]?[^,\s;"']+['"]?/gi, 'Authorization: [REDACTED]'],
+  [/Authorization\s*[:=]\s*(?:(?:Basic|Bearer|Token)\s+)?['"]?[^,\s;"']+['"]?/gi, 'Authorization: [REDACTED]'],
   [/([?&](?:key|api_key|token|access_token|secret)=)[^&\s"'`]+/gi, '$1[REDACTED]'],
   [/\b(?:api[_-]?key|x-api-key|auth[_-]?token|secret)\s*[:=]\s*['"]?[A-Za-z0-9_.*+-]{4,}['"]?/gi, '[REDACTED_SECRET]'],
   [/sk-or-v1-[A-Za-z0-9_.*-]{4,}/gi, '[REDACTED_KEY]'],

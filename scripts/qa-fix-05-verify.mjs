@@ -358,10 +358,10 @@ async function runResponsiveMatrix(browser) {
   );
   assert.equal(focusRestored, true, 'Focus did not restore to invoking Preview button after Escape');
 
-  // Verify GB-QA-006 honest AI Operations notice remains intact
+  // Verify GB-QA-006 real AI Operations empty state (updated for QA-FOLLOWUP-01)
   await page.getByRole('button', { name: /AI Operations/i }).click();
-  await page.getByText(/AI selection history is unavailable/i).waitFor({ timeout: 5000 });
-  console.log('PASS SCENARIO C: CodeHistoryPage dialog ARIA/focus-trap/Escape/restore + 2x VscSelect + GB-QA-006 notice verified');
+  await page.getByText(/No AI operations recorded yet\./i).waitFor({ timeout: 5000 });
+  console.log('PASS SCENARIO C: CodeHistoryPage dialog ARIA/focus-trap/Escape/restore + 2x VscSelect + AI Operations empty state verified');
 
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
   console.log(`\nALL QA-FIX-05 CHECKS PASSED (${results.length} matrix rows, 0 pageerrors).`);

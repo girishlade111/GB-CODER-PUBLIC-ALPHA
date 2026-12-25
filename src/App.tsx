@@ -63,7 +63,6 @@ import {
 import type { ResourceSnapshot } from './services/runtime/runtimeScheduler';
 import { detachProjectMonacoEditors, disposeProjectMonacoModels } from './utils/monacoModelUri';
 import { diagnosticsService } from './services/diagnostics/diagnosticsService';
-import { deleteAiOperationsForProject } from './services/ai/aiOperationHistoryStore';
 /*
  * The project layer. Eager for the same reason as the route helpers: the first
  * render has to know whether a project is active, because that decides between
@@ -2862,7 +2861,9 @@ function App() {
       disposeProjectMonacoModels(win?.monaco, record.id);
       workspaceSessionRegistry.clearProject(record.id);
       diagnosticsService.clearProjectDiagnostics(record.id);
-      deleteAiOperationsForProject(record.id);
+      void import('./services/ai/aiOperationHistoryStore')
+        .then(({ deleteAiOperationsForProject }) => deleteAiOperationsForProject(record.id))
+        .catch(() => {});
       if (openProjectIdsRef.current.includes(record.id)) {
         const reconciled = removeOpenProject(
           openProjectIdsRef.current,
