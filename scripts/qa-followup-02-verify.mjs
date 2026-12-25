@@ -226,15 +226,16 @@ async function openSnippetManagerViaPalette(page) {
 }
 
 async function createSnippet(page, { name, type, category, html, css, js }) {
-  await page.getByTestId('snippet-tab-create').click();
-  await page.getByPlaceholder('My Awesome Snippet').fill(name);
-  await page.getByRole('button', { name: type === 'full' ? 'Full Page' : type.toUpperCase(), exact: true }).click();
-  await page.getByPlaceholder('e.g., UI, Logic').fill(category);
-  if (html !== undefined && (type === 'full' || type === 'html')) await page.locator('#snippet-code-html').fill(html);
-  if (css !== undefined && (type === 'full' || type === 'css')) await page.locator('#snippet-code-css').fill(css);
-  if (js !== undefined && (type === 'full' || type === 'javascript')) await page.locator('#snippet-code-js').fill(js);
-  await page.getByRole('button', { name: /Save Snippet/i }).click();
-  await page.locator('[data-testid="snippet-card"][data-snippet-name="' + name + '"]').waitFor({ timeout: 5000 });
+  const modal = page.getByTestId('snippet-manager-modal');
+  await modal.getByTestId('snippet-tab-create').click();
+  await modal.getByPlaceholder('My Awesome Snippet').fill(name);
+  await modal.getByRole('button', { name: type === 'full' ? 'Full Page' : type.toUpperCase(), exact: true }).click();
+  await modal.getByPlaceholder('e.g., UI, Logic').fill(category);
+  if (html !== undefined && (type === 'full' || type === 'html')) await modal.locator('#snippet-code-html').fill(html);
+  if (css !== undefined && (type === 'full' || type === 'css')) await modal.locator('#snippet-code-css').fill(css);
+  if (js !== undefined && (type === 'full' || type === 'javascript')) await modal.locator('#snippet-code-js').fill(js);
+  await modal.getByRole('button', { name: /Save Snippet/i }).click();
+  await modal.locator('[data-testid="snippet-card"][data-snippet-name="' + name + '"]').waitFor({ timeout: 5000 });
 }
 
 async function cardNames(page) {
