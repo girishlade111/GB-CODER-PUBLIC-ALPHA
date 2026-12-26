@@ -92,16 +92,15 @@ export interface MonacoApi {
   };
   Uri: MonacoUri;
   MarkerSeverity: { Error: number; Warning: number; Info: number; Hint: number };
-  languages: {
-    typescript?: {
-      javascriptDefaults: TypeScriptDefaults;
-      typescriptDefaults: TypeScriptDefaults;
-      JsxEmit: Record<string, number>;
-      ScriptTarget: Record<string, number>;
-    };
-    css?: { cssDefaults: { setOptions: (options: unknown) => void } };
-    html?: { htmlDefaults: { setOptions: (options: unknown) => void } };
+  languages: Record<string, unknown>;
+  typescript?: {
+    javascriptDefaults: TypeScriptDefaults;
+    typescriptDefaults: TypeScriptDefaults;
+    JsxEmit: Record<string, number>;
+    ScriptTarget: Record<string, number>;
   };
+  css?: { cssDefaults: { setOptions: (options: unknown) => void } };
+  html?: { htmlDefaults: { setOptions: (options: unknown) => void } };
 }
 
 interface TypeScriptDefaults {
@@ -538,7 +537,7 @@ class ValidationService {
     const monaco = this.monaco;
     if (!monaco || this.configured) return;
 
-    const typescript = monaco.languages.typescript;
+    const typescript = monaco.typescript;
     if (typescript) {
       const compilerOptions = {
         allowJs: true,
@@ -574,7 +573,7 @@ class ValidationService {
       }
     }
 
-    monaco.languages.css?.cssDefaults.setOptions({
+    monaco.css?.cssDefaults.setOptions({
       validate: true,
       lint: {
         // Mirrors the requested ruleset: duplicates, unknown properties and
@@ -588,7 +587,7 @@ class ValidationService {
       },
     });
 
-    monaco.languages.html?.htmlDefaults.setOptions({
+    monaco.html?.htmlDefaults.setOptions({
       format: { wrapLineLength: 120 },
       suggest: {},
     });

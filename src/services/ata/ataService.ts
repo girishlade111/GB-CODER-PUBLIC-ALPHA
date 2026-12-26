@@ -12,7 +12,9 @@
  * Dynamically loaded so TypeScript stays out of the initial bundle.
  */
 
-import type { Monaco } from '@monaco-editor/react';
+import type * as MonacoModule from 'monaco-editor';
+
+type Monaco = typeof MonacoModule;
 
 export type AtaStatus = 'uninitialized' | 'idle' | 'resolving' | 'ready' | 'error';
 
@@ -83,18 +85,18 @@ class AtaManager {
 
     this.initPromise = (async () => {
       try {
-        // Configure Monaco TypeScript & JavaScript compiler options
-        const tsDefaults = monaco.languages.typescript.typescriptDefaults;
-        const jsDefaults = monaco.languages.typescript.javascriptDefaults;
+        // Configure Monaco TypeScript & JavaScript compiler options (top-level namespace in Monaco >= 0.55)
+        const tsDefaults = monaco.typescript.typescriptDefaults;
+        const jsDefaults = monaco.typescript.javascriptDefaults;
 
         const compilerOptions = {
-          target: monaco.languages.typescript.ScriptTarget.ESNext,
+          target: monaco.typescript.ScriptTarget.ESNext,
           allowNonTsExtensions: true,
-          moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-          module: monaco.languages.typescript.ModuleKind.CommonJS,
+          moduleResolution: monaco.typescript.ModuleResolutionKind.NodeJs,
+          module: monaco.typescript.ModuleKind.CommonJS,
           noEmit: true,
           esModuleInterop: true,
-          jsx: monaco.languages.typescript.JsxEmit.ReactJSX,
+          jsx: monaco.typescript.JsxEmit.ReactJSX,
           reactNamespace: 'React',
           allowJs: true,
           typeRoots: ['node_modules/@types'],

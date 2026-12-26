@@ -2990,11 +2990,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       suggestOnTriggerCharacters: true,
       acceptSuggestionOnEnter: 'on' as const,
       tabCompletion: 'on' as const,
-      // Disable Monaco 0.52.2 WordHighlighter debouncer (GB-QA-007): wordHighlighter.js
-      // drops the Promise returned by `runDelayer.trigger(...)`, causing unhandled `Canceled`
-      // rejections when switching or closing models within the 50ms debounce window.
-      // Re-enable once monaco-editor is upgraded past 0.52.2.
-      occurrencesHighlight: 'off' as const,
+      // Restored in QA-FOLLOWUP-04 after upgrading monaco-editor 0.52.2 -> 0.56.0,
+      // which handles WordHighlighter runDelayer.trigger() cancellations via
+      // `.catch(onUnexpectedError)`. Scoped to 'singleFile' to prevent cross-file/project bleed.
+      occurrencesHighlight: 'singleFile' as const,
       wordWrap: (workbenchLayout.settings.wordWrap ? 'on' : 'off') as 'on' | 'off',
     }),
     [fontFamily, fontSize, workbenchLayout.settings],

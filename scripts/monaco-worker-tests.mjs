@@ -184,7 +184,7 @@ describe('GB Coder Task 09 — Monaco Worker & Performance (15 Tests)', () => {
     await ensureEditorOpen(page);
 
     const tsConfig = await page.evaluate(() => {
-      const ts = window.monaco.languages.typescript;
+      const ts = window.monaco.typescript;
       return {
         hasTypescript: typeof ts !== 'undefined',
         hasJsDefaults: typeof ts.javascriptDefaults !== 'undefined',

@@ -20,7 +20,7 @@
  * covers every editor surface in the app, not just the one that registered.
  */
 
-import type * as MonacoApi from 'monaco-editor/esm/vs/editor/editor.api';
+import type * as MonacoApi from 'monaco-editor';
 import { SETTINGS_STORAGE_KEY, type AppSettings } from '../hooks/useSettings';
 import { keyManager } from './ai/keyManager';
 
@@ -272,7 +272,7 @@ class InlineCopilotService {
         provideInlineCompletions: (model, position, _context, token) =>
           this.provideInlineCompletions(model, position, token),
 
-        freeInlineCompletions: () => {
+        disposeInlineCompletions: () => {
           // Suggestions are plain strings owned by the cache; nothing to release.
         },
 
