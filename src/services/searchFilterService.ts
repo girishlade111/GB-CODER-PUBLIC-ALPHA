@@ -1,5 +1,5 @@
 // Advanced Search and Filtering Service
-import { ConsoleLogEntry, ConsoleFilter, SearchResult } from '../types/console.types';
+import { ConsoleLogEntry, ConsoleFilter, LogLevel, SearchResult } from '../types/console.types';
 
 export class SearchFilterService {
   /**

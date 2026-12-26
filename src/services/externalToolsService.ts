@@ -134,8 +134,9 @@ export class ExternalToolsService {
       execute: async (args) => {
         const username = args[0] || 'octocat';
         const result = await this.callAPI('github', `/users/${username}`);
-        if (result.success && result.data) {
-          return `User: ${result.data.login}\nName: ${result.data.name}\nBio: ${result.data.bio}`;
+        if (result.success && result.data && typeof result.data === 'object') {
+          const user = result.data as { login?: string; name?: string; bio?: string };
+          return `User: ${user.login ?? ''}\nName: ${user.name ?? ''}\nBio: ${user.bio ?? ''}`;
         }
         return result.error || 'Failed to fetch user';
       },

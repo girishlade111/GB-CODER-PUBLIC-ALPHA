@@ -372,13 +372,16 @@ export function addDependencyToPackageJson(
     };
   }
 
-  if (!json[targetKey] || typeof json[targetKey] !== 'object' || Array.isArray(json[targetKey])) {
-    json[targetKey] = {};
-  }
+  const existingDeps = json[targetKey];
+  const depsSection: Record<string, unknown> =
+    existingDeps && typeof existingDeps === 'object' && !Array.isArray(existingDeps)
+      ? (existingDeps as Record<string, unknown>)
+      : {};
+  json[targetKey] = depsSection;
 
   // Use caret prefix for semver compatibility unless version already has a prefix
   const formattedVersion = /^[0-9]/.test(version) ? `^${version}` : version;
-  json[targetKey][packageName] = formattedVersion;
+  depsSection[packageName] = formattedVersion;
 
   return JSON.stringify(json, null, 2) + '\n';
 }

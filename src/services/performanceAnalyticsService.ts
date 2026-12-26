@@ -302,7 +302,7 @@ export class PerformanceAnalyticsService {
     // Get top commands
     const commandCounts = new Map<string, number>();
     for (const event of this.events) {
-      if (event.type === 'command' && event.data.command) {
+      if (event.type === 'command' && typeof event.data.command === 'string' && event.data.command) {
         const count = commandCounts.get(event.data.command) || 0;
         commandCounts.set(event.data.command, count + 1);
       }
@@ -327,8 +327,8 @@ export class PerformanceAnalyticsService {
 
     const performanceTrends = performanceEvents.map(event => ({
       timestamp: event.timestamp,
-      cpu: event.data.metric === 'cpu' ? event.data.value : 0,
-      memory: event.data.metric === 'memory' ? event.data.value : 0,
+      cpu: event.data.metric === 'cpu' && typeof event.data.value === 'number' ? event.data.value : 0,
+      memory: event.data.metric === 'memory' && typeof event.data.value === 'number' ? event.data.value : 0,
     }));
 
     return {
