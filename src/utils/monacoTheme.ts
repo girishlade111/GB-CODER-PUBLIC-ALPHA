@@ -1,5 +1,5 @@
 import type { Monaco } from '@monaco-editor/react';
-import './monacoWorkers';
+import { applyOfflineTsModeGuard } from './monacoWorkers';
 
 export const GB_CODER_MONACO_THEME = 'gb-coder-product';
 export const GB_CODER_MONACO_THEME_LIGHT = 'gb-coder-product-light';
@@ -10,6 +10,7 @@ export const GB_CODER_MONACO_THEME_LIGHT = 'gb-coder-product-light';
  * and subtle #2b2b2b borders.
  */
 export const defineGbCoderTheme = (monaco: Monaco): void => {
+  applyOfflineTsModeGuard(monaco);
   // ── VS Code Dark Modern Theme (Default / vscode.dev Parity) ──
   monaco.editor.defineTheme(GB_CODER_MONACO_THEME, {
     base: 'vs-dark',

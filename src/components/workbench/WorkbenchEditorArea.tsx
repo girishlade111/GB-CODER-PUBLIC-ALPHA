@@ -7,6 +7,7 @@ import { EditorLayoutState, EditorGroupState } from '../../services/workbench/wo
 import { ProjectFile } from '../../types/files';
 import { ExternalFileConflict } from '../../services/editor/editorConflictService';
 import { monacoThemeFor, defineGbCoderTheme } from '../../utils/monacoTheme';
+import { getOptionalTsWorkerCached, probeOptionalTsWorkerCached } from '../../utils/monacoWorkers';
 import {
   buildProjectModelUriPath,
   isModelOwnedByProject,
@@ -214,6 +215,23 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
 
   // Tab right-click context menu state
   const [tabContextMenu, setTabContextMenu] = useState<TabContextMenuState | null>(null);
+  const [offlineTsChecked, setOfflineTsChecked] = useState<boolean>(
+    () =>
+      typeof navigator === 'undefined' ||
+      navigator.onLine !== false ||
+      getOptionalTsWorkerCached() !== null,
+  );
+
+  useEffect(() => {
+    if (offlineTsChecked) return;
+    let cancelled = false;
+    void probeOptionalTsWorkerCached().then(() => {
+      if (!cancelled) setOfflineTsChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [offlineTsChecked]);
 
   useEffect(() => {
     if (!tabContextMenu) return;
@@ -559,7 +577,13 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
           data-testid={isSecondary ? 'vscode-editor-scroll-secondary' : 'vscode-editor-scroll'}
         >
           {activeFile ? (
-            isDiffMode && activeConflict && activeConflict.path === activeFile.path ? (
+            !offlineTsChecked &&
+            (monacoLanguageForPath(activeFile.path) === 'javascript' ||
+              monacoLanguageForPath(activeFile.path) === 'typescript') ? (
+              <div className="flex h-full w-full items-center justify-center bg-[#1f1f1f] text-xs text-[#999999]">
+                Checking offline language worker availability...
+              </div>
+            ) : isDiffMode && activeConflict && activeConflict.path === activeFile.path ? (
               <LocalDiffEditor
                 original={activeConflict.externalContent}
                 modified={activeFile.content}

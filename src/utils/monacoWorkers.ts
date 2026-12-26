@@ -32,6 +32,148 @@ const workerStats: MonacoWorkerStats = {
   optionalTsWorkerUnavailable: false,
 };
 
+const APP_CHUNKS_CACHE_NAME = 'gbcoder-app-chunks-cache';
+const OFFLINE_EDITOR_MANIFEST_URL = '/app/offline-editor-manifest.json';
+
+interface TsModeConfiguration {
+  completionItems: boolean;
+  hovers: boolean;
+  documentSymbols: boolean;
+  definitions: boolean;
+  references: boolean;
+  documentHighlights: boolean;
+  rename: boolean;
+  diagnostics: boolean;
+  documentRangeFormattingEdits: boolean;
+  signatureHelp: boolean;
+  onTypeFormattingEdits: boolean;
+  codeActions: boolean;
+  inlayHints: boolean;
+}
+
+const DISABLED_TS_MODE_CONFIG: TsModeConfiguration = {
+  completionItems: false,
+  hovers: false,
+  documentSymbols: false,
+  definitions: false,
+  references: false,
+  documentHighlights: false,
+  rename: false,
+  diagnostics: false,
+  documentRangeFormattingEdits: false,
+  signatureHelp: false,
+  onTypeFormattingEdits: false,
+  codeActions: false,
+  inlayHints: false,
+};
+
+const ENABLED_TS_MODE_CONFIG: TsModeConfiguration = {
+  completionItems: true,
+  hovers: true,
+  documentSymbols: true,
+  definitions: true,
+  references: true,
+  documentHighlights: true,
+  rename: true,
+  diagnostics: true,
+  documentRangeFormattingEdits: true,
+  signatureHelp: true,
+  onTypeFormattingEdits: true,
+  codeActions: true,
+  inlayHints: true,
+};
+
+interface MonacoTsDefaultsLike {
+  setModeConfiguration?: (config: TsModeConfiguration) => void;
+}
+
+interface MonacoWithTsLike {
+  typescript?: {
+    javascriptDefaults?: MonacoTsDefaultsLike;
+    typescriptDefaults?: MonacoTsDefaultsLike;
+  };
+}
+
+let optionalTsWorkerCached: boolean | null = null;
+let optionalTsProbePromise: Promise<boolean> | null = null;
+
+export function getOptionalTsWorkerCached(): boolean | null {
+  return optionalTsWorkerCached;
+}
+
+export function probeOptionalTsWorkerCached(): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof caches === 'undefined') {
+    optionalTsWorkerCached = false;
+    return Promise.resolve(false);
+  }
+  if (optionalTsProbePromise) {
+    return optionalTsProbePromise;
+  }
+  optionalTsProbePromise = (async () => {
+    try {
+      const cache = await caches.open(APP_CHUNKS_CACHE_NAME);
+      let optionalUrls: string[] = [];
+      try {
+        const res = await fetch(OFFLINE_EDITOR_MANIFEST_URL, { cache: 'no-store' });
+        if (res.ok) {
+          const manifest = (await res.json()) as { optional?: unknown };
+          if (Array.isArray(manifest.optional)) {
+            optionalUrls = manifest.optional.filter((u): u is string => typeof u === 'string' && u.length > 0);
+          }
+        }
+      } catch {
+        // Offline without cached manifest: verify directly against CacheStorage keys below.
+      }
+
+      optionalTsWorkerCached = optionalUrls.length > 0
+        ? (await Promise.all(
+            optionalUrls.map(async (url) => {
+              const absUrl = new URL(url, window.location.origin).toString();
+              const hit = await cache.match(absUrl);
+              if (hit) return true;
+              return Boolean(await caches.match(absUrl));
+            }),
+          )).every(Boolean)
+        : (await cache.keys()).some((req) => /\/assets\/ts\.worker-[^/?]+\.js$/i.test(req.url));
+      const winMonaco = (window as unknown as { monaco?: unknown }).monaco;
+      if (winMonaco) {
+        applyOfflineTsModeGuard(winMonaco);
+      }
+      return optionalTsWorkerCached;
+    } catch {
+      optionalTsWorkerCached = false;
+      return false;
+    } finally {
+      optionalTsProbePromise = null;
+    }
+  })();
+  return optionalTsProbePromise;
+}
+
+/**
+ * Prevents Monaco 0.58's tsMode WorkerManager (which bypasses MonacoEnvironment.getWorker)
+ * from spawning an uncached optional ts.worker when cold offline. Basic editing, Monarch
+ * syntax highlighting, and built-in textual word-occurrence highlighting remain active.
+ */
+export function applyOfflineTsModeGuard(monaco: unknown): void {
+  const ts = (monaco as MonacoWithTsLike | null | undefined)?.typescript;
+  if (!ts) return;
+
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isOffline && optionalTsWorkerCached === false) {
+    workerStats.optionalTsWorkerUnavailable = true;
+    ts.javascriptDefaults?.setModeConfiguration?.(DISABLED_TS_MODE_CONFIG);
+    ts.typescriptDefaults?.setModeConfiguration?.(DISABLED_TS_MODE_CONFIG);
+    console.warn(
+      '[Monaco] Optional JS/TS language worker is not cached offline; disabling semantic TS worker providers while keeping basic editing, syntax highlighting, and textual word highlighting active.',
+    );
+  } else if (!isOffline || optionalTsWorkerCached === true) {
+    workerStats.optionalTsWorkerUnavailable = false;
+    ts.javascriptDefaults?.setModeConfiguration?.(ENABLED_TS_MODE_CONFIG);
+    ts.typescriptDefaults?.setModeConfiguration?.(ENABLED_TS_MODE_CONFIG);
+  }
+}
+
 export function getMonacoWorkerStats(): Readonly<MonacoWorkerStats> {
   return { ...workerStats };
 }
@@ -89,3 +231,7 @@ export function setupMonacoEnvironment(): void {
 
 // Automatically configure when imported in browser environment
 setupMonacoEnvironment();
+// Kick off optional TS worker cache probe early (only executes inside lazy editor chunk).
+if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+  void probeOptionalTsWorkerCached();
+}
