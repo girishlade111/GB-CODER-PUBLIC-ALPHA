@@ -5,7 +5,7 @@ import { EditorLanguage } from '../types';
 import { FormatResult, DiffResult, FormatSettings, DEFAULT_FORMAT_SETTINGS } from '../types/formatting';
 
 interface LoadedPrettierBundle {
-    prettier: typeof prettierStandalone;
+    prettier: Pick<typeof prettierStandalone, 'format'>;
     pluginHTML: PrettierPlugin;
     pluginCSS: PrettierPlugin;
     pluginJS: PrettierPlugin;
