@@ -95,7 +95,7 @@ const summary = { gbQa020Matrix: [], extLibRuns: [], shortcutsRuns: [] };
 
 try {
   // ---- A: GB-QA-020 Matrix (5 viewports x 2 themes) ----
-  const vps = [[320, 568], [390, 844], [768, 1024], [1366, 768], [1920, 1080]];
+  const vps = process.argv.includes('--only-de') ? [] : [[320, 568], [390, 844], [768, 1024], [1366, 768], [1920, 1080]];
   for (const theme of ['dark', 'light']) {
     for (const [w, h] of vps) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h } });
@@ -177,7 +177,7 @@ try {
 
     // Search, add popular CSS + JS, check duplicate disabled state
     await page.getByPlaceholder('Search libraries...').fill('Bootstrap');
-    await page.getByRole('button', { name: 'Add', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Add', exact: true }).last().click();
     await page.getByText('Current Libraries (1)').waitFor({ timeout: 5000 });
     const addedDisabled = await page.getByRole('button', { name: 'Added', exact: true }).first().isDisabled();
     assert.equal(addedDisabled, true, 'Duplicate popular library Add button must be disabled');
@@ -187,12 +187,13 @@ try {
     await page.getByTestId('external-lib-type-select').click();
     await page.getByRole('option', { name: 'JavaScript' }).click();
     await page.getByPlaceholder('Enter library URL...').fill('https://cdn.example.invalid/mock-lib.js');
-    await page.locator('button:has-text("Add")').first().click();
+    await page.getByRole('button', { name: 'Add', exact: true }).first().click();
     await page.getByText('Current Libraries (2)').waitFor({ timeout: 5000 });
 
     // Check whether duplicate custom URL is prevented (record honestly!)
     await page.getByPlaceholder('Enter library URL...').fill('https://cdn.example.invalid/mock-lib.js');
-    await page.locator('button:has-text("Add")').first().click();
+    await page.getByRole('button', { name: 'Add', exact: true }).first().click();
+    await page.waitForTimeout(150);
     const afterDupCount = await page.evaluate(() => {
       const h = [...document.querySelectorAll('h3')].find((x) => x.textContent?.startsWith('Current Libraries'));
       return Number(h?.textContent?.match(/\((\d+)\)/)?.[1] ?? -1);
