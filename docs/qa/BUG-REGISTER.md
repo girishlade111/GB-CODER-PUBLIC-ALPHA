@@ -310,3 +310,20 @@ Historical audit and QA-FIX-01 through QA-FOLLOWUP-02 entries above are preserve
 - Open bugs: **`1`** (`GB-QA-014` solely for `129` legacy ESLint warnings, assigned to `QA-FOLLOWUP-03B`).
 - Retained follow-ups: `QA-FOLLOWUP-03B` (ESLint warnings), 8 non-English `blog.ts` snippet translations, Scenario A post-`rAF` focus assert enhancement, desktop native reflow zoom, `e2e-phase14` / `e2e-phase19` in non-capped full runtime env, Monaco `occurrencesHighlight` restoration post-`0.52.2`, Issue `#63` broader engine-level read-only SQL enforcement, optional authorized retirement of `SessionManager.tsx` / `sessionDataService.ts`, and Phase 11B `#91` / `#69`.
 
+---
+
+## QA-FOLLOWUP-03B Remediation Update (2026-12-26)
+
+Historical audit and QA-FIX-01 through QA-FOLLOWUP-03A entries above are preserved verbatim as baseline. See [QA-FOLLOWUP-03B-REPORT.md](QA-FOLLOWUP-03B-REPORT.md) and [ESLINT-REMEDIATION-MATRIX.json](ESLINT-REMEDIATION-MATRIX.json) for full evidence.
+
+| Bug ID / Sub-Scope | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| `GB-QA-014` (remaining `129` ESLint warnings: `113` `no-explicit-any`, `9` `only-export-components`, `7` `exhaustive-deps`) | OPEN (P3 LOW) | **FIXED AND VERIFIED** | Genuine Batch A/B/C remediation across 34 files, `0` suppressions added; `npm run lint` `EXIT=0` (`0` errors, `0` warnings), `npx eslint . -f json` `FINAL_JSON_ERRORS=0 FINAL_JSON_WARNINGS=0`, `npm run typecheck` `EXIT=0`, production build `EXIT=0` (`ed-5a313c9d`), 18/18 unit/AI/DB/security suites + 17/17 browser/route/header/COEP suites PASS (`qa-followup-01-verify.mjs` PASS standalone) |
+| Snippet Manager focus-restoration test (`rAF` stability) | PARTIAL (immediate check saw `BODY`) | **RESOLVED & VERIFIED** | `scripts/qa-followup-03a-verify.mjs` Scenario A `assertRestoredToMonaco` bounded polling verified stable `TEXTAREA` inside `.monaco-editor` on both `Escape` and Close button (`EXIT=0`) |
+| 8 non-English `blog.ts` snippet entries (`es`/`nl`/`fr`/`ja`/`ko`/`zh`/`ru`/`pt`) | PARTIAL | **RESOLVED & VERIFIED** | Updated in each locale's native language; all 9/9 built `<article>` bodies contain `gb-coder-snippets` and zero legacy `IndexedDB`/`TM_FILENAME`/`CURRENT_YEAR`/`IntelliSense` claims |
+
+- Overall fully fixed & verified original bug count: **`14/14`** (`GB-QA-001`..`GB-QA-014`).
+- Partially fixed bugs: **`0`**.
+- Open bugs: **`0`**.
+- Independently tracked follow-ups (not defects closed by ESLint zero): Monaco `occurrencesHighlight` restoration post-`0.52.2`, interactive desktop `Ctrl+Plus` reflow zoom verification, live WebContainer / native runtime smoke tests (`e2e-phase14`, `e2e-phase19`), Issue `#63` broader engine-level read-only SQL enforcement, live external integrations (paid BYOK, Supabase, Redis/GitHub), optional authorized retirement of `SessionManager.tsx` / `sessionDataService.ts`, and Phase 11B `#91` / `#69`.
+

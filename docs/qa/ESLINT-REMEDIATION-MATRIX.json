@@ -1,6 +1,241 @@
 {
   "baselineCommit": "93dac902",
-  "baselineTotal": 129,
+  "beforeTotal": 129,
+  "fixedTotal": 129,
+  "remainingTotal": 0,
+  "newWarnings": 0,
+  "finalErrors": 0,
+  "finalWarnings": 0,
+  "suppressionsAdded": 0,
+  "ruleSummary": [
+    {
+      "rule": "react-refresh/only-export-components",
+      "before": 9,
+      "fixed": 9,
+      "remaining": 0,
+      "newWarnings": 0
+    },
+    {
+      "rule": "@typescript-eslint/no-explicit-any",
+      "before": 113,
+      "fixed": 113,
+      "remaining": 0,
+      "newWarnings": 0
+    },
+    {
+      "rule": "react-hooks/exhaustive-deps",
+      "before": 7,
+      "fixed": 7,
+      "remaining": 0,
+      "newWarnings": 0
+    }
+  ],
+  "fileSummary": [
+    {
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "original": 14,
+      "resolved": 14,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "original": 12,
+      "resolved": 12,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\CodeEditor.tsx",
+      "original": 8,
+      "resolved": 8,
+      "remaining": 0
+    },
+    {
+      "file": "src\\types\\console.types.ts",
+      "original": 8,
+      "resolved": 8,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\vscode\\VSCodeMode.tsx",
+      "original": 7,
+      "resolved": 7,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\externalToolsService.ts",
+      "original": 7,
+      "resolved": 7,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\formattingService.ts",
+      "original": 7,
+      "resolved": 7,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\projects\\dashboardTemplatesCatalog.tsx",
+      "original": 6,
+      "resolved": 6,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\ai\\providers\\geminiProvider.ts",
+      "original": 6,
+      "resolved": 6,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\outputStreamingService.ts",
+      "original": 6,
+      "resolved": 6,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\performanceAnalyticsService.ts",
+      "original": 6,
+      "resolved": 6,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\debugToolsService.ts",
+      "original": 5,
+      "resolved": 5,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\screenshotService.ts",
+      "original": 5,
+      "resolved": 5,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\ai\\providerRegistry.ts",
+      "original": 4,
+      "resolved": 4,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\ai\\providers\\mockProvider.ts",
+      "original": 3,
+      "resolved": 3,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\SessionManager.tsx",
+      "original": 2,
+      "resolved": 2,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\workbench\\WorkbenchEditorArea.tsx",
+      "original": 2,
+      "resolved": 2,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\ai\\providers\\openaiCompatibleProvider.ts",
+      "original": 2,
+      "resolved": 2,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\ai\\tools\\builtinTools.ts",
+      "original": 2,
+      "resolved": 2,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\errorLogging.ts",
+      "original": 2,
+      "resolved": 2,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\securityService.ts",
+      "original": 2,
+      "resolved": 2,
+      "remaining": 0
+    },
+    {
+      "file": "apps\\marketing\\src\\components\\ui\\button.tsx",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\LegalPageLayout.tsx",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\vscode\\AiProviderSettingsModal.tsx",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\workbench\\GitSourceControlPanel.tsx",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\components\\workbench\\WorkbenchLivePreview.tsx",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\features\\auth\\AuthContext.tsx",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\ai\\tools\\terminalAdapter.ts",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\npm\\npmRegistryService.ts",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\searchFilterService.ts",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\sessionDataService.ts",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\syntaxHighlighter.ts",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\webcontainer\\webcontainerService.ts",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    },
+    {
+      "file": "src\\services\\workbench\\workbenchLayoutStore.ts",
+      "original": 1,
+      "resolved": 1,
+      "remaining": 0
+    }
+  ],
   "warnings": [
     {
       "id": "W-001",
@@ -8,7 +243,8 @@
       "line": 6,
       "column": 14,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-002",
@@ -16,7 +252,8 @@
       "line": 15,
       "column": 22,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-003",
@@ -24,7 +261,8 @@
       "line": 15,
       "column": 35,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-004",
@@ -32,7 +270,8 @@
       "line": 17,
       "column": 38,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-005",
@@ -40,7 +279,8 @@
       "line": 18,
       "column": 32,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-006",
@@ -48,7 +288,8 @@
       "line": 37,
       "column": 36,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-007",
@@ -56,7 +297,8 @@
       "line": 77,
       "column": 41,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-008",
@@ -64,7 +306,8 @@
       "line": 77,
       "column": 54,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-009",
@@ -72,7 +315,8 @@
       "line": 118,
       "column": 31,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-010",
@@ -80,7 +324,8 @@
       "line": 66,
       "column": 14,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-011",
@@ -88,7 +333,8 @@
       "line": 15,
       "column": 16,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-012",
@@ -96,7 +342,8 @@
       "line": 16,
       "column": 19,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-013",
@@ -104,7 +351,8 @@
       "line": 20,
       "column": 3,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-014",
@@ -112,7 +360,8 @@
       "line": 21,
       "column": 3,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-015",
@@ -120,7 +369,8 @@
       "line": 22,
       "column": 3,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-016",
@@ -128,7 +378,8 @@
       "line": 73,
       "column": 17,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-017",
@@ -136,7 +387,8 @@
       "line": 82,
       "column": 17,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-018",
@@ -144,7 +396,8 @@
       "line": 104,
       "column": 14,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-019",
@@ -152,7 +405,8 @@
       "line": 1175,
       "column": 57,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-020",
@@ -160,7 +414,8 @@
       "line": 1387,
       "column": 6,
       "rule": "react-hooks/exhaustive-deps",
-      "message": "React Hook useEffect has a missing dependency: 'effectiveProjectId'. Either include it or remove the dependency array."
+      "message": "React Hook useEffect has a missing dependency: 'effectiveProjectId'. Either include it or remove the dependency array.",
+      "status": "FIXED"
     },
     {
       "id": "W-021",
@@ -168,7 +423,8 @@
       "line": 1501,
       "column": 89,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-022",
@@ -176,7 +432,8 @@
       "line": 1713,
       "column": 6,
       "rule": "react-hooks/exhaustive-deps",
-      "message": "React Hook useEffect has missing dependencies: 'activeProjectId', 'evaluateProjectTrust', and 'project'. Either include them or remove the dependency array."
+      "message": "React Hook useEffect has missing dependencies: 'activeProjectId', 'evaluateProjectTrust', and 'project'. Either include them or remove the dependency array.",
+      "status": "FIXED"
     },
     {
       "id": "W-023",
@@ -184,7 +441,8 @@
       "line": 1713,
       "column": 48,
       "rule": "react-hooks/exhaustive-deps",
-      "message": "React Hook useEffect has a complex expression in the dependency array. Extract it to a separate variable so it can be statically checked."
+      "message": "React Hook useEffect has a complex expression in the dependency array. Extract it to a separate variable so it can be statically checked.",
+      "status": "FIXED"
     },
     {
       "id": "W-024",
@@ -192,7 +450,8 @@
       "line": 2831,
       "column": 34,
       "rule": "react-hooks/exhaustive-deps",
-      "message": "The ref value 'previewIframeRef.current' will likely have changed by the time this effect cleanup function runs. If this ref points to a node rendered by React, copy 'previewIframeRef.current' to a variable inside the effect, and use that variable in the cleanup function."
+      "message": "The ref value 'previewIframeRef.current' will likely have changed by the time this effect cleanup function runs. If this ref points to a node rendered by React, copy 'previewIframeRef.current' to a variable inside the effect, and use that variable in the cleanup function.",
+      "status": "FIXED"
     },
     {
       "id": "W-025",
@@ -200,7 +459,8 @@
       "line": 3378,
       "column": 6,
       "rule": "react-hooks/exhaustive-deps",
-      "message": "React Hook useCallback has a missing dependency: 'activePath'. Either include it or remove the dependency array."
+      "message": "React Hook useCallback has a missing dependency: 'activePath'. Either include it or remove the dependency array.",
+      "status": "FIXED"
     },
     {
       "id": "W-026",
@@ -208,7 +468,8 @@
       "line": 4121,
       "column": 5,
       "rule": "react-hooks/exhaustive-deps",
-      "message": "React Hook useCallback has missing dependencies: 'activeProjectId', 'handleFlushEditor', 'handleGitFilesChanged', 'handleOpenTimelineForPath', 'onNavigateToProjectLocation', 'openProjectTabs.length', 'openSearchTargets', and 'timelineOverridePath'. Either include them or remove the dependency array."
+      "message": "React Hook useCallback has missing dependencies: 'activeProjectId', 'handleFlushEditor', 'handleGitFilesChanged', 'handleOpenTimelineForPath', 'onNavigateToProjectLocation', 'openProjectTabs.length', 'openSearchTargets', and 'timelineOverridePath'. Either include them or remove the dependency array.",
+      "status": "FIXED"
     },
     {
       "id": "W-027",
@@ -216,7 +477,8 @@
       "line": 242,
       "column": 6,
       "rule": "react-hooks/exhaustive-deps",
-      "message": "React Hook useCallback has unnecessary dependencies: 'remoteConfig' and 'repoFullName'. Either exclude them or remove the dependency array."
+      "message": "React Hook useCallback has unnecessary dependencies: 'remoteConfig' and 'repoFullName'. Either exclude them or remove the dependency array.",
+      "status": "FIXED"
     },
     {
       "id": "W-028",
@@ -224,7 +486,8 @@
       "line": 37,
       "column": 78,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-029",
@@ -232,7 +495,8 @@
       "line": 38,
       "column": 84,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-030",
@@ -240,7 +504,8 @@
       "line": 43,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-031",
@@ -248,7 +513,8 @@
       "line": 349,
       "column": 14,
       "rule": "react-refresh/only-export-components",
-      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.",
+      "status": "FIXED"
     },
     {
       "id": "W-032",
@@ -256,7 +522,8 @@
       "line": 67,
       "column": 44,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-033",
@@ -264,7 +531,8 @@
       "line": 96,
       "column": 91,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-034",
@@ -272,7 +540,8 @@
       "line": 97,
       "column": 24,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-035",
@@ -280,7 +549,8 @@
       "line": 98,
       "column": 37,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-036",
@@ -288,7 +558,8 @@
       "line": 107,
       "column": 31,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-037",
@@ -296,7 +567,8 @@
       "line": 108,
       "column": 17,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-038",
@@ -304,7 +576,8 @@
       "line": 112,
       "column": 30,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-039",
@@ -312,7 +585,8 @@
       "line": 151,
       "column": 122,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-040",
@@ -320,7 +594,8 @@
       "line": 170,
       "column": 34,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-041",
@@ -328,7 +603,8 @@
       "line": 171,
       "column": 39,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-042",
@@ -336,7 +612,8 @@
       "line": 172,
       "column": 45,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-043",
@@ -344,7 +621,8 @@
       "line": 206,
       "column": 46,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-044",
@@ -352,7 +630,8 @@
       "line": 186,
       "column": 72,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-045",
@@ -360,7 +639,8 @@
       "line": 187,
       "column": 17,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-046",
@@ -368,7 +648,8 @@
       "line": 393,
       "column": 77,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-047",
@@ -376,7 +657,8 @@
       "line": 394,
       "column": 20,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-048",
@@ -384,7 +666,8 @@
       "line": 157,
       "column": 75,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-049",
@@ -392,7 +675,8 @@
       "line": 186,
       "column": 29,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-050",
@@ -400,7 +684,8 @@
       "line": 191,
       "column": 50,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-051",
@@ -408,7 +693,8 @@
       "line": 192,
       "column": 68,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-052",
@@ -416,7 +702,8 @@
       "line": 193,
       "column": 28,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-053",
@@ -424,7 +711,8 @@
       "line": 245,
       "column": 35,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-054",
@@ -432,7 +720,8 @@
       "line": 280,
       "column": 19,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-055",
@@ -440,7 +729,8 @@
       "line": 361,
       "column": 27,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-056",
@@ -448,7 +738,8 @@
       "line": 414,
       "column": 33,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-057",
@@ -456,7 +747,8 @@
       "line": 453,
       "column": 25,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-058",
@@ -464,7 +756,8 @@
       "line": 573,
       "column": 19,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-059",
@@ -472,7 +765,8 @@
       "line": 650,
       "column": 61,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-060",
@@ -480,7 +774,8 @@
       "line": 670,
       "column": 19,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-061",
@@ -488,7 +783,8 @@
       "line": 777,
       "column": 19,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-062",
@@ -496,7 +792,8 @@
       "line": 88,
       "column": 110,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-063",
@@ -504,7 +801,8 @@
       "line": 95,
       "column": 41,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-064",
@@ -512,7 +810,8 @@
       "line": 104,
       "column": 29,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-065",
@@ -520,7 +819,8 @@
       "line": 117,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-066",
@@ -528,7 +828,8 @@
       "line": 118,
       "column": 47,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-067",
@@ -536,7 +837,8 @@
       "line": 138,
       "column": 22,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-068",
@@ -544,7 +846,8 @@
       "line": 47,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-069",
@@ -552,7 +855,8 @@
       "line": 67,
       "column": 62,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-070",
@@ -560,7 +864,8 @@
       "line": 70,
       "column": 49,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-071",
@@ -568,7 +873,8 @@
       "line": 360,
       "column": 48,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-072",
@@ -576,7 +882,8 @@
       "line": 373,
       "column": 44,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-073",
@@ -584,7 +891,8 @@
       "line": 318,
       "column": 49,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-074",
@@ -592,7 +900,8 @@
       "line": 318,
       "column": 54,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-075",
@@ -600,7 +909,8 @@
       "line": 499,
       "column": 42,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-076",
@@ -608,7 +918,8 @@
       "line": 24,
       "column": 10,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-077",
@@ -616,7 +927,8 @@
       "line": 40,
       "column": 28,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-078",
@@ -624,7 +936,8 @@
       "line": 390,
       "column": 39,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-079",
@@ -632,7 +945,8 @@
       "line": 418,
       "column": 52,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-080",
@@ -640,7 +954,8 @@
       "line": 541,
       "column": 31,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-081",
@@ -648,7 +963,8 @@
       "line": 10,
       "column": 20,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-082",
@@ -656,7 +972,8 @@
       "line": 98,
       "column": 33,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-083",
@@ -664,7 +981,8 @@
       "line": 6,
       "column": 10,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-084",
@@ -672,7 +990,8 @@
       "line": 16,
       "column": 10,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-085",
@@ -680,7 +999,8 @@
       "line": 29,
       "column": 41,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-086",
@@ -688,7 +1008,8 @@
       "line": 151,
       "column": 41,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-087",
@@ -696,7 +1017,8 @@
       "line": 237,
       "column": 14,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-088",
@@ -704,7 +1026,8 @@
       "line": 527,
       "column": 66,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-089",
@@ -712,7 +1035,8 @@
       "line": 527,
       "column": 80,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-090",
@@ -720,7 +1044,8 @@
       "line": 7,
       "column": 29,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-091",
@@ -728,7 +1053,8 @@
       "line": 8,
       "column": 37,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-092",
@@ -736,7 +1062,8 @@
       "line": 94,
       "column": 78,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-093",
@@ -744,7 +1071,8 @@
       "line": 94,
       "column": 94,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-094",
@@ -752,7 +1080,8 @@
       "line": 94,
       "column": 109,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-095",
@@ -760,7 +1089,8 @@
       "line": 94,
       "column": 128,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-096",
@@ -768,7 +1098,8 @@
       "line": 94,
       "column": 163,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-097",
@@ -776,7 +1107,8 @@
       "line": 359,
       "column": 28,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-098",
@@ -784,7 +1116,8 @@
       "line": 8,
       "column": 10,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-099",
@@ -792,7 +1125,8 @@
       "line": 184,
       "column": 14,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-100",
@@ -800,7 +1134,8 @@
       "line": 239,
       "column": 52,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-101",
@@ -808,7 +1143,8 @@
       "line": 244,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-102",
@@ -816,7 +1152,8 @@
       "line": 281,
       "column": 32,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-103",
@@ -824,7 +1161,8 @@
       "line": 346,
       "column": 32,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-104",
@@ -832,7 +1170,8 @@
       "line": 90,
       "column": 52,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-105",
@@ -840,7 +1179,8 @@
       "line": 91,
       "column": 38,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-106",
@@ -848,7 +1188,8 @@
       "line": 151,
       "column": 53,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-107",
@@ -856,7 +1197,8 @@
       "line": 170,
       "column": 58,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-108",
@@ -864,7 +1206,8 @@
       "line": 186,
       "column": 57,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-109",
@@ -872,7 +1215,8 @@
       "line": 202,
       "column": 76,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-110",
@@ -880,7 +1224,8 @@
       "line": 71,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-111",
@@ -888,7 +1233,8 @@
       "line": 160,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-112",
@@ -896,7 +1242,8 @@
       "line": 187,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-113",
@@ -904,7 +1251,8 @@
       "line": 221,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-114",
@@ -912,7 +1260,8 @@
       "line": 253,
       "column": 21,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-115",
@@ -920,7 +1269,8 @@
       "line": 299,
       "column": 35,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-116",
@@ -928,7 +1278,8 @@
       "line": 455,
       "column": 52,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-117",
@@ -936,7 +1287,8 @@
       "line": 486,
       "column": 29,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-118",
@@ -944,7 +1296,8 @@
       "line": 323,
       "column": 36,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-119",
@@ -952,7 +1305,8 @@
       "line": 213,
       "column": 27,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-120",
@@ -960,7 +1314,8 @@
       "line": 62,
       "column": 25,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-121",
@@ -968,7 +1323,8 @@
       "line": 278,
       "column": 169,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-122",
@@ -976,7 +1332,8 @@
       "line": 16,
       "column": 29,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-123",
@@ -984,7 +1341,8 @@
       "line": 57,
       "column": 29,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-124",
@@ -992,7 +1350,8 @@
       "line": 64,
       "column": 31,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-125",
@@ -1000,7 +1359,8 @@
       "line": 136,
       "column": 31,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-126",
@@ -1008,7 +1368,8 @@
       "line": 139,
       "column": 29,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-127",
@@ -1016,7 +1377,8 @@
       "line": 158,
       "column": 24,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-128",
@@ -1024,7 +1386,8 @@
       "line": 206,
       "column": 27,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     },
     {
       "id": "W-129",
@@ -1032,7 +1395,8 @@
       "line": 232,
       "column": 29,
       "rule": "@typescript-eslint/no-explicit-any",
-      "message": "Unexpected any. Specify a different type."
+      "message": "Unexpected any. Specify a different type.",
+      "status": "FIXED"
     }
   ]
 }
