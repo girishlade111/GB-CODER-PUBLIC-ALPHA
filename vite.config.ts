@@ -534,6 +534,16 @@ export default defineConfig({
     rollupOptions: {
       external: (id) => id.includes('@lmnr-ai/lmnr'),
       output: {
+        chunkFileNames: (chunkInfo) => {
+          const facade = chunkInfo.facadeModuleId?.replace(/\\/g, '/') ?? '';
+          // Monaco >=0.56 moved its full entry point from editor.main.js to esm/vs/index.js.
+          // Preserve the semantic `editor.main` chunk name so it never collides with the app
+          // entry's `assets/index-*` Workbox precache glob or offline-editor manifest matcher.
+          if (/node_modules\/monaco-editor\/esm\/vs\/index\.js$/.test(facade)) {
+            return 'assets/editor.main-[hash].js';
+          }
+          return 'assets/[name]-[hash].js';
+        },
         manualChunks: (id) => {
           // Monaco Editor - separate chunk (loaded lazily)
           if (id.includes('@monaco-editor')) return 'monaco-react';
