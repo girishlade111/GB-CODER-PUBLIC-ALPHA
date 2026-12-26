@@ -327,3 +327,23 @@ Historical audit and QA-FIX-01 through QA-FOLLOWUP-03A entries above are preserv
 - Open bugs: **`0`**.
 - Independently tracked follow-ups (not defects closed by ESLint zero): Monaco `occurrencesHighlight` restoration post-`0.52.2`, interactive desktop `Ctrl+Plus` reflow zoom verification, live WebContainer / native runtime smoke tests (`e2e-phase14`, `e2e-phase19`), Issue `#63` broader engine-level read-only SQL enforcement, live external integrations (paid BYOK, Supabase, Redis/GitHub), optional authorized retirement of `SessionManager.tsx` / `sessionDataService.ts`, and Phase 11B `#91` / `#69`.
 
+---
+
+## QA-FOLLOWUP-04 Remediation Update (2026-12-26)
+
+Historical audit and QA-FIX-01 through QA-FOLLOWUP-03B entries above are preserved verbatim as baseline. See [QA-FOLLOWUP-04-REPORT.md](QA-FOLLOWUP-04-REPORT.md) for full evidence.
+
+| Item | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| Monaco `occurrencesHighlight` restoration (`GB-QA-007` follow-up) | Workaround (`'off'` on `monaco-editor@0.52.2`) | **RESTORED & VERIFIED (`0.58.0`)** | `monaco-editor@0.58.0` fixes `WordHighlighter.runDelayer.trigger()` unhandled `Canceled` rejections and memory leaks; restored `occurrencesHighlight: 'singleFile'`; `scripts/qa-followup-04-verify.mjs` **`5/5` consecutive runs PASS** (`0` `pageerror`s, `0` unhandled rejections, `0` bleed) + Scenario E offline HTML highlight PASS (`docs/qa/evidence/qa-followup-04-{word-highlight,offline-editor}.png`) |
+| `VSCodeMode.tsx` `dirtyPathsMirrorRef` in-place `Set` mutation (newly discovered) | Hidden pre-existing bug | **FIXED & VERIFIED** | Cloned `new Set(...)` at all 7 mutation sites before calling `setDirtyPaths`, preventing `CloseAllProjectsModal` from displaying dirty reopened projects as `Clean`; verified in `qa-followup-04-verify.mjs` Scenario D (`5/5 PASS`) |
+| Upstream `monaco-editor@0.56.0`/`0.58.0` `LineTokens` rapid-typing error (new observation) | N/A | **OPEN (UPSTREAM)** | `e2e-phase02-offline.mjs` passed 6/6 functional checks but emitted 2 `Token length and text length do not match!` `pageerror`s during 0ms-delay `Control+A` + `keyboard.type('<!-- ... -->')` |
+| Transitive `dompurify@3.4.17` advisories (`npm audit --omit=dev`) | N/A | **OPEN (UPSTREAM)** | `2 vulnerabilities (1 moderate, 1 high)` (`GHSA-qm7q-q8h9-jg8q`, `GHSA-hrxw-jjj6-2g2j`, down from `10` on `0.56.0`'s `3.4.8`); no forced overrides applied |
+| Pre-existing test timing races (`e2e-phase04-timeline.mjs`, `e2e-phase11a-storage-offline.mjs`) | N/A | **OPEN (TEST)** | `e2e-phase04-timeline.mjs` line 311 raced enabled 2s autosave (`8/8` passed on `0.56.0`); `e2e-phase11a-storage-offline.mjs` step 8 pressed `Ctrl+S` before Playwright typing finished |
+
+- Overall fully fixed & verified original bug count: **`14/14`** (`GB-QA-001`..`GB-QA-014`) — unchanged.
+- Partially fixed original bugs: **`0`**. Open original bugs: **`0`**.
+- Build/quality gates on `monaco-editor@0.58.0`: `typecheck` `EXIT=0` (`0` errors), `lint` `EXIT=0` (`0` errors, `0` warnings), `verify:deploy` `EXIT=0`, `build` `EXIT=0` (with `NODE_OPTIONS=--max-old-space-size=4096`), `verify:bundle` `EXIT=0` (`568.5 kB` / `171.8 kB` gzip JS; `187.3 kB` / `35.9 kB` gzip CSS), `audit:build-output` `15/15 PASS`, `git diff --check` `EXIT=0`, offline manifest `ed-bb04909a` (`74` req / `1` opt, `0` missing, `editor.main` and Monaco CSS excluded from SW precache).
+- Independently tracked follow-ups retained: `NODE_OPTIONS=--max-old-space-size=4096` CI/script configuration, `LineTokens` upstream race, `dompurify <=3.4.18` upstream bump, optional `ts.worker` offline JS/TS semantic highlighting, interactive desktop `Ctrl+Plus` reflow zoom verification, live WebContainer / native runtime smoke tests (`e2e-phase14`, `e2e-phase19`), Issue `#63` broader engine-level read-only SQL enforcement, live external integrations, optional legacy `SessionManager.tsx` / `sessionDataService.ts` retirement, and Phase 11B `#91` / `#69`.
+
+
