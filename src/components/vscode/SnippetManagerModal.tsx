@@ -105,6 +105,12 @@ const SnippetManagerModal: React.FC<SnippetManagerModalProps> = ({
     setLoadState(loadSnippets());
     setStatusMessage(null);
     closeBtnRef.current?.focus();
+    const rafId = requestAnimationFrame(() => {
+      if (modalRef.current && !modalRef.current.contains(document.activeElement)) {
+        closeBtnRef.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [isOpen]);
 
   useEffect(() => {
@@ -287,6 +293,7 @@ const SnippetManagerModal: React.FC<SnippetManagerModalProps> = ({
             <button
               ref={closeBtnRef}
               type="button"
+              autoFocus
               onClick={handleDismiss}
               aria-label="Close Snippet Manager dialog"
               className="rounded p-1.5 text-content-secondary hover:bg-product-hover hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
