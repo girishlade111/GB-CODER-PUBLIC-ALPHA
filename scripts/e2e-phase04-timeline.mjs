@@ -198,8 +198,6 @@ async function run() {
       await navigator.serviceWorker.ready;
     });
     await page.reload({ waitUntil: 'networkidle' });
-    // Scenario A (Manual Save): disable autosave so unsaved buffer checks are deterministic
-    await page.evaluate(() => localStorage.setItem('gb-coder-autosave-enabled', 'false'));
 
     // Seed Project A & Project B (both have index.html)
     await seedProject(page, {
@@ -329,13 +327,15 @@ async function run() {
 
     // --- Scenario B (Autosave enabled): verify real edit auto-persists via gb-coder:autosave-complete ---
     await page.evaluate(() => {
+      localStorage.setItem('gb-coder-autosave-enabled', 'true');
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => {
       window.__qaAutosaveEvents = [];
       window.addEventListener('gb-coder:autosave-complete', (ev) => {
         window.__qaAutosaveEvents.push(ev.detail);
       });
-      localStorage.setItem('gb-coder-autosave-enabled', 'true');
     });
-    await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('Timeline Project A', { exact: true }).first().click().catch(() => {});
     await page.waitForSelector('text=script.js', { timeout: 15000 });
     await openFileInExplorer(page, 'script.js');
