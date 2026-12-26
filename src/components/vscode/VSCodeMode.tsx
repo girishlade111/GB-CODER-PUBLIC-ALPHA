@@ -512,6 +512,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isVoiceCommandsOpen, setIsVoiceCommandsOpen] = useState(false);
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
   const [isSnippetManagerOpen, setIsSnippetManagerOpen] = useState(false);
+  const isSnippetManagerOpenRef = useRef(false);
+  isSnippetManagerOpenRef.current = isSnippetManagerOpen;
   const [pendingSnippetReplace, setPendingSnippetReplace] = useState<{
     originProjectId: string;
     originProjectName: string;
@@ -4830,7 +4832,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         quickInputPosition={workbenchLayout.quickInputPosition ?? 'center'}
         onClose={() => {
           setIsCommandPaletteOpen(false);
-          setTimeout(() => editorRef.current?.focus(), 20);
+          setTimeout(() => {
+            if (
+              isSnippetManagerOpenRef.current ||
+              document.querySelector('[role="dialog"], [role="alertdialog"]')
+            ) {
+              return;
+            }
+            editorRef.current?.focus();
+          }, 20);
         }}
         actions={[
           ...(importSource?.repoFullName && !importSource?.isPrivate
