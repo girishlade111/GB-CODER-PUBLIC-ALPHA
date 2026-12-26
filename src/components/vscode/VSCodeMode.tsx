@@ -112,6 +112,7 @@ import {
   type SnippetMutationScope,
 } from '../../services/snippets/snippetStorage';
 import type { FileRevisionSummary } from '../../services/checkpoints/checkpointTypes';
+import type { ExternalLibrary } from '../../services/externalLibraryValidation';
 import { LazyChunkBoundary, loadIdeFeatureChunk } from './LazyChunkBoundary';
 
 const loadSnapshotManagerModule = (
@@ -130,6 +131,11 @@ const loadSnippetManagerModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('./SnippetManagerModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadExternalLibraryManagerModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../ExternalLibraryManager'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -216,6 +222,11 @@ interface VSCodeModeProps {
   onCloseAllProjects?: () => void;
   pendingNavTarget?: { projectId: string; path: string; line?: number; column?: number; seq: number } | null;
   onConsumeNavTarget?: (seq: number) => void;
+  externalLibraries?: ExternalLibrary[];
+  onExternalLibrariesChange?: (
+    projectId: string,
+    libraries: ExternalLibrary[],
+  ) => void | { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>;
 }
 
 const subscribeWebContainer = (onChange: () => void) => webcontainerService.subscribe(onChange);
@@ -282,6 +293,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   onCloseAllProjects,
   pendingNavTarget,
   onConsumeNavTarget,
+  externalLibraries = [],
+  onExternalLibrariesChange,
 }) => {
   const { isDark } = useTheme();
 
@@ -518,6 +531,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isSnippetManagerOpen, setIsSnippetManagerOpen] = useState(false);
   const isSnippetManagerOpenRef = useRef(false);
   isSnippetManagerOpenRef.current = isSnippetManagerOpen;
+  const [isExternalLibraryManagerOpen, setIsExternalLibraryManagerOpen] = useState(false);
+  const isExternalLibraryManagerOpenRef = useRef(false);
+  isExternalLibraryManagerOpenRef.current = isExternalLibraryManagerOpen;
+  const [externalLibChunkAttempt, setExternalLibChunkAttempt] = useState(0);
+  const externalLibFailedUrlRef = useRef<string | null>(null);
+  const LazyExternalLibraryManager = useMemo(
+    () =>
+      React.lazy(() =>
+        loadExternalLibraryManagerModule(
+          externalLibChunkAttempt,
+          externalLibFailedUrlRef.current,
+          (url) => {
+            externalLibFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [externalLibChunkAttempt],
+  );
   const [pendingSnippetReplace, setPendingSnippetReplace] = useState<{
     originProjectId: string;
     originProjectName: string;
@@ -930,6 +961,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   useEffect(() => {
     setIsSnapshotsOpen(false);
     setIsSnippetManagerOpen(false);
+    setIsExternalLibraryManagerOpen(false);
     setPendingSnippetReplace(null);
     setTimelineDiffState(null);
   }, [effectiveProjectId]);
@@ -2511,6 +2543,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Do not steal keys while typing in an open dialog modal.
+      if (
+        e.key !== 'Escape' &&
+        typeof document !== 'undefined' &&
+        document.querySelector('[role="dialog"], [role="alertdialog"]')
+      ) {
+        return;
+      }
+
       // F11: Full Screen
       if (e.key === 'F11') {
         e.preventDefault();
@@ -2756,7 +2797,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     ) {
       return { srcDoc: null, sourceMap: null };
     }
-    return buildInstrumentedStaticFallbackSrcDoc(project.files, effectiveProjectId || 'default-project');
+    return buildInstrumentedStaticFallbackSrcDoc(
+      project.files,
+      effectiveProjectId || 'default-project',
+      'index.html',
+      project.projectType === 'plain' ? externalLibraries : [],
+    );
   }, [
     effectiveProjectId,
     currentTrustPolicy.requiresConsent,
@@ -2765,6 +2811,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     project.files,
     project.dependencies,
     project.projectType,
+    externalLibraries,
     webcontainer.startupStage,
     webcontainer.runtimeError?.recoverable,
     webcontainer.runtimeError?.phase,
@@ -4552,6 +4599,47 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </Suspense>
       )}
 
+      {isExternalLibraryManagerOpen && (
+        <LazyChunkBoundary
+          label="External Library Manager"
+          variant="modal"
+          testId="external-lib-chunk-error"
+          onRetry={() => setExternalLibChunkAttempt((n) => n + 1)}
+          onClose={() => setIsExternalLibraryManagerOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyExternalLibraryManager
+              key={effectiveProjectId}
+              isOpen={isExternalLibraryManagerOpen}
+              onClose={() => setIsExternalLibraryManagerOpen(false)}
+              libraries={externalLibraries}
+              projectName={projectName}
+              projectType={project.projectType}
+              supportsExternalLibraries={project.projectType === 'plain' && !detectedNativeRuntime}
+              unsupportedReason={
+                detectedNativeRuntime
+                  ? 'External CDN tag injection is unavailable for native runtime projects. Manage packages with the active runtime instead.'
+                  : project.projectType !== 'plain'
+                    ? `External CDN tag injection is only supported for plain HTML/CSS/JS projects. Add dependencies in package.json for ${project.projectType} projects.`
+                    : undefined
+              }
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+              onLibrariesChange={(nextLibraries) => {
+                if (!onExternalLibrariesChange) {
+                  return {
+                    ok: false,
+                    error: 'External library persistence is unavailable in this view.',
+                  };
+                }
+                return onExternalLibrariesChange(effectiveProjectId, nextLibraries);
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isSnippetManagerOpen && (
         <LazyChunkBoundary
           label="Snippet Manager"
@@ -4867,6 +4955,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setTimeout(() => {
             if (
               isSnippetManagerOpenRef.current ||
+              isExternalLibraryManagerOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -4916,6 +5005,27 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Code2 className="w-4 h-4 text-teal" />,
             perform: () => {
               setIsSnippetManagerOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openExternalLibraries',
+            title: 'External Libraries: Manage External Libraries',
+            section: 'Project',
+            keywords: ['external', 'library', 'libraries', 'cdn', 'css', 'js', 'stylesheet', 'script'],
+            icon: <ExternalLink className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setIsExternalLibraryManagerOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.showKeyboardShortcuts',
+            title: 'Preferences: Show Keyboard Shortcuts',
+            section: 'Preferences',
+            shortcut: '?',
+            keywords: ['keyboard', 'shortcuts', 'keybindings', 'help'],
+            icon: <Sliders className="w-4 h-4 text-slate-300" />,
+            perform: () => {
+              window.dispatchEvent(new CustomEvent('open-keyboard-shortcuts'));
             },
           },
           {

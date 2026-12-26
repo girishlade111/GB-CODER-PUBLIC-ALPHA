@@ -82,6 +82,7 @@ import {
   snapshotOf,
   suggestProjectName,
   touchProject,
+  updateProject,
   writeActiveProjectId,
 } from './services/projects/projectDatabase';
 import {
@@ -226,6 +227,7 @@ import {
   validateWorkspacePath,
 } from './utils/workspaceCoordination';
 import type { ExternalLibrary } from './services/externalLibraryService';
+import { sanitizeExternalLibraries } from './services/externalLibraryValidation';
 import type {
   VoiceCommandDetail,
   VoiceExportTarget,
@@ -384,7 +386,7 @@ function App() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [showExternalLibraryManager, setShowExternalLibraryManager] = useState<boolean>(false);
-  const [externalLibraries, setExternalLibraries] = useState<ExternalLibrary[]>([]);
+  const [legacyExternalLibraries, setLegacyExternalLibraries] = useState<ExternalLibrary[]>([]);
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState<boolean>(false);
   const [showCommandPalette, setShowCommandPalette] = useState<boolean>(false);
   const [showImport, setShowImport] = useState<boolean>(false);
@@ -682,6 +684,16 @@ function App() {
   // Settings
   const { settings, updateSettings, getFontFamilyCSS } = useSettings();
 
+  // Project-scoped external libraries when an IndexedDB project is active;
+  // legacy global list is isolated to non-project legacy views only.
+  const externalLibraries = React.useMemo(
+    () =>
+      activeProjectId
+        ? sanitizeExternalLibraries(activeProject?.externalLibraries)
+        : legacyExternalLibraries,
+    [activeProjectId, activeProject?.externalLibraries, legacyExternalLibraries],
+  );
+
   // Project Management
   const project = useProject(html, css, javascript, externalLibraries);
 
@@ -870,11 +882,11 @@ function App() {
     void import('./services/externalLibraryService')
       .then(({ externalLibraryService }) => {
         if (cancelled) return;
-        setExternalLibraries(externalLibraryService.getLibraries());
+        setLegacyExternalLibraries(externalLibraryService.getLibraries());
       })
       .catch((error) => {
         console.error('Error loading external libraries:', error);
-        if (!cancelled) setExternalLibraries([]);
+        if (!cancelled) setLegacyExternalLibraries([]);
       });
 
     return () => {
@@ -888,10 +900,74 @@ function App() {
     setShowExternalLibraryManager(!showExternalLibraryManager);
   };
 
-  const handleExternalLibrariesChange = (libraries: ExternalLibrary[]) => {
-    setExternalLibraries(libraries);
-    window.dispatchEvent(new CustomEvent('external-libraries-updated'));
-  };
+  const handleProjectExternalLibrariesChange = useCallback(
+    async (
+      targetProjectId: string,
+      libraries: ExternalLibrary[],
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const sanitized = sanitizeExternalLibraries(libraries);
+      if (!targetProjectId) {
+        return { ok: false, error: 'No active project selected.' };
+      }
+      const updated = await updateProject(targetProjectId, { externalLibraries: sanitized });
+      if (!updated) {
+        return { ok: false, error: 'Failed to save external libraries to local project storage.' };
+      }
+      const existingBuffer = projectBuffersRef.current.get(targetProjectId);
+      if (existingBuffer) {
+        projectBuffersRef.current.set(targetProjectId, {
+          ...existingBuffer,
+          record: { ...existingBuffer.record, externalLibraries: sanitized },
+        });
+      }
+      setProjects((current) =>
+        current.map((item) =>
+          item.id === targetProjectId
+            ? { ...item, externalLibraries: sanitized }
+            : item,
+        ),
+      );
+      if (activeProjectIdRef.current === targetProjectId) {
+        setActiveProject((current) =>
+          current && current.id === targetProjectId
+            ? { ...current, externalLibraries: sanitized }
+            : current,
+        );
+      }
+      window.dispatchEvent(
+        new CustomEvent('external-libraries-updated', {
+          detail: { projectId: targetProjectId, count: sanitized.length },
+        }),
+      );
+      return { ok: true };
+    },
+    [],
+  );
+
+  const handleExternalLibrariesChange = useCallback(
+    async (libraries: ExternalLibrary[]): Promise<{ ok: boolean; error?: string }> => {
+      const currentProjectId = activeProjectIdRef.current;
+      if (currentProjectId) {
+        return handleProjectExternalLibrariesChange(currentProjectId, libraries);
+      }
+      try {
+        const { externalLibraryService } = await import('./services/externalLibraryService');
+        const saved = externalLibraryService.setLibraries(libraries);
+        setLegacyExternalLibraries(saved);
+        window.dispatchEvent(new CustomEvent('external-libraries-updated'));
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to save external libraries to local storage.',
+        };
+      }
+    },
+    [handleProjectExternalLibrariesChange],
+  );
 
   const handleExportZip = useCallback(async () => {
     try {
@@ -3771,6 +3847,9 @@ function App() {
               onClose={() => setShowExternalLibraryManager(false)}
               libraries={externalLibraries}
               onLibrariesChange={handleExternalLibrariesChange}
+              persistenceMode={activeProjectId ? 'project' : 'legacy'}
+              projectName={activeProject?.name}
+              projectType={activeProject?.projectType}
             />
           </Suspense>
         )}
@@ -3828,6 +3907,9 @@ function App() {
               onClose={() => setShowExternalLibraryManager(false)}
               libraries={externalLibraries}
               onLibrariesChange={handleExternalLibrariesChange}
+              persistenceMode={activeProjectId ? 'project' : 'legacy'}
+              projectName={activeProject?.name}
+              projectType={activeProject?.projectType}
             />
           </Suspense>
         )}
@@ -3889,6 +3971,9 @@ function App() {
               onClose={() => setShowExternalLibraryManager(false)}
               libraries={externalLibraries}
               onLibrariesChange={handleExternalLibrariesChange}
+              persistenceMode={activeProjectId ? 'project' : 'legacy'}
+              projectName={activeProject?.name}
+              projectType={activeProject?.projectType}
             />
           </Suspense>
         )}
@@ -4127,6 +4212,8 @@ function App() {
                 onConsumeNavTarget={(seq) => {
                   setPendingNavTarget((prev) => (prev?.seq === seq ? null : prev));
                 }}
+                externalLibraries={externalLibraries}
+                onExternalLibrariesChange={handleProjectExternalLibrariesChange}
                 onNavigateToProjectLocation={(pid, path, line, col) =>
                   void handleNavigateToProjectLocation(pid, path, line, col)
                 }
@@ -4357,6 +4444,10 @@ function App() {
             <KeyboardShortcutsHelp
               isOpen={showKeyboardShortcuts}
               onClose={() => setShowKeyboardShortcuts(false)}
+              onRestoreFocus={() => {
+                const editorTextarea = document.querySelector<HTMLTextAreaElement>('.monaco-editor textarea');
+                editorTextarea?.focus();
+              }}
             />
           </Suspense>
         )}
