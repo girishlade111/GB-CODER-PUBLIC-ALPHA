@@ -425,8 +425,9 @@ async function runTests() {
   };
 
   try {
+    const onlyMatrix = process.argv.includes('--only-matrix');
     // 1. External Library Manager workflow (3 consecutive runs)
-    for (let run = 1; run <= 3; run++) {
+    for (let run = 1; run <= (onlyMatrix ? 0 : 3); run++) {
       const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
       await installFixtureRoutes(ctx);
       const page = await ctx.newPage();
@@ -564,7 +565,7 @@ async function runTests() {
     }
 
     // 2. Multi-project isolation + unsupported React notice (3 consecutive runs)
-    for (let run = 1; run <= 3; run++) {
+    for (let run = 1; run <= (onlyMatrix ? 0 : 3); run++) {
       const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
       await installFixtureRoutes(ctx);
       const page = await ctx.newPage();
@@ -619,7 +620,7 @@ async function runTests() {
     }
 
     // 3. Offline behavior verification (persist online, disconnect, read + remove offline)
-    {
+    if (!onlyMatrix) {
       const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
       const page = await ctx.newPage();
       const errs = [];
@@ -656,7 +657,7 @@ async function runTests() {
     }
 
     // 4. Keyboard Shortcuts Help workflow (3 consecutive runs)
-    for (let run = 1; run <= 3; run++) {
+    for (let run = 1; run <= (onlyMatrix ? 0 : 3); run++) {
       const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
       const page = await ctx.newPage();
       const errs = [];
@@ -738,10 +739,12 @@ async function runTests() {
         const errs = [];
         page.on('pageerror', (e) => errs.push(e.message));
         await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-        await page.evaluate((t) => localStorage.setItem('gb-coder-theme-preference', t), theme);
+        await page.evaluate((t) => localStorage.setItem('gbcoder_theme', t), theme);
         await seedProjects(page);
         await page.goto(`${APP_URL}projects/qa02-plain-a/ide`, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
+        const actualIsDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
+        assert.equal(actualIsDark, theme === 'dark', `Expected theme=${theme} (dark class=${theme === 'dark'}), got ${actualIsDark}`);
 
         await openExternalLibrariesViaPalette(page);
         const extModal = page.getByTestId('external-library-manager-modal');
