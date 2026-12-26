@@ -1,0 +1,236 @@
+{
+  "phase": "QA-FOLLOWUP-04B",
+  "date": "2026-12-26",
+  "overallStatus": "PARTIAL",
+  "recommendation": "ADDITIONAL QA-FOLLOWUP-04B WORK REQUIRED",
+  "baseline": {
+    "branch": "main",
+    "startingCommit": "165cde93",
+    "latestObservedCommit": "df7fe8ec",
+    "buildCommit": "41aedd7a5534541dda13bc2a0c9234e203d69f74",
+    "nodeVersion": "v26.4.0",
+    "npmVersion": "11.17.0",
+    "playwrightVersion": "1.62.0",
+    "monacoVersion": "0.58.0",
+    "monacoReactDeclared": "^4.6.0",
+    "monacoReactLocked": "4.7.0",
+    "dompurifyVersion": "3.4.17",
+    "occurrencesHighlight": "singleFile"
+  },
+  "originalBugCounts": {
+    "total": 14,
+    "fixedAndVerified": 14,
+    "partiallyFixed": 0,
+    "open": 0
+  },
+  "newFindings": [
+    {
+      "id": "GB-QA-015",
+      "severity": "HIGH",
+      "category": "security-dependency",
+      "title": "Transitive vendored dompurify@3.4.17 advisories in monaco-editor@0.58.0",
+      "advisories": ["GHSA-qm7q-q8h9-jg8q", "GHSA-hrxw-jjj6-2g2j"],
+      "affectedRange": "<=3.4.18",
+      "status": "BLOCKED BY UPSTREAM",
+      "mitigation": "SAFE_FOR_TEMPLATES defaults to false and is never enabled in Monaco or GB Coder src/; real-browser hover sanitization check passed (script, onerror, and remote img blocked). No forced npm override applied because Monaco vendors an 84,404-byte copy in esm/vs/base/browser/dompurify/dompurify.js."
+    },
+    {
+      "id": "GB-QA-016",
+      "severity": "MEDIUM",
+      "category": "upstream-monaco",
+      "title": "Monaco LineTokens mismatch during rapid 0ms HTML Ctrl+A replacement",
+      "error": "Token length and text length do not match!",
+      "affectedVersions": "monaco-editor 0.56.0-0.58.0",
+      "status": "BLOCKED BY UPSTREAM",
+      "evidence": "Isolated pure-Monaco 0.58.0 esbuild repro (no React/GB Coder) reproduced with quickSuggestions off and with <h1>Hello</h1>; disappeared with autoClosingBrackets off, suggestOnTriggerCharacters off, or Backspace before typing. e2e-phase02-offline.mjs passed 6/6 functional checks but emitted 2 pageerrors on 5/5 consecutive runs."
+    },
+    {
+      "id": "GB-QA-017",
+      "severity": "HIGH",
+      "category": "application-save-pipeline",
+      "title": "persistWorkspaceNow could save stale projectFilesMirrorRef on immediate Ctrl+S",
+      "status": "FIXED AND VERIFIED",
+      "fix": "Synchronously updated projectFilesMirrorRef.current in handleChange, flushed verified active Monaco model in persistWorkspaceNow before saveProjectFiles, and replaced in-place dirtyPathsMirrorRef.current.clear() with immutable new Set().",
+      "evidence": "e2e-phase11a-storage-offline.mjs failed 2/5 runs before fix (Runs 2 and 4 timed out at UNTOUCHED_11A) and passed 5/5 consecutive runs after fix."
+    },
+    {
+      "id": "GB-QA-018",
+      "severity": "MEDIUM",
+      "category": "offline-worker-degradation",
+      "title": "Cold offline JS/TS file open emitted two ': Event' pageerrors from optional ts.worker",
+      "status": "FIXED AND VERIFIED",
+      "fix": "Added optional-ts-worker explicit preparation item in offlineReadinessService.ts and CacheStorage + HEAD reachability guard in monacoWorkers.ts/monacoTheme.ts/WorkbenchEditorArea.tsx using public setModeConfiguration API (because tsMode.js bypasses MonacoEnvironment.getWorker and Playwright ctx.setOffline(true) leaves navigator.onLine true).",
+      "evidence": "qa-followup-04-verify.mjs Scenario E passed with pageErrors=0, syntaxTokens=21, jsOptionalTsWorkerHl=6, optionalMissing=4; qa-followup-04b-verify.mjs E2E 4 verified prepared optional ts.worker offline JS semantic highlighting (decs=6, 0 pageerrors, 0 rejections)."
+    }
+  ],
+  "taskStatuses": {
+    "taskA_dompurify": "BLOCKED BY UPSTREAM",
+    "taskB_lineTokens": "BLOCKED BY UPSTREAM",
+    "taskC_phase04Timeline": "FIXED AND VERIFIED",
+    "taskD_phase11aOfflineSave": "FIXED AND VERIFIED",
+    "taskE_buildHeap": "FIXED AND VERIFIED",
+    "taskF_offlineTsWorker": "FIXED AND VERIFIED"
+  },
+  "securityAudit": {
+    "prodAudit": { "command": "npm audit --omit=dev --json", "exitCode": 1, "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "fullAudit": { "command": "npm audit --json", "exitCode": 1, "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "marketingAudit": { "command": "npm --prefix apps/marketing audit --json", "exitCode": 0, "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0 }
+  },
+  "staticAndBuildGates": {
+    "typecheck": { "command": "npm run typecheck", "exitCode": 0, "durationMs": 33278 },
+    "tscNode": { "command": "npx tsc --noEmit -p tsconfig.node.json", "exitCode": 0, "durationMs": 4676 },
+    "lint": { "command": "npm run lint", "exitCode": 0, "durationMs": 25786, "errors": 0, "warnings": 0 },
+    "eslintJson": { "command": "npx eslint . -f json", "exitCode": 0, "durationMs": 24920, "errors": 0, "warnings": 0 },
+    "verifyDeploy": { "command": "npm run verify:deploy", "exitCode": 0, "durationMs": 884 },
+    "build": { "command": "npm run build", "exitCode": 0, "durationMs": 179184, "manualNodeOptions": false, "buildManifestDurationMs": 177643 },
+    "verifyBundle": { "command": "npm run verify:bundle", "exitCode": 0, "durationMs": 822 },
+    "auditBuildOutput": { "command": "npm run audit:build-output", "exitCode": 0, "durationMs": 950, "passed": 15, "failed": 0 },
+    "gitDiffCheck": { "command": "git diff --check", "exitCode": 0, "durationMs": 118 }
+  },
+  "bundleMetrics": {
+    "baselineReport": "QA-FOLLOWUP-04 (monaco-editor@0.58.0)",
+    "initialJsDecimalKB": 571.0,
+    "initialJsGzipDecimalKB": 172.7,
+    "initialJsBytes": 584657,
+    "initialJsGzipBytes": 176865,
+    "initialCssDecimalKB": 187.3,
+    "initialCssGzipDecimalKB": 35.9,
+    "initialCssBytes": 191776,
+    "initialCssGzipBytes": 36715,
+    "monacoMainFile": "editor.main-CvnxD4Gs.js",
+    "monacoMainBytes": 4181293,
+    "monacoMainGzipBytes": 1075605,
+    "monacoCssFile": "index-DvOo08NW.css",
+    "monacoCssBytes": 180869,
+    "monacoCssGzipBytes": 28238,
+    "monacoReactBytes": 14238,
+    "workers": {
+      "editor.worker-DrXT4WXU.js": 313317,
+      "html.worker-BWadvUm4.js": 754541,
+      "css.worker-BiCBAQff.js": 1091890,
+      "json.worker-GWSs4Y0Q.js": 444550,
+      "ts.worker-EvVGIxej.js": 7073842
+    },
+    "codiconsBytes": 304028,
+    "totalEmittedJsFiles": 281,
+    "totalEmittedJsBytes": 25954268,
+    "totalEmittedCssFiles": 3,
+    "totalEmittedCssBytes": 375375,
+    "fullstackFeatureClosure": {
+      "entry": "fullstackFeature-BuPucpfb.js",
+      "fileCount": 37,
+      "bytes": 2760517,
+      "gzipBytes": 776133,
+      "hasSnapshotManagerModal": false,
+      "hasFileTimelinePanel": false,
+      "hasSnippetManagerModal": false,
+      "hasEditorMain": false
+    },
+    "offlineManifest": {
+      "buildId": "ed-1d3a5f7e",
+      "required": 74,
+      "optional": 1,
+      "optionalUrls": ["/app/assets/ts.worker-EvVGIxej.js"],
+      "missing": []
+    },
+    "serviceWorker": {
+      "hasEditorMain": false,
+      "hasMonacoCss": false,
+      "precacheEntries": 16,
+      "precacheKiB": 779.91
+    }
+  },
+  "automatedUnitSuites": [
+    { "script": "scripts/editor-persistence-tests.mjs", "exitCode": 0, "durationMs": 13482, "pass": 40, "fail": 0 },
+    { "script": "scripts/workspace-reliability-tests.mjs", "exitCode": 0, "durationMs": 6377, "pass": 25, "fail": 0 },
+    { "script": "scripts/workspace-coordination-tests.mjs", "exitCode": 0, "durationMs": 1393, "pass": 13, "fail": 0 },
+    { "script": "scripts/phase02-offline-safety-tests.mjs", "exitCode": 0, "durationMs": 2376, "pass": 10, "fail": 0 },
+    { "script": "scripts/phase03-checkpoint-tests.mjs", "exitCode": 0, "durationMs": 1194, "pass": 8, "fail": 0 },
+    { "script": "scripts/phase04-timeline-tests.mjs", "exitCode": 0, "durationMs": 340, "pass": 5, "fail": 0 },
+    { "script": "scripts/phase07-multi-project-tests.mjs", "exitCode": 0, "durationMs": 583, "pass": 17, "fail": 0 },
+    { "script": "scripts/phase07b-stabilization-tests.mjs", "exitCode": 0, "durationMs": 826, "pass": 8, "fail": 0 },
+    { "script": "scripts/phase07c-advanced-tests.mjs", "exitCode": 0, "durationMs": 864, "pass": 5, "fail": 0 },
+    { "script": "scripts/phase11a-storage-offline-tests.mjs", "exitCode": 0, "durationMs": 571, "pass": 15, "fail": 0 },
+    { "script": "scripts/code-history-tests.mjs", "exitCode": 0, "durationMs": 234, "pass": 11, "fail": 0 },
+    { "script": "scripts/backup-restore-tests.mjs", "exitCode": 0, "durationMs": 8142, "pass": 40, "fail": 0 },
+    { "script": "scripts/phase09-database-tests.mjs", "exitCode": 0, "durationMs": 1408, "pass": 9, "fail": 0 }
+  ],
+  "fiveRunStressMatrix": {
+    "monacoLifecycleAndOffline": {
+      "script": "scripts/qa-followup-04-verify.mjs",
+      "finalResult": "5/5 lifecycle PASS + Scenario E offline PASS (pageErrors=0)",
+      "exitCode": 0,
+      "durationMs": 123276
+    },
+    "phase04Timeline": {
+      "script": "scripts/e2e-phase04-timeline.mjs",
+      "runs": [
+        { "run": 1, "exitCode": 0, "durationMs": 53831 },
+        { "run": 2, "exitCode": 0, "durationMs": 52482 },
+        { "run": 3, "exitCode": 0, "durationMs": 52767 },
+        { "run": 4, "exitCode": 0, "durationMs": 52489 },
+        { "run": 5, "exitCode": 0, "durationMs": 52903 }
+      ],
+      "passed": 5,
+      "total": 5
+    },
+    "phase11aStorageOfflineBeforeSaveFix": {
+      "script": "scripts/e2e-phase11a-storage-offline.mjs",
+      "runs": [
+        { "run": 1, "exitCode": 0, "durationMs": 48175 },
+        { "run": 2, "exitCode": 1, "durationMs": 57029, "failure": "Timed out waiting for offline saved notes.txt; last=UNTOUCHED_11A" },
+        { "run": 3, "exitCode": 0, "durationMs": 49512 },
+        { "run": 4, "exitCode": 1, "durationMs": 57786, "failure": "Timed out waiting for offline saved notes.txt; last=UNTOUCHED_11A" },
+        { "run": 5, "exitCode": 0, "durationMs": 48037 }
+      ],
+      "passed": 3,
+      "total": 5
+    },
+    "phase11aStorageOfflineAfterSaveFix": {
+      "script": "scripts/e2e-phase11a-storage-offline.mjs",
+      "runs": [
+        { "run": 1, "exitCode": 0, "durationMs": 58117 },
+        { "run": 2, "exitCode": 0, "durationMs": 53502 },
+        { "run": 3, "exitCode": 0, "durationMs": 54207 },
+        { "run": 4, "exitCode": 0, "durationMs": 52962 },
+        { "run": 5, "exitCode": 0, "durationMs": 52925 }
+      ],
+      "passed": 5,
+      "total": 5
+    },
+    "phase02Offline": {
+      "script": "scripts/e2e-phase02-offline.mjs",
+      "runs": [
+        { "run": 1, "exitCode": 1, "durationMs": 15671, "functionalChecks": "6/6", "pageErrors": 2, "error": "Token length and text length do not match!" },
+        { "run": 2, "exitCode": 1, "durationMs": 14417, "functionalChecks": "6/6", "pageErrors": 2, "error": "Token length and text length do not match!" },
+        { "run": 3, "exitCode": 1, "durationMs": 20444, "functionalChecks": "6/6", "pageErrors": 2, "error": "Token length and text length do not match!" },
+        { "run": 4, "exitCode": 1, "durationMs": 21307, "functionalChecks": "6/6", "pageErrors": 2, "error": "Token length and text length do not match!" },
+        { "run": 5, "exitCode": 1, "durationMs": 19652, "functionalChecks": "6/6", "pageErrors": 2, "error": "Token length and text length do not match!" }
+      ],
+      "passed": 0,
+      "total": 5
+    }
+  },
+  "browserRegressionSuites": [
+    { "script": "scripts/qa-followup-04-verify.mjs", "exitCode": 0, "durationMs": 123276, "notes": "5/5 lifecycle + Scenario E offline pageErrors=0" },
+    { "script": "scripts/qa-followup-04b-verify.mjs", "exitCode": 0, "durationMs": 12358, "notes": "4/4 checks passed" },
+    { "script": "scripts/monaco-worker-tests.mjs", "exitCode": 0, "durationMs": 69064, "notes": "15/15 passed" },
+    { "script": "scripts/e2e-code-history.mjs", "exitCode": 0, "durationMs": 57845, "notes": "6/6 passed" },
+    { "script": "scripts/e2e-phase03-checkpoints.mjs", "initialExitCode": 1, "initialDurationMs": 35258, "initialNotes": "5/5 functional checks passed, 4 Event pageerrors in batch 1", "rerunExitCode": 0, "rerunDurationMs": 31223, "rerunNotes": "5/5 passed with 0 pageerrors standalone" },
+    { "script": "scripts/e2e-phase07-multi-project.mjs", "exitCode": 0, "durationMs": 8832, "notes": "0 pageerrors" },
+    { "script": "scripts/e2e-phase07b-stabilization.mjs", "exitCode": 0, "durationMs": 32913, "notes": "4/4 passed" },
+    { "script": "scripts/e2e-phase07c-advanced.mjs", "exitCode": 0, "durationMs": 28294, "notes": "5/5 passed" },
+    { "script": "scripts/qa-fix-02-verify.mjs", "exitCode": 0, "durationMs": 34608, "notes": "All checks passed" },
+    { "script": "scripts/qa-fix-03-verify.mjs", "exitCode": 0, "durationMs": 20271, "notes": "All checks passed" },
+    { "script": "scripts/qa-fix-04-verify.mjs", "exitCode": 0, "durationMs": 42453, "notes": "All scenarios passed (ed-1d3a5f7e)" },
+    { "script": "scripts/qa-fix-05-verify.mjs", "initialExitCode": 1, "initialDurationMs": 24141, "initialNotes": "Timeout waiting for history-language-filter HTML option", "rerunExitCode": 0, "rerunDurationMs": 20377, "rerunNotes": "36 matrix rows, 0 pageerrors" },
+    { "script": "scripts/qa-fix-06-verify.mjs", "exitCode": 0, "durationMs": 9952, "notes": "Contrast 14.85/14.36/6.11, CDP 200% zoom OK" },
+    { "script": "scripts/qa-followup-01-verify.mjs", "exitCode": 0, "durationMs": 21244, "notes": "Unit 7/7 + Scenarios A-G passed" },
+    { "script": "scripts/qa-followup-02-verify.mjs", "exitCode": 0, "durationMs": 15819, "notes": "Unit 5/5 + Scenarios A-E passed" },
+    { "script": "scripts/qa-followup-03a-verify.mjs", "exitCode": 0, "durationMs": 32544, "notes": "Unit 4/4 + Scenarios A-E passed" }
+  ],
+  "evidence": [
+    "docs/qa/evidence/qa-followup-04b-optional-ts-ready.png",
+    "docs/qa/evidence/qa-followup-04b-offline-js-highlight.png"
+  ]
+}
