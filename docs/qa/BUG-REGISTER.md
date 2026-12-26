@@ -267,3 +267,21 @@ Historical audit and QA-FIX-01 through QA-FIX-06 entries above are preserved ver
 - Open bugs: **`1`** (`GB-QA-014` overall remains **OPEN** solely for `129` legacy ESLint warnings and `5` unmounted legacy `VscSelect` controls in `SessionManager.tsx` / `SnippetManager.tsx`).
 - Ongoing follow-ups retained: legacy ESLint warnings (`129`), `SessionManager`/`SnippetManager` reachability decision, remaining `waitForFunction(async ...)` smoke scripts (`e2e-phase14-webcontainer-smoke.mjs`, `e2e-phase19-native-runtimes-smoke.mjs`), desktop `Ctrl+Plus` reflow zoom verification, restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`, Issue `#63` broader engine-level read-only SQL enforcement, and Phase 11B `#91` / `#69`.
 
+---
+
+## QA-FOLLOWUP-02 Remediation Update (2026-12-25)
+
+Historical audit and QA-FIX-01 through QA-FOLLOWUP-01 entries above are preserved verbatim as baseline. See [QA-FOLLOWUP-02-REPORT.md](QA-FOLLOWUP-02-REPORT.md) for full evidence.
+
+| Sub-Scope (`GB-QA-014`) | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| Legacy `SessionManager.tsx` reachability (`session-filter-select`, `session-export-format-select`) | UNVERIFIED (unmounted) | **NOT APPLICABLE (OBSOLETE)** | Zero imports in `src/`, absent from `dist/app/assets`, no-op filter stub, global unscoped storage, unsafe URL query serialization; superseded by `multiProjectWorkspaceStore`, `terminalSessionManager`, `ConversationStore`, `SnapshotManagerModal`, `BackupRestoreModal`; preserved untouched |
+| Legacy `SnippetManager.tsx` reachability (`snippet-type-filter`, `snippet-category-filter`, `snippet-sort-select`) | UNVERIFIED (unmounted) | **RESOLVED & VERIFIED** | Documented in `CookiePolicyPage.tsx:88-95`; restored via lazy `SnippetManagerModal.tsx` (Command Palette: `Snippets: Open Snippet Manager`) with `snippetStorage.ts`, `LazyChunkBoundary` retry, manifest `ed-d34b0eb3` (`72` req / `1` opt), light/dark contrast fix; `scripts/qa-followup-02-verify.mjs` (`EXIT=0`, Unit 1-5 + E2E A-E, `docs/qa/evidence/qa-followup-02-snippets-{desktop,390-light,390-dark}.png`), `docs/SNIPPET_MANAGER.md` |
+| Interactive `VscSelect` verification | PARTIAL (`4/9` active) | **COMPLETE (`7/7` active verified, `2` obsolete N/A)** | All active migrated controls live-verified (`CodeHistoryPage` x2, `OutputPanel`, `ai-provider-model-select`, `SnippetManager` x3, plus `FileTimelineDiffModal`) |
+| Legacy ESLint warnings (`129` warnings, `0` errors) | OPEN | **OPEN** | Unchanged (`0` new warnings) |
+
+- Overall fully fixed & verified bug count: **`13`** (`GB-QA-001`..`013`).
+- Partially fixed bugs: **`0`**.
+- Open bugs: **`1`** (`GB-QA-014` overall remains **OPEN** solely for `129` legacy ESLint warnings).
+- Ongoing follow-ups retained: `129` legacy ESLint warnings, authorized retirement of `SessionManager.tsx` / `sessionDataService.ts`, remaining `waitForFunction(async ...)` smoke scripts (`e2e-phase14-webcontainer-smoke.mjs`, `e2e-phase19-native-runtimes-smoke.mjs`), desktop `Ctrl+Plus` reflow zoom verification, restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`, Issue `#63` broader engine-level read-only SQL enforcement, and Phase 11B `#91` / `#69`.
+
