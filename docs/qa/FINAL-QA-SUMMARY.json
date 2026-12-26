@@ -1,0 +1,117 @@
+{
+  "auditDate": "2026-12-26T07:55:58-08:00",
+  "commit": "02dc94482d2b3e58dfe87da24500f6e0970c0f3d",
+  "branch": "main",
+  "buildId": "ed-ef573ad9",
+  "overallStatus": "FEATURE AUDIT COMPLETE — OWNER REVIEW REQUIRED",
+  "featureSummary": {
+    "originalTracked": 48,
+    "additionalDiscovered": 5,
+    "implemented": 46,
+    "verifiedWorking": 40,
+    "partiallyWorking": 3,
+    "broken": 0,
+    "blockedFromVerification": 3,
+    "notImplemented": 2,
+    "notApplicable": 1,
+    "notRun": 2,
+    "verificationRatePercent": 87.0,
+    "note": "additionalDiscovered=5 breaks out F-CORE-21a..21d (1 verified, 1 obsolete N/A, 2 not run) plus F-ADD-01 optional-ts-worker prep (verified). Original 48-feature denominator stays 46 implemented (40/46 = 86.96%)."
+  },
+  "originalBugRegression": {
+    "total": 14,
+    "fixedAndVerified": 14,
+    "reopened": 0
+  },
+  "currentBugs": {
+    "P0": 0,
+    "P1": 1,
+    "P2": 2,
+    "P3": 1,
+    "total": 4,
+    "items": [
+      { "id": "GB-QA-015", "severity": "P1", "status": "BLOCKED BY UPSTREAM — CONFIGURATION NOT OBSERVED", "title": "Vendored dompurify@3.4.17 advisories in monaco-editor@0.58.0" },
+      { "id": "GB-QA-016", "severity": "P2", "status": "MITIGATED IN APPLICATION — UPSTREAM BUG REMAINS", "title": "Monaco 0.56.0-0.58.0 HTML LineTokens rapid-replace defect (mitigated via HTML-only autoSurround: never)" },
+      { "id": "GB-QA-020", "severity": "P2", "status": "OPEN (NEW)", "title": "Floating workspace-restore-prompt intercepts clicks on bottom-right dashboard project menu Delete button" },
+      { "id": "GB-QA-019", "severity": "P3", "status": "OPEN (NEW, TEST)", "title": "scripts/e2e-phase04-timeline.mjs sets gb-coder-autosave-enabled=false after page.reload() instead of before" }
+    ]
+  },
+  "upstreamFindings": [
+    {
+      "id": "GB-QA-015",
+      "package": "monaco-editor@0.58.0 (vendored dompurify@3.4.17)",
+      "advisories": ["GHSA-qm7q-q8h9-jg8q", "GHSA-hrxw-jjj6-2g2j"],
+      "severity": "high",
+      "exposure": "SAFE_FOR_TEMPLATES not enabled in Monaco or GB Coder src/; <form> omitted from basicMarkupHtmlTags; hover & completion XSS fixtures pass",
+      "ownerApprovalRequired": true
+    },
+    {
+      "id": "GB-QA-016",
+      "package": "monaco-editor@0.58.0",
+      "issue": "LineTokens mismatch during multiline HTML Ctrl+A replacement",
+      "mitigation": "HTML-only autoSurround: 'never' (WorkbenchEditorArea.tsx, CodeEditor.tsx)",
+      "phase02Result": "5/5 PASS (0 LineTokens errors)"
+    }
+  ],
+  "environmentBlockers": [
+    "Live BYOK provider inference (no authorized test API keys)",
+    "Live Supabase authentication & cloud project sync (no authorized test credentials)",
+    "Live Redis share store & live GitHub remote PR writes",
+    "Live WebContainer dev server boot & native WASM runtime smoke (headless network/time constraints)",
+    "Firefox 153.0 & WebKit 26.5 browser tests (environment HTTP proxy returned 400 Direct IP access is not allowed / 403 Port not allowed)",
+    "Desktop native Ctrl+Plus layout reflow zoom (headless Chromium probe changed: false)",
+    "Linux CI build verification (Windows 11 host only)"
+  ],
+  "automatedTests": {
+    "suitesExecuted": 52,
+    "suitesPassed": 52,
+    "suitesFailed": 0,
+    "note": "Exact assertion counts recorded in FINAL-REGRESSION-REPORT.md; COEP negative preflight exited 1 (0/12 executed) as designed; COEP positive passed 12/12 on :4175."
+  },
+  "browserTests": {
+    "batchA": { "executed": 11, "passed": 10, "failed": 1, "failedScripts": ["scripts/e2e-phase04-timeline.mjs (GB-QA-019)"] },
+    "batchB": { "executed": 18, "passed": 16, "failed": 2, "failedScripts": ["scripts/e2e-phase06-dashboard.mjs (GB-QA-020)", "scripts/e2e-project-flow.mjs (obsolete selectors / WebContainer)"] },
+    "coepPositive": { "executed": 12, "passed": 12, "failed": 0 },
+    "crossBrowser": { "chromium": "PASS (151.0.7922.34)", "firefox": "BLOCKED BY ENV PROXY (153.0)", "webkit": "BLOCKED BY ENV PROXY (26.5)" },
+    "responsive6x2Matrix": { "rows": 12, "overflowFailures": 0, "pageErrors": 0 },
+    "sqliteDatabase5x": { "runs": 5, "passed": 5, "failed": 0 },
+    "rapidAutosave5x": { "runs": 5, "passed": 5, "failed": 0 }
+  },
+  "securityAudit": {
+    "npmAuditProd": { "exitCode": 1, "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "npmAuditFull": { "exitCode": 1, "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "marketingAudit": { "exitCode": 0, "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0 }
+  },
+  "performance": {
+    "cleanBuildDurationMs": 128992,
+    "buildManifestDurationMs": 127681,
+    "manualNodeOptionsRequired": false,
+    "initialJsDecimalKB": 571.0,
+    "initialJsBytes": 584657,
+    "initialJsGzipDecimalKB": 172.7,
+    "initialJsGzipBytes": 176860,
+    "initialCssDecimalKB": 187.3,
+    "initialCssBytes": 191776,
+    "initialCssGzipDecimalKB": 35.9,
+    "initialCssGzipBytes": 36715,
+    "monacoMainBytes": 4181293,
+    "monacoMainGzipBytes": 1075603,
+    "monacoCssBytes": 180869,
+    "totalJsFiles": 281,
+    "totalJsBytes": 25954437,
+    "totalCssFiles": 3,
+    "totalCssBytes": 375375,
+    "fullstackFeatureClosureFiles": 37,
+    "fullstackFeatureClosureBytes": 2760565,
+    "lazyLoadVerified": { "editorMain": true, "SnapshotManagerModal": true, "FileTimelinePanel": true, "SnippetManagerModal": true },
+    "offlineManifest": { "buildId": "ed-ef573ad9", "required": 74, "optional": 1, "missing": 0 },
+    "serviceWorkerPrecacheEntries": 16,
+    "serviceWorkerPrecacheKiB": 779.91
+  },
+  "releaseReadiness": {
+    "browserFirstLocalApp": "READY WITH MINOR POLISH (GB-QA-020 toast overlap, GB-QA-016 HTML autoSurround tradeoff)",
+    "overallProductionRelease": "OWNER REVIEW REQUIRED (GB-QA-015 high-severity advisory, live external integrations unverified, Firefox/WebKit blocked)",
+    "proceedToPhase11B": "OWNER REVIEW REQUIRED (confirm GB-QA-015 deferral and optionally resolve GB-QA-020/GB-QA-019 first)"
+  },
+  "recommendation": "B. FEATURE AUDIT COMPLETE — OWNER REVIEW REQUIRED FOR DOCUMENTED SECURITY OR ENVIRONMENT LIMITATIONS"
+}
