@@ -412,7 +412,7 @@ export default defineConfig({
           '**/android-chrome-512x512.png',
           '**/sitemap.xml',
           'assets/*.worker-*.js',
-          'assets/editor.main-*.js',
+          'assets/editor.main-*.{js,css}',
           'assets/typescript-compiler-*.js',
           'assets/vue-compiler-*.js',
           'assets/fullstackFeature-*.js',
@@ -534,21 +534,16 @@ export default defineConfig({
     rollupOptions: {
       external: (id) => id.includes('@lmnr-ai/lmnr'),
       output: {
-        chunkFileNames: (chunkInfo) => {
-          const facade = chunkInfo.facadeModuleId?.replace(/\\/g, '/') ?? '';
-          // Monaco >=0.56 moved its full entry point from editor.main.js to esm/vs/index.js.
-          // Preserve the semantic `editor.main` chunk name so it never collides with the app
-          // entry's `assets/index-*` Workbox precache glob or offline-editor manifest matcher.
-          if (/node_modules\/monaco-editor\/esm\/vs\/index\.js$/.test(facade)) {
-            return 'assets/editor.main-[hash].js';
-          }
-          return 'assets/[name]-[hash].js';
-        },
         manualChunks: (id) => {
           // Monaco Editor - separate chunk (loaded lazily)
           if (id.includes('@monaco-editor')) return 'monaco-react';
-          // Let Rollup keep the engine behind LocalMonacoEditor's dynamic import.
-          // Grouping worker URL wrappers or shared helpers with it makes it eager.
+          // Name only Monaco >=0.56's entry module `editor.main` so Rollup emits
+          // `assets/editor.main-*.{js,css}` instead of colliding with the app entry's
+          // `assets/index-*` Workbox precache glob. Leave all other Monaco modules
+          // unbucketed so worker wrappers/helpers never pull Monaco eagerly.
+          if (/node_modules[\\/]monaco-editor[\\/]esm[\\/]vs[\\/]index\.js$/.test(id)) {
+            return 'editor.main';
+          }
           if (id.includes('monaco-editor')) return undefined;
 
           // TypeScript compiler - separate chunk (loaded lazily for TS/TSX mode only)
