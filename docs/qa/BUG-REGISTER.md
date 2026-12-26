@@ -404,4 +404,20 @@ Historical entries above are preserved verbatim. See [FINAL-QA-FIX-01-REPORT.md]
 - Active upstream/mitigated findings unchanged: `GB-QA-015` (P1, upstream blocked, owner review required), `GB-QA-016` (P2, mitigated).
 - Recommendation: **`A. LOCAL REMEDIATION COMPLETE — OWNER REVIEW REQUIRED BEFORE PHASE 11B`**.
 
+---
+
+## FINAL-QA-FIX-02 Remediation Update (2026-12-26)
+
+Historical entries above are preserved verbatim. See [FINAL-QA-FIX-02-REPORT.md](FINAL-QA-FIX-02-REPORT.md), [FINAL-QA-FIX-02-RESULTS.json](FINAL-QA-FIX-02-RESULTS.json), and [FINAL-FEATURE-TEST-MATRIX-V3.md](FINAL-FEATURE-TEST-MATRIX-V3.md) for full evidence against build `ed-00a0d7dd` (starting commit `abec1c07`, HEAD `d9650d6b`).
+
+| ID | Severity | Previous Status | FINAL-QA-FIX-02 Status | Summary & Verification Evidence |
+| --- | :---: | --- | --- | --- |
+| `GB-QA-021` | P3 | OPEN (NEW) | **FIXED AND VERIFIED** | Exposed `External Libraries: Manage External Libraries` in VS Code Command Palette (lazy chunk `ExternalLibraryManager-D3P_qXSX.js`), added project-scoped IndexedDB persistence (`ProjectRecord.externalLibraries`, sanitized in `projectDatabase.ts`, `backupExportService.ts`, `backupRestoreService.ts`), shared HTTPS/duplicate/cap validator (`externalLibraryValidation.ts`), real `\n` newlines & attribute escaping across `externalLibraryService.ts`, `staticServerAdapter.ts`, `projectArchiveService.ts`, `projectExport.ts`, opaque `sandbox="allow-scripts"` preserved, unsupported project-type notice, full dialog ARIA/focus-trap/`Escape` restore (fixing `document.body` focus capture), theme tokens, responsive layout. Verified `scripts/final-qa-fix-02-verify.mjs`: unit PASS, `3/3` workflow, `3/3` isolation + React disabled notice, offline persist/remove PASS, `10/10` real dark/light matrix (`0` overflow, `0` pageerrors). Strict `vercel.json` CSP preserved unweakened (note recorded for owner review). |
+| `GB-QA-022` | P3 | OPEN (NEW) | **FIXED AND VERIFIED** | Created shared active shortcut source of truth (`src/constants/keyboardShortcuts.ts`), removed all stale Standard-Editor labels (`Open Export & Share`, `Explain selected code`, `Find and Fix`, `Run in Sandbox`, `Save screenshot`, `Toggle Validator`, `Ctrl+K Z`, `Run preview`), preserved `Ctrl+Shift+E` Explorer/non-IDE collision resolution, added `Preferences: Show Keyboard Shortcuts` to Command Palette, guarded `VSCodeMode` & `useAppShortcuts` against firing inside open dialogs, full dialog ARIA/focus-trap/`Escape` restore, theme tokens, responsive layout. Verified `scripts/final-qa-fix-02-verify.mjs`: unit PASS, `3/3` workflow, `10/10` real dark/light matrix (`0` overflow, `0` pageerrors). |
+
+- Original reported QA bug count: **`14/14`** (`GB-QA-001`..`GB-QA-014`) — unchanged (`0` reopened).
+- Reconciled original 48-feature verification rate: **`42/46 = 91.3%`** (`F-CORE-21` promoted from `PARTIALLY WORKING` to `VERIFIED WORKING`).
+- Active upstream/mitigated findings unchanged: `GB-QA-015` (P1, upstream blocked, owner review required), `GB-QA-016` (P2, mitigated).
+- Recommendation: **`A. ALL ACTIONABLE LOCAL QA FINDINGS RESOLVED — OWNER REVIEW REQUIRED BEFORE PHASE 11B`**.
+
 
