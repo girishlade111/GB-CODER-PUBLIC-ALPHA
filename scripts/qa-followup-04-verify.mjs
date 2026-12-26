@@ -338,7 +338,9 @@ try {
           { range: { startLineNumber: lastLine, startColumn: endCol, endLineNumber: lastLine, endColumn: endCol }, text: '\nconsole.log(betaLabel);' },
         ]);
         ed.pushUndoStop();
-        ed.setPosition({ lineNumber: 5, column: 9 });
+        // Place caret on the newly added `betaLabel` identifier
+        ed.focus();
+        ed.setPosition({ lineNumber: lastLine + 1, column: 15 });
       });
       const hlBetaEdited = await waitForHighlightsOnWord(page, 'betaLabel', 4);
       console.log(`RUN ${run} PASS SCENARIO A: alphaCounter=${hlAlpha.count} (dom=${hlAlpha.domCount}), betaLabel=${hlBeta.count}->${hlBetaEdited.count}, option=${hlAlpha.rawOption}`);
@@ -440,10 +442,9 @@ try {
       await placeCaretOnWord(page, 1, 9);
       const hlReopened = await waitForHighlightsOnWord(page, 'alphaCounter', 3);
 
-      // Make another dirty edit, trigger highlight, Discard & Close, verify original content kept
+      // Make another dirty edit, trigger highlight, wait for dirty state, Discard & Close
       await page.evaluate(() => {
         const ed = window.currentEditor;
-        const m = ed.getModel();
         ed.pushUndoStop();
         ed.executeEdits('qa-discard-edit', [
           { range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, text: '// DISCARD_ME\n' },
@@ -451,9 +452,19 @@ try {
         ed.pushUndoStop();
         ed.setPosition({ lineNumber: 2, column: 9 });
       });
+      await page.waitForTimeout(250);
+      // Reopen Beta so Close All button is visible (requires openProjects.length > 1)
+      await page.click('[data-testid="project-tab-add-btn"]');
+      await page.waitForSelector('[data-testid="project-picker-item-hl-b"]', { timeout: 10000 });
+      await page.click('[data-testid="project-picker-item-hl-b"]');
+      await pollUntil(
+        async () => page.evaluate(() => window.currentEditor?.getModel?.()?.uri?.toString()?.includes('__gb_projects__/hl-b/')),
+        { timeoutMs: 15000, label: 'reopen-beta-for-discard' },
+      );
       await page.click('[data-testid="project-close-all-btn"]');
       await page.waitForSelector('[data-testid="close-all-projects-modal"]', { timeout: 5000 });
       await page.click('[data-testid="close-all-discard-btn"]');
+      await page.click('[data-testid="close-all-confirm-discard-btn"]');
       await page.waitForURL(/\/app\/projects\/?$/, { timeout: 15000 });
       await page.waitForTimeout(300);
 
