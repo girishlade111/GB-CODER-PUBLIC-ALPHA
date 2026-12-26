@@ -286,3 +286,27 @@ Historical audit and QA-FIX-01 through QA-FOLLOWUP-01 entries above are preserve
 - Continuation verification (2026-12-25): Re-ran all static quality gates (`typecheck`, `lint`, `verify:deploy`, `verify:bundle`, `audit:build-output`, `audit-routes`, `audit-headers`), all 7 unit/integration suites (exact counts logged in `QA-FOLLOWUP-02-REPORT.md` Section 8), all 7 real-browser E2E regression suites, `scripts/qa-followup-02-verify.mjs`, plus live offline and extended SnippetManager browser checks (`0` failures, `0` pageerrors).
 - Ongoing follow-ups retained: `129` legacy ESLint warnings, minor SnippetManager a11y/label polish & `VSCodeMode.tsx:4469` tautological guard cleanup, marketing blog copy alignment (`apps/marketing/src/i18n/blog.ts:262-310`), authorized retirement of `SessionManager.tsx` / `sessionDataService.ts`, remaining `waitForFunction(async ...)` smoke scripts (`e2e-phase14-webcontainer-smoke.mjs`, `e2e-phase19-native-runtimes-smoke.mjs`), desktop `Ctrl+Plus` reflow zoom verification, restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`, Issue `#63` broader engine-level read-only SQL enforcement, and Phase 11B `#91` / `#69`.
 
+---
+
+## QA-FOLLOWUP-03A Remediation Update (2026-12-26)
+
+Historical audit and QA-FIX-01 through QA-FOLLOWUP-02 entries above are preserved verbatim as baseline. See [QA-FOLLOWUP-03A-REPORT.md](QA-FOLLOWUP-03A-REPORT.md) for full evidence.
+
+| Sub-Scope (`GB-QA-014` / Follow-Up) | Previous Status | Remediation Status | Verification Evidence |
+| --- | --- | --- | --- |
+| Snippet modal accessibility (focus trap, initial focus, restore, Command Palette steal) | OPEN (minor gap) | **RESOLVED & VERIFIED** | `SnippetManagerModal.tsx` (`autoFocus` + `rAF` guard, `Tab`/`Shift+Tab` trap, `Escape` dropdown-first, safe non-palette restore) + `VSCodeMode.tsx` `CommandPalette` `onClose` guard; `scripts/qa-followup-03a-verify.mjs` Scenario A (`EXIT=0`) |
+| Snippet tab & list/grid control semantics | OPEN (minor gap) | **RESOLVED & VERIFIED** | `SnippetManagerModal.tsx` ARIA `tablist`/`tab`/`tabpanel`, roving `tabIndex`, Arrow/Home/End nav; `SnippetManager.tsx` `role="group"`, `aria-label`, `aria-pressed`, `Clear search` `aria-label`; `scripts/qa-followup-03a-verify.mjs` Scenario A |
+| Replacement naming (`Replace All` -> `Replace Current File`) | OPEN (misleading label) | **RESOLVED & VERIFIED** | `SnippetManager.tsx` menu & card renamed `Replace Current File`; `VSCodeMode.tsx` in-app `role="alertdialog"` names exact `targetPath` + `projectName` + snippet; undoable `executeEdits`; `scripts/qa-followup-03a-verify.mjs` Scenario B (`qa-followup-03a-replace-confirm.png`) |
+| Project ownership validation (tautological `originProjectId`) | OPEN (defective guard) | **RESOLVED & VERIFIED** | `validateSnippetMutationScope` in `src/services/snippets/snippetStorage.ts` enforced against live refs across Quick Insert & Replace Current File (including switch race cancellation); `scripts/qa-followup-03a-verify.mjs` Unit 1 + Scenario C |
+| Snippet user & marketing documentation | OPEN (drift) | **RESOLVED (EN) / PARTIAL (i18n)** | `docs/SNIPPET_MANAGER.md` & EN `apps/marketing/src/i18n/blog.ts` (`reusable-code-snippets-and-developer-velocity`) corrected; 8 translated locales (`es`/`nl`/`fr`/`ja`/`ko`/`zh`/`ru`/`pt`) retained pending localization sync |
+| Persistent snippet regression coverage | OPEN (scratch-only) | **RESOLVED & VERIFIED** | Promoted into `scripts/qa-followup-03a-verify.mjs` (Unit 1-4 + Scenarios A-E, including offline cold-open/create/reload, `EXIT=0`, `0` pageerrors, 5 distinct PNGs) |
+| Async `waitForFunction` test integrity | OPEN (3 scripts) | **RESOLVED & VERIFIED** | Fixed `qa-fix-04-verify.mjs:473` (plus arg order lines `476`/`478`), `e2e-phase14-webcontainer-smoke.mjs:150`, `e2e-phase19-native-runtimes-smoke.mjs:193`; `0` matches across `scripts/*.mjs` (`PASS UNIT 2`) + `pollUntil` false-pass test (`PASS UNIT 4`) |
+| Runtime smoke tests (`e2e-phase14`, `e2e-phase19`) | PENDING | **BLOCKED / TIMEOUT (120s)** | Both preview servers started cleanly (`:4199`, `:4203`) but WebContainer boot / remote ZIP download exceeded `120s` cap in headless env (no false PASS) |
+| Desktop native `Ctrl+Plus` reflow zoom | PENDING | **NOT RUN (ENV-LIMITED)** | Headless Chromium probe returned `changed: false`; CDP `Emulation.setPageScaleFactor` 200% remains verified in `qa-fix-06-verify.mjs` |
+| Legacy ESLint warnings (`129` warnings, `0` errors) | OPEN | **OPEN (QA-FOLLOWUP-03B)** | Unchanged (`113` `no-explicit-any`, `9` `only-export-components`, `7` `exhaustive-deps`) |
+
+- Overall fully fixed & verified original bug count: **`13/14`** (`GB-QA-001`..`013`).
+- Partially fixed bugs: **`0`**.
+- Open bugs: **`1`** (`GB-QA-014` solely for `129` legacy ESLint warnings, assigned to `QA-FOLLOWUP-03B`).
+- Retained follow-ups: `QA-FOLLOWUP-03B` (ESLint warnings), 8 non-English `blog.ts` snippet translations, Scenario A post-`rAF` focus assert enhancement, desktop native reflow zoom, `e2e-phase14` / `e2e-phase19` in non-capped full runtime env, Monaco `occurrencesHighlight` restoration post-`0.52.2`, Issue `#63` broader engine-level read-only SQL enforcement, optional authorized retirement of `SessionManager.tsx` / `sessionDataService.ts`, and Phase 11B `#91` / `#69`.
+
