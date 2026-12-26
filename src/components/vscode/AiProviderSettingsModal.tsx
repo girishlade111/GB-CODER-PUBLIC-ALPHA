@@ -1161,18 +1161,18 @@ export const AiProviderSettingsModal: React.FC<AiProviderSettingsModalProps> = (
 
             {/* Category Filter Tabs */}
             <div className="flex items-center gap-1.5 border-b border-[var(--border)] bg-[var(--sidebar)] px-3 py-1.5 overflow-x-auto text-[11px]">
-              {[
+              {([
                 { id: 'all', label: 'All' },
                 { id: 'popular', label: 'Popular (Tier A)' },
                 { id: 'compatible', label: 'Compatible (Tier B)' },
                 { id: 'cloud', label: 'Cloud / Gateways (Tier C)' },
                 { id: 'local', label: 'Local Runners' },
                 { id: 'reference', label: 'Catalog (Tier D)' },
-              ].map((tab) => (
+              ] as const).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id as any)}
+                  onClick={() => setActiveTab(tab.id)}
                   data-testid={`provider-tab-${tab.id}`}
                   className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap font-medium ${
                     activeTab === tab.id

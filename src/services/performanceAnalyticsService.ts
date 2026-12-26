@@ -1,6 +1,15 @@
 // Performance Monitoring and Analytics Service
 import { PerformanceMetrics, AnalyticsEvent } from '../types/console.types';
 
+interface PerformanceMemoryInfo {
+  usedJSHeapSize: number;
+  jsHeapSizeLimit: number;
+}
+
+interface PerformanceWithMemory extends Performance {
+  memory?: PerformanceMemoryInfo;
+}
+
 export class PerformanceAnalyticsService {
   private metrics: PerformanceMetrics;
   private events: AnalyticsEvent[] = [];
@@ -87,9 +96,9 @@ export class PerformanceAnalyticsService {
     this.metrics.uptime = Date.now() - this.startTime;
 
     // Update memory usage (if available)
-    if ('memory' in performance && (performance as any).memory) {
-      const memory = (performance as any).memory;
-      this.metrics.memoryUsage = memory.usedJSHeapSize / memory.jsHeapSizeLimit;
+    const perfMemory = (performance as PerformanceWithMemory).memory;
+    if (perfMemory && perfMemory.jsHeapSizeLimit > 0) {
+      this.metrics.memoryUsage = perfMemory.usedJSHeapSize / perfMemory.jsHeapSizeLimit;
     }
 
     // Estimate CPU usage from performance entries
@@ -148,7 +157,7 @@ export class PerformanceAnalyticsService {
   /**
    * Track error
    */
-  trackError(error: Error, context?: Record<string, any>): void {
+  trackError(error: Error, context?: Record<string, unknown>): void {
     this.metrics.errorCount++;
 
     this.logEvent({
@@ -167,7 +176,7 @@ export class PerformanceAnalyticsService {
   /**
    * Track warning
    */
-  trackWarning(message: string, context?: Record<string, any>): void {
+  trackWarning(message: string, context?: Record<string, unknown>): void {
     this.logEvent({
       id: this.generateEventId(),
       type: 'warning',
@@ -183,7 +192,7 @@ export class PerformanceAnalyticsService {
   /**
    * Track user action
    */
-  trackUserAction(action: string, data?: Record<string, any>): void {
+  trackUserAction(action: string, data?: Record<string, unknown>): void {
     this.logEvent({
       id: this.generateEventId(),
       type: 'user_action',
@@ -199,7 +208,7 @@ export class PerformanceAnalyticsService {
   /**
    * Track performance metric
    */
-  trackPerformance(metric: string, value: number, context?: Record<string, any>): void {
+  trackPerformance(metric: string, value: number, context?: Record<string, unknown>): void {
     this.logEvent({
       id: this.generateEventId(),
       type: 'performance',

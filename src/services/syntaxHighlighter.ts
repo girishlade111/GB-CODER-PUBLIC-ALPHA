@@ -210,7 +210,7 @@ export class SyntaxHighlighter {
 
         if (!overlap) {
           tokens.push({
-            type: type as any,
+            type: type as SyntaxToken['type'],
             value: match[0],
             start,
             end,

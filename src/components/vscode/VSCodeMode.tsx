@@ -1384,7 +1384,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setActivePath(preferred.path);
       }
     }
-  }, [project.files, activePath]);
+  }, [project.files, activePath, effectiveProjectId]);
 
   /* Remember the tab layout per project (plus legacy active mirror) */
   useEffect(() => {
@@ -1498,7 +1498,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             if (created !== false) {
               projectFilesMirrorRef.current = [
                 ...projectFilesMirrorRef.current,
-                { path: filePath, content, language: monacoLanguageForPath(filePath) as any },
+                { path: filePath, content, language: monacoLanguageForPath(filePath) as ProjectFile['language'] },
               ];
             }
           } else {
@@ -1591,15 +1591,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   );
 
   // WebContainer boot & watcher & auto-start (single coordinated lifecycle)
+  const hasProjectFiles = project.files.length > 0;
+  const projectDependenciesRef = useRef(project.dependencies);
+  projectDependenciesRef.current = project.dependencies;
+  const evaluateProjectTrustRef = useRef(evaluateProjectTrust);
+  evaluateProjectTrustRef.current = evaluateProjectTrust;
   useEffect(() => {
     let isCancelled = false;
-    const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
-    projectFilesMirrorRef.current = project.files;
+    const currentFiles = projectFilesMirrorRef.current;
 
     const bootAndMount = async () => {
       try {
         // MR-06: Opening/importing/editing projects remains passive unless previously authorized auto-start applies.
-        const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
+        const trustPolicy = evaluateProjectTrustRef.current(effectiveProjectId, currentFiles);
         const trustState = runtimeTrustRegistry.getTrust(effectiveProjectId);
         if (!trustState.userConsented || !trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
           webcontainerService.setStartupStage('idle');
@@ -1613,7 +1617,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           await nativeRuntimeManager.activateProject({
             projectId: effectiveProjectId,
             runtimeId: detectedNativeRuntime,
-            files: project.files,
+            files: currentFiles,
             trustLevel: trustLevelRef.current,
             importSource: importSourceRef.current,
             autoRun: true,
@@ -1628,8 +1632,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         const container = await webcontainerService.boot();
         if (isCancelled) return;
 
-        if (project.files.length > 0) {
-          const filesToMount = project.files
+        if (currentFiles.length > 0) {
+          const filesToMount = currentFiles
             .filter((file) => {
               const conflict = editorConflictService.getConflict(effectiveProjectId, file.path);
               if (
@@ -1650,7 +1654,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             });
           await webcontainerService.mountProject(
             filesToMount,
-            project.dependencies,
+            projectDependenciesRef.current,
             project.projectType,
             effectiveProjectId,
           );
@@ -1661,10 +1665,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
         if (isCancelled) return;
 
-        if (project.files.length > 0) {
+        if (currentFiles.length > 0) {
           prevFingerprintRef.current = webcontainerService.computeDependencyFingerprint(
-            project.files,
-            project.dependencies,
+            currentFiles,
+            projectDependenciesRef.current,
             project.projectType,
           );
         }
@@ -1681,8 +1685,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         // 2. Auto-run dependencies install & dev server if package.json or static previewable files exist
         await runManagedProjectStartup({
           container,
-          files: project.files,
-          dependencies: project.dependencies,
+          files: currentFiles,
+          dependencies: projectDependenciesRef.current,
           projectType: project.projectType,
           targetProjectId: effectiveProjectId,
           mode: 'auto',
@@ -1710,7 +1714,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         nativeRuntimeManager.dispose();
       }
     };
-  }, [effectiveProjectId, project.projectType, project.files.length > 0, detectedNativeRuntime, runManagedProjectStartup, attachWebContainerWatcher]);
+  }, [effectiveProjectId, project.projectType, hasProjectFiles, detectedNativeRuntime, runManagedProjectStartup, attachWebContainerWatcher]);
 
   // Ensure file watcher also attaches after explicit lazy runtime boot (MR-06)
   useEffect(() => {
@@ -2772,7 +2776,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return;
     }
 
-    const expectedWin = previewIframeRef.current?.contentWindow ?? null;
+    const iframeEl = previewIframeRef.current;
+    const expectedWin = iframeEl?.contentWindow ?? null;
     const settings = loadVisualEditSettings();
     const enableProbe = () => {
       const w = previewIframeRef.current?.contentWindow;
@@ -2828,7 +2833,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     return () => {
       window.clearTimeout(retryTimer);
       window.removeEventListener('message', onMsg);
-      const w = previewIframeRef.current?.contentWindow;
+      const w = iframeEl?.contentWindow ?? expectedWin;
       if (w) {
         try {
           w.postMessage(
@@ -3375,7 +3380,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     } finally {
       setIsCloudSyncing(false);
     }
-  }, [authUser, activeProjectId, project.files, projectName]);
+  }, [authUser, activeProjectId, activePath, project.files, projectName]);
 
   // Render view content for any dockable container
   const renderViewContent = useCallback(
@@ -4168,7 +4173,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       projectName,
       handleExplorerDragOver,
       handleExplorerDrop,
-      diagnostics,
       workbenchLayout.bottomPanel.visible,
       workbenchLayout.bottomPanel.activeViewId,
       runtimeSnapshot,
@@ -4177,12 +4181,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       runtimePanelError,
       activeTerminalSessionId,
       trustLevel,
-      importSource,
       handleScanWorkspaceRuntimes,
       handleRunRuntimeTarget,
       handleClearRuntimeCache,
       handleStopIdleRuntimes,
       handleStopAllRuntimes,
+      activeProjectId,
+      handleFlushEditor,
+      handleGitFilesChanged,
+      handleOpenTimelineForPath,
+      onNavigateToProjectLocation,
+      openProjectTabs.length,
+      openSearchTargets,
+      timelineOverridePath,
     ],
   );
 

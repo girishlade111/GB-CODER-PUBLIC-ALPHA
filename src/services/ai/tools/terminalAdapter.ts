@@ -496,7 +496,13 @@ export class TerminalAdapter {
       if (signal) {
         abortListener = async () => {
           if (isSettled) return;
-          const abortReason = (signal as any).reason || 'Command execution was cancelled by user.';
+          const rawReason: unknown = (signal as AbortSignal & { reason?: unknown }).reason;
+          const abortReason =
+            typeof rawReason === 'string' && rawReason
+              ? rawReason
+              : rawReason instanceof Error
+                ? rawReason.message
+                : 'Command execution was cancelled by user.';
           internalCancelInProgress = true;
           const termRes = await handle.terminate(abortReason);
 

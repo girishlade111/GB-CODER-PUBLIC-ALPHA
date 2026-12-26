@@ -356,10 +356,13 @@ export function addDependencyToPackageJson(
   isDev = false,
 ): string {
   const targetKey = isDev ? 'devDependencies' : 'dependencies';
-  let json: Record<string, any>;
+  let json: Record<string, unknown>;
 
   try {
-    json = JSON.parse(content);
+    const parsed: unknown = JSON.parse(content);
+    json = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : { name: 'gb-coder-project', private: true, version: '0.0.0', type: 'module' };
   } catch {
     json = {
       name: 'gb-coder-project',
@@ -369,7 +372,7 @@ export function addDependencyToPackageJson(
     };
   }
 
-  if (!json[targetKey] || typeof json[targetKey] !== 'object') {
+  if (!json[targetKey] || typeof json[targetKey] !== 'object' || Array.isArray(json[targetKey])) {
     json[targetKey] = {};
   }
 

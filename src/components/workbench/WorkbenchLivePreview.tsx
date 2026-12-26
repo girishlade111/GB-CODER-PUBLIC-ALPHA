@@ -40,7 +40,7 @@ interface WorkbenchLivePreviewProps {
   previewLoadError: string | null;
   copiedUrl: boolean;
   setCopiedUrl: (v: boolean) => void;
-  previewIframeRef: any;
+  previewIframeRef: React.RefObject<HTMLIFrameElement>;
   onIframeLoad: () => void;
   onIframeError: () => void;
   onOpenTerminal: () => void;

@@ -295,8 +295,11 @@ export class SearchFilterService {
 
     for (const part of parts) {
       if (part.startsWith('level:')) {
-        const levels = part.substring(6).split(',');
-        filter.levels = levels as any[];
+        const validLevels = new Set<LogLevel>(['log', 'info', 'warn', 'error', 'debug', 'success', 'system']);
+        filter.levels = part
+          .substring(6)
+          .split(',')
+          .filter((lvl): lvl is LogLevel => validLevels.has(lvl as LogLevel));
       } else if (part.startsWith('source:')) {
         const sources = part.substring(7).split(',');
         filter.sources = sources;

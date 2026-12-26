@@ -4,6 +4,7 @@
  * Runs natively in browser environments with zero CORS friction.
  */
 
+import type { Content, Part, Tool, FunctionDeclarationSchema } from '@google/generative-ai';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import {
   AiModelInfo,
@@ -85,14 +86,14 @@ export class GeminiProvider implements IAiProvider {
     const systemMessage = messages.find((m) => m.role === 'system');
     const systemInstruction = systemMessage ? systemMessage.content : undefined;
 
-    let toolsConfig: Array<{ functionDeclarations?: Array<{ name: string; description?: string; parameters?: any }> }> | undefined = undefined;
+    let toolsConfig: Tool[] | undefined = undefined;
     if (options.tools && options.tools.length > 0) {
       toolsConfig = [
         {
           functionDeclarations: options.tools.map((t) => ({
             name: t.name,
             description: t.description,
-            parameters: t.parameters as any,
+            parameters: t.parameters as unknown as FunctionDeclarationSchema,
           })),
         },
       ];
@@ -101,7 +102,7 @@ export class GeminiProvider implements IAiProvider {
     const model = genAI.getGenerativeModel({
       model: options.model,
       systemInstruction,
-      tools: toolsConfig as any,
+      tools: toolsConfig,
       generationConfig: {
         temperature: options.temperature ?? 0.2,
         maxOutputTokens: options.maxTokens,
@@ -114,10 +115,16 @@ export class GeminiProvider implements IAiProvider {
 
     // Group into Gemini history with proper role mapping (user, model, function)
     // CRITICAL: Group consecutive 'tool' messages into a single 'function' turn to prevent Gemini role-alternation errors
-    const contents: any[] = [];
-    for (const msg of conversationMessages as any[]) {
+    type GeminiInputMessage = {
+      role: string;
+      name?: string;
+      content?: unknown;
+      toolCalls?: Array<{ toolName?: string; name?: string; args?: object }>;
+    };
+    const contents: Content[] = [];
+    for (const msg of conversationMessages as GeminiInputMessage[]) {
       if (msg.role === 'tool') {
-        const functionResponsePart = {
+        const functionResponsePart: Part = {
           functionResponse: {
             name: msg.name || 'tool_response',
             response: {
@@ -135,15 +142,15 @@ export class GeminiProvider implements IAiProvider {
           });
         }
       } else if (msg.role === 'assistant') {
-        const parts: any[] = [];
-        if (msg.content) {
+        const parts: Part[] = [];
+        if (typeof msg.content === 'string' && msg.content) {
           parts.push({ text: msg.content });
         }
         if (msg.toolCalls && msg.toolCalls.length > 0) {
           for (const tc of msg.toolCalls) {
             parts.push({
               functionCall: {
-                name: tc.toolName || tc.name,
+                name: tc.toolName || tc.name || 'tool_call',
                 args: tc.args || {},
               },
             });
@@ -159,7 +166,7 @@ export class GeminiProvider implements IAiProvider {
       } else {
         contents.push({
           role: 'user',
-          parts: [{ text: msg.content || '' }],
+          parts: [{ text: typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content ?? '') }],
         });
       }
     }

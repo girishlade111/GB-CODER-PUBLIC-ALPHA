@@ -1,0 +1,1038 @@
+{
+  "baselineCommit": "93dac902",
+  "baselineTotal": 129,
+  "warnings": [
+    {
+      "id": "W-001",
+      "file": "apps\\marketing\\src\\components\\ui\\button.tsx",
+      "line": 6,
+      "column": 14,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-002",
+      "file": "src\\components\\CodeEditor.tsx",
+      "line": 15,
+      "column": 22,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-003",
+      "file": "src\\components\\CodeEditor.tsx",
+      "line": 15,
+      "column": 35,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-004",
+      "file": "src\\components\\CodeEditor.tsx",
+      "line": 17,
+      "column": 38,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-005",
+      "file": "src\\components\\CodeEditor.tsx",
+      "line": 18,
+      "column": 32,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-006",
+      "file": "src\\components\\CodeEditor.tsx",
+      "line": 37,
+      "column": 36,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-007",
+      "file": "src\\components\\CodeEditor.tsx",
+      "line": 77,
+      "column": 41,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-008",
+      "file": "src\\components\\CodeEditor.tsx",
+      "line": 77,
+      "column": 54,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-009",
+      "file": "src\\components\\CodeEditor.tsx",
+      "line": 118,
+      "column": 31,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-010",
+      "file": "src\\components\\LegalPageLayout.tsx",
+      "line": 66,
+      "column": 14,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-011",
+      "file": "src\\components\\SessionManager.tsx",
+      "line": 15,
+      "column": 16,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-012",
+      "file": "src\\components\\SessionManager.tsx",
+      "line": 16,
+      "column": 19,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-013",
+      "file": "src\\components\\projects\\dashboardTemplatesCatalog.tsx",
+      "line": 20,
+      "column": 3,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-014",
+      "file": "src\\components\\projects\\dashboardTemplatesCatalog.tsx",
+      "line": 21,
+      "column": 3,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-015",
+      "file": "src\\components\\projects\\dashboardTemplatesCatalog.tsx",
+      "line": 22,
+      "column": 3,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-016",
+      "file": "src\\components\\projects\\dashboardTemplatesCatalog.tsx",
+      "line": 73,
+      "column": 17,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-017",
+      "file": "src\\components\\projects\\dashboardTemplatesCatalog.tsx",
+      "line": 82,
+      "column": 17,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-018",
+      "file": "src\\components\\projects\\dashboardTemplatesCatalog.tsx",
+      "line": 104,
+      "column": 14,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-019",
+      "file": "src\\components\\vscode\\AiProviderSettingsModal.tsx",
+      "line": 1175,
+      "column": 57,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-020",
+      "file": "src\\components\\vscode\\VSCodeMode.tsx",
+      "line": 1387,
+      "column": 6,
+      "rule": "react-hooks/exhaustive-deps",
+      "message": "React Hook useEffect has a missing dependency: 'effectiveProjectId'. Either include it or remove the dependency array."
+    },
+    {
+      "id": "W-021",
+      "file": "src\\components\\vscode\\VSCodeMode.tsx",
+      "line": 1501,
+      "column": 89,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-022",
+      "file": "src\\components\\vscode\\VSCodeMode.tsx",
+      "line": 1713,
+      "column": 6,
+      "rule": "react-hooks/exhaustive-deps",
+      "message": "React Hook useEffect has missing dependencies: 'activeProjectId', 'evaluateProjectTrust', and 'project'. Either include them or remove the dependency array."
+    },
+    {
+      "id": "W-023",
+      "file": "src\\components\\vscode\\VSCodeMode.tsx",
+      "line": 1713,
+      "column": 48,
+      "rule": "react-hooks/exhaustive-deps",
+      "message": "React Hook useEffect has a complex expression in the dependency array. Extract it to a separate variable so it can be statically checked."
+    },
+    {
+      "id": "W-024",
+      "file": "src\\components\\vscode\\VSCodeMode.tsx",
+      "line": 2831,
+      "column": 34,
+      "rule": "react-hooks/exhaustive-deps",
+      "message": "The ref value 'previewIframeRef.current' will likely have changed by the time this effect cleanup function runs. If this ref points to a node rendered by React, copy 'previewIframeRef.current' to a variable inside the effect, and use that variable in the cleanup function."
+    },
+    {
+      "id": "W-025",
+      "file": "src\\components\\vscode\\VSCodeMode.tsx",
+      "line": 3378,
+      "column": 6,
+      "rule": "react-hooks/exhaustive-deps",
+      "message": "React Hook useCallback has a missing dependency: 'activePath'. Either include it or remove the dependency array."
+    },
+    {
+      "id": "W-026",
+      "file": "src\\components\\vscode\\VSCodeMode.tsx",
+      "line": 4121,
+      "column": 5,
+      "rule": "react-hooks/exhaustive-deps",
+      "message": "React Hook useCallback has missing dependencies: 'activeProjectId', 'handleFlushEditor', 'handleGitFilesChanged', 'handleOpenTimelineForPath', 'onNavigateToProjectLocation', 'openProjectTabs.length', 'openSearchTargets', and 'timelineOverridePath'. Either include them or remove the dependency array."
+    },
+    {
+      "id": "W-027",
+      "file": "src\\components\\workbench\\GitSourceControlPanel.tsx",
+      "line": 242,
+      "column": 6,
+      "rule": "react-hooks/exhaustive-deps",
+      "message": "React Hook useCallback has unnecessary dependencies: 'remoteConfig' and 'repoFullName'. Either exclude them or remove the dependency array."
+    },
+    {
+      "id": "W-028",
+      "file": "src\\components\\workbench\\WorkbenchEditorArea.tsx",
+      "line": 37,
+      "column": 78,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-029",
+      "file": "src\\components\\workbench\\WorkbenchEditorArea.tsx",
+      "line": 38,
+      "column": 84,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-030",
+      "file": "src\\components\\workbench\\WorkbenchLivePreview.tsx",
+      "line": 43,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-031",
+      "file": "src\\features\\auth\\AuthContext.tsx",
+      "line": 349,
+      "column": 14,
+      "rule": "react-refresh/only-export-components",
+      "message": "Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components."
+    },
+    {
+      "id": "W-032",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 67,
+      "column": 44,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-033",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 96,
+      "column": 91,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-034",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 97,
+      "column": 24,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-035",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 98,
+      "column": 37,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-036",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 107,
+      "column": 31,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-037",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 108,
+      "column": 17,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-038",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 112,
+      "column": 30,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-039",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 151,
+      "column": 122,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-040",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 170,
+      "column": 34,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-041",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 171,
+      "column": 39,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-042",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 172,
+      "column": 45,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-043",
+      "file": "src\\services\\ai\\contextBudget.ts",
+      "line": 206,
+      "column": 46,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-044",
+      "file": "src\\services\\ai\\providerRegistry.ts",
+      "line": 186,
+      "column": 72,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-045",
+      "file": "src\\services\\ai\\providerRegistry.ts",
+      "line": 187,
+      "column": 17,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-046",
+      "file": "src\\services\\ai\\providerRegistry.ts",
+      "line": 393,
+      "column": 77,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-047",
+      "file": "src\\services\\ai\\providerRegistry.ts",
+      "line": 394,
+      "column": 20,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-048",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 157,
+      "column": 75,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-049",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 186,
+      "column": 29,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-050",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 191,
+      "column": 50,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-051",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 192,
+      "column": 68,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-052",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 193,
+      "column": 28,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-053",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 245,
+      "column": 35,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-054",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 280,
+      "column": 19,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-055",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 361,
+      "column": 27,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-056",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 414,
+      "column": 33,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-057",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 453,
+      "column": 25,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-058",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 573,
+      "column": 19,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-059",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 650,
+      "column": 61,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-060",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 670,
+      "column": 19,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-061",
+      "file": "src\\services\\ai\\providers\\anthropicProvider.ts",
+      "line": 777,
+      "column": 19,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-062",
+      "file": "src\\services\\ai\\providers\\geminiProvider.ts",
+      "line": 88,
+      "column": 110,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-063",
+      "file": "src\\services\\ai\\providers\\geminiProvider.ts",
+      "line": 95,
+      "column": 41,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-064",
+      "file": "src\\services\\ai\\providers\\geminiProvider.ts",
+      "line": 104,
+      "column": 29,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-065",
+      "file": "src\\services\\ai\\providers\\geminiProvider.ts",
+      "line": 117,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-066",
+      "file": "src\\services\\ai\\providers\\geminiProvider.ts",
+      "line": 118,
+      "column": 47,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-067",
+      "file": "src\\services\\ai\\providers\\geminiProvider.ts",
+      "line": 138,
+      "column": 22,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-068",
+      "file": "src\\services\\ai\\providers\\mockProvider.ts",
+      "line": 47,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-069",
+      "file": "src\\services\\ai\\providers\\mockProvider.ts",
+      "line": 67,
+      "column": 62,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-070",
+      "file": "src\\services\\ai\\providers\\mockProvider.ts",
+      "line": 70,
+      "column": 49,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-071",
+      "file": "src\\services\\ai\\providers\\openaiCompatibleProvider.ts",
+      "line": 360,
+      "column": 48,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-072",
+      "file": "src\\services\\ai\\providers\\openaiCompatibleProvider.ts",
+      "line": 373,
+      "column": 44,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-073",
+      "file": "src\\services\\ai\\tools\\builtinTools.ts",
+      "line": 318,
+      "column": 49,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-074",
+      "file": "src\\services\\ai\\tools\\builtinTools.ts",
+      "line": 318,
+      "column": 54,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-075",
+      "file": "src\\services\\ai\\tools\\terminalAdapter.ts",
+      "line": 499,
+      "column": 42,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-076",
+      "file": "src\\services\\debugToolsService.ts",
+      "line": 24,
+      "column": 10,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-077",
+      "file": "src\\services\\debugToolsService.ts",
+      "line": 40,
+      "column": 28,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-078",
+      "file": "src\\services\\debugToolsService.ts",
+      "line": 390,
+      "column": 39,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-079",
+      "file": "src\\services\\debugToolsService.ts",
+      "line": 418,
+      "column": 52,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-080",
+      "file": "src\\services\\debugToolsService.ts",
+      "line": 541,
+      "column": 31,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-081",
+      "file": "src\\services\\errorLogging.ts",
+      "line": 10,
+      "column": 20,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-082",
+      "file": "src\\services\\errorLogging.ts",
+      "line": 98,
+      "column": 33,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-083",
+      "file": "src\\services\\externalToolsService.ts",
+      "line": 6,
+      "column": 10,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-084",
+      "file": "src\\services\\externalToolsService.ts",
+      "line": 16,
+      "column": 10,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-085",
+      "file": "src\\services\\externalToolsService.ts",
+      "line": 29,
+      "column": 41,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-086",
+      "file": "src\\services\\externalToolsService.ts",
+      "line": 151,
+      "column": 41,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-087",
+      "file": "src\\services\\externalToolsService.ts",
+      "line": 237,
+      "column": 14,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-088",
+      "file": "src\\services\\externalToolsService.ts",
+      "line": 527,
+      "column": 66,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-089",
+      "file": "src\\services\\externalToolsService.ts",
+      "line": 527,
+      "column": 80,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-090",
+      "file": "src\\services\\formattingService.ts",
+      "line": 7,
+      "column": 29,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-091",
+      "file": "src\\services\\formattingService.ts",
+      "line": 8,
+      "column": 37,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-092",
+      "file": "src\\services\\formattingService.ts",
+      "line": 94,
+      "column": 78,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-093",
+      "file": "src\\services\\formattingService.ts",
+      "line": 94,
+      "column": 94,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-094",
+      "file": "src\\services\\formattingService.ts",
+      "line": 94,
+      "column": 109,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-095",
+      "file": "src\\services\\formattingService.ts",
+      "line": 94,
+      "column": 128,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-096",
+      "file": "src\\services\\formattingService.ts",
+      "line": 94,
+      "column": 163,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-097",
+      "file": "src\\services\\npm\\npmRegistryService.ts",
+      "line": 359,
+      "column": 28,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-098",
+      "file": "src\\services\\outputStreamingService.ts",
+      "line": 8,
+      "column": 10,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-099",
+      "file": "src\\services\\outputStreamingService.ts",
+      "line": 184,
+      "column": 14,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-100",
+      "file": "src\\services\\outputStreamingService.ts",
+      "line": 239,
+      "column": 52,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-101",
+      "file": "src\\services\\outputStreamingService.ts",
+      "line": 244,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-102",
+      "file": "src\\services\\outputStreamingService.ts",
+      "line": 281,
+      "column": 32,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-103",
+      "file": "src\\services\\outputStreamingService.ts",
+      "line": 346,
+      "column": 32,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-104",
+      "file": "src\\services\\performanceAnalyticsService.ts",
+      "line": 90,
+      "column": 52,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-105",
+      "file": "src\\services\\performanceAnalyticsService.ts",
+      "line": 91,
+      "column": 38,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-106",
+      "file": "src\\services\\performanceAnalyticsService.ts",
+      "line": 151,
+      "column": 53,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-107",
+      "file": "src\\services\\performanceAnalyticsService.ts",
+      "line": 170,
+      "column": 58,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-108",
+      "file": "src\\services\\performanceAnalyticsService.ts",
+      "line": 186,
+      "column": 57,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-109",
+      "file": "src\\services\\performanceAnalyticsService.ts",
+      "line": 202,
+      "column": 76,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-110",
+      "file": "src\\services\\screenshotService.ts",
+      "line": 71,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-111",
+      "file": "src\\services\\screenshotService.ts",
+      "line": 160,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-112",
+      "file": "src\\services\\screenshotService.ts",
+      "line": 187,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-113",
+      "file": "src\\services\\screenshotService.ts",
+      "line": 221,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-114",
+      "file": "src\\services\\screenshotService.ts",
+      "line": 253,
+      "column": 21,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-115",
+      "file": "src\\services\\searchFilterService.ts",
+      "line": 299,
+      "column": 35,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-116",
+      "file": "src\\services\\securityService.ts",
+      "line": 455,
+      "column": 52,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-117",
+      "file": "src\\services\\securityService.ts",
+      "line": 486,
+      "column": 29,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-118",
+      "file": "src\\services\\sessionDataService.ts",
+      "line": 323,
+      "column": 36,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-119",
+      "file": "src\\services\\syntaxHighlighter.ts",
+      "line": 213,
+      "column": 27,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-120",
+      "file": "src\\services\\webcontainer\\webcontainerService.ts",
+      "line": 62,
+      "column": 25,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-121",
+      "file": "src\\services\\workbench\\workbenchLayoutStore.ts",
+      "line": 278,
+      "column": 169,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-122",
+      "file": "src\\types\\console.types.ts",
+      "line": 16,
+      "column": 29,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-123",
+      "file": "src\\types\\console.types.ts",
+      "line": 57,
+      "column": 29,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-124",
+      "file": "src\\types\\console.types.ts",
+      "line": 64,
+      "column": 31,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-125",
+      "file": "src\\types\\console.types.ts",
+      "line": 136,
+      "column": 31,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-126",
+      "file": "src\\types\\console.types.ts",
+      "line": 139,
+      "column": 29,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-127",
+      "file": "src\\types\\console.types.ts",
+      "line": 158,
+      "column": 24,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-128",
+      "file": "src\\types\\console.types.ts",
+      "line": 206,
+      "column": 27,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    },
+    {
+      "id": "W-129",
+      "file": "src\\types\\console.types.ts",
+      "line": 232,
+      "column": 29,
+      "rule": "@typescript-eslint/no-explicit-any",
+      "message": "Unexpected any. Specify a different type."
+    }
+  ]
+}

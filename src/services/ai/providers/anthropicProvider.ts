@@ -154,7 +154,11 @@ export class AnthropicProvider implements IAiProvider {
 
     // Separate system messages and group consecutive tool results into a single user turn
     let systemPrompt = '';
-    const anthropicMessages: Array<{ role: 'user' | 'assistant'; content: any }> = [];
+    type AnthropicContentBlock =
+      | { type: 'text'; text: string }
+      | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+      | { type: 'tool_result'; tool_use_id: string; content: string };
+    const anthropicMessages: Array<{ role: 'user' | 'assistant'; content: string | AnthropicContentBlock[] }> = [];
 
     for (const msg of messages) {
       if (msg.role === 'system') {
@@ -165,7 +169,7 @@ export class AnthropicProvider implements IAiProvider {
       if (msg.role === 'tool') {
         const toolMsg = msg as ProviderChatMessage;
         const toolResultPart = {
-          type: 'tool_result',
+          type: 'tool_result' as const,
           tool_use_id: toolMsg.toolCallId || 'call_0',
           content: toolMsg.content || '',
         };
@@ -183,28 +187,33 @@ export class AnthropicProvider implements IAiProvider {
 
       const provMsg = msg as ProviderChatMessage;
       if (provMsg.role === 'assistant' && provMsg.toolCalls && provMsg.toolCalls.length > 0) {
-        const contentParts: any[] = [];
+        const contentParts: AnthropicContentBlock[] = [];
         if (provMsg.content) {
           contentParts.push({ type: 'text', text: provMsg.content });
         }
         for (const tc of provMsg.toolCalls) {
-          const toolName = tc.toolName || (tc as any).name || '';
-          const rawArgs = tc.args !== undefined ? tc.args : (tc as any).arguments;
-          let parsedInput: any = {};
+          const legacyTc = tc as unknown as { name?: string; arguments?: unknown };
+          const toolName = tc.toolName || legacyTc.name || '';
+          const rawArgs: unknown = tc.args !== undefined ? tc.args : legacyTc.arguments;
+          let parsedInput: Record<string, unknown> = {};
           if (typeof rawArgs === 'string') {
             try {
-              parsedInput = JSON.parse(rawArgs);
+              const parsed: unknown = JSON.parse(rawArgs);
+              parsedInput =
+                parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+                  ? (parsed as Record<string, unknown>)
+                  : { input: parsed };
             } catch {
               parsedInput = { input: rawArgs };
             }
-          } else {
-            parsedInput = rawArgs || {};
+          } else if (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) {
+            parsedInput = rawArgs as Record<string, unknown>;
           }
           contentParts.push({
             type: 'tool_use',
             id: tc.id,
             name: toolName,
-            input: parsedInput || {},
+            input: parsedInput,
           });
         }
         anthropicMessages.push({
@@ -242,7 +251,7 @@ export class AnthropicProvider implements IAiProvider {
       anthropicMessages.unshift({ role: 'user', content: 'Continue' });
     }
 
-    const payload: Record<string, any> = {
+    const payload: Record<string, unknown> = {
       model: options.model,
       messages: anthropicMessages,
       max_tokens: options.maxTokens || 4096,
@@ -277,11 +286,11 @@ export class AnthropicProvider implements IAiProvider {
         signal: options.signal,
         redirect: 'error',
       });
-    } catch (err: any) {
-      if (err?.name === 'AbortError') {
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
         throw new Error('Request cancelled by user.');
       }
-      const rawMsg = err?.message || String(err);
+      const rawMsg = err instanceof Error ? err.message : String(err);
       if (/failed to fetch|network|cors|load failed/i.test(rawMsg)) {
         throw new Error(
           `Browser network or CORS restriction encountered while connecting to Anthropic (${targetUrl}). Anthropic's direct browser access header is enabled, but browser CORS policies may require a CORS proxy or desktop bridge.`
@@ -358,9 +367,18 @@ export class AnthropicProvider implements IAiProvider {
             const dataStr = trimmed.slice(6).trim();
             if (dataStr === '[DONE]') continue;
 
-            let eventObj: any;
+            interface AnthropicStreamEvent {
+              type?: string;
+              index?: number;
+              message?: { usage?: { input_tokens?: number }; stop_reason?: string };
+              content_block?: { type?: string; id?: string; name?: string };
+              delta?: { type?: string; text?: string; thinking?: string; partial_json?: string; stop_reason?: string };
+              usage?: { output_tokens?: number };
+              error?: { message?: string };
+            }
+            let eventObj: AnthropicStreamEvent;
             try {
-              eventObj = JSON.parse(dataStr);
+              eventObj = JSON.parse(dataStr) as AnthropicStreamEvent;
             } catch {
               continue;
             }
@@ -411,9 +429,13 @@ export class AnthropicProvider implements IAiProvider {
               const blockIndex = eventObj.index ?? 0;
               const active = activeToolMap.get(blockIndex);
               if (active) {
-                let parsedArgs: any = {};
+                let parsedArgs: Record<string, unknown> = {};
                 try {
-                  parsedArgs = JSON.parse(active.argsJson || '{}');
+                  const parsed: unknown = JSON.parse(active.argsJson || '{}');
+                  parsedArgs =
+                    parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+                      ? (parsed as Record<string, unknown>)
+                      : { value: parsed };
                 } catch {
                   parsedArgs = { raw: active.argsJson };
                 }
@@ -450,9 +472,13 @@ export class AnthropicProvider implements IAiProvider {
     if (activeToolMap.size > 0) {
       const { ToolExecutor } = await import('../tools/toolExecutor.ts');
       for (const [, active] of activeToolMap.entries()) {
-        let parsedArgs: any = {};
+        let parsedArgs: Record<string, unknown> = {};
         try {
-          parsedArgs = JSON.parse(active.argsJson || '{}');
+          const parsed: unknown = JSON.parse(active.argsJson || '{}');
+          parsedArgs =
+            parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+              ? (parsed as Record<string, unknown>)
+              : { value: parsed };
         } catch {
           parsedArgs = { raw: active.argsJson };
         }
@@ -570,9 +596,9 @@ export class AnthropicProvider implements IAiProvider {
         keyState: 'unverified',
         diagnosticCase: 'E',
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       const latencyMs = Date.now() - startTime;
-      const rawMsg = err?.message || String(err);
+      const rawMsg = err instanceof Error ? err.message : String(err);
 
       if (/redirect/i.test(rawMsg)) {
         return {
@@ -645,16 +671,20 @@ export class AnthropicProvider implements IAiProvider {
         };
       }
 
-      const json = await response.json();
-      const rawList = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
-      const discovered: DiscoveredModel[] = rawList.map((m: any) => ({
-        id: m.id || m.name,
-        name: m.display_name || m.id || m.name,
-        description: `Anthropic Claude model (${m.id})`,
-        contextWindow: 200000,
-        ownedBy: 'Anthropic',
-        supportsToolCalling: true,
-      }));
+      const json: unknown = await response.json();
+      const rawObj = json && typeof json === 'object' ? (json as { data?: unknown }) : null;
+      const rawList = Array.isArray(rawObj?.data) ? rawObj.data : Array.isArray(json) ? json : [];
+      const discovered: DiscoveredModel[] = rawList
+        .filter((item): item is { id?: string; name?: string; display_name?: string } => Boolean(item && typeof item === 'object'))
+        .map((m) => ({
+          id: m.id || m.name || '',
+          name: m.display_name || m.id || m.name || '',
+          description: `Anthropic Claude model (${m.id || m.name || 'unknown'})`,
+          contextWindow: 200000,
+          ownedBy: 'Anthropic',
+          supportsToolCalling: true,
+        }))
+        .filter((m) => m.id.length > 0);
 
       return {
         success: true,
@@ -667,8 +697,8 @@ export class AnthropicProvider implements IAiProvider {
         })),
         httpStatus: 200,
       };
-    } catch (err: any) {
-      const msg = err?.message || String(err);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       const isCors = /cors|network|failed to fetch/i.test(msg);
       return {
         success: false,
@@ -774,9 +804,9 @@ export class AnthropicProvider implements IAiProvider {
         message: `Anthropic test probe succeeded using model "${targetModel}" (${latencyMs}ms).`,
         httpStatus: 200,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       const latencyMs = Date.now() - startTime;
-      const msg = err?.message || String(err);
+      const msg = err instanceof Error ? err.message : String(err);
       return {
         success: false,
         latencyMs,

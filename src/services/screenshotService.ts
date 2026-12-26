@@ -68,9 +68,10 @@ export class ScreenshotService {
       }
 
       return dataUrl;
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
       console.error('Screenshot capture failed:', error);
-      throw new Error(`Screenshot failed: ${error.message}`);
+      throw new Error(`Screenshot failed: ${msg}`);
     }
   }
 
@@ -157,7 +158,7 @@ export class ScreenshotService {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Download failed:', error);
       throw new Error('Failed to download screenshot');
     }
@@ -184,9 +185,10 @@ export class ScreenshotService {
       ]);
       
       return true;
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
       console.error('Clipboard write failed:', error);
-      throw new Error(`Failed to copy: ${error.message}`);
+      throw new Error(`Failed to copy: ${msg}`);
     }
   }
 
@@ -218,7 +220,7 @@ export class ScreenshotService {
       }
 
       return new Blob([u8arr], { type: mime });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('dataURLToBlob failed:', error);
       return null;
     }
@@ -250,7 +252,7 @@ export class ScreenshotService {
       });
 
       return dataUrl;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Canvas capture failed:', error);
       throw new Error('Canvas capture failed');
     }

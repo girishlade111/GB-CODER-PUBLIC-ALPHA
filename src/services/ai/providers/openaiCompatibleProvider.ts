@@ -357,7 +357,22 @@ export class OpenAiCompatibleProvider implements IAiProvider {
       throw new Error(`API key required for ${this.name}. Configure your key in GB Assist settings.`);
     }
 
-    const formattedMessages = messages.map((m: any, mIdx: number) => {
+    interface OpenAiInputToolCall {
+      id?: string;
+      toolName?: string;
+      name?: string;
+      rawArgs?: string;
+      args?: unknown;
+    }
+    interface OpenAiInputMessage {
+      role: string;
+      id?: string;
+      toolCallId?: string;
+      name?: string;
+      content?: unknown;
+      toolCalls?: OpenAiInputToolCall[];
+    }
+    const formattedMessages = (messages as OpenAiInputMessage[]).map((m, mIdx: number) => {
       if (m.role === 'tool') {
         return {
           role: 'tool',
@@ -370,7 +385,7 @@ export class OpenAiCompatibleProvider implements IAiProvider {
         return {
           role: 'assistant',
           content: m.content || null,
-          tool_calls: m.toolCalls.map((tc: any, tcIdx: number) => ({
+          tool_calls: m.toolCalls.map((tc, tcIdx: number) => ({
             id: tc.id || `call_${mIdx}_${tcIdx}`,
             type: 'function',
             function: {

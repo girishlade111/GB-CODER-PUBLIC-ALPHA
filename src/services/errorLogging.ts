@@ -7,7 +7,7 @@ type ErrorContext = {
     sessionId?: string;
     route?: string;
     component?: string;
-    [key: string]: any;
+    [key: string]: unknown;
 };
 
 type ErrorLog = {
@@ -95,7 +95,7 @@ class ErrorLoggingService {
     }
 
     // Log unhandled promise rejection
-    logPromiseRejection(reason: any) {
+    logPromiseRejection(reason: unknown) {
         const error = reason instanceof Error ? reason : new Error(String(reason));
         this.logError(error, { type: 'unhandledRejection' }, 'high');
     }

@@ -13,7 +13,7 @@ export interface ConsoleLogEntry {
   message: string;
   source?: string;
   stackTrace?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   language?: SyntaxLanguage;
   highlighted?: boolean;
   tags?: string[];
@@ -54,14 +54,14 @@ export interface AutoCompleteItem {
   description?: string;
   type: 'command' | 'variable' | 'function' | 'keyword' | 'snippet';
   score: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface AutoCompleteContext {
   currentInput: string;
   cursorPosition: number;
   history: string[];
-  environment: Record<string, any>;
+  environment: Record<string, unknown>;
 }
 
 // Keyboard Shortcuts
@@ -133,10 +133,10 @@ export interface ConsoleSession {
   name: string;
   tabs: ConsoleTab[];
   history: CommandHistoryEntry[];
-  environment: Record<string, any>;
+  environment: Record<string, unknown>;
   createdAt: number;
   updatedAt: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 // Performance Metrics
@@ -155,7 +155,7 @@ export interface AnalyticsEvent {
   id: string;
   type: 'command' | 'error' | 'warning' | 'performance' | 'user_action';
   timestamp: number;
-  data: Record<string, any>;
+  data: Record<string, unknown>;
   userId?: string;
   sessionId: string;
 }
@@ -203,7 +203,7 @@ export interface ExternalTool {
   endpoint?: string;
   apiKey?: string;
   enabled: boolean;
-  config?: Record<string, any>;
+  config?: Record<string, unknown>;
 }
 
 // Search Result
@@ -229,7 +229,7 @@ export interface SyntaxToken {
 // Debug Information
 export interface DebugInfo {
   breakpoints: number[];
-  variables: Record<string, any>;
+  variables: Record<string, unknown>;
   callStack: string[];
   currentLine?: number;
   isDebugging: boolean;

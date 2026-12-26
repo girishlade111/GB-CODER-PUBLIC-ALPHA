@@ -28,6 +28,31 @@ export interface PruneHistoryOptions {
   preserveInitialUserPrompt?: boolean;
 }
 
+export interface ContextToolCallLike {
+  id?: string;
+  toolName?: string;
+  name?: string;
+  rawArgs?: string;
+  args?: unknown;
+}
+
+export interface ContextMessageLike {
+  role: string;
+  content?: unknown;
+  name?: string;
+  toolCallId?: string;
+  toolCalls?: ContextToolCallLike[];
+  [key: string]: unknown;
+}
+
+export type BudgetMessage = ProviderChatMessage | ContextMessageLike;
+
+export interface AtomicMessageBlock<T extends BudgetMessage = BudgetMessage> {
+  messages: T[];
+  totalTokens: number;
+  isToolBlock: boolean;
+}
+
 export class ContextBudget {
   public static readonly DEFAULT_OUTPUT_RESERVE = 4096;
   public static readonly DEFAULT_TOOL_RESERVE = 1500;
@@ -64,7 +89,7 @@ export class ContextBudget {
   /**
    * Estimates tokens for a single provider message.
    */
-  public static estimateMessageTokens(msg: any): number {
+  public static estimateMessageTokens(msg: BudgetMessage): number {
     let chars = 0;
     if (typeof msg.content === 'string') {
       chars += msg.content.length;
@@ -72,11 +97,12 @@ export class ContextBudget {
       chars += JSON.stringify(msg.content).length;
     }
 
-    if (msg.name) chars += msg.name.length;
-    if (msg.toolCallId) chars += msg.toolCallId.length;
+    const msgRecord = msg as ContextMessageLike;
+    if (typeof msgRecord.name === 'string') chars += msgRecord.name.length;
+    if (typeof msgRecord.toolCallId === 'string') chars += msgRecord.toolCallId.length;
 
-    if (Array.isArray(msg.toolCalls)) {
-      for (const tc of msg.toolCalls) {
+    if (Array.isArray(msgRecord.toolCalls)) {
+      for (const tc of msgRecord.toolCalls) {
         chars += (tc.toolName || tc.name || '').length;
         chars += (tc.id || '').length;
         chars += (tc.rawArgs || JSON.stringify(tc.args || '')).length;
@@ -92,24 +118,25 @@ export class ContextBudget {
    * An assistant message with toolCalls AND all immediately following tool responses
    * form ONE indivisible Atomic Tool Block. Pruning must never split this block.
    */
-  public static groupIntoAtomicBlocks(
-    messages: Array<ProviderChatMessage | { role: string; content: string; [key: string]: any }>
-  ): Array<{ messages: any[]; totalTokens: number; isToolBlock: boolean }> {
-    const blocks: Array<{ messages: any[]; totalTokens: number; isToolBlock: boolean }> = [];
+  public static groupIntoAtomicBlocks<T extends BudgetMessage>(
+    messages: T[]
+  ): Array<AtomicMessageBlock<T>> {
+    const blocks: Array<AtomicMessageBlock<T>> = [];
     let i = 0;
 
     while (i < messages.length) {
       const msg = messages[i];
+      const msgToolCalls = (msg as ContextMessageLike).toolCalls;
 
       // Check if this is an assistant message initiating tool calls
       const hasToolCalls =
         msg.role === 'assistant' &&
-        Array.isArray((msg as any).toolCalls) &&
-        (msg as any).toolCalls.length > 0;
+        Array.isArray(msgToolCalls) &&
+        msgToolCalls.length > 0;
 
       if (hasToolCalls) {
         // Collect assistant message and all subsequent tool messages
-        const blockMessages: any[] = [msg];
+        const blockMessages: T[] = [msg];
         let j = i + 1;
         while (j < messages.length && messages[j].role === 'tool') {
           blockMessages.push(messages[j]);
@@ -148,7 +175,7 @@ export class ContextBudget {
    * Guarantees that Atomic Tool Blocks are never severed, preventing
    * OpenAI 400 Bad Request and Gemini role-alternation errors.
    */
-  public static pruneConversationHistory<T extends ProviderChatMessage | { role: string; content: string; [key: string]: any }>(
+  public static pruneConversationHistory<T extends BudgetMessage>(
     messages: T[],
     targetBudgetTokens: number,
     options?: PruneHistoryOptions
@@ -167,9 +194,9 @@ export class ContextBudget {
     }
 
     // Separate protected header blocks from prunable conversation blocks
-    let systemBlock: { messages: any[]; totalTokens: number; isToolBlock: boolean } | undefined = undefined;
-    let initialUserBlock: { messages: any[]; totalTokens: number; isToolBlock: boolean } | undefined = undefined;
-    const prunableBlocks: Array<{ messages: any[]; totalTokens: number; isToolBlock: boolean }> = [];
+    let systemBlock: AtomicMessageBlock<T> | undefined = undefined;
+    let initialUserBlock: AtomicMessageBlock<T> | undefined = undefined;
+    const prunableBlocks: Array<AtomicMessageBlock<T>> = [];
 
     let startIndex = 0;
     if (preserveSystem && blocks[0] && blocks[0].messages[0]?.role === 'system') {
@@ -203,7 +230,7 @@ export class ContextBudget {
     }
 
     // Reassemble surviving blocks in chronological order
-    const survivingBlocks: Array<{ messages: any[] }> = [];
+    const survivingBlocks: Array<{ messages: T[] }> = [];
     if (systemBlock) survivingBlocks.push(systemBlock);
     if (initialUserBlock) survivingBlocks.push(initialUserBlock);
     survivingBlocks.push(...prunableBlocks);

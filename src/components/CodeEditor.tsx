@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import type { Monaco } from '@monaco-editor/react';
+import type * as monacoEditor from 'monaco-editor';
 import Editor from './LocalMonacoEditor';
 import { monacoThemeFor, defineGbCoderTheme } from '../utils/monacoTheme';
 import { useTheme } from '../hooks/useTheme';
@@ -12,10 +13,10 @@ interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
   height?: string;
-  onMount?: (editor: any, monaco: any) => void;
+  onMount?: (editor: monacoEditor.editor.IStandaloneCodeEditor, monaco: Monaco) => void;
   readOnly?: boolean;
-  editorRef?: React.MutableRefObject<any>;
-  onSelectionChange?: (editor: any) => void;
+  editorRef?: React.MutableRefObject<monacoEditor.editor.IStandaloneCodeEditor | null>;
+  onSelectionChange?: (editor: monacoEditor.editor.IStandaloneCodeEditor) => void;
   fontFamily?: string;
   fontSize?: number;
   jsEditorMode?: JSEditorMode;
@@ -34,7 +35,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
   fontSize = 14,
   jsEditorMode = 'javascript',
 }) => {
-  const internalEditorRef = useRef<any>(null);
+  const internalEditorRef = useRef<monacoEditor.editor.IStandaloneCodeEditor | null>(null);
   const { isDark } = useTheme();
 
   const handleEditorChange = (value: string | undefined) => {
@@ -74,7 +75,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
     inlineCopilotService.register(monaco);
   };
 
-  const handleEditorDidMount = (editor: any, monaco: any) => {
+  const handleEditorDidMount = (editor: monacoEditor.editor.IStandaloneCodeEditor, monaco: Monaco) => {
     internalEditorRef.current = editor;
     if (editorRef) {
       editorRef.current = editor;
@@ -115,7 +116,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
 
   // Keep a mounted editor in sync when the user flips light/dark.
   useEffect(() => {
-    const monaco = (window as any)?.monaco;
+    const monaco = (window as unknown as { monaco?: Monaco }).monaco;
     if (monaco && internalEditorRef.current) {
       monaco.editor.setTheme(monacoThemeFor(isDark));
     }

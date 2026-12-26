@@ -61,7 +61,7 @@ export interface AgentToolDefinition<TArgs = Record<string, unknown>, TResult = 
   parameters: ToolParametersSchema;
   permission: ToolPermissionLevel;
   riskLevel: ToolRiskLevel;
-  execute: (args: TArgs, context: ToolExecutionContext) => Promise<ToolExecutionResult<TResult>>;
+  execute(args: TArgs, context: ToolExecutionContext): Promise<ToolExecutionResult<TResult>>;
 }
 
 /**

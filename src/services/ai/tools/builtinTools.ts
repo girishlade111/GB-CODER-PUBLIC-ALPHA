@@ -315,7 +315,7 @@ export const runTerminalCommandTool: AgentToolDefinition<{ command: string; args
   },
 };
 
-export const BUILTIN_TOOLS: AgentToolDefinition<any, any>[] = [
+export const BUILTIN_TOOLS: AgentToolDefinition[] = [
   readFileTool,
   listDirectoryTool,
   searchFilesTool,

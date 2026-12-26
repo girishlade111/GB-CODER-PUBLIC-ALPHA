@@ -5,7 +5,7 @@ export type StreamEventType = 'data' | 'error' | 'end' | 'start' | 'pause' | 're
 
 export interface StreamEvent {
   type: StreamEventType;
-  data?: any;
+  data?: unknown;
   timestamp: number;
   streamId: string;
 }
@@ -181,7 +181,7 @@ export class OutputStreamingService {
     options?: {
       method?: string;
       headers?: Record<string, string>;
-      body?: any;
+      body?: unknown;
     }
   ): string {
     const streamId = this.generateStreamId();
@@ -236,12 +236,12 @@ export class OutputStreamingService {
   /**
    * Handle incoming stream data
    */
-  private handleStreamData(streamId: string, data: any): void {
+  private handleStreamData(streamId: string, data: unknown): void {
     const buffer = this.buffers.get(streamId);
     if (!buffer) return;
 
     // Parse data
-    let parsedData: any;
+    let parsedData: unknown;
     try {
       parsedData = typeof data === 'string' ? JSON.parse(data) : data;
     } catch {
@@ -278,11 +278,14 @@ export class OutputStreamingService {
   /**
    * Detect log level from data
    */
-  private detectLogLevel(data: any): LogLevel {
+  private detectLogLevel(data: unknown): LogLevel {
     if (typeof data === 'object' && data !== null) {
-      if (data.level) return data.level as LogLevel;
-      if (data.type === 'error' || data.error) return 'error';
-      if (data.type === 'warning' || data.warning) return 'warn';
+      const rec = data as { level?: unknown; type?: unknown; error?: unknown; warning?: unknown };
+      if (typeof rec.level === 'string' && ['log', 'info', 'warn', 'error', 'debug', 'success', 'system'].includes(rec.level)) {
+        return rec.level as LogLevel;
+      }
+      if (rec.type === 'error' || rec.error) return 'error';
+      if (rec.type === 'warning' || rec.warning) return 'warn';
     }
 
     if (typeof data === 'string') {
@@ -343,7 +346,7 @@ export class OutputStreamingService {
   /**
    * Send message to WebSocket stream
    */
-  send(streamId: string, data: any): boolean {
+  send(streamId: string, data: unknown): boolean {
     const ws = this.websockets.get(streamId);
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(typeof data === 'string' ? data : JSON.stringify(data));

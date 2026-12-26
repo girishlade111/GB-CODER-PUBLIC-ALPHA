@@ -3,7 +3,7 @@ import { ExternalTool } from '../types/console.types';
 
 export interface APIResponse {
   success: boolean;
-  data?: any;
+  data?: unknown;
   error?: string;
   statusCode?: number;
   headers?: Record<string, string>;
@@ -13,7 +13,7 @@ export interface WebhookConfig {
   url: string;
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   headers?: Record<string, string>;
-  body?: any;
+  body?: unknown;
   retries?: number;
 }
 
@@ -26,7 +26,7 @@ export interface ToolCommand {
 export class ExternalToolsService {
   private tools: Map<string, ExternalTool> = new Map();
   private commands: Map<string, ToolCommand> = new Map();
-  private apiCache: Map<string, { data: any; timestamp: number }> = new Map();
+  private apiCache: Map<string, { data: unknown; timestamp: number }> = new Map();
   private cacheTimeout = 60000; // 1 minute
 
   constructor() {
@@ -147,8 +147,11 @@ export class ExternalToolsService {
       execute: async (args) => {
         const username = args[0] || 'octocat';
         const result = await this.callAPI('github', `/users/${username}/repos`);
-        if (result.success && result.data) {
-          return result.data.map((repo: any) => `- ${repo.name}: ${repo.description}`).join('\n');
+        if (result.success && Array.isArray(result.data)) {
+          return result.data
+            .filter((repo): repo is { name?: string; description?: string } => Boolean(repo && typeof repo === 'object'))
+            .map((repo) => `- ${repo.name ?? 'unnamed'}: ${repo.description ?? ''}`)
+            .join('\n');
         }
         return result.error || 'Failed to fetch repositories';
       },
@@ -234,7 +237,7 @@ export class ExternalToolsService {
     options?: {
       method?: string;
       headers?: Record<string, string>;
-      body?: any;
+      body?: unknown;
       useCache?: boolean;
     }
   ): Promise<APIResponse> {
@@ -524,7 +527,7 @@ export class ExternalToolsService {
   /**
    * Execute plugin
    */
-  async executePlugin(pluginId: string, action: string, params?: any): Promise<any> {
+  async executePlugin(pluginId: string, action: string, params?: Record<string, unknown>): Promise<{ success: boolean; message: string; params?: Record<string, unknown> }> {
     const tool = this.tools.get(pluginId);
     if (!tool || tool.type !== 'plugin') {
       throw new Error('Plugin not found');

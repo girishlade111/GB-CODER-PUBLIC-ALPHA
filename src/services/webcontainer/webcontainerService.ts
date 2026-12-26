@@ -59,7 +59,14 @@ export class WebContainerWriteError extends Error {
     this.code = code;
     this.path = path;
     this.projectId = projectId;
-    if (cause) (this as any).cause = cause;
+    if (cause !== undefined) {
+      Object.defineProperty(this, 'cause', {
+        value: cause,
+        enumerable: false,
+        configurable: true,
+        writable: true,
+      });
+    }
   }
 }
 

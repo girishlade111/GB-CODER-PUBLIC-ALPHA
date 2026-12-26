@@ -320,16 +320,18 @@ export class SessionDataService {
   /**
    * Validate session structure
    */
-  private validateSession(session: any): session is ConsoleSession {
+  private validateSession(session: unknown): session is ConsoleSession {
+    if (!session || typeof session !== 'object') return false;
+    const rec = session as Record<string, unknown>;
     return (
-      session &&
-      typeof session.id === 'string' &&
-      typeof session.name === 'string' &&
-      Array.isArray(session.tabs) &&
-      Array.isArray(session.history) &&
-      typeof session.environment === 'object' &&
-      typeof session.createdAt === 'number' &&
-      typeof session.updatedAt === 'number'
+      typeof rec.id === 'string' &&
+      typeof rec.name === 'string' &&
+      Array.isArray(rec.tabs) &&
+      Array.isArray(rec.history) &&
+      typeof rec.environment === 'object' &&
+      rec.environment !== null &&
+      typeof rec.createdAt === 'number' &&
+      typeof rec.updatedAt === 'number'
     );
   }
 

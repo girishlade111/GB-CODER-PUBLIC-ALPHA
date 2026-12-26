@@ -183,8 +183,8 @@ class ProviderRegistry {
     for (const p of this.providers.values()) {
       try {
         const savedOverride = localStorage.getItem(`gb-assist-base-url-override:${p.id}`);
-        if (savedOverride && 'setBaseUrlOverride' in p && typeof (p as any).setBaseUrlOverride === 'function') {
-          (p as any).setBaseUrlOverride(savedOverride);
+        if (savedOverride && 'setBaseUrlOverride' in p && typeof (p as { setBaseUrlOverride?: unknown }).setBaseUrlOverride === 'function') {
+          (p as { setBaseUrlOverride: (url?: string) => void }).setBaseUrlOverride(savedOverride);
         }
       } catch { /* optional persistence */ }
       try {
@@ -390,8 +390,8 @@ class ProviderRegistry {
 
   public setBaseUrlOverride(id: AiProviderId, url?: string): void {
     const provider = this.providers.get(id);
-    if (provider && 'setBaseUrlOverride' in provider && typeof (provider as any).setBaseUrlOverride === 'function') {
-      (provider as any).setBaseUrlOverride(url);
+    if (provider && 'setBaseUrlOverride' in provider && typeof (provider as { setBaseUrlOverride?: unknown }).setBaseUrlOverride === 'function') {
+      (provider as { setBaseUrlOverride: (url?: string) => void }).setBaseUrlOverride(url);
     }
     try {
       if (url) {

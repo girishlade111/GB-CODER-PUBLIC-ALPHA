@@ -239,7 +239,7 @@ export const GitSourceControlPanel: React.FC<GitSourceControlPanelProps> = ({
       isRefreshingRef.current = false;
       setIsRefreshing(false);
     }
-  }, [projectId, files, remoteConfig, repoFullName]);
+  }, [projectId, files]);
 
   useEffect(() => {
     void refreshStatus();

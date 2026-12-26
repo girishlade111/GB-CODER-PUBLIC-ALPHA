@@ -34,8 +34,8 @@ interface WorkbenchEditorAreaProps {
   onMoveTabToOtherGroup: (path: string, fromGroupId: string) => void;
   onSplitResize: (newRatio: number) => void;
   onFileChange: (path: string, content: string) => void;
-  onEditorMount: (editor: monacoEditor.editor.IStandaloneCodeEditor, monaco: any) => void;
-  onSplitEditorMount?: (editor: monacoEditor.editor.IStandaloneCodeEditor, monaco: any) => void;
+  onEditorMount: (editor: monacoEditor.editor.IStandaloneCodeEditor, monaco: typeof monacoEditor) => void;
+  onSplitEditorMount?: (editor: monacoEditor.editor.IStandaloneCodeEditor, monaco: typeof monacoEditor) => void;
   monacoLanguageForPath: (path: string) => string;
   isDark?: boolean;
   isCenteredLayout?: boolean;

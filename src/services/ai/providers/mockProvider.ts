@@ -44,9 +44,9 @@ export class MockProvider implements IAiProvider {
   }
 
   private static scenarioHandler: ((
-    messages: Array<any>,
+    messages: Array<import('./baseProvider.ts').ProviderChatMessage | { role: 'user' | 'assistant' | 'system'; content: string }>,
     options: StreamChatOptions
-  ) => { fullContent: string; reasoning?: string; toolCalls?: import('../tools/types').ToolCallRecord[] } | null) | null = null;
+  ) => { fullContent?: string; text?: string; reasoning?: string; toolCalls?: Array<import('../tools/types').ToolCallRecord & { params?: Record<string, unknown> }> } | null) | null = null;
 
   public static setScenarioHandler(handler: typeof MockProvider.scenarioHandler): void {
     this.scenarioHandler = handler;
@@ -64,10 +64,10 @@ export class MockProvider implements IAiProvider {
     if (MockProvider.scenarioHandler) {
       const rawRes = await Promise.resolve(MockProvider.scenarioHandler(messages, options));
       if (rawRes) {
-        const fullContent = rawRes.fullContent || (rawRes as any).text || '';
+        const fullContent = rawRes.fullContent || rawRes.text || '';
         const reasoning = rawRes.reasoning;
         const rawToolCalls = rawRes.toolCalls || [];
-        const toolCalls = rawToolCalls.map((tc: any) => ({
+        const toolCalls = rawToolCalls.map((tc) => ({
           ...tc,
           args: tc.args || tc.params || {},
         }));

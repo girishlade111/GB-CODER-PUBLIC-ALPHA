@@ -1,13 +1,22 @@
 import { diffLines, Change } from 'diff';
+import type { Plugin as PrettierPlugin } from 'prettier';
+import type * as prettierStandalone from 'prettier/standalone';
 import { EditorLanguage } from '../types';
 import { FormatResult, DiffResult, FormatSettings, DEFAULT_FORMAT_SETTINGS } from '../types/formatting';
 
+interface LoadedPrettierBundle {
+    prettier: typeof prettierStandalone;
+    pluginHTML: PrettierPlugin;
+    pluginCSS: PrettierPlugin;
+    pluginJS: PrettierPlugin;
+    pluginESTree: PrettierPlugin;
+}
+
 class FormattingService {
     private settings: FormatSettings = DEFAULT_FORMAT_SETTINGS;
-    private prettierModule: any = null;
-    private loadingPromise: Promise<any> | null = null;
+    private loadingPromise: Promise<LoadedPrettierBundle> | null = null;
 
-    private async loadPrettier() {
+    private async loadPrettier(): Promise<LoadedPrettierBundle> {
         if (!this.loadingPromise) {
             this.loadingPromise = Promise.all([
                 import('prettier/standalone'),
@@ -16,14 +25,14 @@ class FormattingService {
                 import('prettier/plugins/babel'),
                 import('prettier/plugins/estree'),
             ]).then(([prettier, pluginHTML, pluginCSS, pluginJS, pluginESTree]) => {
-                this.prettierModule = {
-                    prettier: prettier.default || prettier,
-                    pluginHTML: pluginHTML.default || pluginHTML,
-                    pluginCSS: pluginCSS.default || pluginCSS,
-                    pluginJS: pluginJS.default || pluginJS,
-                    pluginESTree: pluginESTree.default || pluginESTree,
+                const mod: LoadedPrettierBundle = {
+                    prettier: prettier.default ?? prettier,
+                    pluginHTML: pluginHTML as PrettierPlugin,
+                    pluginCSS: pluginCSS as PrettierPlugin,
+                    pluginJS: pluginJS as PrettierPlugin,
+                    pluginESTree: pluginESTree as PrettierPlugin,
                 };
-                return this.prettierModule;
+                return mod;
             });
         }
         return this.loadingPromise;
@@ -91,7 +100,10 @@ class FormattingService {
         }
     }
 
-    private getParserConfig(language: EditorLanguage, plugins: { pluginHTML: any; pluginCSS: any; pluginJS: any; pluginESTree: any }): { parser: string; plugins: any[] } {
+    private getParserConfig(
+        language: EditorLanguage,
+        plugins: { pluginHTML: PrettierPlugin; pluginCSS: PrettierPlugin; pluginJS: PrettierPlugin; pluginESTree: PrettierPlugin }
+    ): { parser: string; plugins: PrettierPlugin[] } {
         switch (language) {
             case 'html':
                 return { parser: 'html', plugins: [plugins.pluginHTML] };

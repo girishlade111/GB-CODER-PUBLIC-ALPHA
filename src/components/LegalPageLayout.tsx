@@ -1,14 +1,9 @@
 import React from 'react';
 import NavigationBar from '../components/NavigationBar';
 import ExternalLibraryManager from '../components/ExternalLibraryManager';
-import PrivacyPolicyPage from '../components/pages/PrivacyPolicyPage';
-import TermsOfServicePage from '../components/pages/TermsOfServicePage';
-import ContactPage from '../components/pages/ContactPage';
-import CookiePolicyPage from '../components/pages/CookiePolicyPage';
-import DisclaimerPage from '../components/pages/DisclaimerPage';
 import { ExternalLibrary } from '../services/externalLibraryService';
 
-interface LegalPageLayoutProps {
+export interface LegalPageLayoutProps {
     onAutoSaveToggle: () => void;
     onRun: () => void;
     onOpenBuildFromPrompt: () => void;
@@ -63,31 +58,4 @@ export const LegalPageLayout: React.FC<LegalPageLayoutProps> = ({
     );
 };
 
-export const renderLegalPage = (
-    view: string,
-    props: Omit<LegalPageLayoutProps, 'pageComponent'>
-): React.ReactElement | null => {
-    let pageComponent: React.ReactNode = null;
-
-    switch (view) {
-        case 'privacy':
-            pageComponent = <PrivacyPolicyPage />;
-            break;
-        case 'terms':
-            pageComponent = <TermsOfServicePage />;
-            break;
-        case 'contact':
-            pageComponent = <ContactPage />;
-            break;
-        case 'cookies':
-            pageComponent = <CookiePolicyPage />;
-            break;
-        case 'disclaimer':
-            pageComponent = <DisclaimerPage />;
-            break;
-        default:
-            return null;
-    }
-
-    return <LegalPageLayout {...props} pageComponent={pageComponent} />;
-};
+export default LegalPageLayout;

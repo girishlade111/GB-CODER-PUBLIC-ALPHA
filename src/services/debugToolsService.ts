@@ -21,7 +21,7 @@ export interface StackFrame {
 
 export interface Variable {
   name: string;
-  value: any;
+  value: unknown;
   type: string;
   scope: 'local' | 'global' | 'closure';
   expandable: boolean;
@@ -37,7 +37,7 @@ export interface ErrorInfo {
   line?: number;
   column?: number;
   timestamp: number;
-  context?: Record<string, any>;
+  context?: Record<string, unknown>;
   suggestions?: string[];
 }
 
@@ -387,7 +387,7 @@ export class DebugToolsService {
   /**
    * Update variable
    */
-  updateVariable(name: string, value: any): boolean {
+  updateVariable(name: string, value: unknown): boolean {
     const variable = this.session.variables.find(v => v.name === name);
     if (variable) {
       variable.value = value;
@@ -415,7 +415,7 @@ export class DebugToolsService {
   /**
    * Evaluate expression
    */
-  evaluateExpression(expression: string): { value: any; type: string; error?: string } {
+  evaluateExpression(expression: string): { value: unknown; type: string; error?: string } {
     try {
       // WARNING: eval is dangerous - this is for demonstration only
       // In production, use a safe expression evaluator
@@ -538,7 +538,7 @@ export class DebugToolsService {
       variables: this.session.variables.reduce((acc, v) => {
         acc[v.name] = v.value;
         return acc;
-      }, {} as Record<string, any>),
+      }, {} as Record<string, unknown>),
       callStack: this.session.callStack.map(f => f.name),
       currentLine: this.session.currentFrame?.line,
       isDebugging: this.session.status !== 'idle' && this.session.status !== 'stopped',

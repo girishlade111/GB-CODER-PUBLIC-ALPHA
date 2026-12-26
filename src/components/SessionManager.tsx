@@ -5,15 +5,15 @@ import {
   Clock, Database, Search, X, Copy, AlertTriangle
 } from 'lucide-react';
 import { sessionDataService } from '../services/sessionDataService';
-import { ConsoleSession } from '../types/console.types';
+import { ConsoleSession, ConsoleTab, CommandHistoryEntry } from '../types/console.types';
 import { VscSelect } from './ui/vscPrimitives';
 
 interface SessionManagerProps {
   isOpen: boolean;
   onClose: () => void;
   onLoadSession: (session: ConsoleSession) => void;
-  currentTabs: any[];
-  currentHistory: any[];
+  currentTabs: ConsoleTab[];
+  currentHistory: CommandHistoryEntry[];
 }
 
 const SessionManager: React.FC<SessionManagerProps> = ({

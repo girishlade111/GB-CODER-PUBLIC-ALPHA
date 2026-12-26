@@ -404,13 +404,30 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'snippet-type-filter');
     await page.keyboard.press('Escape');
     await modal.waitFor({ state: 'detached', timeout: 5000 });
-    const restoredFocus = await page.evaluate(() => ({
-      inPalette: Boolean(document.activeElement?.closest('[data-testid="command-palette-modal"]')),
-      tag: document.activeElement?.tagName,
-      inMonaco: Boolean(document.activeElement?.closest('.monaco-editor')),
-    }));
-    assert.equal(restoredFocus.inPalette, false, 'Focus must not target unmounted Command Palette');
-    console.log('PASS SCENARIO A: Modal a11y, tablist keyboard nav, list/grid aria-pressed, focus trap, Escape guard, focus restore verified', JSON.stringify(restoredFocus));
+    const assertRestoredToMonaco = async (label) => {
+      const check = () => page.evaluate(() => ({
+        inPalette: Boolean(document.activeElement?.closest('[data-testid="command-palette-modal"]')),
+        tag: document.activeElement?.tagName,
+        inMonaco: Boolean(document.activeElement?.closest('.monaco-editor')),
+      }));
+      const polled = await pollUntil(async () => {
+        const s = await check();
+        return { ok: s.inMonaco && !s.inPalette && s.tag !== 'BODY', ...s };
+      }, { timeoutMs: 2000, intervalMs: 25, label: `focus-restore-${label}` });
+      await page.waitForTimeout(120);
+      const stable = await check();
+      assert.equal(stable.inPalette, false, `${label}: focus moved into unmounted Command Palette`);
+      assert.notEqual(stable.tag, 'BODY', `${label}: focus dropped to BODY`);
+      assert.equal(stable.inMonaco, true, `${label}: focus stolen away from Monaco (${JSON.stringify(stable)})`);
+      return polled.lastResult;
+    };
+    const restoredViaEsc = await assertRestoredToMonaco('escape');
+    // Verify close button also restores focus to Monaco without dropping to BODY
+    await openSnippetManagerViaPalette(page);
+    await modal.getByRole('button', { name: 'Close Snippet Manager dialog' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 5000 });
+    const restoredViaClose = await assertRestoredToMonaco('close-button');
+    console.log('PASS SCENARIO A: Modal a11y, tablist keyboard nav, list/grid aria-pressed, focus trap, Escape guard, focus restore verified', JSON.stringify({ esc: restoredViaEsc, close: restoredViaClose }));
 
     // Scenario B: Import, malformed reject, Copy, Edit, Replace Current File label + confirm/cancel + Ctrl+Z
     await openSnippetManagerViaPalette(page);

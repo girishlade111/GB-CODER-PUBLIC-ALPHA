@@ -452,7 +452,7 @@ export class SecurityService {
   /**
    * Audit log entry
    */
-  auditLog(action: string, details: Record<string, any>): void {
+  auditLog(action: string, details: Record<string, unknown>): void {
     const entry = {
       timestamp: new Date().toISOString(),
       role: this.currentRole,
@@ -483,7 +483,7 @@ export class SecurityService {
     timestamp: string;
     role: string;
     action: string;
-    details: Record<string, any>;
+    details: Record<string, unknown>;
   }> {
     try {
       const logs = JSON.parse(localStorage.getItem('console-audit-log') || '[]');
