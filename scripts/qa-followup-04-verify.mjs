@@ -452,8 +452,7 @@ try {
         ed.pushUndoStop();
         ed.setPosition({ lineNumber: 2, column: 9 });
       });
-      await page.waitForTimeout(300);
-      console.log('ALPHA_AFTER_EDIT:', JSON.stringify(await page.evaluate(() => ({ uri: window.currentEditor?.getModel?.()?.uri?.toString(), head: window.currentEditor?.getModel?.()?.getValue()?.slice(0, 30), dirtyDots: document.querySelectorAll('[data-testid="tab-dirty-dot"]').length }))));
+      await page.waitForTimeout(250);
       // Reopen Beta so Close All button is visible (requires openProjects.length > 1)
       await page.click('[data-testid="project-tab-add-btn"]');
       await page.waitForSelector('[data-testid="project-picker-item-hl-b"]', { timeout: 10000 });
@@ -462,11 +461,8 @@ try {
         async () => page.evaluate(() => window.currentEditor?.getModel?.()?.uri?.toString()?.includes('__gb_projects__/hl-b/')),
         { timeoutMs: 15000, label: 'reopen-beta-for-discard' },
       );
-      console.log('ALPHA_IDB_AFTER_SWITCH:', JSON.stringify((await readIdbFiles(page, 'hl-a')).find(f=>f.path==='script.js')?.content.slice(0,30)));
-      console.log('ALPHA_TAB_HTML:', await page.getByTestId('project-tab-hl-a').innerHTML().catch(()=>'MISSING'));
       await page.click('[data-testid="project-close-all-btn"]');
       await page.waitForSelector('[data-testid="close-all-projects-modal"]', { timeout: 5000 });
-      console.log('MODAL_TEXT:', JSON.stringify(await page.getByTestId('close-all-projects-modal').innerText()));
       await page.click('[data-testid="close-all-discard-btn"]');
       await page.click('[data-testid="close-all-confirm-discard-btn"]');
       await page.waitForURL(/\/app\/projects\/?$/, { timeout: 15000 });

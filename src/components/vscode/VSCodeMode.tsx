@@ -1013,13 +1013,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           onChangeFile(file.path, file.content);
         }
         void webcontainerService.syncFile(file.path, file.content);
-        dirtyPathsMirrorRef.current.delete(file.path);
-        setDirtyPaths((prev) => {
-          if (!prev.has(file.path)) return prev;
-          const next = new Set(prev);
+        if (dirtyPathsMirrorRef.current.has(file.path)) {
+          const next = new Set(dirtyPathsMirrorRef.current);
           next.delete(file.path);
-          return next;
-        });
+          dirtyPathsMirrorRef.current = next;
+          setDirtyPaths(next);
+        }
       }
       for (const existing of project.files) {
         if (!newFiles.some((f) => f.path === existing.path)) {
@@ -1037,13 +1036,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         const currentText = currentModel.getValue();
         onChangeFile(activePath, currentText);
         void webcontainerService.syncFile(activePath, currentText);
-        dirtyPathsMirrorRef.current.delete(activePath);
-        setDirtyPaths((prev) => {
-          if (!prev.has(activePath)) return prev;
-          const next = new Set(prev);
+        if (dirtyPathsMirrorRef.current.has(activePath)) {
+          const next = new Set(dirtyPathsMirrorRef.current);
           next.delete(activePath);
-          return next;
-        });
+          dirtyPathsMirrorRef.current = next;
+          setDirtyPaths(next);
+        }
       }
     }
     try {
@@ -1162,8 +1160,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         if (!res.persisted) {
           return { ok: false, reason: 'local storage rejected the save' };
         }
-        dirtyPathsMirrorRef.current.clear();
-        setDirtyPaths(new Set());
+        dirtyPathsMirrorRef.current = new Set();
+        setDirtyPaths(dirtyPathsMirrorRef.current);
         return { ok: true };
       } catch (err) {
         return {
@@ -2079,13 +2077,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, path, text);
       }
       ataService.acquireTypes(text);
-      dirtyPathsMirrorRef.current.add(path);
-      setDirtyPaths((current) => {
-        if (current.has(path)) return current;
-        const next = new Set(current);
+      if (!dirtyPathsMirrorRef.current.has(path)) {
+        const next = new Set(dirtyPathsMirrorRef.current);
         next.add(path);
-        return next;
-      });
+        dirtyPathsMirrorRef.current = next;
+        setDirtyPaths(next);
+      }
     },
     [onChangeFile, activeProjectId, effectiveProjectId],
   );
@@ -2165,12 +2162,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }
         }
 
-        dirtyPathsMirrorRef.current.delete(conflict.path);
-        setDirtyPaths((prev) => {
-          const next = new Set(prev);
-          next.delete(conflict.path);
-          return next;
-        });
+        const nextDirtyAfterKeep = new Set(dirtyPathsMirrorRef.current);
+        nextDirtyAfterKeep.delete(conflict.path);
+        dirtyPathsMirrorRef.current = nextDirtyAfterKeep;
+        setDirtyPaths(nextDirtyAfterKeep);
 
         editorConflictService.resolveConflict(targetProjectId, conflict.path, 'keep_mine');
         setIsDiffMode(false);
@@ -2254,12 +2249,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setSplitOpenPaths((paths) => paths.filter((p) => p !== conflict.path));
           setActivePath((current) => (current === conflict.path ? null : current));
           setSplitActivePath((current) => (current === conflict.path ? null : current));
-          dirtyPathsMirrorRef.current.delete(conflict.path);
-          setDirtyPaths((current) => {
-            const next = new Set(current);
-            next.delete(conflict.path);
-            return next;
-          });
+          const nextDirtyAfterDel = new Set(dirtyPathsMirrorRef.current);
+          nextDirtyAfterDel.delete(conflict.path);
+          dirtyPathsMirrorRef.current = nextDirtyAfterDel;
+          setDirtyPaths(nextDirtyAfterDel);
 
           editorConflictService.resolveConflict(targetProjectId, conflict.path, 'use_external');
           setIsDiffMode(false);
@@ -2289,12 +2282,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }
 
           onChangeFile(conflict.path, conflict.externalContent);
-          dirtyPathsMirrorRef.current.delete(conflict.path);
-          setDirtyPaths((current) => {
-            const next = new Set(current);
-            next.delete(conflict.path);
-            return next;
-          });
+          const nextDirtyAfterExt = new Set(dirtyPathsMirrorRef.current);
+          nextDirtyAfterExt.delete(conflict.path);
+          dirtyPathsMirrorRef.current = nextDirtyAfterExt;
+          setDirtyPaths(nextDirtyAfterExt);
 
           editorConflictService.resolveConflict(targetProjectId, conflict.path, 'use_external');
           setIsDiffMode(false);
