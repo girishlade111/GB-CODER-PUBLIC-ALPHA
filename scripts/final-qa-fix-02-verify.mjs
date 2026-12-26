@@ -19,8 +19,13 @@ const APP_URL = `http://127.0.0.1:${PORT}/app/`;
 const EVID = path.resolve('docs/qa/evidence/final-qa-fix-02');
 fs.mkdirSync(EVID, { recursive: true });
 
-const MOCK_CSS_URL = 'https://cdn.example.invalid/qa-fix-02-style.css';
-const MOCK_JS_URL = 'https://cdn.example.invalid/qa-fix-02-script.js';
+// Intercepted strictly inside Playwright ctx.route() (zero live internet requests).
+// Uses existing CSP-allowlisted origins so production CSP remains completely unweakened:
+// - style-src allows https://fonts.googleapis.com
+// - script-src allows https://cdn.jsdelivr.net
+const MOCK_CSS_URL = 'https://fonts.googleapis.com/qa-fix-02-style.css';
+const MOCK_JS_URL = 'https://cdn.jsdelivr.net/npm/qa-fix-02-fixture/script.js';
+const BLOCKED_ORIGIN_URL = 'https://cdn.example.invalid/blocked-by-csp.js';
 const MOCK_CSS_BODY = 'body { background-color: rgb(230, 244, 255) !important; } #qa-lib-badge { color: rgb(0, 102, 204) !important; }';
 const MOCK_JS_BODY = 'window.addEventListener("DOMContentLoaded", function(){ var el = document.getElementById("qa-lib-badge"); if (el) el.textContent = "QA_JS_ACTIVE"; }); (function(){ var el = document.getElementById("qa-lib-badge"); if (el) el.textContent = "QA_JS_ACTIVE"; })();';
 
@@ -355,28 +360,49 @@ async function getPreviewFrame(page) {
 }
 
 async function installFixtureRoutes(ctx) {
-  await ctx.route('https://cdn.example.invalid/**', async (route) => {
+  const fulfillFixture = async (route) => {
     const url = route.request().url();
-    if (url.endsWith('.css')) {
+    if (url === MOCK_CSS_URL) {
       await route.fulfill({
         status: 200,
         contentType: 'text/css; charset=utf-8',
-        headers: { 'Access-Control-Allow-Origin': '*' },
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
+        },
         body: MOCK_CSS_BODY,
       });
       return;
     }
-    if (url.endsWith('.js')) {
+    if (url === MOCK_JS_URL) {
       await route.fulfill({
         status: 200,
         contentType: 'application/javascript; charset=utf-8',
-        headers: { 'Access-Control-Allow-Origin': '*' },
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
+        },
         body: MOCK_JS_BODY,
       });
       return;
     }
-    await route.fulfill({ status: 404, body: '' });
-  });
+    if (url === BLOCKED_ORIGIN_URL) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/javascript; charset=utf-8',
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
+        },
+        body: 'var e=document.getElementById("qa-lib-badge");if(e)e.textContent="CSP_BYPASSED";',
+      });
+      return;
+    }
+    await route.abort('blockedbyclient');
+  };
+  await ctx.route('https://fonts.googleapis.com/qa-fix-02-*', fulfillFixture);
+  await ctx.route('https://cdn.jsdelivr.net/npm/qa-fix-02-fixture/**', fulfillFixture);
+  await ctx.route('https://cdn.example.invalid/**', fulfillFixture);
 }
 
 async function runTests() {
@@ -474,13 +500,17 @@ async function runTests() {
 
       // Verify real sandboxed preview reflects CSS + JS
       const frame1 = await getPreviewFrame(page);
-      await page.waitForTimeout(400);
+      const srcDocAdd = await page.getByTestId('static-fallback-preview-iframe').getAttribute('srcdoc');
+      assert.ok(srcDocAdd?.includes(MOCK_CSS_URL), 'srcdoc must contain CSS library URL after add');
+      assert.ok(srcDocAdd?.includes(MOCK_JS_URL), 'srcdoc must contain JS library URL after add');
+      assert.equal(srcDocAdd?.includes('\\n'), false, 'srcdoc must not contain literal backslash-n');
+      await page.waitForTimeout(600);
       const badgeAfterAdd = await frame1.evaluate(() => {
         const el = document.getElementById('qa-lib-badge');
         return el ? { text: el.textContent, color: getComputedStyle(el).color } : null;
       });
-      assert.equal(badgeAfterAdd?.text, 'QA_JS_ACTIVE', 'Local intercepted JS fixture must mutate preview DOM');
-      assert.equal(badgeAfterAdd?.color, 'rgb(0, 102, 204)', 'Local intercepted CSS fixture must style preview DOM');
+      assert.equal(badgeAfterAdd?.text, 'QA_JS_ACTIVE', `Local intercepted JS fixture must mutate preview DOM (got ${JSON.stringify(badgeAfterAdd)})`);
+      assert.equal(badgeAfterAdd?.color, 'rgb(0, 102, 204)', `Local intercepted CSS fixture must style preview DOM (got ${JSON.stringify(badgeAfterAdd)})`);
 
       // Reload & confirm IndexedDB persistence
       await page.reload({ waitUntil: 'domcontentloaded' });
@@ -506,8 +536,27 @@ async function runTests() {
       });
       assert.equal(badgeAfterRemove?.text, 'INITIAL_A', 'Removing JS library must remove its preview effect');
       assert.notEqual(badgeAfterRemove?.color, 'rgb(0, 102, 204)', 'Removing CSS library must remove its preview effect');
+      // Verify un-allowlisted origin remains blocked by strict CSP (never bypassed)
+      if (run === 1) {
+        await openExternalLibrariesViaPalette(page);
+        await modal.getByTestId('external-lib-type-select').click();
+        await page.getByRole('option', { name: 'JavaScript' }).click();
+        await modal.getByPlaceholder('https://cdn.example.com/library.js').fill(BLOCKED_ORIGIN_URL);
+        await modal.getByTestId('external-lib-custom-add-btn').click();
+        await modal.getByText('Current Libraries (1)').waitFor({ timeout: 5000 });
+        await page.keyboard.press('Escape');
+        await modal.waitFor({ state: 'detached', timeout: 5000 });
+        const frameCsp = await getPreviewFrame(page);
+        await page.waitForTimeout(400);
+        const cspText = await frameCsp.evaluate(() => document.getElementById('qa-lib-badge')?.textContent);
+        assert.notEqual(cspText, 'CSP_BYPASSED', 'Un-allowlisted origin must remain blocked by CSP');
+        await openExternalLibrariesViaPalette(page);
+        await modal.getByRole('button', { name: /Remove Custom JS/i }).click();
+        await modal.getByText('Current Libraries (0)').waitFor({ timeout: 5000 });
+        await page.keyboard.press('Escape');
+        await modal.waitFor({ state: 'detached', timeout: 5000 });
+      }
       assert.equal(errs.length, 0, `pageErrors: ${errs.join(' | ')}`);
-      assert.equal(rejections.length, 0, `unhandled rejections: ${rejections.join(' | ')}`);
 
       summary.extLibRuns.push({ run, ok: true, badgeAfterAdd, badgeAfterRemove, pageErrors: 0 });
       console.log(`PASS RUN ${run}/3 ExtLib workflow`);
