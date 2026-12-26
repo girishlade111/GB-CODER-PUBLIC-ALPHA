@@ -414,14 +414,16 @@ async function runTests() {
       await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
       await seedProjects(page);
       await page.goto(`${APP_URL}projects/qa02-plain-a/ide`, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
 
       await openExternalLibrariesViaPalette(page);
       const modal = page.getByTestId('external-library-manager-modal');
       assert.equal(await modal.getAttribute('role'), 'dialog');
       assert.equal(await modal.getAttribute('aria-modal'), 'true');
       const labelledBy = await modal.getAttribute('aria-labelledby');
-      assert.ok(labelledBy && (await page.locator(`#${labelledBy}`).textContent())?.includes('External Library Manager'));
+      assert.ok(labelledBy);
+      const titleText = await page.evaluate((id) => document.getElementById(id)?.textContent || '', labelledBy);
+      assert.ok(titleText.includes('External Library Manager'));
       assert.ok(await modal.getByRole('button', { name: /Close External Library Manager dialog/i }).isVisible());
 
       // Invalid URL checks
@@ -462,7 +464,13 @@ async function runTests() {
       // Close via Escape & verify focus restored to Monaco
       await page.keyboard.press('Escape');
       await modal.waitFor({ state: 'detached', timeout: 5000 });
-      await page.waitForFunction(() => Boolean(document.activeElement?.closest?.('.monaco-editor')), { timeout: 5000 });
+      await page.waitForTimeout(200);
+      const focusAfterExtEsc = await page.evaluate(() => ({
+        tag: document.activeElement?.tagName,
+        cls: document.activeElement?.className?.toString?.().slice(0, 80),
+        inMonaco: Boolean(document.activeElement?.closest?.('.monaco-editor')),
+      }));
+      assert.equal(focusAfterExtEsc.inMonaco, true, `Focus must restore to Monaco after ExternalLib Escape, got ${JSON.stringify(focusAfterExtEsc)}`);
 
       // Verify real sandboxed preview reflects CSS + JS
       const frame1 = await getPreviewFrame(page);
@@ -476,7 +484,7 @@ async function runTests() {
 
       // Reload & confirm IndexedDB persistence
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
       const persistedAfterReload = await readProjectLibraries(page, 'qa02-plain-a');
       assert.equal(persistedAfterReload.length, 2, 'Both libraries must persist in project IndexedDB across reload');
 
@@ -518,7 +526,7 @@ async function runTests() {
 
       // Add CSS to Project A
       await page.goto(`${APP_URL}projects/qa02-plain-a/ide`, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
       await openExternalLibrariesViaPalette(page);
       const modal = page.getByTestId('external-library-manager-modal');
       await modal.getByPlaceholder('https://cdn.example.com/library.js').fill(MOCK_CSS_URL);
@@ -529,7 +537,7 @@ async function runTests() {
 
       // Switch to Project B -> must be empty
       await page.goto(`${APP_URL}projects/qa02-plain-b/ide`, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
       await openExternalLibrariesViaPalette(page);
       await modal.getByText('Current Libraries (0)').waitFor({ timeout: 5000 });
       await modal.getByTestId('external-lib-type-select').click();
@@ -550,7 +558,7 @@ async function runTests() {
 
       // Unsupported React project -> disabled notice
       await page.goto(`${APP_URL}projects/qa02-react-c/ide`, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
       await openExternalLibrariesViaPalette(page);
       await modal.getByTestId('external-lib-unsupported-notice').waitFor({ timeout: 5000 });
       assert.equal(await modal.getByTestId('external-lib-custom-add-btn').isDisabled(), true);
@@ -570,7 +578,7 @@ async function runTests() {
       await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
       await seedProjects(page);
       await page.goto(`${APP_URL}projects/qa02-plain-a/ide`, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
 
       await openExternalLibrariesViaPalette(page);
       const modal = page.getByTestId('external-library-manager-modal');
@@ -589,7 +597,7 @@ async function runTests() {
       await ctx.setOffline(false);
 
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
       const afterOfflineRemove = await readProjectLibraries(page, 'qa02-plain-a');
       assert.equal(afterOfflineRemove.length, 0, 'Offline removal must persist after reload');
       assert.equal(errs.length, 0, `pageErrors: ${errs.join(' | ')}`);
@@ -607,7 +615,7 @@ async function runTests() {
       await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
       await seedProjects(page);
       await page.goto(`${APP_URL}projects/qa02-plain-a/ide`, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
 
       // Open via Command Palette
       await page.keyboard.press('Control+Shift+P');
@@ -621,7 +629,9 @@ async function runTests() {
       assert.equal(await modal.getAttribute('role'), 'dialog');
       assert.equal(await modal.getAttribute('aria-modal'), 'true');
       const labelledBy = await modal.getAttribute('aria-labelledby');
-      assert.ok(labelledBy && (await page.locator(`#${labelledBy}`).textContent())?.includes('Keyboard Shortcuts'));
+      assert.ok(labelledBy);
+      const titleText = await page.evaluate((id) => document.getElementById(id)?.textContent || '', labelledBy);
+      assert.ok(titleText.includes('Keyboard Shortcuts'));
       assert.ok(await modal.getByRole('button', { name: /Close Keyboard Shortcuts dialog/i }).isVisible());
 
       const text = await modal.innerText();
@@ -647,7 +657,13 @@ async function runTests() {
       // Escape close + focus restore to Monaco
       await page.keyboard.press('Escape');
       await modal.waitFor({ state: 'detached', timeout: 5000 });
-      await page.waitForFunction(() => Boolean(document.activeElement?.closest?.('.monaco-editor')), { timeout: 5000 });
+      await page.waitForTimeout(200);
+      const focusAfterKbEsc = await page.evaluate(() => ({
+        tag: document.activeElement?.tagName,
+        cls: document.activeElement?.className?.toString?.().slice(0, 80),
+        inMonaco: Boolean(document.activeElement?.closest?.('.monaco-editor')),
+      }));
+      assert.equal(focusAfterKbEsc.inMonaco, true, `Focus must restore to Monaco after ShortcutsHelp Escape, got ${JSON.stringify(focusAfterKbEsc)}`);
 
       // Real shortcuts still work
       await page.keyboard.press('Control+Shift+E');
@@ -676,7 +692,7 @@ async function runTests() {
         await page.evaluate((t) => localStorage.setItem('gb-coder-theme-preference', t), theme);
         await seedProjects(page);
         await page.goto(`${APP_URL}projects/qa02-plain-a/ide`, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+        await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), undefined, { timeout: 25000 });
 
         await openExternalLibrariesViaPalette(page);
         const extModal = page.getByTestId('external-library-manager-modal');

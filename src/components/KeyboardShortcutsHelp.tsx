@@ -39,6 +39,8 @@ const KeyboardShortcutsHelp: React.FC<KeyboardShortcutsHelpProps> = ({
     if (
       previous &&
       previous.isConnected &&
+      previous !== document.body &&
+      previous !== document.documentElement &&
       !previous.closest('[data-testid="command-palette-modal"]')
     ) {
       previous.focus();
@@ -58,6 +60,8 @@ const KeyboardShortcutsHelp: React.FC<KeyboardShortcutsHelpProps> = ({
     const active = document.activeElement;
     if (
       active instanceof HTMLElement &&
+      active !== document.body &&
+      active !== document.documentElement &&
       !active.closest('[data-testid="command-palette-modal"]') &&
       !active.closest('[data-testid="keyboard-shortcuts-modal"]')
     ) {

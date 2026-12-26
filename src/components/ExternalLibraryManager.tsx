@@ -98,6 +98,8 @@ const ExternalLibraryManager: React.FC<ExternalLibraryManagerProps> = ({
     if (
       previous &&
       previous.isConnected &&
+      previous !== document.body &&
+      previous !== document.documentElement &&
       !previous.closest('[data-testid="command-palette-modal"]')
     ) {
       previous.focus();
@@ -118,6 +120,8 @@ const ExternalLibraryManager: React.FC<ExternalLibraryManagerProps> = ({
     const active = document.activeElement;
     if (
       active instanceof HTMLElement &&
+      active !== document.body &&
+      active !== document.documentElement &&
       !active.closest('[data-testid="command-palette-modal"]') &&
       !active.closest('[data-testid="external-library-manager-modal"]')
     ) {
