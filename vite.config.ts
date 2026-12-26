@@ -263,24 +263,30 @@ function localApiPlugin(): Plugin {
   };
 }
 
+const lazyEditorCssAssets = new Set<string>();
+
 function offlineEditorManifestPlugin(): Plugin {
   return {
     name: 'offline-editor-manifest',
     apply: 'build',
     generateBundle(_options, bundle) {
+      lazyEditorCssAssets.clear();
       const required = new Set<string>();
       const optional = new Set<string>();
-      const visitChunk = (fileName: string, seen: Set<string>) => {
+      const visitChunk = (fileName: string, seen: Set<string>, trackCssAsLazy = false) => {
         if (seen.has(fileName)) return;
         seen.add(fileName);
         const item = bundle[fileName];
         if (!item) return;
         required.add(`/app/${fileName}`);
         if (item.type === 'chunk') {
-          for (const imp of item.imports) visitChunk(imp, seen);
+          for (const imp of item.imports) visitChunk(imp, seen, false);
           const meta = (item as { viteMetadata?: { importedCss?: Set<string>; importedAssets?: Set<string> } }).viteMetadata;
           if (meta?.importedCss) {
-            for (const css of meta.importedCss) required.add(`/app/${css}`);
+            for (const css of meta.importedCss) {
+              required.add(`/app/${css}`);
+              if (trackCssAsLazy) lazyEditorCssAssets.add(`/app/${css}`);
+            }
           }
           if (meta?.importedAssets) {
             for (const asset of meta.importedAssets) {
@@ -302,7 +308,7 @@ function offlineEditorManifestPlugin(): Plugin {
           /^assets\/(?:fullstackFeature|monaco-react|editor\.main|editor\.api|NewProjectModal|ProjectTabBar|SnapshotManagerModal|SnippetManagerModal|FileTimelinePanel|FileTimelineDiffModal|html|htmlMode|css|cssMode|jsonMode|javascript|typescript|tsMode)-[^/]+\.js$/i.test(fileName) &&
           !/^assets\/typescript-compiler-/i.test(fileName)
         ) {
-          visitChunk(fileName, seen);
+          visitChunk(fileName, seen, /^assets\/editor\.main-[^/]+\.js$/i.test(fileName));
         }
       }
 
@@ -419,6 +425,12 @@ export default defineConfig({
         ],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         cleanupOutdatedCaches: true,
+        manifestTransforms: [
+          (entries) => ({
+            manifest: entries.filter((entry) => !lazyEditorCssAssets.has(`/app/${entry.url}`)),
+            warnings: [],
+          }),
+        ],
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
@@ -534,16 +546,23 @@ export default defineConfig({
     rollupOptions: {
       external: (id) => id.includes('@lmnr-ai/lmnr'),
       output: {
+        chunkFileNames: (chunkInfo) => {
+          // Monaco >=0.56 moved its full entry point from editor.main.js to esm/vs/index.js.
+          // Rename only that emitted chunk via chunkFileNames (which does not alter Rollup's
+          // dynamic chunk graph) so it never collides with Workbox's `assets/index-*` precache glob.
+          if (
+            chunkInfo.name === 'index' &&
+            chunkInfo.moduleIds.some((id) => /node_modules[\\/]monaco-editor[\\/]esm[\\/]vs[\\/]index\.js$/.test(id))
+          ) {
+            return 'assets/editor.main-[hash].js';
+          }
+          return 'assets/[name]-[hash].js';
+        },
         manualChunks: (id) => {
           // Monaco Editor - separate chunk (loaded lazily)
           if (id.includes('@monaco-editor')) return 'monaco-react';
-          // Name only Monaco >=0.56's entry module `editor.main` so Rollup emits
-          // `assets/editor.main-*.{js,css}` instead of colliding with the app entry's
-          // `assets/index-*` Workbox precache glob. Leave all other Monaco modules
-          // unbucketed so worker wrappers/helpers never pull Monaco eagerly.
-          if (/node_modules[\\/]monaco-editor[\\/]esm[\\/]vs[\\/]index\.js$/.test(id)) {
-            return 'editor.main';
-          }
+          // Let Rollup keep the engine behind LocalMonacoEditor's dynamic import.
+          // Grouping worker URL wrappers or shared helpers with it makes it eager.
           if (id.includes('monaco-editor')) return undefined;
 
           // TypeScript compiler - separate chunk (loaded lazily for TS/TSX mode only)
