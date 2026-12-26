@@ -216,10 +216,6 @@ class ExternalLibraryService {
     ];
   }
 
-  private generateId(): string {
-    return Date.now().toString(36) + Math.random().toString(36).substr(2);
-  }
-
   // Export libraries for backup
   exportLibraries(): string {
     return JSON.stringify(this.libraries, null, 2);

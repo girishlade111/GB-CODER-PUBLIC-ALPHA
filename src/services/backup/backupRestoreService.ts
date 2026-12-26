@@ -468,8 +468,8 @@ export async function executeRestorePlan(
         ? sanitizeExternalLibrariesWithReport(planProj.metadata.externalLibraries)
         : null;
     if (sanitizedLibs && sanitizedLibs.droppedCount > 0) {
-      errors.push(
-        `Ignored ${sanitizedLibs.droppedCount} invalid external library record(s) in "${planProj.targetName}".`,
+      console.warn(
+        `[backupRestoreService] Ignored ${sanitizedLibs.droppedCount} invalid external library record(s) in "${planProj.targetName}".`,
       );
     }
     const recordToInsert: ProjectRecord = {
