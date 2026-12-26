@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Cloud,
@@ -111,23 +112,91 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
   onCancelDelete,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const menuContainerRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuPopupRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const updatePosition = () => {
+      const btn = menuTriggerRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const menuWidth = 192;
+      const approxHeight = menuPopupRef.current?.offsetHeight || 280;
+      const spaceBelow = vh - rect.bottom - 8;
+      const spaceAbove = rect.top - 8;
+      const openUpward = spaceBelow < approxHeight && spaceAbove > spaceBelow;
+      const maxH = Math.max(140, Math.min(360, openUpward ? spaceAbove : spaceBelow));
+      const left = Math.max(8, Math.min(rect.right - menuWidth, vw - menuWidth - 8));
+      setMenuStyle({
+        position: 'fixed',
+        left,
+        width: menuWidth,
+        maxHeight: maxH,
+        top: openUpward ? undefined : rect.bottom + 4,
+        bottom: openUpward ? vh - rect.top + 4 : undefined,
+        zIndex: 100010,
+        visibility: 'visible',
+      });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
     const handleOutside = (event: MouseEvent) => {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(target) &&
+        (!menuPopupRef.current || !menuPopupRef.current.contains(target))
+      ) {
         setMenuOpen(false);
       }
     };
-    const handleEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setMenuOpen(false);
+        menuTriggerRef.current?.focus();
+        return;
+      }
+      if (!menuPopupRef.current) return;
+      const items = Array.from(
+        menuPopupRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+      );
+      if (items.length === 0) return;
+      const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        items[(currentIdx + 1 + items.length) % items.length]?.focus();
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        items[(currentIdx - 1 + items.length) % items.length]?.focus();
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        items[0]?.focus();
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        items[items.length - 1]?.focus();
+      }
     };
     document.addEventListener('mousedown', handleOutside);
-    window.addEventListener('keydown', handleEsc);
+    window.addEventListener('keydown', handleKey);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('keydown', handleKey);
     };
   }, [menuOpen]);
 
@@ -137,6 +206,7 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
   const renderContextMenu = () => (
     <div className="relative" ref={menuContainerRef}>
       <button
+        ref={menuTriggerRef}
         type="button"
         onClick={(e) => {
           e.stopPropagation();
@@ -151,14 +221,18 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
         <MoreVertical className="h-3.5 w-3.5" aria-hidden />
       </button>
 
-      {menuOpen && (
-        <div
-          role="menu"
-          aria-label={`Actions for ${project.name}`}
-          data-testid={`project-menu-${project.id}`}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute right-0 top-full z-40 mt-1 w-48 rounded-[6px] border border-[var(--vscode-menu-border)] bg-[var(--vscode-menu-background)] p-1 shadow-[var(--vscode-shadow-dropdown)]"
-        >
+      {menuOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuPopupRef}
+            role="menu"
+            aria-label={`Actions for ${project.name}`}
+            data-testid={`project-menu-${project.id}`}
+            style={menuStyle}
+            onClick={(e) => e.stopPropagation()}
+            className="overflow-y-auto rounded-[6px] border border-[var(--vscode-menu-border)] bg-[var(--vscode-menu-background)] p-1 shadow-[var(--vscode-shadow-dropdown)]"
+          >
           <button
             type="button"
             role="menuitem"
@@ -286,8 +360,9 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
             <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span>Delete</span>
           </button>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 

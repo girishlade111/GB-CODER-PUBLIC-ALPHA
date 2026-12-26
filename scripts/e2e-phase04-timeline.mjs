@@ -218,9 +218,11 @@ async function run() {
     });
 
     // --- TEST 1: Create 3 checkpoints in Project A (Version 1, Version 2, Version 3) ---
-    await page.reload({ waitUntil: 'networkidle' });
-    // Scenario A (Manual Save): disable autosave so unsaved buffer checks are deterministic
+    // Scenario A (Manual Save): set autosave disabled BEFORE reload so React mounts with autoSaveEnabled=false (GB-QA-019)
     await page.evaluate(() => localStorage.setItem('gb-coder-autosave-enabled', 'false'));
+    await page.reload({ waitUntil: 'networkidle' });
+    const effectiveAutosave = await page.evaluate(() => localStorage.getItem('gb-coder-autosave-enabled'));
+    assert.equal(effectiveAutosave, 'false', 'Expected gb-coder-autosave-enabled=false before opening Project A');
     await page.getByText('Timeline Project A', { exact: true }).first().click();
     await page.waitForSelector('text=index.html', { timeout: 15000 });
     await page.waitForTimeout(600);
