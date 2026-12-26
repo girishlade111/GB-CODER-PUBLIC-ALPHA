@@ -463,6 +463,7 @@ try {
       );
       await page.click('[data-testid="project-close-all-btn"]');
       await page.waitForSelector('[data-testid="close-all-projects-modal"]', { timeout: 5000 });
+      console.log('MODAL_TEXT:', JSON.stringify(await page.getByTestId('close-all-projects-modal').innerText()));
       await page.click('[data-testid="close-all-discard-btn"]');
       await page.click('[data-testid="close-all-confirm-discard-btn"]');
       await page.waitForURL(/\/app\/projects\/?$/, { timeout: 15000 });
