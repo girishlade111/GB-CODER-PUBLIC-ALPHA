@@ -444,6 +444,15 @@ try {
   await page.locator('.monaco-editor').first().click();
   await page.keyboard.press('Control+A');
   await page.keyboard.type('OFFLINE_UI_SAVED_11A');
+  // Ensure Monaco received the complete typed marker before triggering Ctrl+S
+  await page.waitForFunction(
+    (expected) => {
+      const ed = window.monaco?.editor?.getEditors?.()?.[0];
+      return ed?.getModel()?.getValue() === expected;
+    },
+    'OFFLINE_UI_SAVED_11A',
+    { timeout: 8000 },
+  );
   await page.keyboard.press('Control+S');
   await waitForSavedContent(page, 'p11a-a', 'notes.txt', (c) => c === 'OFFLINE_UI_SAVED_11A', 10000, 'offline saved notes.txt');
 

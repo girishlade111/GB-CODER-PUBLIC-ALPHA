@@ -648,9 +648,10 @@ try {
       assert.ok(reloadedContent.includes(marker), `Expected marker ${marker} after offline reload, got: ${reloadedContent.slice(0, 200)}`);
 
       const offlineUnhandled = await page.evaluate(() => window.__qaUnhandled || []);
+      assert.equal(pageErrors.length, 0, `Offline pageErrors: ${pageErrors.join(' | ')}`);
       assert.equal(offlineUnhandled.length, 0, `Offline unhandled rejections: ${offlineUnhandled.join(' | ')}`);
       await page.screenshot({ path: path.join(EVIDENCE_DIR, 'qa-followup-04-offline-editor.png'), fullPage: false });
-      console.log(`PASS SCENARIO E: Offline Monaco mounted, htmlHighlight=${offlineHtmlHl.count} (dom=${offlineHtmlHl.domCount}), syntaxTokens=${syntaxTokens}, jsOptionalTsWorkerHl=${jsOfflineHl.decorations?.length ?? 0}, edit/save/reload persisted, pageErrors=${JSON.stringify(pageErrors)}, optionalMissing=${failedOfflineUrls.filter((u) => u.includes('ts.worker') || u.includes('typescript-compiler')).length}`);
+      console.log(`PASS SCENARIO E: Offline Monaco mounted, htmlHighlight=${offlineHtmlHl.count} (dom=${offlineHtmlHl.domCount}), syntaxTokens=${syntaxTokens}, jsOptionalTsWorkerHl=${jsOfflineHl.decorations?.length ?? 0}, edit/save/reload persisted, pageErrors=0, optionalMissing=${failedOfflineUrls.filter((u) => u.includes('ts.worker') || u.includes('typescript-compiler')).length}`);
     } catch (err) {
       console.error('FAIL SCENARIO E:', err.message, { pageErrors, failedOfflineUrls });
       throw err;

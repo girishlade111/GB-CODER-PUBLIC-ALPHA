@@ -75,7 +75,7 @@ export interface OfflineReadinessReport {
 }
 
 export interface OfflinePrepItem {
-  id: 'sqlite-wasm' | 'pglite' | 'duckdb-wasm' | 'lazy-editor-chunks' | 'lazy-backup-chunks';
+  id: 'sqlite-wasm' | 'pglite' | 'duckdb-wasm' | 'lazy-editor-chunks' | 'optional-ts-worker' | 'lazy-backup-chunks';
   label: string;
   kind: 'database-engine' | 'app-chunks';
   version?: string;
@@ -357,6 +357,20 @@ export function getOfflinePrepCatalog(
       note: 'Size varies by browser transfer encoding. Requires an active service worker to persist offline.',
     },
     {
+      id: 'optional-ts-worker',
+      label: 'JS/TS language intelligence worker (optional)',
+      kind: 'app-chunks',
+      approximateBytes: 6908000,
+      description: 'Caches the optional TypeScript/JavaScript worker (~6.9 MB) for offline semantic word highlighting, diagnostics, and IntelliSense.',
+      integrityVerified: false,
+      alreadyPrepared: Boolean(
+        editCat?.checkedResources.some(
+          (r) => r.name.includes('optional TS/JS worker') && r.state === 'cached',
+        ),
+      ),
+      note: 'Optional: basic editing and syntax highlighting work offline without this worker.',
+    },
+    {
       id: 'lazy-backup-chunks',
       label: 'Backup archive module (JSZip)',
       kind: 'app-chunks',
@@ -420,6 +434,12 @@ export async function runOfflineReadinessCheck(
   const hasMainAppBundle = hasMatchingUrl(cacheUrls.shellUrls, /assets\/index-[^/?]+\.js/i);
   const editorAssets = checkEditorOfflineAssets(allAppUrls, editorManifest);
   const hasMonacoChunk = editorAssets.ready;
+  const cachedPathSet = new Set(allAppUrls.map(toPathname));
+  const optionalTsUrls = editorManifest?.optional ?? [];
+  const hasOptionalTsWorker =
+    optionalTsUrls.length > 0
+      ? optionalTsUrls.every((u) => cachedPathSet.has(u))
+      : hasMatchingUrl(allAppUrls, /assets\/ts\.worker-[^/?]+\.js/i);
   const hasVueCompilerChunk = hasMatchingUrl(allAppUrls, /vue-compiler[^/?]*\.js/i);
   const hasTsCompilerChunk = hasMatchingUrl(allAppUrls, /typescript-compiler[^/?]*\.js/i);
   const hasEsbuildChunk = hasMatchingUrl(allAppUrls, /esbuild[^/?]*\.js/i);
@@ -480,6 +500,14 @@ export async function runOfflineReadinessCheck(
         : `${editorAssets.cachedCount}/${editorAssets.totalCount} required editor/IDE assets cached. Missing: ${editorAssets.missing.slice(0, 4).join(', ')}${editorAssets.missing.length > 4 ? ` (+${editorAssets.missing.length - 4} more)` : ''}.`,
       cacheName: APP_CHUNKS_CACHE_NAME,
     },
+    {
+      name: 'JS/TS semantic intelligence (optional TS/JS worker)',
+      state: !cacheUrls.available ? 'unknown' : hasOptionalTsWorker ? 'cached' : 'missing',
+      detail: hasOptionalTsWorker
+        ? 'Optional ts.worker cached for offline JS/TS semantic highlighting, diagnostics, and IntelliSense.'
+        : 'Optional ts.worker (~6.9 MB) not cached. Basic JS/TS editing and syntax highlighting still work offline.',
+      cacheName: APP_CHUNKS_CACHE_NAME,
+    },
   ];
   const editMissing: string[] = [];
   if (!sw.active && sw.supported) editMissing.push('Active service worker (/app/)');
@@ -520,6 +548,9 @@ export async function runOfflineReadinessCheck(
     missingDependencies: editMissing,
     limitations: [
       'Monaco lazy chunks are excluded from startup precache to protect initial load speed.',
+      hasOptionalTsWorker
+        ? 'Optional JS/TS language worker is cached locally for offline semantic intelligence.'
+        : 'JS/TS semantic word highlighting, diagnostics, and IntelliSense require the optional TS worker (~6.9 MB) when offline; basic editing and syntax highlighting always work offline.',
       pwaState.needRefresh
         ? 'A newer app version is waiting. Use Save & Reload when safe before going offline.'
         : 'PWA updates wait for explicit Save & Reload so unsaved buffers are protected.',
@@ -974,6 +1005,86 @@ export async function prepareSelectedOfflineAssets(
           notes.push(
             `Editor/IDE offline pack verified (${postCheck.cachedCount}/${postCheck.totalCount} required assets cached${postCheck.buildId ? `, ${postCheck.buildId}` : ''}).`,
           );
+        }
+      } catch (err) {
+        failed.push({ id, error: err instanceof Error ? err.message : String(err) });
+      }
+    } else if (id === 'optional-ts-worker') {
+      options.onProgress?.('Inspecting optional JS/TS language intelligence worker...');
+      try {
+        const sw = await detectServiceWorkerState();
+        if (!sw.active) {
+          failed.push({
+            id,
+            error: 'Active service worker is required to persist the optional JS/TS worker offline. Reload once online and retry.',
+          });
+          continue;
+        }
+        const manifest =
+          options.editorManifestOverride !== undefined
+            ? options.editorManifestOverride
+            : await loadOfflineEditorManifest(fetchFn, options.signal);
+        const optionalAssets = manifest?.optional ?? [];
+        if (optionalAssets.length === 0) {
+          failed.push({
+            id,
+            error: 'No optional JS/TS worker assets listed in /app/offline-editor-manifest.json.',
+          });
+          continue;
+        }
+        const appChunksCache = cacheStorage ? await cacheStorage.open(APP_CHUNKS_CACHE_NAME) : null;
+        const fetchErrors: string[] = [];
+        for (const assetPath of optionalAssets) {
+          if (options.signal?.aborted) {
+            return {
+              ok: false,
+              cancelled: true,
+              completedIds,
+              failed,
+              notes: [...notes, 'Optional JS/TS worker preparation cancelled by user.'],
+            };
+          }
+          options.onProgress?.(`Caching optional JS/TS worker: ${assetPath}...`);
+          try {
+            const res = await fetchFn(assetPath, { signal: options.signal });
+            if (!res.ok) {
+              fetchErrors.push(`${assetPath} (HTTP ${res.status})`);
+              continue;
+            }
+            if (appChunksCache) {
+              await appChunksCache.put(assetPath, res.clone());
+            }
+          } catch (err) {
+            if (options.signal?.aborted) {
+              return {
+                ok: false,
+                cancelled: true,
+                completedIds,
+                failed,
+                notes: [...notes, 'Optional JS/TS worker preparation cancelled by user.'],
+              };
+            }
+            fetchErrors.push(`${assetPath} (${err instanceof Error ? err.message : String(err)})`);
+          }
+        }
+        if (fetchErrors.length > 0) {
+          failed.push({
+            id,
+            error: `Failed to cache optional JS/TS worker: ${fetchErrors.join(', ')}.`,
+          });
+          continue;
+        }
+        const postCache = await collectKnownCacheUrls(cacheStorage);
+        const cachedPaths = new Set([...postCache.shellUrls, ...postCache.appChunkUrls].map(toPathname));
+        const missing = optionalAssets.filter((p) => !cachedPaths.has(p));
+        if (!postCache.available || missing.length > 0) {
+          failed.push({
+            id,
+            error: `Optional JS/TS worker verification incomplete. Missing: ${missing.join(', ')}.`,
+          });
+        } else {
+          completedIds.push(id);
+          notes.push(`Optional JS/TS language worker verified cached (${optionalAssets.length}/${optionalAssets.length}).`);
         }
       } catch (err) {
         failed.push({ id, error: err instanceof Error ? err.message : String(err) });

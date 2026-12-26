@@ -20,6 +20,7 @@ export interface MonacoWorkerStats {
   css: number;
   html: number;
   typescript: number;
+  optionalTsWorkerUnavailable: boolean;
 }
 
 const workerStats: MonacoWorkerStats = {
@@ -28,6 +29,7 @@ const workerStats: MonacoWorkerStats = {
   css: 0,
   html: 0,
   typescript: 0,
+  optionalTsWorkerUnavailable: false,
 };
 
 export function getMonacoWorkerStats(): Readonly<MonacoWorkerStats> {
@@ -59,7 +61,20 @@ export function setupMonacoEnvironment(): void {
       }
       if (label === 'typescript' || label === 'javascript') {
         workerStats.typescript++;
-        return new tsWorker();
+        const worker = new tsWorker();
+        // ts.worker (~6.9 MB) is an optional offline asset. When offline without it cached,
+        // prevent its fetch-failure Event from bubbling as an unhandled pageerror while
+        // preserving full error reporting whenever online.
+        worker.addEventListener('error', (event) => {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            workerStats.optionalTsWorkerUnavailable = true;
+            console.warn(
+              '[Monaco] Optional JS/TS language worker unavailable offline; basic editing and syntax highlighting remain active.',
+            );
+            event.preventDefault();
+          }
+        });
+        return worker;
       }
       workerStats.editor++;
       return new editorWorker();

@@ -198,6 +198,8 @@ async function run() {
       await navigator.serviceWorker.ready;
     });
     await page.reload({ waitUntil: 'networkidle' });
+    // Scenario A (Manual Save): disable autosave so unsaved buffer checks are deterministic
+    await page.evaluate(() => localStorage.setItem('gb-coder-autosave-enabled', 'false'));
 
     // Seed Project A & Project B (both have index.html)
     await seedProject(page, {
@@ -219,6 +221,8 @@ async function run() {
 
     // --- TEST 1: Create 3 checkpoints in Project A (Version 1, Version 2, Version 3) ---
     await page.reload({ waitUntil: 'networkidle' });
+    // Scenario A (Manual Save): disable autosave so unsaved buffer checks are deterministic
+    await page.evaluate(() => localStorage.setItem('gb-coder-autosave-enabled', 'false'));
     await page.getByText('Timeline Project A', { exact: true }).first().click();
     await page.waitForSelector('text=index.html', { timeout: 15000 });
     await page.waitForTimeout(600);
@@ -322,6 +326,38 @@ async function run() {
     );
     passed += 1;
     console.log('PASS E2E 4: Single-file restore updated ONLY index.html; style.css & unsaved script.js preserved');
+
+    // --- Scenario B (Autosave enabled): verify real edit auto-persists via gb-coder:autosave-complete ---
+    await page.evaluate(() => {
+      window.__qaAutosaveEvents = [];
+      window.addEventListener('gb-coder:autosave-complete', (ev) => {
+        window.__qaAutosaveEvents.push(ev.detail);
+      });
+      localStorage.setItem('gb-coder-autosave-enabled', 'true');
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByText('Timeline Project A', { exact: true }).first().click().catch(() => {});
+    await page.waitForSelector('text=script.js', { timeout: 15000 });
+    await openFileInExplorer(page, 'script.js');
+    await page.waitForSelector('.monaco-editor .view-lines', { timeout: 15000 });
+    await page.locator('.monaco-editor .view-lines').first().click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.insertText('// AUTOSAVE_TIMELINE_VERIFIED');
+    await page.waitForFunction(
+      () => Array.isArray(window.__qaAutosaveEvents) && window.__qaAutosaveEvents.some((e) => e?.projectId === 'p4-proj-a'),
+      undefined,
+      { timeout: 10000 },
+    );
+    const afterAutosaveDb = await readProjectFilesFromIdb(page, 'p4-proj-a');
+    assert.equal(
+      afterAutosaveDb.find((f) => f.path === 'script.js')?.content,
+      '// AUTOSAVE_TIMELINE_VERIFIED',
+      'autosave event must persist script.js to IndexedDB',
+    );
+    console.log('PASS E2E 4B (Autosave): gb-coder:autosave-complete persisted script.js cleanly');
+
+    // Restore manual mode for deterministic remaining assertions
+    await page.evaluate(() => localStorage.setItem('gb-coder-autosave-enabled', 'false'));
 
     // --- TEST 5: Project B isolation (same filename index.html) ---
     await page.getByText('Timeline Project B', { exact: true }).first().click().catch(async () => {
