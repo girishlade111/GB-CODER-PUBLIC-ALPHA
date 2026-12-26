@@ -103,6 +103,10 @@ import { codeAssistService } from '../../services/ai/codeAssistService';
 import { Snapshot } from '../../services/snapshotService';
 import { editorConflictService, type ExternalFileConflict } from '../../services/editor/editorConflictService';
 import { saveProjectFiles, readProjectFiles, snapshotOf } from '../../services/projects/projectDatabase';
+import {
+  validateSnippetMutationScope,
+  type SnippetMutationScope,
+} from '../../services/snippets/snippetStorage';
 import type { FileRevisionSummary } from '../../services/checkpoints/checkpointTypes';
 import { LazyChunkBoundary, loadIdeFeatureChunk } from './LazyChunkBoundary';
 
@@ -304,6 +308,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [splitDirection, setSplitDirection] = useState<'vertical' | 'horizontal'>('vertical');
 
   const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
+  const effectiveProjectIdRef = useRef<string>(effectiveProjectId);
+  effectiveProjectIdRef.current = effectiveProjectId;
   const [restoredView] = useState(() => {
     const projectScoped = readProjectTabViewState(effectiveProjectId);
     if (projectScoped) {
@@ -506,6 +512,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isVoiceCommandsOpen, setIsVoiceCommandsOpen] = useState(false);
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
   const [isSnippetManagerOpen, setIsSnippetManagerOpen] = useState(false);
+  const [pendingSnippetReplace, setPendingSnippetReplace] = useState<{
+    originProjectId: string;
+    originProjectName: string;
+    targetPath: string;
+    targetContent: string;
+    targetModelUri: string | null;
+    snippetName: string;
+    existingExists: boolean;
+  } | null>(null);
+  const snippetReplaceCancelRef = useRef<HTMLButtonElement | null>(null);
   const [snapshotChunkAttempt, setSnapshotChunkAttempt] = useState(0);
   const [timelineChunkAttempt, setTimelineChunkAttempt] = useState(0);
   const [snippetChunkAttempt, setSnippetChunkAttempt] = useState(0);
@@ -908,8 +924,64 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   useEffect(() => {
     setIsSnapshotsOpen(false);
     setIsSnippetManagerOpen(false);
+    setPendingSnippetReplace(null);
     setTimelineDiffState(null);
   }, [effectiveProjectId]);
+
+  useEffect(() => {
+    if (!pendingSnippetReplace) return;
+    snippetReplaceCancelRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPendingSnippetReplace(null);
+        editorRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingSnippetReplace]);
+
+  const confirmPendingSnippetReplace = useCallback(() => {
+    const pending = pendingSnippetReplace;
+    if (!pending) return;
+    const editor = editorRef.current;
+    const model = editor?.getModel() ?? null;
+    const isActiveTarget = activePathMirrorRef.current === pending.targetPath;
+    const validation = validateSnippetMutationScope(
+      {
+        originProjectId: pending.originProjectId,
+        targetPath: pending.targetPath,
+        modelUri: isActiveTarget ? pending.targetModelUri : null,
+      },
+      {
+        activeProjectId: effectiveProjectIdRef.current,
+        activePath: activePathMirrorRef.current,
+        modelUri: isActiveTarget ? (model?.uri?.toString() ?? null) : null,
+        isModelDisposed: isActiveTarget && model ? model.isDisposed() : false,
+      },
+    );
+    if (!validation.allowed) {
+      setPendingSnippetReplace(null);
+      toast.error(validation.message || 'Snippet replacement cancelled because target context changed.');
+      return;
+    }
+    const existing = projectFilesMirrorRef.current.find((f) => f.path === pending.targetPath);
+    if (editor && model && !model.isDisposed() && isActiveTarget) {
+      editor.executeEdits('snippet-replace', [
+        { range: model.getFullModelRange(), text: pending.targetContent, forceMoveMarkers: true },
+      ]);
+      editor.pushUndoStop();
+      onChangeFile(pending.targetPath, model.getValue());
+      editor.focus();
+    } else if (existing) {
+      onChangeFile(pending.targetPath, pending.targetContent);
+    } else {
+      onCreateFile?.(pending.targetPath, pending.targetContent);
+    }
+    setPendingSnippetReplace(null);
+    toast.success(`Replaced "${pending.targetPath}" with snippet "${pending.snippetName}".`);
+  }, [pendingSnippetReplace, onChangeFile, onCreateFile]);
 
   const handleRestoreSnapshot = useCallback(
     (snapshot: Snapshot) => {
@@ -4458,6 +4530,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             <LazySnippetManagerModal
               key={effectiveProjectId}
               isOpen={isSnippetManagerOpen}
+              projectId={effectiveProjectId}
+              activeFilePath={activePath}
+              activeModelUri={editorRef.current?.getModel()?.uri?.toString() ?? null}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
               onClose={() => setIsSnippetManagerOpen(false)}
               currentCode={{
                 html: project.files.find((f) => f.path.endsWith('.html'))?.content ?? '',
@@ -4465,10 +4543,23 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 javascript:
                   project.files.find((f) => /\.(?:js|mjs|jsx|ts|tsx)$/i.test(f.path))?.content ?? '',
               }}
-              onInsertSnippet={(snippet) => {
-                const originProjectId = effectiveProjectId;
-                if (effectiveProjectId !== originProjectId) return;
-                const activeExt = activePath?.split('.').pop()?.toLowerCase() ?? '';
+              onInsertSnippet={(snippet, scope: SnippetMutationScope) => {
+                const editor = editorRef.current;
+                const model = editor?.getModel() ?? null;
+                const currentActivePath = activePathMirrorRef.current ?? '';
+                const validation = validateSnippetMutationScope(scope, {
+                  activeProjectId: effectiveProjectIdRef.current,
+                  activePath: currentActivePath,
+                  requireActivePathMatch: Boolean(scope.targetPath),
+                  modelUri: model?.uri?.toString() ?? null,
+                  isModelDisposed: model ? model.isDisposed() : false,
+                });
+                if (!validation.allowed) {
+                  toast.error(validation.message || 'Snippet insert cancelled.');
+                  return;
+                }
+                const targetPath = currentActivePath || scope.targetPath;
+                const activeExt = targetPath.split('.').pop()?.toLowerCase() ?? '';
                 let text = '';
                 if (activeExt === 'css' && snippet.css.trim()) {
                   text = snippet.css;
@@ -4480,57 +4571,133 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                   text = [snippet.html, snippet.css, snippet.javascript].filter((p) => p.trim()).join('\n\n');
                 }
                 if (!text) return;
-                const editor = editorRef.current;
-                const model = editor?.getModel();
-                if (editor && model && activePath) {
+                if (editor && model && !model.isDisposed()) {
                   const selection = editor.getSelection();
                   if (selection) {
                     editor.executeEdits('snippet-insert', [
                       { range: selection, text, forceMoveMarkers: true },
                     ]);
                     editor.pushUndoStop();
-                    onChangeFile(activePath, model.getValue());
+                    onChangeFile(targetPath, model.getValue());
                     editor.focus();
                     toast.success(`Inserted snippet "${snippet.name}"`);
                     return;
                   }
                 }
-                if (activePath) {
-                  const existing = project.files.find((f) => f.path === activePath)?.content ?? '';
-                  onChangeFile(activePath, existing ? `${existing}\n\n${text}` : text);
-                  toast.success(`Inserted snippet "${snippet.name}" into ${activePath}`);
-                }
+                const existing = projectFilesMirrorRef.current.find((f) => f.path === targetPath)?.content ?? '';
+                onChangeFile(targetPath, existing ? `${existing}\n\n${text}` : text);
+                toast.success(`Inserted snippet "${snippet.name}" into ${targetPath}`);
               }}
-              onLoadSnippet={(snippet) => {
+              onLoadSnippet={(snippet, scope: SnippetMutationScope) => {
+                const liveFiles = projectFilesMirrorRef.current;
                 const targetPath =
                   snippet.type === 'css'
-                    ? project.files.find((f) => f.path.endsWith('.css'))?.path ?? 'style.css'
+                    ? liveFiles.find((f) => f.path.endsWith('.css'))?.path ?? 'style.css'
                     : snippet.type === 'javascript'
-                      ? project.files.find((f) => /\.(?:js|mjs|jsx|ts|tsx)$/i.test(f.path))?.path ?? 'script.js'
-                      : project.files.find((f) => f.path.endsWith('.html'))?.path ?? 'index.html';
+                      ? liveFiles.find((f) => /\.(?:js|mjs|jsx|ts|tsx)$/i.test(f.path))?.path ?? 'script.js'
+                      : liveFiles.find((f) => f.path.endsWith('.html'))?.path ?? 'index.html';
+                const validation = validateSnippetMutationScope(
+                  { originProjectId: scope.originProjectId, targetPath },
+                  { activeProjectId: effectiveProjectIdRef.current },
+                );
+                if (!validation.allowed) {
+                  toast.error(validation.message || 'Snippet replacement cancelled.');
+                  return true;
+                }
                 const targetContent =
                   snippet.type === 'css'
                     ? snippet.css
                     : snippet.type === 'javascript'
                       ? snippet.javascript
                       : snippet.html || [snippet.html, snippet.css, snippet.javascript].filter((p) => p.trim()).join('\n\n');
-                const existing = project.files.find((f) => f.path === targetPath);
+                const existing = liveFiles.find((f) => f.path === targetPath);
+                const isActiveTarget = activePathMirrorRef.current === targetPath;
+                const editor = editorRef.current;
+                const model = editor?.getModel() ?? null;
+                const currentModelUri = isActiveTarget && model && !model.isDisposed()
+                  ? model.uri.toString()
+                  : null;
                 if (existing && existing.content.length > 0 && existing.content !== targetContent) {
-                  const ok = window.confirm(
-                    `Replace "${targetPath}" with snippet "${snippet.name}"? Unrelated files will not be changed.`,
-                  );
-                  if (!ok) return;
+                  setPendingSnippetReplace({
+                    originProjectId: scope.originProjectId,
+                    originProjectName: project.name || scope.originProjectId,
+                    targetPath,
+                    targetContent,
+                    targetModelUri: currentModelUri,
+                    snippetName: snippet.name,
+                    existingExists: true,
+                  });
+                  return true;
                 }
-                if (existing) {
+                if (editor && model && !model.isDisposed() && isActiveTarget) {
+                  editor.executeEdits('snippet-replace', [
+                    { range: model.getFullModelRange(), text: targetContent, forceMoveMarkers: true },
+                  ]);
+                  editor.pushUndoStop();
+                  onChangeFile(targetPath, model.getValue());
+                  editor.focus();
+                } else if (existing) {
                   onChangeFile(targetPath, targetContent);
                 } else {
                   onCreateFile?.(targetPath, targetContent);
                 }
-                toast.success(`Loaded snippet "${snippet.name}" into ${targetPath}`);
+                toast.success(`Replaced "${targetPath}" with snippet "${snippet.name}".`);
+                return true;
               }}
             />
           </Suspense>
         </LazyChunkBoundary>
+      )}
+
+      {pendingSnippetReplace && (
+        <div
+          className="fixed inset-0 z-[99995] flex items-center justify-center bg-black/55 p-4"
+          onClick={() => {
+            setPendingSnippetReplace(null);
+            editorRef.current?.focus();
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="snippet-replace-confirm-title"
+            aria-describedby="snippet-replace-confirm-desc"
+            data-testid="snippet-replace-confirm-dialog"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-lg border border-stroke-dark bg-product p-4 shadow-2xl"
+          >
+            <h2 id="snippet-replace-confirm-title" className="text-sm font-semibold text-content-primary">
+              Replace Current File?
+            </h2>
+            <p id="snippet-replace-confirm-desc" className="mt-2 text-xs text-content-secondary">
+              Replace <code className="rounded bg-product-elevated px-1 py-0.5 text-content-primary">{pendingSnippetReplace.targetPath}</code> in project{' '}
+              <strong className="text-content-primary">{pendingSnippetReplace.originProjectName}</strong> with snippet{' '}
+              <strong className="text-content-primary">{pendingSnippetReplace.snippetName}</strong>? Unrelated files will not be changed.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                ref={snippetReplaceCancelRef}
+                type="button"
+                data-testid="snippet-replace-cancel"
+                onClick={() => {
+                  setPendingSnippetReplace(null);
+                  editorRef.current?.focus();
+                }}
+                className="rounded border border-stroke-dark bg-product-soft px-3 py-1.5 text-xs font-medium text-content-primary hover:bg-product-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="snippet-replace-confirm"
+                onClick={confirmPendingSnippetReplace}
+                className="rounded bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Replace File
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {isSyntaxRewriteOpen && (

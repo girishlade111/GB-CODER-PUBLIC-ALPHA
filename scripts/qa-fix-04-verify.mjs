@@ -468,14 +468,21 @@ async function runScenarioE(browser) {
     if (failedOfflineUrls.length < 30) failedOfflineUrls.push(`${req.url()} (${req.failure()?.errorText || 'failed'})`);
   });
 
-  // 1. Fresh /app/ -> wait for controlling SW
+  // 1. Fresh /app/ -> wait for active SW using deterministic Node-side polling
   await page.goto(BASE_URL, { waitUntil: 'networkidle' });
-  await page.waitForFunction(async () => {
-    const reg = await navigator.serviceWorker?.getRegistration('/app/');
-    return Boolean(reg?.active);
-  }, { timeout: 20000 });
+  const swDeadline = Date.now() + 20000;
+  let swActive = false;
+  while (Date.now() < swDeadline) {
+    swActive = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker?.getRegistration('/app/');
+      return Boolean(reg?.active);
+    });
+    if (swActive) break;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  assert.equal(swActive, true, 'Service worker for /app/ did not reach active state within 20000ms');
   await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), { timeout: 15000 });
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), undefined, { timeout: 15000 });
 
   await seedProjects(page, [
     {

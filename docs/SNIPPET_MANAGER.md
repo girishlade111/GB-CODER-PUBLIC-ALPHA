@@ -23,23 +23,25 @@ Snippet Manager is lazy-loaded on demand so it does not slow down initial IDE st
 ## Supported Features
 
 - **Create & Edit**: Save full-page or single-language snippets (`HTML`, `CSS`, `JavaScript`) with name, description, category, tags, and scope label (`private` or `public`). Leave a language code field blank while creating to capture the current active project buffer.
-- **Filter & Sort**: Search by name, description, or tags; filter by **Type** (`All Types`, `Full Page`, `HTML`, `CSS`, `JavaScript`), filter by **Category**, filter by tag chips, and sort by **Recent**, **Oldest**, or **Name**.
+- **Filter, Sort & Layout**: Search by name, description, tags, category, or code; filter by **Type** (`All Types`, `Full Page`, `HTML`, `CSS`, `JavaScript`), filter by **Category**, filter by tag chips, sort by **Recent**, **Newest**, or **Name**, and switch between **List view** and **Grid view**.
 - **Copy**: Copies the snippet code to your clipboard without modifying open files.
-- **Quick Insert**: Inserts the snippet code at the active Monaco cursor/selection (or appends if no selection is available). The edit is pushed to Monaco's undo stack so `Ctrl+Z` / `Cmd+Z` reverts it cleanly.
-- **Replace / Replace All**: Replaces the matching target file after asking for confirmation when the file already contains non-empty content. Unrelated files are not modified.
+- **Quick Insert**: Inserts the snippet code at the active Monaco cursor/selection (or appends if no selection is available). Mutations validate the originating project ID, active file path, and non-disposed editor model before applying. The edit is pushed to Monaco's undo stack so `Ctrl+Z` / `Cmd+Z` reverts it cleanly.
+- **Replace Current File**: Replaces a single matching target file (`style.css` for CSS snippets, `script.js` for JavaScript snippets, or `index.html` for HTML/Full Page snippets) after showing an accessible confirmation dialog naming both the project and target file when the file is non-empty. Unrelated files are not modified. Switching projects or cancelling preserves existing content.
+- **Keyboard & Accessibility**: Accessible modal dialog (`role="dialog"`, `aria-modal="true"`, focus trap, `Escape` closes an open dropdown before closing the modal, focus restores to the surviving invoking control or Monaco editor), ARIA `tablist`/`tab`/`tabpanel` navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), and `aria-pressed` list/grid toggles.
 - **Delete**: Asks for confirmation before removing a snippet. Only the selected snippet entry is deleted.
-- **Import & Export**: Export a single snippet or your full library as JSON, and import `.json` snippet files (including HTML-only, CSS-only, or JavaScript-only snippets). Imported snippets are stored strictly as plain text and are never automatically executed.
+- **Import & Export**: Export a single snippet (`<name>.json`) or your full library (`polyglot-snippets-YYYY-MM-DD.json`), and import single-snippet `.json` files (including HTML-only, CSS-only, or JavaScript-only snippets). Imported snippets are stored strictly as plain text and are never automatically executed.
 
 ## Offline Behavior
 
 - Previously saved snippets remain readable and editable offline because `gb-coder-snippets` is stored locally in `localStorage`.
-- When you run **Prepare for Offline** for the editor scope, the `SnippetManagerModal` chunk is included in the offline editor manifest so opening Snippet Manager works without a network connection.
+- When you run **Prepare for Offline** for the editor scope, the `SnippetManagerModal` chunk is included in the offline editor manifest and cached locally (`gbcoder-app-chunks-cache`) so opening Snippet Manager works without a network connection, even if it was never opened online first.
 
 ## Safety Limits
 
 - Never store API keys, tokens, passwords, or private `.env` secrets inside snippets.
 - Snippets are local-only; GB Coder does not automatically upload or sync your snippet library to any remote server.
-- Imported code is treated strictly as text and inserted only when you explicitly click **Quick Insert** or **Replace**.
+- Imported code is treated strictly as text and inserted only when you explicitly click **Quick Insert** or **Replace Current File**.
+- GB Coder does not provide automatic Monaco IntelliSense prefix expansion, tab stops (`$1`/`$2`), or dynamic macro variables (`$CURRENT_YEAR`, `$TM_FILENAME`) for user snippets; snippets are browsed and inserted through the Command Palette **Snippet Manager** modal.
 
 ## Note on Legacy SessionManager
 

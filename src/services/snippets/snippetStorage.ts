@@ -204,3 +204,75 @@ export function buildSnippetRecord(input: {
     updatedAt: now,
   });
 }
+
+export interface SnippetMutationScope {
+  originProjectId: string;
+  targetPath: string;
+  modelUri?: string | null;
+}
+
+export interface SnippetMutationLiveState {
+  activeProjectId: string;
+  activePath?: string | null;
+  availablePaths?: readonly string[];
+  requireActivePathMatch?: boolean;
+  modelUri?: string | null;
+  isModelDisposed?: boolean;
+}
+
+export interface SnippetMutationValidationResult {
+  allowed: boolean;
+  reason?: 'project-mismatch' | 'missing-target' | 'active-file-mismatch' | 'model-disposed' | 'model-uri-mismatch';
+  message?: string;
+}
+
+/**
+ * Validates that a snippet insert or file-replace mutation still targets the
+ * exact project, file, and non-disposed editor model captured when initiated.
+ */
+export function validateSnippetMutationScope(
+  scope: SnippetMutationScope,
+  live: SnippetMutationLiveState,
+): SnippetMutationValidationResult {
+  if (!scope.originProjectId || scope.originProjectId !== live.activeProjectId) {
+    return {
+      allowed: false,
+      reason: 'project-mismatch',
+      message: 'Snippet action cancelled because the active project changed.',
+    };
+  }
+
+  if (!scope.targetPath || !scope.targetPath.trim()) {
+    return {
+      allowed: false,
+      reason: 'missing-target',
+      message: 'Snippet action cancelled because no target file is selected.',
+    };
+  }
+
+  if (live.requireActivePathMatch && scope.targetPath !== live.activePath) {
+    return {
+      allowed: false,
+      reason: 'active-file-mismatch',
+      message: 'Snippet action cancelled because the active file changed.',
+    };
+  }
+
+  if (live.isModelDisposed) {
+    return {
+      allowed: false,
+      reason: 'model-disposed',
+      message: 'Snippet action cancelled because the editor model was closed.',
+    };
+  }
+
+  if (scope.modelUri && live.modelUri && scope.modelUri !== live.modelUri) {
+    return {
+      allowed: false,
+      reason: 'model-uri-mismatch',
+      message: 'Snippet action cancelled because the editor buffer changed.',
+    };
+  }
+
+  return { allowed: true };
+}

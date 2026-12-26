@@ -188,10 +188,13 @@ try {
     { timeout: 10000 },
   );
 
-  // Test valid edit + reload persistence
+  // Test valid edit + reload persistence (deterministic Node-side bounded polling)
   await replaceActiveMonacoContent(page, 'print("P19_PYTHON_RELOAD_PERSISTED")\n');
-  await page.waitForFunction(
-    async () => {
+  const persistDeadline = Date.now() + 15000;
+  let persisted = false;
+  let lastPersistDiag = null;
+  while (Date.now() < persistDeadline) {
+    const res = await page.evaluate(async () => {
       try {
         const db = await new Promise((resolve, reject) => {
           const req = indexedDB.open('gb-coder-projects-db', 1);
@@ -205,18 +208,28 @@ try {
           req.onerror = () => reject(req.error);
         });
         db.close();
-        return rows.some(
+        const ok = rows.some(
           (row) =>
             typeof row?.content === 'string' &&
             row.content.includes('P19_PYTHON_RELOAD_PERSISTED') &&
             !row.content.includes('while True'),
         );
-      } catch {
-        return false;
+        return { ok, count: rows.length, error: null };
+      } catch (err) {
+        return { ok: false, count: -1, error: String(err) };
       }
-    },
-    null,
-    { timeout: 15000 },
+    });
+    lastPersistDiag = res;
+    if (res.ok) {
+      persisted = true;
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.equal(
+    persisted,
+    true,
+    `Timed out waiting for P19_PYTHON_RELOAD_PERSISTED in IndexedDB (last=${JSON.stringify(lastPersistDiag)})`,
   );
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.getByTestId('native-runtime-preview').waitFor({ state: 'visible', timeout: 60000 });

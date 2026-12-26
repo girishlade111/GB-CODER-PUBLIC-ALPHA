@@ -148,7 +148,7 @@ async function createBackendAndVerifyWebContainer(
   const outputPre = previewFrame.locator('#output');
   await previewFrame.locator('#output').waitFor({ state: 'visible', timeout: 10000 });
   await page.waitForFunction(
-    async () => {
+    () => {
       const frames = Array.from(document.querySelectorAll('iframe[src*="webcontainer"], iframe[src*="local-corp"]'));
       return frames.length > 0;
     },

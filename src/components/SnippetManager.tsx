@@ -447,11 +447,13 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-product-hover rounded text-content-secondary hover:text-content-primary transition-colors"
+              aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-product-hover rounded text-content-secondary hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
               title="Clear search"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -543,26 +545,38 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
           </div>
 
           {/* View Toggle */}
-          <div className="flex gap-1 bg-product-elevated border border-stroke-dark rounded p-1">
+          <div
+            role="group"
+            aria-label="Snippet layout view"
+            className="flex gap-1 bg-product-elevated border border-stroke-dark rounded p-1"
+          >
             <button
+              type="button"
               onClick={() => setViewLayout('list')}
-              className={`p-1.5 rounded transition-colors ${viewLayout === 'list'
+              aria-label="List view"
+              aria-pressed={viewLayout === 'list'}
+              data-testid="snippet-view-list"
+              className={`p-1.5 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${viewLayout === 'list'
                   ? 'bg-accent text-accent-fg'
                   : 'text-content-secondary hover:text-content-primary'
                 }`}
               title="List view"
             >
-              <List className="w-4 h-4" />
+              <List className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
+              type="button"
               onClick={() => setViewLayout('grid')}
-              className={`p-1.5 rounded transition-colors ${viewLayout === 'grid'
+              aria-label="Grid view"
+              aria-pressed={viewLayout === 'grid'}
+              data-testid="snippet-view-grid"
+              className={`p-1.5 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${viewLayout === 'grid'
                   ? 'bg-accent text-accent-fg'
                   : 'text-content-secondary hover:text-content-primary'
                 }`}
               title="Grid view"
             >
-              <Grid className="w-4 h-4" />
+              <Grid className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -698,14 +712,15 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                   {openActionMenu === snippet.id && (
                     <div className="absolute right-0 top-full mt-1 w-48 bg-product border border-stroke-dark rounded-lg shadow-xl z-20 py-1">
                       <button
+                        type="button"
                         onClick={() => {
                           onLoad(snippet);
                           setOpenActionMenu(null);
                         }}
-                        className="w-full px-3 py-2 text-left text-sm text-content-primary hover:bg-product-hover flex items-center gap-2"
+                        className="w-full px-3 py-2 text-left text-sm text-content-primary hover:bg-product-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent flex items-center gap-2"
                       >
-                        <Archive className="w-4 h-4" />
-                        Replace All
+                        <Archive className="w-4 h-4" aria-hidden="true" />
+                        Replace Current File
                       </button>
                       <button
                         onClick={() => {
@@ -788,9 +803,11 @@ const SnippetManager: React.FC<SnippetManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => onLoad(snippet)}
-                  className="flex-1 py-1.5 text-xs bg-product-soft hover:bg-product-hover border border-stroke-dark text-content-primary rounded transition-colors"
+                  aria-label={`Replace current file with ${snippet.name}`}
+                  title="Replace matching target file (confirmation required if non-empty)"
+                  className="flex-1 py-1.5 px-2 text-xs bg-product-soft hover:bg-product-hover border border-stroke-dark text-content-primary rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  Replace
+                  Replace Current File
                 </button>
                 <button
                   type="button"
