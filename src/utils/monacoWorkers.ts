@@ -71,7 +71,10 @@ export function setupMonacoEnvironment(): void {
             console.warn(
               '[Monaco] Optional JS/TS language worker unavailable offline; basic editing and syntax highlighting remain active.',
             );
+            // Stop the raw fetch-failure Event before Monaco's worker.onerror rejects with it
+            // and rethrows `: Event` via onUnexpectedError. Online errors remain untouched.
             event.preventDefault();
+            event.stopImmediatePropagation();
           }
         });
         return worker;
