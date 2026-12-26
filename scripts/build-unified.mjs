@@ -13,6 +13,7 @@
  */
 
 import { execSync } from 'node:child_process';
+import os from 'node:os';
 import {
   existsSync,
   mkdirSync,
@@ -76,8 +77,27 @@ if (!existsSync(join(STAGING_MARKETING, 'index.html'))) {
   process.exit(1);
 }
 
+// Resolve a cross-platform V8 heap limit for the Vite/Rollup IDE build step.
+// monaco-editor >=0.56 exceeds Node's default ~2 GB heap during production bundling.
+function resolveViteBuildNodeOptions(existing = process.env.NODE_OPTIONS || '') {
+  const match = /--max-old-space-size=(\d+)/.exec(existing);
+  const totalMemMb = Math.floor(os.totalmem() / (1024 * 1024));
+  const targetMb = Math.max(2560, Math.min(4096, Math.floor(totalMemMb * 0.65)));
+  if (match) {
+    const configuredMb = Number(match[1]);
+    // Preserve explicitly configured higher limits.
+    if (Number.isFinite(configuredMb) && configuredMb >= targetMb) {
+      return existing;
+    }
+    return existing.replace(/--max-old-space-size=\d+/, `--max-old-space-size=${targetMb}`);
+  }
+  return `${existing} --max-old-space-size=${targetMb}`.trim();
+}
+
 // 3. Build Vite React IDE under /app base
 console.log('\n[3/6] Building Vite React IDE (base: /app/)...');
+const viteNodeOptions = resolveViteBuildNodeOptions();
+console.log(`  -> Vite NODE_OPTIONS: ${viteNodeOptions}`);
 try {
   execSync('npx vite build', {
     cwd: ROOT_DIR,
@@ -85,6 +105,7 @@ try {
     env: {
       ...process.env,
       NODE_ENV: 'production',
+      NODE_OPTIONS: viteNodeOptions,
       VITE_BASE_PATH: '/app/',
       VITE_OUT_DIR: STAGING_IDE,
     },
