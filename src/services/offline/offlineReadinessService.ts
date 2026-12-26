@@ -550,7 +550,7 @@ export async function runOfflineReadinessCheck(
       'Monaco lazy chunks are excluded from startup precache to protect initial load speed.',
       hasOptionalTsWorker
         ? 'Optional JS/TS language worker is cached locally for offline semantic intelligence.'
-        : 'JS/TS semantic word highlighting, diagnostics, and IntelliSense require the optional TS worker (~6.9 MB) when offline; basic editing and syntax highlighting always work offline.',
+        : 'JS/TS semantic word highlighting, diagnostics, and IntelliSense require the optional TS worker (~6.9 MB) when offline; basic editing, syntax highlighting, and textual word highlighting work offline. If started cold offline without it, reload after reconnecting to re-enable semantic JS/TS features.',
       pwaState.needRefresh
         ? 'A newer app version is waiting. Use Save & Reload when safe before going offline.'
         : 'PWA updates wait for explicit Save & Reload so unsaved buffers are protected.',

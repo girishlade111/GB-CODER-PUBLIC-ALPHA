@@ -647,7 +647,14 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
                   }
                 }}
                 theme={monacoThemeFor(isDark)}
-                options={monacoOptions}
+                options={
+                  // Mitigate upstream Monaco 0.56-0.58 HTML LineTokens mismatch and trailing '>'
+                  // wrap corruption during Ctrl+A replacement while preserving completion, brackets,
+                  // occurrencesHighlight, and autoSurround on all non-HTML languages (GB-QA-016).
+                  monacoLanguageForPath(activeFile.path) === 'html'
+                    ? { ...monacoOptions, autoSurround: 'never' }
+                    : monacoOptions
+                }
               />
             )
           ) : (

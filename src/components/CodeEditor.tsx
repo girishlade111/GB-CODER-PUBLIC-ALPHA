@@ -146,6 +146,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
           tabSize: 2,
           insertSpaces: true,
           readOnly,
+          ...(getLanguageForMonaco(language) === 'html' ? { autoSurround: 'never' as const } : {}),
         }}
       />
     </div>
