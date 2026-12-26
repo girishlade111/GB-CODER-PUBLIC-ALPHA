@@ -95,15 +95,37 @@ interface MonacoWithTsLike {
 }
 
 let optionalTsWorkerCached: boolean | null = null;
+let optionalTsWorkerReachable: boolean | null = null;
 let optionalTsProbePromise: Promise<boolean> | null = null;
 
 export function getOptionalTsWorkerCached(): boolean | null {
   return optionalTsWorkerCached;
 }
 
+export function getOptionalTsWorkerReady(): boolean | null {
+  return optionalTsWorkerReachable;
+}
+
+async function checkWorkerUrlReachable(url: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await fetch(url, { method: 'HEAD', cache: 'no-store', signal: controller.signal });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export function probeOptionalTsWorkerCached(): Promise<boolean> {
   if (typeof window === 'undefined' || typeof caches === 'undefined') {
     optionalTsWorkerCached = false;
+    optionalTsWorkerReachable = typeof navigator === 'undefined' || navigator.onLine !== false;
     return Promise.resolve(false);
   }
   if (optionalTsProbePromise) {
@@ -125,16 +147,32 @@ export function probeOptionalTsWorkerCached(): Promise<boolean> {
         // Offline without cached manifest: verify directly against CacheStorage keys below.
       }
 
-      optionalTsWorkerCached = optionalUrls.length > 0
-        ? (await Promise.all(
-            optionalUrls.map(async (url) => {
-              const absUrl = new URL(url, window.location.origin).toString();
-              const hit = await cache.match(absUrl);
-              if (hit) return true;
-              return Boolean(await caches.match(absUrl));
-            }),
-          )).every(Boolean)
-        : (await cache.keys()).some((req) => /\/assets\/ts\.worker-[^/?]+\.js$/i.test(req.url));
+      if (optionalUrls.length > 0) {
+        const matches = await Promise.all(
+          optionalUrls.map(async (url) => {
+            const absUrl = new URL(url, window.location.origin).toString();
+            const hit = await cache.match(absUrl);
+            if (hit) return true;
+            return Boolean(await caches.match(absUrl));
+          }),
+        );
+        optionalTsWorkerCached = matches.every(Boolean);
+      } else {
+        const keys = await cache.keys();
+        optionalTsWorkerCached = keys.some((req) => /\/assets\/ts\.worker-[^/?]+\.js$/i.test(req.url));
+      }
+
+      if (optionalTsWorkerCached) {
+        optionalTsWorkerReachable = true;
+      } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        optionalTsWorkerReachable = false;
+      } else if (optionalUrls.length > 0) {
+        const absUrl = new URL(optionalUrls[0], window.location.origin).toString();
+        optionalTsWorkerReachable = await checkWorkerUrlReachable(absUrl);
+      } else {
+        optionalTsWorkerReachable = await checkWorkerUrlReachable(OFFLINE_EDITOR_MANIFEST_URL);
+      }
+
       const winMonaco = (window as unknown as { monaco?: unknown }).monaco;
       if (winMonaco) {
         applyOfflineTsModeGuard(winMonaco);
@@ -142,6 +180,7 @@ export function probeOptionalTsWorkerCached(): Promise<boolean> {
       return optionalTsWorkerCached;
     } catch {
       optionalTsWorkerCached = false;
+      optionalTsWorkerReachable = false;
       return false;
     } finally {
       optionalTsProbePromise = null;
@@ -152,22 +191,23 @@ export function probeOptionalTsWorkerCached(): Promise<boolean> {
 
 /**
  * Prevents Monaco 0.58's tsMode WorkerManager (which bypasses MonacoEnvironment.getWorker)
- * from spawning an uncached optional ts.worker when cold offline. Basic editing, Monarch
- * syntax highlighting, and built-in textual word-occurrence highlighting remain active.
+ * from spawning an uncached optional ts.worker when offline or unreachable. Uses actual
+ * CacheStorage + HEAD reachability rather than trusting navigator.onLine alone. Basic
+ * editing, Monarch syntax highlighting, and built-in textual word highlighting stay active.
  */
 export function applyOfflineTsModeGuard(monaco: unknown): void {
   const ts = (monaco as MonacoWithTsLike | null | undefined)?.typescript;
   if (!ts) return;
 
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  if (isOffline && optionalTsWorkerCached === false) {
+  if (optionalTsWorkerReachable === false || (isOffline && optionalTsWorkerCached === false)) {
     workerStats.optionalTsWorkerUnavailable = true;
     ts.javascriptDefaults?.setModeConfiguration?.(DISABLED_TS_MODE_CONFIG);
     ts.typescriptDefaults?.setModeConfiguration?.(DISABLED_TS_MODE_CONFIG);
     console.warn(
-      '[Monaco] Optional JS/TS language worker is not cached offline; disabling semantic TS worker providers while keeping basic editing, syntax highlighting, and textual word highlighting active.',
+      '[Monaco] Optional JS/TS language worker unavailable offline; disabling semantic TS worker providers while keeping basic editing, syntax highlighting, and textual word highlighting active.',
     );
-  } else if (!isOffline || optionalTsWorkerCached === true) {
+  } else if (optionalTsWorkerReachable === true || optionalTsWorkerCached === true) {
     workerStats.optionalTsWorkerUnavailable = false;
     ts.javascriptDefaults?.setModeConfiguration?.(ENABLED_TS_MODE_CONFIG);
     ts.typescriptDefaults?.setModeConfiguration?.(ENABLED_TS_MODE_CONFIG);
@@ -231,7 +271,13 @@ export function setupMonacoEnvironment(): void {
 
 // Automatically configure when imported in browser environment
 setupMonacoEnvironment();
-// Kick off optional TS worker cache probe early (only executes inside lazy editor chunk).
-if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+// Kick off optional TS worker cache + reachability probe inside the lazy editor chunk.
+if (typeof window !== 'undefined') {
   void probeOptionalTsWorkerCached();
+  window.addEventListener('online', () => {
+    void probeOptionalTsWorkerCached();
+  });
+  window.addEventListener('offline', () => {
+    void probeOptionalTsWorkerCached();
+  });
 }
