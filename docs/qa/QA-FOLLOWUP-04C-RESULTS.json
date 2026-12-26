@@ -1,0 +1,119 @@
+{
+  "phase": "QA-FOLLOWUP-04C",
+  "date": "2026-12-26",
+  "recommendation": "READY FOR FINAL COMPREHENSIVE QA AUDIT — WITH DOCUMENTED UPSTREAM BLOCKERS",
+  "disclaimer": "Does not constitute security approval, release approval, owner risk acceptance, or authorization to start Phase 11B.",
+  "baseline": {
+    "branch": "main",
+    "startingCommit": "ba95bffe",
+    "previousObservedCommit": "df7fe8ec",
+    "latestObservedCommit": "afc24ab8",
+    "buildCommit": "1f230ef4",
+    "nodeVersion": "v26.4.0",
+    "npmVersion": "11.17.0",
+    "monacoLatest": "0.58.0",
+    "monacoNext": "0.59.0-dev-20261226",
+    "monacoReactLocked": "4.7.0",
+    "vendoredDompurify": "3.4.17",
+    "npmDompurifyLatest": "3.5.2"
+  },
+  "bugCounts": {
+    "originalTotal": 14,
+    "originalFixedAndVerified": 14,
+    "originalOpen": 0,
+    "newBugsFixedAndVerified": ["GB-QA-017", "GB-QA-018", "Task C (e2e-phase04-timeline)", "Task E-04B (build-unified heap)"],
+    "mitigatedInAppUpstreamRemains": ["GB-QA-016"],
+    "blockedByUpstreamConfigNotObserved": ["GB-QA-015"]
+  },
+  "findings": {
+    "GB-QA-015": {
+      "severity": "HIGH",
+      "status": "BLOCKED BY UPSTREAM — CONFIGURATION NOT OBSERVED",
+      "advisories": [
+        { "id": "GHSA-qm7q-q8h9-jg8q", "severity": "moderate", "cvss": 6.1, "range": "<3.4.18" },
+        { "id": "GHSA-hrxw-jjj6-2g2j", "severity": "high", "cvss": null, "range": "<3.5.0" }
+      ],
+      "vendoredFile": "node_modules/monaco-editor/esm/vs/base/browser/dompurify/dompurify.js",
+      "vendoredBytes": 84402,
+      "npmDompurifyEsBytes": 85818,
+      "onlyMonacoImporter": "node_modules/monaco-editor/esm/vs/base/browser/domSanitize.js",
+      "onlyEmittedJsWithSafeForTemplates": "editor.main-BQeq-g5W.js",
+      "safeForTemplatesEnabledAnywhere": false,
+      "formTagInBasicMarkupHtmlTags": false,
+      "hoverXssRegression": { "shown": true, "xss": false, "script": false, "onerror": false, "remoteImg": false },
+      "completionDocXssRegression": { "scriptRan": false, "hasScriptTag": false, "hasOnerror": false }
+    },
+    "GB-QA-016": {
+      "severity": "MEDIUM",
+      "status": "MITIGATED IN APPLICATION — UPSTREAM BUG REMAINS",
+      "mitigation": "HTML-only autoSurround: 'never' in src/components/workbench/WorkbenchEditorArea.tsx and src/components/CodeEditor.tsx",
+      "preserves": ["syntax highlighting", "occurrencesHighlight: 'singleFile'", "suggestOnTriggerCharacters: true", "autoClosingBrackets", "manual Ctrl+Space completion (4 rows)", "undo/redo", "non-HTML autoSurround"],
+      "alsoFixes": "Trailing '>' text corruption during Ctrl+A HTML comment replacement ('<!-- ... -->>' -> '<!-- ... -->')",
+      "phase02FiveRunResult": "5/5 PASS (EXIT=0, 0 LineTokens errors)"
+    },
+    "GB-QA-017": {
+      "severity": "HIGH",
+      "status": "FIXED AND VERIFIED",
+      "immediateCtrlSStress5x": [
+        { "iter": 1, "ok": true, "savedLen": 48, "expectedLen": 48 },
+        { "iter": 2, "ok": true, "savedLen": 48, "expectedLen": 48 },
+        { "iter": 3, "ok": true, "savedLen": 48, "expectedLen": 48 },
+        { "iter": 4, "ok": true, "savedLen": 48, "expectedLen": 48 },
+        { "iter": 5, "ok": true, "savedLen": 48, "expectedLen": 48 }
+      ]
+    },
+    "GB-QA-018": {
+      "severity": "MEDIUM",
+      "status": "FIXED AND VERIFIED",
+      "manifestOptionalCount": 1,
+      "manifestOptionalUrl": "/app/assets/ts.worker-EvVGIxej.js",
+      "optionalMissingReconciliation": "qa-followup-04-verify.mjs logged failed request event count (HEAD ts.worker + GET typescript-compiler across initial load + offline reload = 4 events), NOT 4 distinct optional manifest assets."
+    }
+  },
+  "offlineJsTsCapabilityMatrix": [
+    { "state": "1_fresh_online", "syntaxTokens": 45, "wordHlCount": 0, "hlKinds": [], "diagnosticsCount": 0, "workerResponded": true, "modeCfgDiagnostics": true, "suggestItems": 12, "pageErrors": [] },
+    { "state": "2_cold_offline_no_ts_worker", "syntaxTokens": 45, "wordHlCount": 6, "hlKinds": ["wordHighlightText"], "diagnosticsCount": 0, "workerResponded": false, "modeCfgDiagnostics": false, "suggestItems": 9, "note": "Synthetic probe called getTypeScriptWorker() directly, producing 1 Event error; real UI cold offline produces 0 pageerrors." },
+    { "state": "3_prepared_offline_with_ts_worker", "syntaxTokens": 45, "wordHlCount": 6, "hlKinds": ["wordHighlightStrong", "wordHighlightText"], "diagnosticsCount": 1, "diagnosticSample": "Type 'string' is not assignable to type 'number'.", "workerResponded": true, "modeCfgDiagnostics": true, "suggestItems": 12, "pageErrors": [] },
+    { "state": "4_reconnected_no_reload", "syntaxTokens": 45, "wordHlCount": 6, "hlKinds": ["wordHighlightText"], "diagnosticsCount": 0, "workerResponded": true, "modeCfgDiagnostics": true, "suggestItems": 9, "pageErrors": [] },
+    { "state": "5_reloaded_after_reconnect", "syntaxTokens": 45, "wordHlCount": 0, "hlKinds": [], "diagnosticsCount": 0, "workerResponded": true, "modeCfgDiagnostics": true, "suggestItems": 12, "pageErrors": [], "failedCount": 0 }
+  ],
+  "repeatedStressTests": {
+    "e2ePhase02Offline": { "passed": 5, "total": 5, "runsMs": [31584, 19638, 34226, 22266, 19821], "exitCodes": [0, 0, 0, 0, 0] },
+    "e2ePhase03Checkpoints": { "passed": 5, "total": 5, "runsMs": [26670, 26398, 26043, 33052, 27836], "exitCodes": [0, 0, 0, 0, 0] },
+    "qaFix05Verify": { "passed": 3, "total": 3, "runsMs": [18671, 17599, 18520], "exitCodes": [0, 0, 0] },
+    "qaFollowup04Verify": { "lifecyclePassed": 5, "lifecycleTotal": 5, "offlineScenario": "PASS (pageErrors=0)", "exitCode": 0, "durationMs": 74972 },
+    "immediateCtrlSStress": { "passed": 5, "total": 5, "pageErrors": 0 }
+  },
+  "targetedRegressions": [
+    { "script": "scripts/editor-persistence-tests.mjs", "exitCode": 0, "durationMs": 13457, "pass": 40, "fail": 0 },
+    { "script": "scripts/workspace-reliability-tests.mjs", "exitCode": 0, "durationMs": 6115, "pass": 25, "fail": 0 },
+    { "script": "scripts/workspace-coordination-tests.mjs", "exitCode": 0, "durationMs": 1055, "pass": 13, "fail": 0 },
+    { "script": "scripts/qa-followup-04-verify.mjs", "exitCode": 0, "durationMs": 74972, "notes": "5/5 lifecycle + Scenario E offline pageErrors=0" },
+    { "script": "scripts/qa-followup-04b-verify.mjs", "exitCode": 0, "durationMs": 8088, "notes": "4/4 passed" },
+    { "script": "scripts/monaco-worker-tests.mjs", "exitCode": 0, "durationMs": 33251, "pass": 15, "fail": 0 },
+    { "script": "scripts/e2e-phase04-timeline.mjs", "exitCode": 0, "durationMs": 53036, "notes": "8+4B passed" },
+    { "script": "scripts/e2e-phase07c-advanced.mjs", "exitCode": 0, "durationMs": 6686, "notes": "5/5 passed" },
+    { "script": "scripts/e2e-phase11a-storage-offline.mjs", "exitCode": 0, "durationMs": 47867, "notes": "9/9 passed" },
+    { "script": "scripts/qa-followup-01-verify.mjs", "exitCode": 0, "durationMs": 11555, "notes": "Unit 7/7 + Scenarios A-G passed" },
+    { "script": "scripts/qa-followup-03a-verify.mjs", "exitCode": 0, "durationMs": 16375, "notes": "Unit 4/4 + Scenarios A-E passed" }
+  ],
+  "securityAudit": {
+    "prodAudit": { "exitCode": 1, "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "fullAudit": { "exitCode": 1, "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "marketingAudit": { "exitCode": 0, "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0 }
+  },
+  "buildAndStaticGates": {
+    "typecheck": { "exitCode": 0, "durationMs": 19437 },
+    "tscNode": { "exitCode": 0, "durationMs": 3020 },
+    "lint": { "exitCode": 0, "durationMs": 15348, "errors": 0, "warnings": 0 },
+    "verifyDeploy": { "exitCode": 0, "durationMs": 527 },
+    "build": { "exitCode": 0, "durationMs": 199105, "manualNodeOptions": false },
+    "verifyBundle": { "exitCode": 0, "durationMs": 561, "initialJsKB": 571.0, "initialJsGzipKB": 172.7, "initialCssKB": 187.3, "initialCssGzipKB": 35.9 },
+    "auditBuildOutput": { "exitCode": 0, "durationMs": 551, "pass": 15, "fail": 0 },
+    "gitDiffCheck": { "exitCode": 0, "durationMs": 131 },
+    "manifest": { "buildId": "ed-ef573ad9", "required": 74, "optional": 1, "missing": [] },
+    "editorMain": { "file": "editor.main-BQeq-g5W.js", "bytes": 4181293, "gzipBytes": 1075603 },
+    "sw": { "hasEditorMain": false, "hasMonacoCss": false, "precacheEntries": 16, "precacheKiB": 779.91 },
+    "ffClosure": { "count": 37, "hasSnapshot": false, "hasTimeline": false, "hasSnippet": false, "hasEditorMain": false }
+  }
+}
