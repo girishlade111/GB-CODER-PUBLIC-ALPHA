@@ -386,4 +386,22 @@ Historical audit and QA-FIX-01 through QA-FOLLOWUP-04B entries above are preserv
 - Security audit: `npm audit --omit=dev` & `npm audit`: `2 vulnerabilities (1 moderate, 1 high)`; `apps/marketing`: `0`.
 - Recommendation: **`READY FOR FINAL COMPREHENSIVE QA AUDIT — WITH DOCUMENTED UPSTREAM BLOCKERS`** (not security approval, release approval, owner risk acceptance, or Phase 11B authorization).
 
+---
+
+## FINAL-QA-FIX-01 Remediation Update (2026-12-26)
+
+Historical entries above are preserved verbatim. See [FINAL-QA-FIX-01-REPORT.md](FINAL-QA-FIX-01-REPORT.md), [FINAL-QA-FIX-01-RESULTS.json](FINAL-QA-FIX-01-RESULTS.json), and [FINAL-FEATURE-TEST-MATRIX-REVISED.md](FINAL-FEATURE-TEST-MATRIX-REVISED.md) for full evidence against build `ed-a721aab9` (starting commit `247d928c`, HEAD `1ef3d076`).
+
+| ID | Severity | Previous Status | FINAL-QA-FIX-01 Status | Summary & Verification Evidence |
+| --- | :---: | --- | --- | --- |
+| `GB-QA-020` | P2 | OPEN (NEW) | **FIXED AND VERIFIED** | Portaled `ProjectCardItem.tsx` dropdown menu to `document.body` (`zIndex: 100010`, collision-aware `useLayoutEffect` placement, `menuPopupRef` outside-click check, Arrow/Home/End keys, `Escape` focus restore). Verified `10/10` viewport×theme matrix (`0` interception, `0` overflow, `0` pageerrors) and **`5/5` `scripts/e2e-phase06-dashboard.mjs` runs PASS** (`EXIT=0`). |
+| `GB-QA-019` | P3 | OPEN (NEW, TEST) | **FIXED AND VERIFIED (TEST)** | Moved `localStorage.setItem('gb-coder-autosave-enabled', 'false')` before `page.reload()` in `scripts/e2e-phase04-timeline.mjs:220-226`. Verified **`5/5` `scripts/e2e-phase04-timeline.mjs` runs PASS** (`EXIT=0`, incl. `E2E 4B`). |
+| `GB-QA-021` | P3 | NOT RUN (`F-CORE-21c`) | **OPEN (NEW)** | `ExternalLibraryManager`: dark-theme unreadable contrast (`bg-bright-white dark:bg-dark-gray`), squeezed right-panel URL wrapping 1 char/line (missing `min-w-0`), missing `localStorage` persistence (`App.tsx:891-894`), allows duplicate custom URLs without scheme check (`ExternalLibraryManager.tsx:68-78`), missing `Escape` close & dialog ARIA, mounted only in legacy `about`/`history`/`contact` views (`App.tsx:3769,3826,3887`), literal `\\n` in `externalLibraryService.ts:117,124`. Screenshot: `docs/qa/evidence/final-qa-fix-01/external-library-manager.png`. |
+| `GB-QA-022` | P3 | NOT RUN (`F-CORE-21d`) | **OPEN (NEW)** | `KeyboardShortcutsHelp`: missing `role="dialog"` / `aria-modal="true"` / close `aria-label` (`KeyboardShortcutsHelp.tsx:110-127`) and displays stale Standard-Editor labels (`Ctrl+K`, `Ctrl+Shift+E` Export, `Ctrl+Shift+X`, `Ctrl+Shift+F` at lines `55,57,78,79`) instead of active VS Code IDE bindings. Screenshot: `docs/qa/evidence/final-qa-fix-01/keyboard-shortcuts-help.png`. |
+
+- Original reported QA bug count: **`14/14`** (`GB-QA-001`..`GB-QA-014`) — unchanged (`0` reopened).
+- Reconciled original 48-feature verification rate: **`41/46 = 89.1%`** (`F-CORE-01` and `F-P04-01` promoted to `VERIFIED WORKING`; `F-CORE-21` reconciled to `PARTIALLY WORKING`).
+- Active upstream/mitigated findings unchanged: `GB-QA-015` (P1, upstream blocked, owner review required), `GB-QA-016` (P2, mitigated).
+- Recommendation: **`A. LOCAL REMEDIATION COMPLETE — OWNER REVIEW REQUIRED BEFORE PHASE 11B`**.
+
 

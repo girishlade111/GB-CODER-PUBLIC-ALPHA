@@ -1,0 +1,158 @@
+{
+  "phase": "FINAL-QA-FIX-01",
+  "auditDate": "2026-12-26",
+  "branch": "main",
+  "startingCommit": "247d928c",
+  "headCommit": "1ef3d076",
+  "intermediateCommits": ["c16f2826", "1ef3d076"],
+  "uncommittedEdits": ["scripts/e2e-project-flow.mjs"],
+  "buildId": "ed-a721aab9",
+  "dependenciesUnchanged": {
+    "monaco-editor": "0.58.0",
+    "@monaco-editor/react": "4.7.0",
+    "vendoredDompurify": "3.4.17"
+  },
+  "taskResults": {
+    "taskA_GB_QA_020": {
+      "status": "FIXED AND VERIFIED",
+      "file": "src/components/projects/ProjectCardItem.tsx",
+      "fix": "Portaled project card dropdown menu to document.body (zIndex 100010, collision-aware useLayoutEffect placement, menuPopupRef outside-click guard, Arrow/Home/End keyboard navigation, Escape focus restore).",
+      "viewportThemeMatrix": { "rows": 10, "passed": 10, "failed": 0, "interceptions": 0, "overflows": 0, "pageErrors": 0, "source": "scripts/final-qa-fix-01-verify.mjs Run 1" },
+      "dashboard5x": { "runs": 5, "passed": 5, "failed": 0, "durationsMs": [79267, 55895, 56531, 47340, 41140] },
+      "screenshots": [
+        "docs/qa/evidence/final-qa-fix-01/gb-qa-020-menu-1366x768-dark.png",
+        "docs/qa/evidence/final-qa-fix-01/gb-qa-020-menu-390x844-light.png"
+      ]
+    },
+    "taskB_GB_QA_019": {
+      "status": "FIXED AND VERIFIED (TEST SCRIPT)",
+      "file": "scripts/e2e-phase04-timeline.mjs",
+      "fix": "Moved localStorage.setItem('gb-coder-autosave-enabled', 'false') before page.reload() and asserted stored value before opening Project A.",
+      "timeline5x": { "runs": 5, "passed": 5, "failed": 0, "durationsMs": [59362, 56815, 59968, 60204, 59480] }
+    },
+    "taskC_projectFlowModernization": {
+      "status": "FIXED AND VERIFIED (LOCAL WORKFLOW)",
+      "file": "scripts/e2e-project-flow.mjs",
+      "initialAttempt": { "runs": 3, "passed": 0, "failed": 3, "notes": "Runs 1-2 failed FLOW-04 inspecting sandboxed iframe.contentDocument directly; Run 3 timed out on waitForURL default waitUntil=load." },
+      "fix": "Inspected live preview via Playwright page.frames() and set waitUntil: 'domcontentloaded' on landing->dashboard navigation; kept live WebContainer opt-in (--include-live-webcontainer) reporting [BLOCKED / SKIPPED].",
+      "rerun3x": { "runs": 3, "passed": 3, "failed": 0, "checksPerRun": 7, "pageErrors": 0, "durationsMs": [16874, 28729, 14418], "liveWebContainer": "BLOCKED / SKIPPED" }
+    },
+    "taskD_externalLibraryManager": {
+      "subfeatureId": "F-CORE-21c",
+      "status": "PARTIALLY WORKING",
+      "initialScriptAttempt": { "exitCode": 1, "durationMs": 133874, "reason": "Selector .first() targeted disabled custom URL Add button instead of Bootstrap Add button." },
+      "rerun3x": {
+        "exitCode": 0,
+        "durationMs": 30000,
+        "runs": 3,
+        "passedWorkflowRuns": 3,
+        "pageErrors": 0,
+        "observations": {
+          "popularAddedDisabled": true,
+          "allowsDuplicateCustomUrl": true,
+          "persistedToLocalStorage": false,
+          "afterDupCount": 3,
+          "afterRemoveCount": 2,
+          "closedByEscape": false
+        }
+      },
+      "defectsFound": [
+        "GB-QA-021: Dark-theme unreadable text contrast (bg-bright-white dark:bg-dark-gray falls back light with white text) and squeezed right-panel URL column wrapping 1 char/line (ExternalLibraryManager.tsx:102,118,230).",
+        "GB-QA-021: handleExternalLibrariesChange (App.tsx:891-894) does not persist changes to localStorage.",
+        "GB-QA-021: addCustomLibrary (ExternalLibraryManager.tsx:68-78) permits duplicate URLs and omits URL scheme validation.",
+        "GB-QA-021: Missing Escape close handler, role='dialog', and aria-modal='true'.",
+        "GB-QA-021: Only mounted on legacy about/history/contact views (App.tsx:3769,3826,3887), unreachable from dashboard or IDE.",
+        "GB-QA-021: generateInjectionHTML (externalLibraryService.ts:117,124) emits literal \\\\n instead of newline."
+      ],
+      "screenshot": "docs/qa/evidence/final-qa-fix-01/external-library-manager.png"
+    },
+    "taskE_keyboardShortcutsHelp": {
+      "subfeatureId": "F-CORE-21d",
+      "status": "PARTIALLY WORKING",
+      "rerun3x": {
+        "exitCode": 0,
+        "runs": 3,
+        "passedWorkflowRuns": 3,
+        "pageErrors": 0,
+        "observations": {
+          "dialogRole": false,
+          "sourceCategories": 5,
+          "domMatchedCategoryCount": 6,
+          "formatHit": true,
+          "emptyVisible": true,
+          "closedByEscape": true,
+          "realExplorerShortcutWorks": true,
+          "realPaletteShortcutWorks": true,
+          "staleLabels": {
+            "listsCtrlKForPalette": true,
+            "listsCtrlShiftEForExport": true,
+            "listsCtrlShiftXForExplain": true,
+            "listsCtrlShiftFForFindAndFix": true
+          }
+        }
+      },
+      "defectsFound": [
+        "GB-QA-022: Missing role='dialog', aria-modal='true', aria-labelledby, and close button aria-label (KeyboardShortcutsHelp.tsx:110-127).",
+        "GB-QA-022: Displays stale Standard-Editor bindings (Ctrl+K Command Palette, Ctrl+Shift+E Export & Share, Ctrl+Shift+X Explain, Ctrl+Shift+F Find & Fix) instead of active VS Code IDE bindings (KeyboardShortcutsHelp.tsx:55,57,78,79)."
+      ],
+      "screenshot": "docs/qa/evidence/final-qa-fix-01/keyboard-shortcuts-help.png"
+    }
+  },
+  "repeatedTestMatrix": [
+    { "suite": "scripts/e2e-phase06-dashboard.mjs", "requiredRuns": 5, "passed": 5, "failed": 0, "durationsMs": [79267, 55895, 56531, 47340, 41140] },
+    { "suite": "scripts/e2e-phase04-timeline.mjs", "requiredRuns": 5, "passed": 5, "failed": 0, "durationsMs": [59362, 56815, 59968, 60204, 59480] },
+    { "suite": "scripts/e2e-project-flow.mjs", "requiredRuns": 3, "passed": 3, "failed": 0, "durationsMs": [16874, 28729, 14418], "note": "After page.frames() + domcontentloaded fix (initial 0/3 recorded separately)." },
+    { "suite": "scripts/qa-fix-05-verify.mjs", "requiredRuns": 3, "passed": 3, "failed": 0, "durationsMs": [55229, 18473, 20330] },
+    { "suite": "ExternalLibraryManager workflow (--only-de)", "requiredRuns": 3, "passed": 3, "failed": 0, "note": "Workflow completes cleanly; feature defects classified PARTIALLY WORKING." },
+    { "suite": "KeyboardShortcutsHelp workflow (--only-de)", "requiredRuns": 3, "passed": 3, "failed": 0, "note": "Workflow completes cleanly; feature defects classified PARTIALLY WORKING." }
+  ],
+  "unitRegressionSuites": [
+    { "script": "scripts/project-flow-regression-tests.mjs", "exitCode": 0, "passed": 18, "failed": 0, "durationMs": 278 },
+    { "script": "scripts/editor-persistence-tests.mjs", "exitCode": 0, "passed": 40, "failed": 0, "durationMs": 13796 },
+    { "script": "scripts/workspace-reliability-tests.mjs", "exitCode": 0, "passed": 25, "failed": 0, "durationMs": 6796 },
+    { "script": "scripts/workspace-coordination-tests.mjs", "exitCode": 0, "passed": 13, "failed": 0, "durationMs": 1335 },
+    { "script": "scripts/phase04-timeline-tests.mjs", "exitCode": 0, "passed": 5, "failed": 0, "durationMs": 574 }
+  ],
+  "browserRegressionSuites": [
+    { "script": "scripts/e2e-phase03-checkpoints.mjs", "exitCode": 0, "summary": "5/5 PASS", "durationMs": 32613 },
+    { "script": "scripts/e2e-phase07-multi-project.mjs", "exitCode": 0, "summary": "PASS (0 pageerrors)", "durationMs": 8879 },
+    { "script": "scripts/e2e-phase07b-stabilization.mjs", "exitCode": 0, "summary": "4/4 PASS", "durationMs": 9670 },
+    { "script": "scripts/e2e-phase07c-advanced.mjs", "exitCode": 0, "summary": "5/5 PASS", "durationMs": 9352 },
+    { "script": "scripts/e2e-phase11a-storage-offline.mjs", "exitCode": 0, "summary": "9/9 PASS", "durationMs": 54125 },
+    { "script": "scripts/qa-followup-03a-verify.mjs", "exitCode": 0, "summary": "Unit 1-4 + Scenarios A-E PASS", "durationMs": 23637 },
+    { "script": "scripts/qa-followup-04-verify.mjs", "exitCode": 0, "summary": "5/5 lifecycle + Scenario E offline PASS (pageErrors=0)", "durationMs": 117090 }
+  ],
+  "qualityGates": {
+    "typecheck": { "exitCode": 0, "errors": 0 },
+    "tscNode": { "exitCode": 0, "errors": 0 },
+    "lint": { "exitCode": 0, "errors": 0, "warnings": 0 },
+    "eslintJson": { "files": 842, "errors": 0, "warnings": 0 },
+    "verifyDeploy": { "exitCode": 0, "functions": "7/12", "rewrites": 11, "coopCoepRules": 7 },
+    "productionBuild": { "exitCode": 0, "durationMs": 161862, "manualNodeOptions": false },
+    "verifyBundle": { "exitCode": 0, "totalJsKiB": 572.3, "totalJsGzipKiB": 173.1, "totalJsBytes": 586019, "totalJsGzipBytes": 177264, "totalCssKiB": 187.3, "totalCssGzipKiB": 35.9, "totalCssBytes": 191776, "totalCssGzipBytes": 36715 },
+    "auditBuildOutput": { "exitCode": 0, "passed": 15, "failed": 0 },
+    "npmAuditProd": { "exitCode": 1, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "npmAuditFull": { "exitCode": 1, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "marketingAudit": { "exitCode": 0, "total": 0 },
+    "gitDiffCheck": { "exitCode": 0 },
+    "offlineManifest": { "buildId": "ed-a721aab9", "required": 74, "optional": 1, "missingRequired": 0 },
+    "serviceWorker": { "precacheEntries": 16, "precacheKiB": 781.24, "monacoInPrecache": false },
+    "editorMain": { "file": "editor.main-BwQFSt9f.js", "bytes": 4181293, "gzipBytes": 1075602 },
+    "totalEmittedJsFiles": 281,
+    "totalEmittedJsBytes": 25955799,
+    "totalEmittedCssFiles": 3,
+    "totalEmittedCssBytes": 375375,
+    "lazyChunks": ["SnapshotManagerModal", "FileTimelinePanel", "SnippetManagerModal", "ExternalLibraryManager", "KeyboardShortcutsHelp"]
+  },
+  "reconciledTotals": {
+    "originalTracked": 48,
+    "implemented": 46,
+    "verifiedWorking": 41,
+    "partiallyWorking": 2,
+    "broken": 0,
+    "blockedFromVerification": 3,
+    "notImplemented": 2,
+    "verificationRatePercent": 89.1
+  },
+  "recommendation": "A. LOCAL REMEDIATION COMPLETE — OWNER REVIEW REQUIRED BEFORE PHASE 11B"
+}

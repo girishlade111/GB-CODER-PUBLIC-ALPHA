@@ -115,7 +115,7 @@ try {
     );
   }
   await Promise.all([
-    page.waitForURL(/\/app\/projects/, { timeout: 15000 }),
+    page.waitForURL(/\/app\/projects/, { timeout: 25000, waitUntil: 'domcontentloaded' }),
     page.locator('#heroStartBtn').click(),
   ]);
   await page.getByTestId('project-dashboard').waitFor({ timeout: 20000 });
@@ -159,22 +159,45 @@ try {
     marker,
     { timeout: 8000 },
   );
-  // Check preview iframe renders edited marker
-  const previewOk = await page.waitForFunction(
-    (m) => {
-      for (const fr of document.querySelectorAll('iframe')) {
-        try {
-          if (fr.contentDocument?.body?.innerText?.includes(m)) return true;
-        } catch {
-          // ignore sandboxed cross-origin iframe
+  // Ensure preview pane is open if collapsed, then check sandboxed/non-sandboxed frames via Playwright API
+  const deadline = Date.now() + 20000;
+  let previewOk = false;
+  let lastFrameCount = 0;
+  while (Date.now() < deadline && !previewOk) {
+    const frames = page.frames();
+    lastFrameCount = frames.length;
+    for (const fr of frames) {
+      if (fr === page.mainFrame()) continue;
+      try {
+        const bodyText = await fr.locator('body').innerText({ timeout: 500 });
+        if (bodyText && bodyText.includes(marker)) {
+          previewOk = true;
+          break;
+        }
+      } catch {
+        // frame navigating or detached
+      }
+      try {
+        const html = await fr.content();
+        if (html && html.includes(marker)) {
+          previewOk = true;
+          break;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (!previewOk) {
+      if (frames.length <= 1) {
+        const previewBtn = page.locator('[data-testid*="preview" i], button[aria-label*="Preview" i], button[title*="Preview" i]').first();
+        if (await previewBtn.isVisible().catch(() => false)) {
+          await previewBtn.click().catch(() => {});
         }
       }
-      return false;
-    },
-    marker,
-    { timeout: 15000 },
-  ).then(() => true).catch(() => false);
-  assert.ok(previewOk, `Expected live preview iframe to render ${marker}`);
+      await page.waitForTimeout(300);
+    }
+  }
+  assert.ok(previewOk, `Expected live preview iframe to render ${marker} (frames=${lastFrameCount})`);
   passed += 1;
   console.log('[PASS] FLOW-04 — Real Monaco HTML edit updated live preview iframe');
 
