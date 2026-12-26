@@ -41,9 +41,12 @@ export const useAppShortcuts = ({
         document.activeElement instanceof HTMLTextAreaElement ||
         (document.activeElement as HTMLElement)?.isContentEditable;
 
-      // Question mark without modifiers (Shift+/) - only if not typing
+      // Question mark without modifiers (Shift+/) - only if not typing and no dialog open
       if (event.key === '?' && !isInputFocused) {
-        if (onOpenShortcutsHelp) {
+        const dialogOpen =
+          typeof document !== 'undefined' &&
+          Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
+        if (onOpenShortcutsHelp && !dialogOpen) {
           event.preventDefault();
           event.stopPropagation();
           onOpenShortcutsHelp();
@@ -90,10 +93,10 @@ export const useAppShortcuts = ({
 
 /** Rendered in the shortcuts help dialog. */
 export const APP_SHORTCUTS: { keys: string; description: string }[] = [
-  { keys: 'Ctrl/Cmd+K', description: 'Open Command Palette' },
+  { keys: 'Ctrl/Cmd+Shift+P', description: 'Open Command Palette (VS Code IDE)' },
+  { keys: 'Ctrl/Cmd+K', description: 'Open App Command Palette' },
   { keys: '?', description: 'Show Keyboard Shortcuts' },
-  { keys: 'Ctrl/Cmd+S', description: 'Format and Save code' },
-  { keys: 'Ctrl/Cmd+Shift+E', description: 'Open Export & Share (Standard Editor); Focus Explorer (VS Code IDE)' },
-  { keys: 'Ctrl/Cmd+Shift+I', description: 'Open Import dialog' },
-  { keys: 'Ctrl/Cmd+Shift+S', description: 'Save screenshot as PNG' },
+  { keys: 'Ctrl/Cmd+S', description: 'Save Workspace' },
+  { keys: 'Ctrl/Cmd+Shift+E', description: 'Focus Explorer (VS Code IDE); Export Project ZIP (Non-IDE views)' },
+  { keys: 'Ctrl/Cmd+Shift+I', description: 'Open Import Dialog' },
 ];

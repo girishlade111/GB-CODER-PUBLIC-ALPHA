@@ -12,6 +12,7 @@ import { loadJSZip } from '../../utils/chunkRecovery';
 import { listProjects, readProjectFiles } from '../projects/projectDatabase';
 import { listCollectionItems, listCollections } from '../collections/collectionDatabase';
 import { loadWorkspace } from '../vscodeWorkspaceStore';
+import { sanitizeExternalLibraries } from '../externalLibraryValidation';
 import {
   ALLOWLISTED_PREFERENCE_KEYS,
   BACKUP_FORMAT_NAME,
@@ -135,6 +136,9 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
         projectType: p.projectType,
         entry: p.entry,
         fileCount: files.length,
+        ...(p.externalLibraries && p.externalLibraries.length > 0
+          ? { externalLibraries: sanitizeExternalLibraries(p.externalLibraries) }
+          : {}),
       },
       files,
     });

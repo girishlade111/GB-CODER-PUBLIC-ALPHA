@@ -1,191 +1,261 @@
-import React, { useEffect, useState } from 'react';
-import { X, Keyboard, Search, Settings } from 'lucide-react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Keyboard, Search, X } from 'lucide-react';
+import {
+  ACTIVE_KEYBOARD_SHORTCUTS,
+  SHORTCUT_CATEGORIES,
+  detectIsMac,
+  formatShortcutKeys,
+} from '../constants/keyboardShortcuts';
 
-interface KeyboardShortcutsHelpProps {
-    isOpen: boolean;
-    onClose: () => void;
+export interface KeyboardShortcutsHelpProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onRestoreFocus?: () => void;
 }
 
-interface Shortcut {
-    category: string;
-    shortcuts: {
-        keys: string;
-        description: string;
-        customizable?: boolean;
-    }[];
-}
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-const isMac = typeof navigator !== 'undefined' && navigator.userAgent.toLowerCase().includes('mac');
+const KeyboardShortcutsHelp: React.FC<KeyboardShortcutsHelpProps> = ({
+  isOpen,
+  onClose,
+  onRestoreFocus,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const titleId = useId();
+  const descriptionId = useId();
+  const searchInputId = useId();
 
-const formatKeys = (keys: string) => {
-    if (!isMac) return keys.replace(/Cmd\//g, '').replace(/\/Cmd/g, '');
-    return keys
-        .replace(/Ctrl\/Cmd\+/g, '⌘')
-        .replace(/Cmd\/Ctrl\+/g, '⌘')
-        .replace(/Ctrl\+/g, '⌃')
-        .replace(/Alt\+/g, '⌥')
-        .replace(/Shift\+/g, '⇧');
-};
+  const modalRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
 
-const KeyboardShortcutsHelp: React.FC<KeyboardShortcutsHelpProps> = ({ isOpen, onClose }) => {
-    const [searchQuery, setSearchQuery] = useState('');
+  const isMac = useMemo(() => detectIsMac(), []);
 
-    useEffect(() => {
-        const handleEscape = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && isOpen) {
-                onClose();
-            }
-        };
+  const restoreFocus = useCallback(() => {
+    const previous = lastFocusedRef.current;
+    lastFocusedRef.current = null;
+    if (
+      previous &&
+      previous.isConnected &&
+      !previous.closest('[data-testid="command-palette-modal"]')
+    ) {
+      previous.focus();
+      return;
+    }
+    onRestoreFocus?.();
+  }, [onRestoreFocus]);
 
-        document.addEventListener('keydown', handleEscape);
-        return () => document.removeEventListener('keydown', handleEscape);
-    }, [isOpen, onClose]);
+  const handleDismiss = useCallback(() => {
+    onClose();
+    requestAnimationFrame(() => restoreFocus());
+  }, [onClose, restoreFocus]);
 
-    // Reset search when opened
-    useEffect(() => {
-        if (isOpen) setSearchQuery('');
-    }, [isOpen]);
+  useEffect(() => {
+    if (!isOpen) return;
+    setSearchQuery('');
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      !active.closest('[data-testid="command-palette-modal"]') &&
+      !active.closest('[data-testid="keyboard-shortcuts-modal"]')
+    ) {
+      lastFocusedRef.current = active;
+    } else {
+      lastFocusedRef.current = null;
+    }
+    searchInputRef.current?.focus();
+    const rafId = requestAnimationFrame(() => {
+      if (modalRef.current && !modalRef.current.contains(document.activeElement)) {
+        searchInputRef.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [isOpen]);
 
-    if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        handleDismiss();
+        return;
+      }
+      if (event.key === 'Tab' && modalRef.current) {
+        const focusables = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        ).filter((el) => {
+          const rect = el.getBoundingClientRect();
+          return rect.width > 0 || rect.height > 0;
+        });
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const current = document.activeElement as HTMLElement | null;
+        if (!current || !modalRef.current.contains(current)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && current === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && current === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
 
-    const allShortcuts: Shortcut[] = [
-        {
-            category: 'General',
-            shortcuts: [
-                { keys: 'Ctrl/Cmd+K', description: 'Command Palette', customizable: true },
-                { keys: 'Ctrl/Cmd+S', description: 'Format & Save', customizable: true },
-                { keys: 'Ctrl/Cmd+Shift+E', description: 'Open Export & Share' },
-                { keys: 'Ctrl/Cmd+Shift+I', description: 'Open Import dialog' },
-                { keys: '?', description: 'Show Keyboard Shortcuts' },
-            ],
-        },
-        {
-            category: 'Editor',
-            shortcuts: [
-                { keys: 'Ctrl/Cmd+/', description: 'Toggle line comment' },
-                { keys: 'Shift+Alt+F', description: 'Format Document' },
-                { keys: 'Ctrl/Cmd+D', description: 'Select next occurrence' },
-                { keys: 'Alt+Click', description: 'Add cursor at position' },
-                { keys: 'Ctrl/Cmd+Alt+Down', description: 'Add cursor below' },
-                { keys: 'Ctrl/Cmd+Alt+Up', description: 'Add cursor above' },
-                { keys: 'Ctrl/Cmd+Z', description: 'Undo' },
-                { keys: 'Ctrl/Cmd+Y', description: 'Redo' },
-            ],
-        },
-        {
-            category: 'AI Tools',
-            shortcuts: [
-                { keys: 'Ctrl/Cmd+Shift+X', description: 'Explain selected code', customizable: true },
-                { keys: 'Ctrl/Cmd+Shift+F', description: 'Find and Fix', customizable: true },
-            ],
-        },
-        {
-            category: 'Preview & Run',
-            shortcuts: [
-                { keys: 'Ctrl/Cmd+Enter', description: 'Run preview' },
-                { keys: 'Ctrl/Cmd+Shift+R', description: 'Run in Sandbox' },
-                { keys: 'Ctrl/Cmd+Shift+S', description: 'Save screenshot' },
-            ],
-        },
-        {
-            category: 'Navigation',
-            shortcuts: [
-                { keys: 'Ctrl/Cmd+B', description: 'Toggle Sidebar', customizable: true },
-                { keys: 'Ctrl/Cmd+J', description: 'Toggle Console/Panel', customizable: true },
-                { keys: 'Ctrl/Cmd+Shift+M', description: 'Toggle Validator', customizable: true },
-            ],
-        },
-    ];
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isOpen, handleDismiss]);
 
-    const filteredShortcuts = allShortcuts.map(section => ({
-        ...section,
-        shortcuts: section.shortcuts.filter(s => 
-            s.description.toLowerCase().includes(searchQuery.toLowerCase()) || 
-            s.keys.toLowerCase().includes(searchQuery.toLowerCase())
-        )
-    })).filter(section => section.shortcuts.length > 0);
+  const filteredSections = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return SHORTCUT_CATEGORIES.map((category) => {
+      const shortcuts = ACTIVE_KEYBOARD_SHORTCUTS.filter((item) => {
+        if (item.category !== category) return false;
+        if (!query) return true;
+        const displayKeys = formatShortcutKeys(item.keys, isMac).toLowerCase();
+        return (
+          item.description.toLowerCase().includes(query) ||
+          item.keys.toLowerCase().includes(query) ||
+          displayKeys.includes(query) ||
+          item.context.toLowerCase().includes(query) ||
+          item.id.toLowerCase().includes(query) ||
+          (item.availability?.toLowerCase().includes(query) ?? false)
+        );
+      });
+      return { category, shortcuts };
+    }).filter((section) => section.shortcuts.length > 0);
+  }, [searchQuery, isMac]);
 
-    return (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={onClose}>
-            <div
-                className="w-full max-w-2xl rounded-[6px] shadow-[var(--vscode-shadow-dialog)] flex flex-col max-h-[85vh] border bg-surface-raised border-stroke-subtle"
-                onClick={(e) => e.stopPropagation()}
-            >
-                {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-stroke-subtle bg-surface-base">
-                    <div className="flex items-center gap-3">
-                        <Keyboard className="w-5 h-5 text-accent" />
-                        <h2 className="font-sans text-lg font-medium text-content-primary">
-                            Keyboard Shortcuts
-                        </h2>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        className="p-2 rounded-[4px] transition-colors hover:bg-surface-hover text-content-muted hover:text-content-primary"
-                    >
-                        <X className="w-5 h-5" />
-                    </button>
-                </div>
+  if (!isOpen || typeof document === 'undefined') return null;
 
-                {/* Search */}
-                <div className="px-6 py-3 border-b border-stroke-subtle">
-                    <div className="flex items-center px-3 py-2 rounded-[2px] border bg-[var(--vscode-input-background)] border-stroke-subtle focus-within:border-accent">
-                        <Search className="w-4 h-4 mr-2 text-content-muted" />
-                        <input
-                            type="text"
-                            placeholder="Search shortcuts..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full bg-transparent border-none outline-none text-sm text-content-primary placeholder:text-content-muted"
-                            autoFocus
-                        />
-                    </div>
-                </div>
-
-                {/* Content */}
-                <div className="p-6 overflow-y-auto flex-1">
-                    <div className="space-y-8">
-                        {filteredShortcuts.map((section, index) => (
-                            <div key={index}>
-                                <h3 className="text-xs font-semibold uppercase tracking-wider mb-3 text-content-muted">
-                                    {section.category}
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
-                                    {section.shortcuts.map((shortcut, idx) => (
-                                        <div
-                                            key={idx}
-                                            className="flex items-center justify-between py-2 px-3 rounded-[4px] border border-transparent hover:border-stroke-subtle hover:bg-surface-hover"
-                                        >
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-sm text-content-secondary">
-                                                    {shortcut.description}
-                                                </span>
-                                                {shortcut.customizable && (
-                                                    <span className="text-[10px] px-1.5 py-0.5 rounded-[2px] bg-surface-base text-content-muted border border-stroke-subtle" title="Customizable (Coming Soon)">
-                                                        <Settings className="w-3 h-3" />
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <kbd
-                                                className="px-2 py-1 rounded-[2px] font-mono text-xs border bg-surface-base border-stroke-subtle text-content-primary"
-                                            >
-                                                {formatKeys(shortcut.keys)}
-                                            </kbd>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
-                        {filteredShortcuts.length === 0 && (
-                            <div className="text-center py-8 text-sm text-content-muted">
-                                No shortcuts found for &quot;{searchQuery}&quot;
-                            </div>
-                        )}
-                    </div>
-                </div>
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[99990] flex items-center justify-center bg-black/60 p-3 sm:p-6"
+      onClick={handleDismiss}
+    >
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        data-testid="keyboard-shortcuts-modal"
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-[6px] border border-stroke-strong bg-surface-raised text-content-primary shadow-[var(--vscode-shadow-dialog)]"
+      >
+        {/* Header */}
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-stroke-subtle bg-surface-base px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <Keyboard className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 id={titleId} className="font-sans text-base font-semibold text-content-primary sm:text-lg">
+                Keyboard Shortcuts
+              </h2>
+              <p id={descriptionId} className="mt-0.5 text-xs text-content-secondary">
+                Active shortcuts for {isMac ? 'macOS' : 'Windows/Linux'}. Some chords depend on editor or view context.
+              </p>
             </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Close Keyboard Shortcuts dialog"
+            className="shrink-0 rounded-[4px] p-1.5 text-content-secondary transition-colors hover:bg-surface-hover hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
-    );
+
+        {/* Search */}
+        <div className="shrink-0 border-b border-stroke-subtle bg-surface-base/60 px-4 py-3 sm:px-6">
+          <label htmlFor={searchInputId} className="sr-only">
+            Search keyboard shortcuts
+          </label>
+          <div className="flex items-center gap-2 rounded-[4px] border border-[var(--vscode-input-border)] bg-[var(--vscode-input-background)] px-3 py-1.5 focus-within:border-accent focus-within:ring-1 focus-within:ring-accent">
+            <Search className="h-4 w-4 shrink-0 text-content-muted" aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              id={searchInputId}
+              type="text"
+              placeholder="Search shortcuts, commands, or context..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="min-w-0 flex-1 border-none bg-transparent text-xs text-[var(--vscode-input-foreground)] outline-none placeholder:text-[var(--vscode-input-placeholderForeground)] sm:text-sm"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                className="shrink-0 rounded-[4px] p-0.5 text-content-muted transition-colors hover:bg-surface-hover hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          {filteredSections.length === 0 ? (
+            <div
+              role="status"
+              className="rounded-[4px] border border-stroke-subtle bg-surface-base px-4 py-10 text-center text-sm text-content-secondary"
+            >
+              No shortcuts found for &quot;{searchQuery}&quot;.
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {filteredSections.map((section) => (
+                <section key={section.category} aria-label={section.category}>
+                  <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-content-secondary">
+                    {section.category}
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    {section.shortcuts.map((shortcut) => (
+                      <div
+                        key={shortcut.id}
+                        data-shortcut-id={shortcut.id}
+                        className="flex min-w-0 items-start justify-between gap-3 rounded-[4px] border border-stroke-subtle bg-surface-base px-3 py-2.5 transition-colors hover:border-stroke-strong hover:bg-surface-hover"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="break-words text-xs font-medium text-content-primary sm:text-sm">
+                            {shortcut.description}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center rounded-[4px] border border-stroke-subtle bg-surface-overlay px-1.5 py-0.5 text-[10px] font-medium leading-none text-content-secondary">
+                              {shortcut.context}
+                            </span>
+                            {shortcut.availability && (
+                              <span className="text-[11px] leading-snug text-content-muted">
+                                {shortcut.availability}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <kbd className="shrink-0 whitespace-nowrap rounded-[4px] border border-stroke-strong bg-surface-overlay px-2 py-1 font-mono text-[11px] font-medium text-content-primary">
+                          {formatShortcutKeys(shortcut.keys, isMac)}
+                        </kbd>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 };
 
 export default KeyboardShortcutsHelp;

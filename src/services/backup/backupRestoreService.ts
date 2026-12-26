@@ -44,6 +44,7 @@ import {
   validateAndNormalizeArchivePath,
 } from './backupCrypto';
 import { languageForPath, type ProjectFile, type ProjectType } from '../../types/files';
+import { sanitizeExternalLibrariesWithReport } from '../externalLibraryValidation';
 import {
   CHECKPOINT_BACKUP_PATH,
   CHECKPOINT_BUNDLE_FORMAT,
@@ -462,6 +463,15 @@ export async function executeRestorePlan(
     }
 
     const now = Date.now();
+    const sanitizedLibs =
+      planProj.metadata.externalLibraries !== undefined
+        ? sanitizeExternalLibrariesWithReport(planProj.metadata.externalLibraries)
+        : null;
+    if (sanitizedLibs && sanitizedLibs.droppedCount > 0) {
+      errors.push(
+        `Ignored ${sanitizedLibs.droppedCount} invalid external library record(s) in "${planProj.targetName}".`,
+      );
+    }
     const recordToInsert: ProjectRecord = {
       ...planProj.metadata,
       id: planProj.targetId,
@@ -472,6 +482,7 @@ export async function executeRestorePlan(
       projectType: planProj.projectType,
       entry: planProj.metadata.entry,
       fileCount: planProj.files.length,
+      ...(sanitizedLibs ? { externalLibraries: sanitizedLibs.libraries } : {}),
     };
 
     const saved = await restoreProject(recordToInsert, planProj.files);

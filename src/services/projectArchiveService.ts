@@ -23,6 +23,7 @@ import {
 import { loadJSZip } from '../utils/chunkRecovery';
 import { detectDependencies } from './packageResolver';
 import { ExternalLibrary } from './externalLibraryService';
+import { generateExternalLibraryTags } from './externalLibraryValidation';
 import { customInjectionService } from './customInjectionService';
 
 /** A file destined for the archive. */
@@ -64,17 +65,11 @@ export const sanitizeProjectName = (name: string | undefined): string => {
 // ─── External library tags ────────────────────────────────────────────────────
 
 const libraryTags = (libraries: ExternalLibrary[] = []): { head: string; body: string } => {
-  const head = libraries
-    .filter((library) => library.type === 'css')
-    .map((library) => `    <link rel="stylesheet" href="${library.url}">`)
-    .join('\n');
-
-  const body = libraries
-    .filter((library) => library.type === 'js')
-    .map((library) => `    <script src="${library.url}"></script>`)
-    .join('\n');
-
-  return { head, body };
+  const tags = generateExternalLibraryTags(libraries);
+  return {
+    head: tags.headHtml.trimEnd(),
+    body: tags.bodyHtml.trimEnd(),
+  };
 };
 
 /*

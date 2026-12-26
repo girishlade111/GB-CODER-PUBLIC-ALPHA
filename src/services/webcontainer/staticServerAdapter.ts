@@ -17,6 +17,10 @@ import { PREVIEW_AUDIT_PROBE_SCRIPT } from '../audit/previewAuditBridge';
 import { PREVIEW_VISUAL_EDIT_PROBE_SCRIPT } from '../visualEdit/visualEditBridge';
 import { instrumentHtmlForVisualEdit } from '../visualEdit/sourceMapper';
 import type { VisualEditSourceMap } from '../visualEdit/visualEditTypes';
+import {
+  type ExternalLibrary,
+  generateExternalLibraryTags,
+} from '../externalLibraryValidation';
 
 export const STATIC_SERVER_DEFAULT_PORT = 4173;
 
@@ -171,6 +175,7 @@ export const buildInstrumentedStaticFallbackSrcDoc = (
   files: ProjectFile[],
   projectId: string,
   entryHtmlPath = 'index.html',
+  externalLibraries: ExternalLibrary[] = [],
 ): { srcDoc: string | null; sourceMap: VisualEditSourceMap | null } => {
   if (!files || files.length === 0) return { srcDoc: null, sourceMap: null };
 
@@ -187,6 +192,7 @@ export const buildInstrumentedStaticFallbackSrcDoc = (
   const jsFiles = files.filter((f) => /\.(m?js)$/i.test(f.path));
 
   if (!entryFile) {
+    const extTags = generateExternalLibraryTags(externalLibraries);
     const inlineCss = cssFiles.map((f) => f.content).join('\n');
     const inlineJs = jsFiles.map((f) => f.content).join('\n');
     const srcDoc = `<!DOCTYPE html>
@@ -197,10 +203,10 @@ export const buildInstrumentedStaticFallbackSrcDoc = (
 ${PREVIEW_STORAGE_SHIM_SCRIPT}
 ${PREVIEW_AUDIT_PROBE_SCRIPT}
 ${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
-<style>${inlineCss}</style>
+${extTags.headHtml}<style>${inlineCss}</style>
 </head>
 <body>
-<script>${inlineJs.replace(/<\/script/gi, '<\\/script')}</script>
+${extTags.bodyHtml}<script>${inlineJs.replace(/<\/script/gi, '<\\/script')}</script>
 </body>
 </html>`;
     return { srcDoc, sourceMap: null };
@@ -245,6 +251,7 @@ ${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
   const hasHtmlShell = /^<!doctype\b/i.test(trimmed) || /<html\b/i.test(trimmed);
   const styleFile = byPath.get('style.css');
   const scriptFile = byPath.get('script.js');
+  const extTags = generateExternalLibraryTags(externalLibraries, html);
 
   if (!hasHtmlShell) {
     const cssTag = styleFile?.content.trim() ? `<style>\n${styleFile.content}\n</style>` : '';
@@ -260,11 +267,11 @@ ${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
 ${PREVIEW_STORAGE_SHIM_SCRIPT}
 ${PREVIEW_AUDIT_PROBE_SCRIPT}
 ${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
-${cssTag}
+${extTags.headHtml}${cssTag}
 </head>
 <body>
 ${html}
-${jsTag}
+${extTags.bodyHtml}${jsTag}
 </body>
 </html>`,
       sourceMap: instrumented.sourceMap,
@@ -272,14 +279,21 @@ ${jsTag}
   }
 
   const probes = `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${PREVIEW_AUDIT_PROBE_SCRIPT}\n${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}`;
-  if (/<head\b[^>]*>/i.test(html)) {
-    return {
-      srcDoc: html.replace(/<head\b([^>]*)>/i, `<head$1>\n${probes}`),
-      sourceMap: instrumented.sourceMap,
-    };
+  let outputHtml = html;
+  if (/<head\b[^>]*>/i.test(outputHtml)) {
+    outputHtml = outputHtml.replace(/<head\b([^>]*)>/i, `<head$1>\n${probes}\n${extTags.headHtml}`);
+  } else {
+    outputHtml = `${probes}\n${extTags.headHtml}${outputHtml}`;
+  }
+  if (extTags.bodyHtml) {
+    if (/<\/body\s*>/i.test(outputHtml)) {
+      outputHtml = outputHtml.replace(/<\/body\s*>/i, `${extTags.bodyHtml}</body>`);
+    } else {
+      outputHtml = `${outputHtml}\n${extTags.bodyHtml}`;
+    }
   }
   return {
-    srcDoc: `${probes}\n${html}`,
+    srcDoc: outputHtml,
     sourceMap: instrumented.sourceMap,
   };
 };
@@ -287,6 +301,7 @@ ${jsTag}
 export const buildStaticFallbackSrcDoc = (
   files: ProjectFile[],
   entryHtmlPath = 'index.html',
+  externalLibraries: ExternalLibrary[] = [],
 ): string | null => {
-  return buildInstrumentedStaticFallbackSrcDoc(files, 'static-preview', entryHtmlPath).srcDoc;
+  return buildInstrumentedStaticFallbackSrcDoc(files, 'static-preview', entryHtmlPath, externalLibraries).srcDoc;
 };

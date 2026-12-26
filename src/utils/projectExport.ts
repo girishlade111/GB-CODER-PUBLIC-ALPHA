@@ -1,5 +1,6 @@
 import { Project } from '../types/project';
 import { loadJSZip } from './chunkRecovery';
+import { generateExternalLibraryTags } from '../services/externalLibraryValidation';
 
 
 /**
@@ -8,16 +9,11 @@ import { loadJSZip } from './chunkRecovery';
 function generateIndexHtml(project: Project): string {
     const { html, externalLibraries } = project;
 
-    // Get external library tags
-    const cssLibraries = externalLibraries
-        .filter(lib => lib.type === 'css')
-        .map(lib => `  <link rel="stylesheet" href="${lib.url}" crossorigin="anonymous">`)
-        .join('\n');
-
-    const jsLibraries = externalLibraries
-        .filter(lib => lib.type === 'js')
-        .map(lib => `  <script src="${lib.url}" crossorigin="anonymous"></script>`)
-        .join('\n');
+    // Get validated, escaped external library tags
+    const { headHtml: cssLibraries, bodyHtml: jsLibraries } = generateExternalLibraryTags(
+        externalLibraries,
+        html,
+    );
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -25,11 +21,11 @@ function generateIndexHtml(project: Project): string {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${project.name}</title>
-${cssLibraries ? cssLibraries + '\n' : ''}  <link rel="stylesheet" href="style.css">
+${cssLibraries}  <link rel="stylesheet" href="style.css">
 </head>
 <body>
 ${html}
-${jsLibraries ? '\n' + jsLibraries + '\n' : ''}  <script src="script.js"></script>
+${jsLibraries ? '\n' + jsLibraries : ''}  <script src="script.js"></script>
 </body>
 </html>`;
 }

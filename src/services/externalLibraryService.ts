@@ -1,24 +1,13 @@
-export interface ExternalLibrary {
-  id: string;
-  name: string;
-  url: string;
-  type: 'css' | 'js';
-  description?: string;
-  addedAt: string;
-}
+import {
+  type ExternalLibrary,
+  generateExternalLibraryTags,
+  sanitizeExternalLibraries,
+  validateNewExternalLibrary,
+} from './externalLibraryValidation';
+
+export type { ExternalLibrary };
 
 const STORAGE_KEY = 'gb-coder-external-libraries';
-
-function libraryUrlAttribute(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' || url.username || url.password) return null;
-    return url.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  } catch {
-    return null;
-  }
-}
 
 class ExternalLibraryService {
   private libraries: ExternalLibrary[] = [];
@@ -31,7 +20,7 @@ class ExternalLibraryService {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        this.libraries = JSON.parse(stored);
+        this.libraries = sanitizeExternalLibraries(JSON.parse(stored));
       }
     } catch (error) {
       console.error('Failed to load external libraries from storage:', error);
@@ -57,17 +46,23 @@ class ExternalLibraryService {
     return this.libraries.filter(lib => lib.type === type);
   }
 
-  // Add a new library
-  addLibrary(library: Omit<ExternalLibrary, 'id' | 'addedAt'>): ExternalLibrary {
-    const newLibrary: ExternalLibrary = {
-      ...library,
-      id: this.generateId(),
-      addedAt: new Date().toISOString(),
-    };
-
-    this.libraries.push(newLibrary);
+  // Replace all libraries (sanitized) for legacy non-project views
+  setLibraries(libraries: ExternalLibrary[]): ExternalLibrary[] {
+    this.libraries = sanitizeExternalLibraries(libraries);
     this.saveToStorage();
-    return newLibrary;
+    return [...this.libraries];
+  }
+
+  // Add a new library (validates URL scheme, length, and duplicates)
+  addLibrary(library: Omit<ExternalLibrary, 'id' | 'addedAt'>): ExternalLibrary {
+    const checked = validateNewExternalLibrary(library, this.libraries);
+    if (!checked.ok) {
+      throw new Error(checked.error);
+    }
+
+    this.libraries.push(checked.library);
+    this.saveToStorage();
+    return checked.library;
   }
 
   // Remove a library by ID
@@ -85,7 +80,17 @@ class ExternalLibraryService {
   updateLibrary(id: string, updates: Partial<Omit<ExternalLibrary, 'id' | 'addedAt'>>): ExternalLibrary | null {
     const index = this.libraries.findIndex(lib => lib.id === id);
     if (index !== -1) {
-      this.libraries[index] = { ...this.libraries[index], ...updates };
+      const candidate = { ...this.libraries[index], ...updates };
+      const otherLibraries = this.libraries.filter((_, idx) => idx !== index);
+      const checked = validateNewExternalLibrary(candidate, otherLibraries);
+      if (!checked.ok) {
+        return null;
+      }
+      this.libraries[index] = {
+        ...checked.library,
+        id: this.libraries[index].id,
+        addedAt: this.libraries[index].addedAt,
+      };
       this.saveToStorage();
       return this.libraries[index];
     }
@@ -105,26 +110,7 @@ class ExternalLibraryService {
 
   // Generate HTML tags for injecting libraries into iframe
   generateInjectionHTML(): string {
-    const cssLibraries = this.getLibrariesByType('css');
-    const jsLibraries = this.getLibrariesByType('js');
-
-    let html = '';
-
-    // Add CSS links
-    cssLibraries.forEach(lib => {
-      const url = libraryUrlAttribute(lib.url);
-      if (!url) return;
-      html += `    <link rel="stylesheet" href="${url}" crossorigin="anonymous">\\n`;
-    });
-
-    // Add JS scripts
-    jsLibraries.forEach(lib => {
-      const url = libraryUrlAttribute(lib.url);
-      if (!url) return;
-      html += `    <script src="${url}" crossorigin="anonymous"></script>\\n`;
-    });
-
-    return html;
+    return generateExternalLibraryTags(this.libraries).combinedHtml;
   }
 
   // Get popular library templates
@@ -244,11 +230,7 @@ class ExternalLibraryService {
     try {
       const imported = JSON.parse(jsonData);
       if (Array.isArray(imported)) {
-        // Validate the structure
-        const validLibraries = imported.filter(lib =>
-          lib.id && lib.name && lib.url && (lib.type === 'css' || lib.type === 'js')
-        );
-        this.libraries = validLibraries;
+        this.libraries = sanitizeExternalLibraries(imported);
         this.saveToStorage();
         return true;
       }

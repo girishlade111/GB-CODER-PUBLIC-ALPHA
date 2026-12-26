@@ -35,6 +35,10 @@
 import type { ProjectFile, ProjectType } from '../../types/files';
 import { languageForPath } from '../../types/files';
 import { removeProjectFromAllCollections } from '../collections/collectionDatabase';
+import {
+  type ExternalLibrary,
+  sanitizeExternalLibraries,
+} from '../externalLibraryValidation';
 
 export const STORAGE_WARNING_EVENT = 'gb-coder:storage-warning';
 
@@ -144,6 +148,8 @@ export interface ProjectRecord {
   importSource?: ProjectImportSource;
   /** Explicit execution trust level persisted across reloads. */
   trustLevel?: ProjectTrustLevel;
+  /** Project-scoped external CSS/JS CDN libraries (plain HTML/CSS/JS projects). */
+  externalLibraries?: ExternalLibrary[];
 }
 
 export interface NewProjectInput {
@@ -154,6 +160,7 @@ export interface NewProjectInput {
   files: ProjectFile[];
   importSource?: ProjectImportSource;
   trustLevel?: ProjectTrustLevel;
+  externalLibraries?: ExternalLibrary[];
 }
 
 /** A file record. The compound key is `[projectId, path]`. */
@@ -378,6 +385,9 @@ export const createProject = (input: NewProjectInput): Promise<ProjectRecord | n
     fileCount: input.files.length,
     ...(input.importSource ? { importSource: input.importSource } : {}),
     ...(input.trustLevel ? { trustLevel: input.trustLevel } : {}),
+    ...(input.externalLibraries
+      ? { externalLibraries: sanitizeExternalLibraries(input.externalLibraries) }
+      : {}),
   };
 
   return enqueue(() =>
@@ -413,6 +423,9 @@ export const restoreProject = (
     editorStyle: record.editorStyle === 'vscode' ? 'vscode' : 'plain',
     projectType:
       record.projectType === 'react' || record.projectType === 'vue' ? record.projectType : 'plain',
+    ...(record.externalLibraries !== undefined
+      ? { externalLibraries: sanitizeExternalLibraries(record.externalLibraries) }
+      : {}),
   };
   return enqueue(() =>
     withTransaction<ProjectRecord>(
@@ -531,7 +544,7 @@ export const saveProjectFiles = (
  */
 export const updateProject = (
   id: string,
-  patch: Partial<Pick<ProjectRecord, 'name' | 'lastOpenedAt' | 'editorStyle' | 'projectType' | 'entry'>>,
+  patch: Partial<Pick<ProjectRecord, 'name' | 'lastOpenedAt' | 'editorStyle' | 'projectType' | 'entry' | 'externalLibraries'>>,
 ): Promise<ProjectRecord | null> =>
   enqueue(() =>
     withTransaction<ProjectRecord | null>(
@@ -556,6 +569,9 @@ export const updateProject = (
             patch.projectType === 'react' || patch.projectType === 'vue'
               ? patch.projectType
               : 'plain';
+        }
+        if (patch.externalLibraries !== undefined) {
+          safePatch.externalLibraries = sanitizeExternalLibraries(patch.externalLibraries);
         }
 
         const updated: ProjectRecord = { ...record, ...safePatch };
@@ -727,6 +743,13 @@ export const duplicateProject = (
             original.projectType === 'react' || original.projectType === 'vue'
               ? original.projectType
               : 'plain',
+          ...(original.externalLibraries !== undefined
+            ? {
+                externalLibraries: sanitizeExternalLibraries(original.externalLibraries).map(
+                  (lib) => ({ ...lib }),
+                ),
+              }
+            : {}),
         };
         projects.put(duplicatedRecord);
         const files = transaction.objectStore(FILES_STORE);

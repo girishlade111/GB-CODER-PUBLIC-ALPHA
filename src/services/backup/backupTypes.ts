@@ -7,6 +7,7 @@
  */
 import type { EditorStyle } from '../projects/projectDatabase';
 import type { ProjectFile, ProjectType } from '../../types/files';
+import type { ExternalLibrary } from '../externalLibraryValidation';
 import type { StoredWorkspace } from '../vscodeWorkspaceStore';
 import type { CollectionMembershipRecord, CollectionRecord } from '../collections/collectionTypes';
 import type { CheckpointBundle } from '../checkpoints/checkpointTypes';
@@ -71,6 +72,7 @@ export interface BackupProjectMeta {
   projectType: ProjectType;
   entry?: string;
   fileCount: number;
+  externalLibraries?: ExternalLibrary[];
   [key: string]: unknown;
 }
 
