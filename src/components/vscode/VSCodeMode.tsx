@@ -2981,9 +2981,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       suggestOnTriggerCharacters: true,
       acceptSuggestionOnEnter: 'on' as const,
       tabCompletion: 'on' as const,
-      // Restored in QA-FOLLOWUP-04 after upgrading monaco-editor 0.52.2 -> 0.56.0,
+      // Restored in QA-FOLLOWUP-04 after upgrading monaco-editor 0.52.2 -> 0.58.0,
       // which handles WordHighlighter runDelayer.trigger() cancellations via
-      // `.catch(onUnexpectedError)`. Scoped to 'singleFile' to prevent cross-file/project bleed.
+      // `.catch(onUnexpectedError)` and fixes word-highlighter memory leaks.
+      // Scoped to 'singleFile' to prevent cross-file/project bleed.
       occurrencesHighlight: 'singleFile' as const,
       wordWrap: (workbenchLayout.settings.wordWrap ? 'on' : 'off') as 'on' | 'off',
     }),

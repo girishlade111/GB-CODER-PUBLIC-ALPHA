@@ -617,14 +617,24 @@ try {
       await page.waitForTimeout(300);
       const jsOfflineHl = await getWordHighlights(page);
 
-      // Real keyboard edit + Ctrl+S save offline
+      // Real keyboard edit + wait for buffer + Ctrl+S save offline
       const marker = 'OFFLINE_QA_04_SAVED_MARKER';
       await page.locator('.monaco-editor .view-lines').first().click();
       await page.keyboard.press('Control+End');
       await page.keyboard.press('Enter');
       await page.keyboard.type(`// ${marker}`);
+      await pollUntil(
+        async () => page.evaluate((m) => Boolean(window.currentEditor?.getModel?.()?.getValue()?.includes(m)), marker),
+        { timeoutMs: 8000, label: 'offline-typed-marker' },
+      );
       await page.keyboard.press('Control+S');
-      await page.waitForTimeout(1200);
+      await pollUntil(
+        async () => {
+          const files = await readIdbFiles(page, 'offline-hl');
+          return files.find((f) => f.path === 'script.js')?.content?.includes(marker) ?? false;
+        },
+        { timeoutMs: 10000, label: 'offline-idb-saved' },
+      );
 
       // Reload offline & reopen script.js -> verify exact saved content
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
