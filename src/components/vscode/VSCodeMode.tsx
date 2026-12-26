@@ -56,7 +56,11 @@ import {
   workspaceSessionRegistry,
   writeProjectTabViewState,
 } from '../../services/workspace/multiProjectWorkspaceStore';
-import { isModelOwnedByProject } from '../../utils/monacoModelUri';
+import {
+  isModelOwnedByProject,
+  normalizeModelRelativePath,
+  parseProjectModelUriPath,
+} from '../../utils/monacoModelUri';
 import { webcontainerService, WebContainerWriteError } from '../../services/webcontainer/webcontainerService';
 import { webcontainerWatcher } from '../../services/webcontainer/webcontainerWatcher';
 import { terminalSessionManager } from '../../services/webcontainer/terminalSessionManager';
@@ -1083,7 +1087,30 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
     const targetProjectId = effectiveProjectId;
     const capturedGeneration = workspaceSessionRegistry.getGeneration(targetProjectId);
-    const filesToSave = projectFilesMirrorRef.current;
+    let filesToSave = projectFilesMirrorRef.current;
+
+    // Fold the live verified active Monaco model into filesToSave before persisting so an
+    // immediate Ctrl+S right after typing never writes stale pre-render React state.
+    const activeModel = curPath ? editorRef.current?.getModel() : null;
+    if (curPath && activeModel && !activeModel.isDisposed()) {
+      const modelUriStr = activeModel.uri?.toString?.() ?? activeModel.uri?.path ?? '';
+      const parsed = parseProjectModelUriPath(modelUriStr);
+      if (
+        isModelOwnedByProject(modelUriStr, targetProjectId) &&
+        parsed &&
+        normalizeModelRelativePath(parsed.path) === normalizeModelRelativePath(curPath)
+      ) {
+        const liveText = activeModel.getValue();
+        const existing = filesToSave.find((f) => f.path === curPath);
+        if (existing && existing.content !== liveText) {
+          filesToSave = filesToSave.map((f) =>
+            f.path === curPath ? { ...f, content: liveText } : f,
+          );
+          projectFilesMirrorRef.current = filesToSave;
+          onChangeFileRef.current(curPath, liveText);
+        }
+      }
+    }
 
     if (!targetProjectId || filesToSave.length === 0) {
       toast('No active project files to save.');
@@ -1101,8 +1128,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return true;
     }
 
-    dirtyPathsMirrorRef.current.clear();
-    setDirtyPaths(new Set());
+    dirtyPathsMirrorRef.current = new Set();
+    setDirtyPaths(dirtyPathsMirrorRef.current);
     toast.success(curPath ? `Saved ${curPath}` : 'Workspace saved');
     if (typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>).__GBCODER_LAST_PERSIST__ = {
@@ -2071,6 +2098,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const handleChange = useCallback(
     (path: string, text: string) => {
       if (isExternalUpdateRef.current) return;
+      projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
+        f.path === path ? { ...f, content: text } : f,
+      );
       onChangeFile(path, text);
       if (!editorConflictService.hasConflict(effectiveProjectId, path)) {
         void webcontainerService.syncFile(path, text, activeProjectId ?? undefined);
