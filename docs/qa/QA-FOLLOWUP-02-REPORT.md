@@ -20,7 +20,7 @@
 
 - Branch: `main`
 - Starting commit: `e046a041` (QA-FOLLOWUP-01 docs commit)
-- Latest auto-commit observed during verification: `3b007577`
+- Latest commit verified: `4e6f660f` (`docs: add QA audit bug register and feature test matrix reports`)
 - Preserved fixes: All QA-FIX-01 through QA-FIX-06 and QA-FOLLOWUP-01 changes, `occurrencesHighlight: 'off'` (`monaco-editor@0.52.2`), duplicate `workbenchTheme.css` removal, `ignoreVary: true` SW cache rule, and all historical evidence PNGs (restored cleanly after regression runs).
 
 ## 3. Legacy Component Discovery & Classification
@@ -66,22 +66,25 @@
 ## 6. Build, Bundle & Offline Manifest
 
 - `npm run typecheck`: `EXIT=0` (`0` errors)
-- `npm run lint`: `EXIT=0` (`0` errors, `129` warnings — zero new warnings)
-- `npm run verify:deploy`: `EXIT=0` (`7/12` functions, valid `vercel.json`)
-- `$env:NODE_ENV='production'; npm run build`: `EXIT=0` (`61239 ms`)
+- `npm run lint`: `EXIT=0` (`0` errors, `129` warnings — `113` `@typescript-eslint/no-explicit-any`, `9` `react-refresh/only-export-components`, `7` `react-hooks/exhaustive-deps`; zero new warnings)
+- `npm run verify:deploy`: `EXIT=0` (`7/12` functions, valid `vercel.json`, `11` rewrites, `7` COOP/COEP header rules)
 - `npm run verify:bundle`: `EXIT=0`
   - `index-DmXTrTia.js`: `324.4 kB` / `91.6 kB` gzip
   - `react-core-HhDRawtY.js`: `244.1 kB` / `80.1 kB` gzip
   - Total initial JS: **`568.5 kB` / `171.7 kB` gzip** (`+0.2 kB` raw / `0.0 kB` gzip vs QA-FOLLOWUP-01 `568.3 kB` / `171.7 kB` gzip)
   - Total initial CSS: **`186.9 kB` / `35.9 kB` gzip** (unchanged)
 - `npm run audit:build-output`: `15/15 PASS` (`EXIT=0`)
-- Key lazy chunks:
+- `node scripts/audit-routes.mjs`: `11/11 PASS` (`EXIT=0`)
+- `node scripts/audit-headers.mjs`: `14/14 PASS` (`EXIT=0`)
+- Static snippet file hygiene: zero native `<select>` elements in `src/components/` (`VisionToCodeModal.tsx:226` and `vscPrimitives.tsx:132` are comments only), `0` non-ASCII characters (no emoji, no em/en dashes) across `snippetStorage.ts`, `SnippetManagerModal.tsx`, `SnippetManager.tsx`, and `snippetUtils.ts`.
+- Key lazy chunks (verified on disk in `dist/app/assets/`):
   - `SnippetManagerModal-BTKOJsGy.js`: `33,937 B` (lazy, in manifest)
   - `SnapshotManagerModal-B8IcgVjr.js`: `28,725 B`
   - `FileTimelinePanel-B48viqV5.js`: `8,981 B`
   - `aiOperationHistoryStore-BnM6P-MS.js`: `9,044 B`
   - `fullstackFeature-gkiNDCyW.js`: `808,998 B`
 - Offline editor manifest: `buildId: "ed-d34b0eb3"`, **`72` required** (includes `/app/assets/SnippetManagerModal-BTKOJsGy.js`), **`1` optional** (`ts.worker-GiuzCapM.js`).
+- Build step: Reused verified production `dist/` built at commit `4e6f660f` (`$env:NODE_ENV='production'; npm run build` not re-run since zero product files changed in this continuation pass).
 
 ## 7. Real-Browser Verification (`scripts/qa-followup-02-verify.mjs`)
 
@@ -99,6 +102,21 @@ Result: **PASS (`EXIT=0`, `0` pageerrors)**
 - **Scenario D**: Reload persistence and cross-project file isolation (snippets visible in Project B; Project B `index.html` unaffected by Project A insert) — **PASS**
 - **Scenario E**: Mobile `390x844` light & dark dropdown stacking above modal and `Escape` guard — **PASS**
 
+Additional live-browser verification executed during QA-FOLLOWUP-02 continuation (`EXIT=0`, `0` pageerrors, scratch scripts in artifact directory):
+- **Offline `SnippetManagerModal` E2E (`verify-snippet-offline.mjs`)**: **PASS (`EXIT=0`, `0` pageerrors)**
+  - `OFFLINE-1`: `/app/assets/SnippetManagerModal-BTKOJsGy.js` cached in `gbcoder-app-chunks-cache` (`HTTP 200`) after `Prepare for Offline`.
+  - `OFFLINE-2`: `SnippetManagerModal` lazy-loaded while `setOffline(true)` without ever being opened online; read `Pre Offline Card`.
+  - `OFFLINE-3`: Created `Created Offline` CSS snippet while offline and verified both snippets persisted across offline reload.
+  - `OFFLINE-4`: Project file remained untouched (`<h1>Offline</h1>`), `0` pageerrors.
+- **Extended `SnippetManager` actions & A11y (`verify-snippet-extra.mjs`)**: **PASS (`EXIT=0`, `0` pageerrors)**
+  - `A11Y-MODAL`: `role="dialog"`, `aria-modal="true"`, `aria-labelledby` resolves to `"Snippet Manager"`; measured gaps: `hasTablist: false`, `tabCount: 0`, `listBtnAriaLabel: null`, `gridBtnAriaLabel: null`.
+  - `IMPORT-CSS`: Single-language CSS JSON file imported cleanly.
+  - `IMPORT-BAD`: Malformed JSON import rejected with `role="alert"` (`Failed to parse snippet file`).
+  - `COPY`: Clipboard contains `.imported-btn { color: teal; }`.
+  - `EDIT`: Updated CSS snippet persisted in `gb-coder-snippets` (`color: navy`).
+  - `REPLACE`: Cancel preserved `<h1>Keep Me</h1>`; confirm replaced `index.html` with `<h2>Replaced OK</h2>`.
+  - `ESCAPE`: `Escape` closes `SnippetManagerModal` when no dropdown listbox is open.
+
 Evidence screenshots (visually inspected after light-theme fix):
 - `docs/qa/evidence/qa-followup-02-snippets-desktop.png`
 - `docs/qa/evidence/qa-followup-02-snippets-390-light.png`
@@ -110,12 +128,12 @@ All ran against fresh production `dist/` (`EXIT=0`):
 
 - `scripts/code-history-tests.mjs`: `11/11 PASS` (`EXIT=0`)
 - `scripts/e2e-code-history.mjs`: `6/6 PASS` (`EXIT=0`)
-- `scripts/phase07-multi-project-tests.mjs`: `EXIT=0`
+- `scripts/phase07-multi-project-tests.mjs`: `17/17 PASS` (`EXIT=0`)
 - `scripts/e2e-phase07c-advanced.mjs`: `5/5 PASS` (`EXIT=0`)
-- `scripts/editor-persistence-tests.mjs`: `EXIT=0`
-- `scripts/workspace-reliability-tests.mjs`: `EXIT=0`
-- `scripts/workspace-coordination-tests.mjs`: `EXIT=0`
-- `scripts/backup-restore-tests.mjs`: `EXIT=0`
+- `scripts/editor-persistence-tests.mjs`: `40/40 PASS` (`EXIT=0`)
+- `scripts/workspace-reliability-tests.mjs`: `25/25 PASS` (`EXIT=0`)
+- `scripts/workspace-coordination-tests.mjs`: `13/13 PASS` (`EXIT=0`)
+- `scripts/backup-restore-tests.mjs`: `40/40 PASS` (`EXIT=0`)
 - `scripts/phase11a-storage-offline-tests.mjs`: `15/15 PASS` (`EXIT=0`)
 - `scripts/e2e-phase11a-storage-offline.mjs`: `9/9 PASS` (`EXIT=0`)
 - `scripts/qa-fix-04-verify.mjs`: `PASS` (`EXIT=0`, manifest `ed-d34b0eb3`, `72` req / `1` opt)
@@ -134,4 +152,11 @@ Historical screenshots (`qa-fix-05-*.png`, `qa-fix-06-*.png`, `qa-followup-01-*.
 ## 10. Remaining Open Items
 
 - `GB-QA-014` remains **OPEN** solely for the `129` legacy ESLint warnings (`113` `no-explicit-any`, `9` `only-export-components`, `7` `exhaustive-deps`).
+- Minor non-blocking findings observed during continuation verification (no product files modified):
+  - `SnippetManagerModal.tsx:190-215`: `My Snippets` / `New Snippet` buttons lack `role="tablist"` / `role="tab"` / `aria-selected`, no modal focus trap, and focus is not restored to the Command Palette trigger on close.
+  - `SnippetManager.tsx:547-567`: List/grid view toggle buttons use `title` only without `aria-label` or `aria-pressed`.
+  - `SnippetManager.tsx:701-709`: Action menu `Replace All` calls the same `onLoad` handler as card `Replace` (`VSCodeMode.tsx:4504-4530`), replacing one target file matching `snippet.type` (or `index.html` fallback for `full`).
+  - `VSCodeMode.tsx:4469-4470`: Tautological `const originProjectId = effectiveProjectId; if (effectiveProjectId !== originProjectId) return;` (project isolation remains enforced via `key={effectiveProjectId}` remounting and closing the modal on project switch at line `910`).
+  - `apps/marketing/src/i18n/blog.ts:262-310`: Marketing copy mentions IntelliSense prefix expansion, tab stops, and IndexedDB storage, whereas actual storage is `localStorage` (`gb-coder-snippets`) per `CookiePolicyPage.tsx:88-95` and insertion runs from the Command Palette modal as plain text.
+- Note on `BUG-REGISTER.md` path: Repository tracks the register at `docs/qa/BUG-REGISTER.md` (no root `BUG-REGISTER.md` exists).
 - Ongoing follow-ups retained: remaining `waitForFunction(async ...)` smoke scripts (`e2e-phase14-webcontainer-smoke.mjs`, `e2e-phase19-native-runtimes-smoke.mjs`), desktop `Ctrl+Plus` reflow zoom verification, restore Monaco `occurrencesHighlight` after upgrading past `monaco-editor@0.52.2`, Issue `#63` broader engine-level read-only SQL enforcement, optional authorized retirement of `SessionManager.tsx` / `sessionDataService.ts`, and Phase 11B (`#91` / `#69`).
