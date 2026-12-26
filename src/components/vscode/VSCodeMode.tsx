@@ -4620,7 +4620,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 if (existing && existing.content.length > 0 && existing.content !== targetContent) {
                   setPendingSnippetReplace({
                     originProjectId: scope.originProjectId,
-                    originProjectName: project.name || scope.originProjectId,
+                    originProjectName: projectName || scope.originProjectId,
                     targetPath,
                     targetContent,
                     targetModelUri: currentModelUri,
