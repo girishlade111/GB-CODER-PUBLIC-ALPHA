@@ -1263,52 +1263,50 @@ export const BLOG_TRANSLATIONS: Record<string, BlogTranslations> = {
       },
       "reusable-code-snippets-and-developer-velocity": {
         "slug": "reusable-code-snippets-and-developer-velocity",
-        "title": "Acelerando la Velocidad de Programación: Snippets Personalizados e IntelliSense en Monaco",
-        "description": "Aumenta tu productividad en GB Coder con snippets a medida: crea plantillas por lenguaje, puntos de tabulación con multicursor y atajos rápidos en Monaco.",
+        "title": "Acelerando tu Flujo de Trabajo con el Gestor de Snippets de GB Coder",
+        "description": "Guarda, organiza, busca, importa, exporta e inserta snippets reutilizables de HTML, CSS y JavaScript localmente desde la Paleta de Comandos en GB Coder.",
         "date": "2026-10-20",
         "author": "Girish Lade",
         "tags": [
           "Code Snippets",
-          "IntelliSense",
+          "Snippet Manager",
           "Monaco Editor",
           "Developer Velocity",
           "Productivity"
         ],
-        "intro": "Escribir repetidamente estructuras HTML básicas, componentes de React o reglas de alineación en CSS ralentiza el ritmo de desarrollo. GB Coder incorpora un Gestor de Snippets y una Barra Lateral integrados directamente en Monaco Editor. Al definir fragmentos reutilizables con tabuladores y variables de sustitución, puedes generar estructuras complejas en milisegundos mediante palabras clave breves.",
+        "intro": "Escribir repetidamente estructuras HTML, reinicios CSS o funciones fetch en JavaScript ralentiza el prototipado. GB Coder incluye un Gestor de Snippets de carga diferida accesible desde la Paleta de Comandos (Ctrl+Shift+P -> Snippets: Open Snippet Manager) para guardar código reutilizable localmente, filtrarlo rápido e insertarlo en Monaco con soporte completo de deshacer.",
         "sections": [
           {
-            "heading": "1. Cómo el Código Repetitivo Afecta la Concentración",
-            "body": "Cambiar de contexto constantemente para copiar y pegar fragmentos de proyectos anteriores rompe el flujo de trabajo. Ya sea redactando un reinicio de estilos en CSS, configurando una cuadrícula responsiva o creando la estructura de un hook en React, escribir sintaxis repetitiva consume tiempo valioso.\n\nEl sistema de snippets de GB Coder elimina este obstáculo llevando macros de expansión profesionales directamente a tu pestaña de navegador."
+            "heading": "1. Cómo el Código Repetitivo Afecta el Flujo de Trabajo",
+            "body": "Cambiar de ventana para copiar fragmentos HTML, CSS o JavaScript de proyectos anteriores rompe la concentración. Mantener plantillas personales dentro de GB Coder permite buscar, copiar, insertar o reemplazar el archivo de destino sin salir del editor."
           },
           {
-            "heading": "2. Anatomía de un Snippet en Monaco: Prefijo, Cuerpo y Tabuladores",
-            "body": "Los fragmentos en GB Coder siguen el estándar de formato de Monaco y VS Code. Un snippet consta de un prefijo activador, las líneas que forman el cuerpo y puntos de tabulación identificados como $1, $2, etc.\n\nAl expandir el fragmento, el cursor se posiciona en $1. Al pulsar Tabulador salta a $2, mientras que los valores por defecto como ${1:ComponentName} permiten modificar identificadores en varias ubicaciones simultáneamente.",
-            "codeSnippet": "{\n  \"React Functional Component\": {\n    \"prefix\": \"rfc\",\n    \"body\": [\n      \"import React, { useState } from 'react';\",\n      \"\",\n      \"export function ${1:ComponentName}() {\",\n      \"  const [state, setState] = useState(null);\",\n      \"\",\n      \"  return (\",\n      \"    <div className=\\\"${2:container}\\\">\",\n      \"      <h2>${1:ComponentName}</h2>\",\n      \"      $0\",\n      \"    </div>\",\n      \"  );\",\n      \"}\"\n    ],\n    \"description\": \"Crea un componente funcional de React con hook de estado\"\n  }\n}",
-            "codeLang": "json"
+            "heading": "2. Abrir y Organizar tu Biblioteca Personal de Snippets",
+            "body": "Abre cualquier proyecto en el IDE Avanzado, pulsa Ctrl+Shift+P (Cmd+Shift+P en macOS) y ejecuta Snippets: Open Snippet Manager. Crea snippets completos o de un solo lenguaje (HTML, CSS, JavaScript) con nombre, descripción, categoría, etiquetas y alcance (privado o público). Deja un campo vacío al crear para capturar el búfer activo."
           },
           {
-            "heading": "3. Segmentación de Snippets por Lenguaje y Espacio de Trabajo",
-            "body": "Para mantener las sugerencias de IntelliSense limpias y contextuales, los snippets en GB Coder se organizan por lenguaje. Una plantilla de React TypeScript nunca aparecerá como sugerencia al editar un archivo HTML o una hoja de estilos CSS.\n\nPuedes definir snippets globales aplicables a todos los proyectos o limitarlos a proyectos específicos, garantizando sugerencias siempre relevantes."
+            "heading": "3. Búsqueda, Filtros, Ordenación y Vistas",
+            "body": "Usa el buscador para encontrar coincidencias por nombre, descripción, categoría, etiquetas o código. Filtra por tipo (Todos los tipos, Página completa, HTML, CSS, JavaScript), categoría o etiquetas; ordena por Recientes, Más nuevos o Nombre; y cambia entre vista de lista y cuadrícula."
           },
           {
-            "heading": "4. Barra Lateral de Snippets: Búsqueda, Vista Previa e Inserción",
-            "body": "Si no recuerdas el prefijo de un fragmento, la Barra Lateral ofrece un catálogo visual intuitivo. Organizada por categorías (Estructuras HTML, Diseños CSS, Hooks de React, Utilidades), puedes filtrar elementos en tiempo real mediante el buscador.\n\nAl colocar el cursor sobre un snippet se muestra una vista previa del código que insertará. Un clic en el botón de inserción escribe el fragmento en la posición actual del cursor."
+            "heading": "4. Quick Insert frente a Replace Current File",
+            "body": "Pulsa Copy para copiar el código al portapapeles sin modificar archivos. Pulsa Quick Insert para insertar en el cursor o selección activa de Monaco (con deshacer mediante Ctrl+Z / Cmd+Z). Usa Replace Current File para sobrescribir un único archivo compatible (style.css, script.js o index.html) tras una confirmación explícita que nombra el proyecto y el archivo si no está vacío."
           },
           {
-            "heading": "5. Colección Integrada de Snippets para Desarrollo Web Moderno",
-            "body": "GB Coder viene equipado con una variada biblioteca de plantillas web modernas. Dispones de esqueletos semánticos HTML5, patrones de centrado con Grid y Flexbox, funciones fetch asíncronas con manejo de errores y escuchadores de eventos reactivos.\n\nEstas plantillas predefinidas multiplican de inmediato la productividad tanto de principiantes como de ingenieros experimentados."
+            "heading": "5. Snippets Recomendados Integrados",
+            "body": "Activa Show Recommended Snippets para añadir ejemplos iniciales como una cuadrícula CSS Grid responsiva, desplazamiento suave, escuchador DOM ready, componente de tarjeta y utilidad fetch asíncrona directamente a tu biblioteca personal."
           },
           {
-            "heading": "6. Creación de Snippets Avanzados con Variables Dinámicas",
-            "body": "Más allá de texto fijo y tabuladores, GB Coder soporta variables dinámicas de entorno. Puedes insertar marcas temporales ($CURRENT_YEAR, $CURRENT_DATE), el nombre del archivo actual ($TM_FILENAME) o incluso el contenido del portapapeles directamente en las plantillas.\n\nEsto agiliza tareas como generar encabezados con comentarios o envolver bloques de código seleccionados en estructuras de control de excepciones."
+            "heading": "6. Persistencia en localStorage y Soporte Offline",
+            "body": "Los snippets se guardan estrictamente como texto plano en localStorage bajo la clave gb-coder-snippets, en consonancia con la Política de Cookies. Nunca se ejecutan automáticamente ni se suben a servidores. Al ejecutar Prepare for Offline para el editor, el módulo SnippetManagerModal se almacena en caché local para abrirlo y gestionar snippets sin conexión."
           },
           {
-            "heading": "7. Sincronización de Snippets en IndexedDB y Portabilidad",
-            "body": "Los fragmentos personalizados se guardan de forma local en la base de datos IndexedDB del navegador. Puedes editarlos, duplicarlos o eliminarlos en cualquier momento desde el Gestor de Snippets.\n\nPara compartir tu colección entre distintos equipos o con tus compañeros, GB Coder permite exportar los snippets en un archivo JSON e importarlos en cualquier otra instancia en segundos."
+            "heading": "7. Importación y Exportación en JSON",
+            "body": "Exporta un snippet individual como <nombre>.json o toda tu biblioteca como polyglot-snippets-YYYY-MM-DD.json. Importa archivos .json de un solo snippet (incluidos snippets solo HTML, CSS o JavaScript). El JSON malformado se rechaza de forma segura y el almacenamiento previo dañado se conserva intacto."
           },
           {
-            "heading": "8. Atajos de Teclado y Flujo de Trabajo para Usuarios Avanzados",
-            "body": "Dominar la expansión de snippets permite codificar a gran velocidad. Escribe el prefijo, presiona Tab o Enter, completa los campos requeridos y avanza con Tab hasta la posición final del cursor ($0).\n\nEn combinación con la edición multicursor de Monaco (Alt+Clic) y la paleta de comandos (Ctrl+Shift+P), GB Coder ofrece la fluidez y precisión de un editor de escritorio profesional directamente en tu navegador."
+            "heading": "8. Límites de Seguridad y Aislamiento entre Proyectos",
+            "body": "Los snippets son recursos personales locales compartidos entre proyectos del mismo origen. Crear, editar o eliminar un snippet nunca modifica archivos de proyecto, y las acciones de inserción o reemplazo revalidan el proyecto de origen, el archivo y el modelo activo antes de escribir. Nunca guardes claves API, tokens ni secretos en tus snippets."
           }
         ],
         "relatedDocsLink": "/docs#editor",
@@ -2263,52 +2261,50 @@ export const BLOG_TRANSLATIONS: Record<string, BlogTranslations> = {
       },
       "reusable-code-snippets-and-developer-velocity": {
         "slug": "reusable-code-snippets-and-developer-velocity",
-        "title": "Sneller Programmeren in de Browser: Aangepaste Snippets en Monaco IntelliSense",
-        "description": "Verhoog je ontwikkelsnelheid in GB Coder met handige snippets: maak taalspecifieke sjablonen, multicursor-tabstops en snelle sneltoetsen in Monaco.",
+        "title": "Sneller Programmeren met de GB Coder Snippet Manager",
+        "description": "Bewaar, organiseer, zoek, importeer, exporteer en voeg herbruikbare HTML-, CSS- en JavaScript-snippets lokaal in via het Opdrachtpalet in GB Coder.",
         "date": "2026-10-20",
         "author": "Girish Lade",
         "tags": [
           "Code Snippets",
-          "IntelliSense",
+          "Snippet Manager",
           "Monaco Editor",
           "Developer Velocity",
           "Productivity"
         ],
-        "intro": "Het herhaaldelijk handmatig typen van HTML-basisstructuren, React-componenten of CSS-uitlijningsregels vertraagt het ontwikkelproces. GB Coder beschikt over een handige Snippet Manager en een zijbalk die rechtstreeks zijn gekoppeld aan Monaco Editor. Door aangepaste sjablonen in te stellen met tabstops en tijdelijke variabelen, genereer je complete codeblokken in milliseconden via korte trefwoorden.",
+        "intro": "Steeds opnieuw HTML-basisstructuren, CSS-resets of JavaScript-fetchhelpers typen vertraagt prototyping. GB Coder bevat een lazy-loaded Snippet Manager die bereikbaar is via het Opdrachtpalet (Ctrl+Shift+P -> Snippets: Open Snippet Manager), zodat je code lokaal opslaat, snel filtert en met volledige ongedaan-maken-ondersteuning in Monaco invoegt.",
         "sections": [
           {
-            "heading": "1. Waarom Herhalende Code de Ontwikkelsnelheid Vertraagt",
-            "body": "Voortdurend schakelen tussen vensters om eerdere codefragmenten te kopiëren verstoort de concentratie. Of het nu gaat om een CSS-reset, een flexibele gridindeling of een React-hookstructuur, het handmatig overtikken van vaste patronen kost onnodig veel tijd.\n\nHet snippetsysteem van GB Coder neemt deze barrière weg door krachtige expansiemacro's rechtstreeks naar je browsertabblad te brengen."
+            "heading": "1. Waarom Herhalende Code het Werktempo Vertraagt",
+            "body": "Steeds schakelen om HTML-, CSS- of JavaScript-fragmenten uit eerdere projecten te kopiëren verstoort je focus. Door persoonlijke sjablonen in GB Coder te bewaren kun je ze zoeken, kopiëren, invoegen of het bijbehorende doelbestand vervangen zonder de editor te verlaten."
           },
           {
-            "heading": "2. De Opbouw van een Monaco Snippet: Voorvoegsel, Inhoud en Tabstops",
-            "body": "Snippets in GB Coder volgen de standaardindeling van Monaco en VS Code. Een snippet bestaat uit een activerend trefwoord, de inhoudsregels en genummerde tabstops zoals $1 en $2.\n\nBij activatie landt de cursor direct op $1. Met de Tab-toets spring je soepel naar $2, terwijl standaardwaarden zoals ${1:ComponentName} het mogelijk maken om variabelen op meerdere plekken tegelijk te overschrijven.",
-            "codeSnippet": "{\n  \"React Functional Component\": {\n    \"prefix\": \"rfc\",\n    \"body\": [\n      \"import React, { useState } from 'react';\",\n      \"\",\n      \"export function ${1:ComponentName}() {\",\n      \"  const [state, setState] = useState(null);\",\n      \"\",\n      \"  return (\",\n      \"    <div className=\\\"${2:container}\\\">\",\n      \"      <h2>${1:ComponentName}</h2>\",\n      \"      $0\",\n      \"    </div>\",\n      \"  );\",\n      \"}\"\n    ],\n    \"description\": \"Maakt een functionele React-component aan met state-hook\"\n  }\n}",
-            "codeLang": "json"
+            "heading": "2. Je Persoonlijke Snippetbibliotheek Openen en Organiseren",
+            "body": "Open een project in de Geavanceerde IDE, druk op Ctrl+Shift+P (Cmd+Shift+P op macOS) en voer Snippets: Open Snippet Manager uit. Maak volledige of enkelvoudige snippets (HTML, CSS, JavaScript) met naam, beschrijving, categorie, tags en bereiklabel (privé of openbaar). Laat een taalveld leeg bij het aanmaken om je actieve buffer over te nemen."
           },
           {
-            "heading": "3. Snippets Filteren op Programmeertaal en Werkruimte",
-            "body": "Om de IntelliSense-suggesties relevant en overzichtelijk te houden, zijn snippets in GB Coder gekoppeld aan specifieke talen. Een React TypeScript-sjabloon verschijnt daardoor nooit wanneer je in een gewoon HTML- of CSS-bestand werkt.\n\nJe kunt snippets globaal voor al je projecten instellen of toewijzen aan één specifieke werkruimte, zodat je altijd de juiste suggesties bij de hand hebt."
+            "heading": "3. Zoeken, Filteren, Sorteren en Weergaven",
+            "body": "Gebruik het zoekveld om op naam, beschrijving, categorie, tags of code te zoeken. Filter op type (Alle typen, Volledige pagina, HTML, CSS, JavaScript), categorie of tagchips; sorteer op Recent, Nieuwste of Naam; en schakel tussen Lijstweergave en Rasterweergave."
           },
           {
-            "heading": "4. De Snippet-Zijbalk: Zoeken, Bekijken en Invoegen",
-            "body": "Weet je het trefwoord van een snippet even niet meer? De zijbalk biedt een overzichtelijke catalogus. Ingedeeld in handige categorieën (HTML-structuren, CSS-lay-outs, React-hooks, Hulpmiddelen) vind je via het zoekveld direct het juiste fragment.\n\nWanneer je met de muis over een snippet beweegt, verschijnt er een voorvertoning van de code. Met één klik op de invoegknop wordt het fragment op de huidige cursorpositie geplaatst."
+            "heading": "4. Quick Insert vs. Replace Current File",
+            "body": "Klik op Copy om de code naar het klembord te kopiëren zonder bestanden aan te passen. Klik op Quick Insert om op de actieve cursor of selectie in Monaco in te voegen (ongedaan maken met Ctrl+Z / Cmd+Z). Gebruik Replace Current File om één bijpassend doelbestand (style.css, script.js of index.html) te overschrijven na expliciete bevestiging met project- en bestandsnaam wanneer het bestand niet leeg is."
           },
           {
-            "heading": "5. Ingebouwde Verzameling van Moderne Websnippets",
-            "body": "GB Coder wordt geleverd met een zorgvuldig samengestelde set actuele webfragmenten. Direct beschikbaar zijn onder meer semantische HTML5-structuren, moderne flexbox- en gridcentreringen, asynchrone fetch-aanroepen met foutafhandeling en reactieve luisterfuncties.\n\nDeze standaardsjablonen bieden zowel beginnende ontwikkelaars als ervaren programmeurs een aanzienlijke tijdsbesparing."
+            "heading": "5. Ingebouwde Aanbevolen Snippets",
+            "body": "Open Show Recommended Snippets om startvoorbeelden zoals een responsieve CSS Grid-indeling, smooth scroll-regel, DOM-ready listener, kaartcomponent en asynchrone fetch-helper direct aan je persoonlijke bibliotheek toe te voegen."
           },
           {
-            "heading": "6. Geavanceerde Snippets Maken met Dynamische Variabelen",
-            "body": "Naast vaste tekst en tabstops ondersteunt GB Coder dynamische macrovariabelen. Je kunt actuele tijdsaanduidingen ($CURRENT_YEAR, $CURRENT_DATE), bestandsnamen ($TM_FILENAME) of klembordinhoud direct opnemen in je sjablonen.\n\nHiermee automatiseer je eenvoudig routinetaken, zoals het aanmaken van bestandsheaders of het inpakken van geselecteerde regels in foutafhandelingsblokken."
+            "heading": "6. Opslag in localStorage en Offline Gebruik",
+            "body": "Snippets worden strikt als platte tekst bewaard in localStorage onder sleutel gb-coder-snippets, overeenkomstig het Cookiebeleid. Ze worden nooit automatisch uitgevoerd of geüpload. Nadat je Prepare for Offline voor de editor hebt uitgevoerd, wordt SnippetManagerModal lokaal gecachet zodat de Snippet Manager offline werkt."
           },
           {
-            "heading": "7. Snippets Behouden via IndexedDB en Eenvoudig Delen",
-            "body": "Zelfgemaakte snippets worden veilig lokaal opgeslagen in de IndexedDB-opslag van je browser. Je kunt ze op elk moment aanpassen, dupliceren of verwijderen in de Snippet Manager.\n\nWil je jouw verzameling overzetten naar een ander apparaat of delen met teamleden? Exporteer je snippets eenvoudig als één JSON-bestand en importeer ze binnen enkele seconden in een andere GB Coder-omgeving."
+            "heading": "7. Importeren en Exporteren als JSON",
+            "body": "Exporteer één snippet als <naam>.json of je hele bibliotheek als polyglot-snippets-YYYY-MM-DD.json. Importeer .json-bestanden met een enkele snippet (ook alleen HTML, CSS of JavaScript). Ongeldige JSON wordt veilig geweigerd en beschadigde bestaande opslag blijft onaangetast."
           },
           {
-            "heading": "8. Sneltoetsen en Werkgewoonten voor Gevorderden",
-            "body": "Het soepel benutten van snippets maakt snel typen mogelijk. Typ het trefwoord, druk op Tab of Enter, vul de velden in en gebruik Tab om direct naar de eindpositie van de cursor ($0) te gaan.\n\nIn combinatie met de multicursor-functionaliteit van Monaco (Alt+Klik) en het opdrachtpalet (Ctrl+Shift+P) biedt GB Coder de snelheid en precisie van een volwaardige desktop-editor direct in je browser."
+            "heading": "8. Veiligheidsgrenzen en Projectisolatie",
+            "body": "Snippets zijn persoonlijke lokale middelen die worden gedeeld tussen projecten op dezelfde browserorigin. Aanmaken, bewerken of verwijderen wijzigt nooit projectbestanden, en invoeg- of vervangacties hercontroleren project, doelbestand en actief editormodel voordat er geschreven wordt. Sla nooit API-sleutels, tokens of geheimen op in snippets."
           }
         ],
         "relatedDocsLink": "/docs#editor",
@@ -3264,52 +3260,50 @@ export const BLOG_TRANSLATIONS: Record<string, BlogTranslations> = {
       },
       "reusable-code-snippets-and-developer-velocity": {
         "slug": "reusable-code-snippets-and-developer-velocity",
-        "title": "Accélérer sa Vitesse de Développement : Snippets Personnalisés et IntelliSense dans Monaco",
-        "description": "Augmentez votre productivité dans GB Coder : concevez des modèles par langage, exploitez les points de tabulation multi-curseurs et des raccourcis rapides dans Monaco.",
+        "title": "Accélérer votre Prototypage avec le Gestionnaire de Snippets de GB Coder",
+        "description": "Enregistrez, organisez, recherchez, importez, exportez et insérez des snippets HTML, CSS et JavaScript en local depuis la Palette de Commandes de GB Coder.",
         "date": "2026-10-20",
         "author": "Girish Lade",
         "tags": [
           "Code Snippets",
-          "IntelliSense",
+          "Snippet Manager",
           "Monaco Editor",
           "Developer Velocity",
           "Productivity"
         ],
-        "intro": "Taper continuellement les mêmes structures HTML, canevas de composants React ou agencements CSS répétitifs ralentit la cadence de création. GB Coder intègre un Gestionnaire de Snippets et un volet latéral directement connectés à Monaco Editor. En configurant des modèles réutilisables pourvus de tabulations et de variables dynamiques, vous insérez des architectures de code entières en une fraction de seconde grâce à de simples mots-clés.",
+        "intro": "Saisir sans cesse les mêmes bases HTML, resets CSS ou helpers fetch JavaScript ralentit le prototypage. GB Coder intègre un Gestionnaire de Snippets chargé à la demande depuis la Palette de Commandes (Ctrl+Shift+P -> Snippets: Open Snippet Manager) afin de conserver vos extraits en local, les filtrer rapidement et les insérer dans Monaco avec annulation complète.",
         "sections": [
           {
-            "heading": "1. En Quoi le Code Répétitif Freine l'Élan Créatif",
-            "body": "Passer son temps à changer d'application pour copier-coller des portions de code issues de projets passés brise la concentration. Qu'il s'agisse de poser un reset CSS, d'agencer une grille adaptative ou de structurer un hook React, réécrire sans cesse la même syntaxe disperse votre énergie.\n\nLe dispositif de snippets de GB Coder supprime ces frictions en apportant des fonctionnalités d'expansion professionnelles au cœur de votre onglet web."
+            "heading": "1. Pourquoi le Code Répétitif Freine le Prototypage",
+            "body": "Changer de fenêtre pour copier-coller des extraits HTML, CSS ou JavaScript issus d'anciens projets casse la concentration. Conserver vos modèles personnels dans GB Coder permet de rechercher, copier, insérer ou remplacer le fichier cible sans quitter l'éditeur."
           },
           {
-            "heading": "2. Structure d'un Snippet Monaco : Préfixe, Corps et Points d'Arrêt",
-            "body": "Les extraits dans GB Coder se conforment aux conventions éprouvées de Monaco et de VS Code. Un snippet réunit un préfixe déclencheur, les lignes de gabarit et des repères d'arrêt identifiés par $1, $2, etc.\n\nÀ l'insertion, le curseur se positionne sur $1. Une pression sur Tabulation vous mène à $2, tandis que des valeurs indicatives telles que ${1:ComponentName} permettent de remplacer simultanément un nom à plusieurs emplacements.",
-            "codeSnippet": "{\n  \"React Functional Component\": {\n    \"prefix\": \"rfc\",\n    \"body\": [\n      \"import React, { useState } from 'react';\",\n      \"\",\n      \"export function ${1:ComponentName}() {\",\n      \"  const [state, setState] = useState(null);\",\n      \"\",\n      \"  return (\",\n      \"    <div className=\\\"${2:container}\\\">\",\n      \"      <h2>${1:ComponentName}</h2>\",\n      \"      $0\",\n      \"    </div>\",\n      \"  );\",\n      \"}\"\n    ],\n    \"description\": \"Génère un composant fonctionnel React avec hook d'état\"\n  }\n}",
-            "codeLang": "json"
+            "heading": "2. Ouvrir et Organiser votre Bibliothèque Personnelle",
+            "body": "Ouvrez un projet dans l'IDE Avancé, appuyez sur Ctrl+Shift+P (Cmd+Shift+P sur macOS) et exécutez Snippets: Open Snippet Manager. Créez des snippets complets ou monolangages (HTML, CSS, JavaScript) avec nom, description, catégorie, tags et portée (privée ou publique). Laissez un champ de code vide à la création pour reprendre le tampon actif."
           },
           {
-            "heading": "3. Filtrage des Snippets par Langage et Contexte de Projet",
-            "body": "Pour préserver la pertinence des suggestions IntelliSense, les snippets sont classés par langage cible dans GB Coder. Un extrait dédié à React TypeScript n'apparaîtra jamais lorsque vous travaillez dans un fichier HTML ou CSS classique.\n\nVous pouvez configurer des modèles universels pour l'ensemble de vos espaces ou réserver des extraits particuliers à un projet dédié, garantissant ainsi des suggestions toujours appropriées."
+            "heading": "3. Recherche, Filtres, Tri et Modes d'Affichage",
+            "body": "Utilisez la barre de recherche pour filtrer par nom, description, catégorie, tags ou code. Filtrez par type (Tous types, Page complète, HTML, CSS, JavaScript), catégorie ou tags ; triez par Récents, Plus récents ou Nom ; et basculez entre vue Liste et vue Grille."
           },
           {
-            "heading": "4. Le Volet Latéral de Snippets : Exploration, Recherche et Insertion",
-            "body": "Si le préfixe d'un extrait vous échappe, le volet latéral met à votre disposition un répertoire visuel commode. Structuré par familles (Éléments HTML, Dispositions CSS, Hooks React, Fonctions Utilitaires), il vous permet de filtrer les modèles en temps réel via un champ de saisie.\n\nSurvoler une entrée affiche un aperçu du code qui sera généré. Un clic sur le bouton dédié insère instantanément le bloc à la position exacte du curseur."
+            "heading": "4. Quick Insert et Replace Current File",
+            "body": "Cliquez sur Copy pour copier le snippet dans le presse-papiers sans modifier les fichiers. Cliquez sur Quick Insert pour insérer au curseur ou à la sélection Monaco (annulation via Ctrl+Z / Cmd+Z). Utilisez Replace Current File pour remplacer un unique fichier correspondant (style.css, script.js ou index.html) après confirmation explicite nommant le projet et le fichier s'il n'est pas vide."
           },
           {
-            "heading": "5. Bibliothèque Intégrée d'Extraits pour le Web Moderne",
-            "body": "GB Coder est livré avec une sélection prête à l'emploi de modèles modernes et vérifiés. Dès l'ouverture, vous profitez de canevas sémantiques HTML5, de centrage CSS Flexbox et Grid, de requêtes fetch asynchrones avec gestion des erreurs et d'écouteurs d'événements réactifs.\n\nCes composants prédéfinis constituent un véritable tremplin d'efficacité pour les apprenants comme pour les développeurs confirmés."
+            "heading": "5. Snippets Recommandés Intégrés",
+            "body": "Activez Show Recommended Snippets pour ajouter des exemples prêts à l'emploi : grille CSS Grid réactive, défilement fluide, écouteur DOM ready, carte et utilitaire fetch asynchrone directement dans votre bibliothèque personnelle."
           },
           {
-            "heading": "6. Modèles Évolués avec Variables Dynamiques d'Environnement",
-            "body": "Au-delà du texte statique et des sauts de curseur, GB Coder accepte des variables macro dynamiques. Vous pouvez ainsi incorporer des horodatages ($CURRENT_YEAR, $CURRENT_DATE), le nom du fichier courant ($TM_FILENAME) ou même le contenu du presse-papiers au sein de vos modèles.\n\nCela simplifie des opérations régulières comme l'ajout d'en-têtes commentés ou l'encadrement d'un bloc sélectionné dans une structure de capture d'exceptions."
+            "heading": "6. Persistance localStorage et Support Hors Ligne",
+            "body": "Les snippets sont stockés strictement en texte brut dans localStorage sous la clé gb-coder-snippets, conformément à la Politique de Cookies. Ils ne sont jamais exécutés automatiquement ni téléversés. Après avoir lancé Prepare for Offline pour l'éditeur, SnippetManagerModal est mis en cache local pour fonctionner hors ligne."
           },
           {
-            "heading": "7. Synchronisation Locale dans IndexedDB et Portabilité",
-            "body": "Vos snippets personnalisés sont conservés en toute sécurité dans l'espace IndexedDB de votre navigateur. Vous pouvez les modifier, les dédoubler ou les supprimer à tout moment depuis le gestionnaire de snippets.\n\nPour partager votre boîte à outils entre plusieurs postes ou avec votre équipe, GB Coder permet d'exporter votre collection en un unique fichier JSON et de la réimporter dans une autre session en quelques secondes."
+            "heading": "7. Import et Export JSON",
+            "body": "Exportez un snippet unique en <nom>.json ou toute la bibliothèque en polyglot-snippets-YYYY-MM-DD.json. Importez des fichiers .json d'un seul snippet (y compris HTML, CSS ou JavaScript uniquement). Un JSON invalide est rejeté sans danger et un stockage existant corrompu reste intact."
           },
           {
-            "heading": "8. Raccourcis Clavier et Automatismes pour Développeurs Exigeants",
-            "body": "Maîtriser le déploiement des snippets décuple la vitesse de saisie. Tapez le mot-clé, validez avec Tab ou Entrée, renseignez vos paramètres et progressez avec Tab jusqu'à la position de sortie terminale ($0).\n\nEn synergie avec le mode multi-curseur de Monaco (Alt+Clic) et la palette de commandes (Ctrl+Shift+P), GB Coder délivre l'agilité et le confort d'un éditeur de bureau de premier plan directement dans un onglet web."
+            "heading": "8. Limites de Sécurité et Isolation des Projets",
+            "body": "Les snippets sont des ressources locales personnelles partagées entre projets de la même origine navigateur. Créer, modifier ou supprimer un snippet ne touche jamais vos fichiers de projet, et les actions d'insertion ou remplacement revalident le projet d'origine, le fichier cible et le modèle actif avant toute écriture. Ne stockez jamais de clés API, tokens ou secrets."
           }
         ],
         "relatedDocsLink": "/docs#editor",
@@ -4265,52 +4259,50 @@ export const BLOG_TRANSLATIONS: Record<string, BlogTranslations> = {
       },
       "reusable-code-snippets-and-developer-velocity": {
         "slug": "reusable-code-snippets-and-developer-velocity",
-        "title": "開発スピードを最大化：Monaco IntelliSenseとカスタムスニペット活用術",
-        "description": "GB Coderでカスタムスニペットを活用して作業を高速化：言語別のテンプレート作成、マルチカーソルのタブストップ、素早いショートカット展開をマスター。",
+        "title": "GB Coderスニペットマネージャーでコーディング速度を向上",
+        "description": "コマンドパレットからHTML・CSS・JavaScriptの再利用可能なスニペットをローカルに保存、整理、検索、インポート、エクスポート、挿入できます。",
         "date": "2026-10-20",
         "author": "Girish Lade",
         "tags": [
           "Code Snippets",
-          "IntelliSense",
+          "Snippet Manager",
           "Monaco Editor",
           "Developer Velocity",
           "Productivity"
         ],
-        "intro": "定型のHTMLレイアウトやReactコンポーネントの骨組み、CSSの中央揃えの記述などを毎回手作業で入力するのは時間の無駄です。GB Coderには、Monaco Editorと緊密に連動した専用のスニペットマネージャーとサイドバーが備わっています。タブストップや置換変数を備えた再利用可能なスニペットを定義しておくことで、短いキーワードから瞬時に複雑なコードブロックを展開できます。",
+        "intro": "定型のHTMLレイアウトやCSSリセット、JavaScriptのfetchヘルパーを毎回入力するのは非効率です。GB Coderにはコマンドパレット（Ctrl+Shift+P -> Snippets: Open Snippet Manager）から遅延読み込みで開けるスニペットマネージャーがあり、ローカル保存・絞り込み・元に戻す対応のMonaco挿入が可能です。",
         "sections": [
           {
-            "heading": "1. なぜボイラープレートの繰り返し入力が開発を阻害するのか",
-            "body": "過去のプロジェクトから似たようなコードを探してコピー＆ペーストする作業は、開発者の集中力を途切れさせます。CSSリセットの記述、レスポンシブなグリッドの設定、Reactフックの宣言など、決まりきった構文の入力に貴重な創造性を費やすべきではありません。\n\nGB Coderのスニペットエンジンは、デスクトップ級のマクロ展開機能をブラウザタブ内に持ち込むことで、この余計な摩擦を一掃します。"
+            "heading": "1. 定型コードの繰り返し入力が効率を下げる理由",
+            "body": "過去のプロジェクトからHTML・CSS・JavaScript断片をコピー＆ペーストする作業は集中力を妨げます。GB Coder内に個人用テンプレートをまとめておくことで、エディタを離れずに検索・コピー・挿入・対象ファイルの置換が行えます。"
           },
           {
-            "heading": "2. Monacoスニペットの構造：プレフィックス・本文・タブストップ",
-            "body": "GB Coderのスニペット記法は、VS CodeやMonacoの標準形式に完全準拠しています。呼び出しの合図となるプレフィックス、展開されるコード行の配列、そして$1、$2といった番号付きタブストップで構成されます。\n\n展開直後にカーソルは$1に移動し、Tabキーを押すだけで$2へとスムーズに遷移します。${1:ComponentName}のような初期値を設定しておけば、複数箇所の識別子を一度に入力・書き換えできます。",
-            "codeSnippet": "{\n  \"React Functional Component\": {\n    \"prefix\": \"rfc\",\n    \"body\": [\n      \"import React, { useState } from 'react';\",\n      \"\",\n      \"export function ${1:ComponentName}() {\",\n      \"  const [state, setState] = useState(null);\",\n      \"\",\n      \"  return (\",\n      \"    <div className=\\\"${2:container}\\\">\",\n      \"      <h2>${1:ComponentName}</h2>\",\n      \"      $0\",\n      \"    </div>\",\n      \"  );\",\n      \"}\"\n    ],\n    \"description\": \"状態フック付きのReact関数コンポーネントを作成\"\n  }\n}",
-            "codeLang": "json"
+            "heading": "2. 個人用スニペットライブラリの開き方と整理",
+            "body": "Advanced IDEでプロジェクトを開き、Ctrl+Shift+P（macOSはCmd+Shift+P）を押して Snippets: Open Snippet Manager を実行します。名前・説明・カテゴリ・タグ・スコープラベル（private / public）付きでフルページまたは単一言語（HTML・CSS・JavaScript）のスニペットを作成でき、作成時にコード欄を空にすると現在のエディタ内容を取り込めます。"
           },
           {
-            "heading": "3. 言語別・ワークスペース別のスニペット適用スコープ",
-            "body": "IntelliSenseの自動補完候補を常にすっきりと実用的に保つため、スニペットは対象言語ごとにスコープ設定されます。React TypeScript用のスニペットが、HTMLやCSSの編集中に誤って候補に出てくる心配はありません。\n\nすべてのプロジェクトで使えるグローバルスニペットとして登録することも、特定のプロジェクト専用に限定することも柔軟に選択できます。"
+            "heading": "3. 検索・フィルタ・並び替え・表示切替",
+            "body": "検索欄から名前・説明・カテゴリ・タグ・コードを絞り込めます。タイプ（All Types / Full Page / HTML / CSS / JavaScript）、カテゴリ、タグチップでフィルタでき、Recent / Newest / Name で並び替え、リスト表示とグリッド表示を切り替えられます。"
           },
           {
-            "heading": "4. スニペットサイドバー：一覧検索とワンクリック挿入",
-            "body": "スニペットのプレフィックスを忘れてしまった場合でも、専用のサイドバーから視覚的に探すことができます。カテゴリ別（HTML構造、CSSレイアウト、Reactフック、ユーティリティ）に分類されており、検索ボックスで素早く絞り込めます。\n\n各項目にカーソルを合わせると展開後のプレビューが表示され、挿入ボタンをクリックするだけでエディタの現在位置にコードが書き込まれます。"
+            "heading": "4. Quick Insert と Replace Current File",
+            "body": "Copy はプロジェクトファイルを変更せずクリップボードへコピーします。Quick Insert はアクティブなMonacoカーソルまたは選択範囲へ挿入し、Ctrl+Z / Cmd+Z で元に戻せます。Replace Current File は一致する単一ファイル（style.css / script.js / index.html）のみを置換し、非空の場合はプロジェクト名とファイル名を示す確認ダイアログを表示します。"
           },
           {
-            "heading": "5. すぐに役立つ最新Web開発用ビルトインスニペット集",
-            "body": "GB Coderには、モダンWeb標準に準拠した定番スニペットがあらかじめ多数収録されています。HTML5のセマンティック骨格、FlexboxやGridによる配置パターン、エラー処理付きの非同期fetch関数、イベントリスナー定義などが標準で揃っています。\n\nプログラミング学習者にとっても実務エンジニアにとっても、即座に役立つ生産性の武器となります。"
+            "heading": "5. 組み込みのおすすめスニペット",
+            "body": "Show Recommended Snippets を切り替えると、レスポンシブCSS Grid、スムーズスクロール、DOM Readyリスナー、カードコンポーネント、非同期fetchヘルパーなどの初期サンプルをライブラリへ追加できます。"
           },
           {
-            "heading": "6. 動的マクロ変数を活用した高度なテンプレート作成",
-            "body": "固定テキストやタブストップだけでなく、動的変数をスニペットに組み込むことができます。現在の年や日付（$CURRENT_YEAR, $CURRENT_DATE）、現在のファイル名（$TM_FILENAME）、クリップボードの内容などをテンプレート内に動的に反映できます。\n\nファイルのヘッダーコメントの生成や、選択中のコードを即座にtry/catchブロックで囲むといった高度な操作が容易になります。"
+            "heading": "6. localStorage への保存とオフライン対応",
+            "body": "スニペットは Cookieポリシーの記載どおり localStorage キー gb-coder-snippets にプレーンテキストとしてのみ保存され、自動実行やサーバー送信は行われません。エディタの Prepare for Offline を実行すると SnippetManagerModal チャンクがキャッシュされ、オフラインでも開いて管理できます。"
           },
           {
-            "heading": "7. IndexedDBでの確実な保存とJSONによる共有",
-            "body": "登録したカスタムスニペットは、ブラウザ内のIndexedDBに大切に保存されます。スニペットマネージャーからいつでも追加・編集・複製・削除が可能です。\n\nお気に入りの設定を他のパソコンへ移行したり同僚と共有したい場合は、コレクション全体を単一のJSONファイルとしてエクスポートし、別のGB Coder環境へ一瞬でインポートできます。"
+            "heading": "7. JSON インポートとエクスポート",
+            "body": "単一スニペットは <name>.json、全件は polyglot-snippets-YYYY-MM-DD.json としてエクスポートできます。単一スニペットの .json ファイル（HTML/CSS/JavaScript単体を含む）をインポートでき、不正なJSONは安全に拒否され、破損した既存ストレージも上書きされず保持されます。"
           },
           {
-            "heading": "8. パワーユーザーのためのショートカット活用術",
-            "body": "スニペット展開のリズムを掴むと、入力速度は劇的に向上します。プレフィックスを入力してTabまたはEnterを押し、プレースホルダーを書き換えてTabで最後の終了位置（$0）へジャンプします。\n\nMonacoのマルチカーソル編集（Alt+クリック）やコマンドパレット（Ctrl+Shift+P）と併用することで、本格的なデスクトップエディタと同等の心地よい操作性をブラウザ上で満喫できます。"
+            "heading": "8. 安全性の境界とプロジェクト分離",
+            "body": "スニペットは同一ブラウザオリジン内のプロジェクト間で共有される個人用ローカル資産です。スニペットの作成・編集・削除はプロジェクトファイルを変更せず、挿入・置換時には対象プロジェクト・ファイル・エディタモデルを再検証します。APIキーやトークン等の秘密情報は保存しないでください。"
           }
         ],
         "relatedDocsLink": "/docs#editor",
@@ -5267,52 +5259,50 @@ export const BLOG_TRANSLATIONS: Record<string, BlogTranslations> = {
       },
       "reusable-code-snippets-and-developer-velocity": {
         "slug": "reusable-code-snippets-and-developer-velocity",
-        "title": "개발 속도 극대화: Monaco IntelliSense와 커스텀 스니펫 활용법",
-        "description": "GB Coder에서 커스텀 스니펫으로 코딩 생산성을 극대화하세요: 언어별 템플릿 생성, 멀티 커서 탭스톱, 빠른 키워드 확장을 Monaco에서 완벽 활용.",
+        "title": "GB Coder 스니펫 관리자로 코딩 속도 높이기",
+        "description": "커맨드 팔레트에서 재사용 가능한 HTML, CSS, JavaScript 스니펫을 로컬에 저장, 정리, 검색, 가져오기, 내보내기 및 삽입하세요.",
         "date": "2026-10-20",
         "author": "Girish Lade",
         "tags": [
           "Code Snippets",
-          "IntelliSense",
+          "Snippet Manager",
           "Monaco Editor",
           "Developer Velocity",
           "Productivity"
         ],
-        "intro": "기본적인 HTML 레이아웃, React 컴포넌트 뼈대, CSS flexbox 정렬 규칙 등을 매번 직접 입력하는 것은 개발 흐름을 크게 지연시킵니다. GB Coder에는 Monaco 에디터와 긴밀히 연동된 전용 스니펫 관리자와 사이드바가 탑재되어 있습니다. 탭스톱과 동적 플레이스홀더 변수가 포함된 재사용 가능한 스니펫을 정의하여 짧은 키워드 하나로 복잡한 코드 블록을 수 밀리초 만에 완성할 수 있습니다.",
+        "intro": "HTML 레이아웃, CSS 리셋, JavaScript fetch 헬퍼를 반복해서 타이핑하면 프로토타이핑 속도가 느려집니다. GB Coder는 커맨드 팔레트(Ctrl+Shift+P -> Snippets: Open Snippet Manager)에서 지연 로드되는 스니펫 관리자를 제공하여 로컬 저장, 빠른 필터링, 실행 취소 지원 Monaco 삽입을 가능하게 합니다.",
         "sections": [
           {
-            "heading": "1. 반복적인 보일러플레이트가 개발 몰입을 방해하는 이유",
-            "body": "과거 프로젝트에서 코드를 찾아 복사하고 붙여넣는 전환 작업은 개발자의 집중력을 쉽게 분산시킵니다. CSS 리셋 규칙을 작성하든, 반응형 그리드를 구성하든, React 훅을 선언하든, 반복적인 구문을 매번 타이핑하는 것은 귀중한 에너지를 소모합니다.\n\nGB Coder의 스니펫 엔진은 데스크톱 IDE 수준의 강력한 매크로 확장 기능을 브라우저 탭 안으로 가져와 이러한 불필요한 번거로움을 완전히 제거합니다."
+            "heading": "1. 반복적인 보일러플레이트가 작업 흐름을 방해하는 이유",
+            "body": "이전 프로젝트에서 HTML, CSS, JavaScript 코드를 복사해 오면 집중력이 끊깁니다. GB Coder 안에 개인 템플릿을 보관하면 에디터를 벗어나지 않고 검색, 복사, 삽입, 대상 파일 교체를 수행할 수 있습니다."
           },
           {
-            "heading": "2. Monaco 스니펫의 해부: 접두사, 본문, 그리고 탭스톱",
-            "body": "GB Coder의 스니펫은 VS Code 및 Monaco의 표준 형식을 충실히 따릅니다. 호출 키워드가 되는 접두사(prefix), 템플릿 코드 본문, 그리고 $1, $2 등으로 표기되는 탭스톱으로 구성됩니다.\n\n확장 직후 커서는 $1 위치로 이동하며, Tab 키를 누르면 $2로 부드럽게 점프합니다. ${1:ComponentName}과 같은 기본값을 지정해 두면 여러 위치의 식별자를 동시에 수정할 수도 있습니다.",
-            "codeSnippet": "{\n  \"React Functional Component\": {\n    \"prefix\": \"rfc\",\n    \"body\": [\n      \"import React, { useState } from 'react';\",\n      \"\",\n      \"export function ${1:ComponentName}() {\",\n      \"  const [state, setState] = useState(null);\",\n      \"\",\n      \"  return (\",\n      \"    <div className=\\\"${2:container}\\\">\",\n      \"      <h2>${1:ComponentName}</h2>\",\n      \"      $0\",\n      \"    </div>\",\n      \"  );\",\n      \"}\"\n    ],\n    \"description\": \"상태 훅을 포함한 React 함수 컴포넌트 생성\"\n  }\n}",
-            "codeLang": "json"
+            "heading": "2. 개인 스니펫 라이브러리 열기 및 정리",
+            "body": "고급 IDE에서 프로젝트를 열고 Ctrl+Shift+P(macOS는 Cmd+Shift+P)를 누른 뒤 Snippets: Open Snippet Manager를 실행하세요. 이름, 설명, 카테고리, 태그, 범위 레이블(private / public)과 함께 전체 페이지 또는 단일 언어(HTML, CSS, JavaScript) 스니펫을 생성할 수 있으며, 코드 입력란을 비워 두면 현재 활성 버퍼를 가져옵니다."
           },
           {
-            "heading": "3. 언어별 및 작업 공간별 스니펫 적용 범위 설정",
-            "body": "IntelliSense 자동완성 목록을 깔끔하고 유용하게 유지하기 위해 스니펫은 대상 언어별로 엄격하게 분류됩니다. React TypeScript용 스니펫이 일반 HTML이나 CSS 파일을 편집할 때 추천 목록에 나타나 방해하지 않습니다.\n\n모든 프로젝트에서 공통으로 쓸 전역 스니펫으로 등록할 수도 있고 특정 작업 공간 전용으로 제한할 수도 있어 상황에 맞는 최적의 추천을 유지할 수 있습니다."
+            "heading": "3. 검색, 필터, 정렬 및 보기 전환",
+            "body": "검색창으로 이름, 설명, 카테고리, 태그, 코드를 필터링하세요. 유형(All Types, Full Page, HTML, CSS, JavaScript), 카테고리, 태그 칩으로 거르고 Recent, Newest, Name으로 정렬하며 목록 보기와 그리드 보기를 전환할 수 있습니다."
           },
           {
-            "heading": "4. 스니펫 사이드바: 시각적 검색과 원클릭 코드 삽입",
-            "body": "스니펫의 축약 키워드가 기억나지 않더라도 사이드바를 통해 한눈에 찾아볼 수 있습니다. 범주별(HTML 구조, CSS 레이아웃, React 훅, 유틸리티)로 정리되어 있으며 검색창을 통해 원하는 템플릿을 빠르게 필터링할 수 있습니다.\n\n항목에 마우스를 올리면 생성될 코드의 서식화된 미리보기가 표시되며, 삽입 버튼을 클릭하면 현재 에디터 커서 위치에 코드가 즉시 작성됩니다."
+            "heading": "4. Quick Insert 및 Replace Current File",
+            "body": "Copy는 프로젝트 파일을 변경하지 않고 클립보드에 복사합니다. Quick Insert는 활성 Monaco 커서 또는 선택 영역에 삽입하며 Ctrl+Z / Cmd+Z로 되돌릴 수 있습니다. Replace Current File은 일치하는 단일 파일(style.css, script.js, index.html)만 덮어쓰며 비어 있지 않을 때 프로젝트와 파일 이름을 명시한 확인 대화상자를 띄웁니다."
           },
           {
-            "heading": "5. 최신 웹 개발을 위한 엄선된 빌트인 스니펫 라이브러리",
-            "body": "GB Coder에는 최신 웹 표준을 충실히 반영한 풍부한 스니펫이 기본 탑재되어 있습니다. HTML5 시맨틱 골격, Flexbox 및 Grid 정렬 레이아웃, 에러 핸들링이 포함된 비동기 fetch 래퍼, 리액티브 이벤트 리스너 등이 준비되어 있습니다.\n\n이러한 내장 프리셋은 웹 개발 입문자부터 숙련된 엔지니어까지 모두에게 즉각적인 생산성 향상을 선사합니다."
+            "heading": "5. 기본 추천 스니펫",
+            "body": "Show Recommended Snippets를 열면 반응형 CSS Grid 레이아웃, 부드러운 스크롤, DOM ready 리스너, 카드 컴포넌트, 비동기 fetch 헬퍼 등 기본 예제를 개인 라이브러리에 바로 추가할 수 있습니다."
           },
           {
-            "heading": "6. 동적 매크로 변수를 활용한 고급 템플릿 제작",
-            "body": "고정된 텍스트와 탭스톱 외에도 GB Coder는 동적 환경 변수를 완벽히 지원합니다. 현재 연도 및 날짜($CURRENT_YEAR, $CURRENT_DATE), 현재 작업 파일명($TM_FILENAME), 클립보드 내용 등을 템플릿에 유기적으로 삽입할 수 있습니다.\n\n이를 활용하면 파일 상단 주석 헤더를 자동으로 생성하거나 선택한 코드 블록을 즉시 try/catch로 감싸는 고급 작업 흐름을 손쉽게 구축할 수 있습니다."
+            "heading": "6. localStorage 저장 및 오프라인 지원",
+            "body": "스니펫은 쿠키 정책 안내와 동일하게 localStorage 키 gb-coder-snippets에 일반 텍스트로만 저장되며 자동 실행되거나 서버로 전송되지 않습니다. 에디터용 Prepare for Offline을 실행하면 SnippetManagerModal 청크가 로컬 캐시에 저장되어 오프라인에서도 열고 관리할 수 있습니다."
           },
           {
-            "heading": "7. IndexedDB 기반 영속성과 JSON 파일 기반 공유",
-            "body": "등록한 사용자 정의 스니펫은 브라우저의 IndexedDB 저장소에 안전하게 보관됩니다. 스니펫 관리자 모달을 통해 언제든지 템플릿을 수정, 복제, 삭제할 수 있습니다.\n\n다른 장치로 도구 모음을 옮기거나 동료와 공유하고 싶을 때는 전체 스니펫 목록을 하나의 JSON 파일로 내보내어 다른 GB Coder 인스턴스에 즉시 가져올 수 있습니다."
+            "heading": "7. JSON 가져오기 및 내보내기",
+            "body": "단일 스니펫은 <name>.json, 전체 라이브러리는 polyglot-snippets-YYYY-MM-DD.json으로 내보낼 수 있습니다. 단일 스니펫 .json 파일(HTML/CSS/JavaScript 전용 포함)을 가져올 수 있으며 잘못된 JSON은 안전하게 거부되고 손상된 기존 저장 데이터는 보존됩니다."
           },
           {
-            "heading": "8. 파워 유저를 위한 단축키 활용 및 타이핑 리듬",
-            "body": "스니펫 확장 리듬을 몸에 익히면 타이핑 속도가 눈부시게 빨라집니다. 키워드를 입력하고 Tab 또는 Enter를 누른 후, 필요한 값을 입력하고 Tab으로 마지막 종료 커서 위치($0)로 도달합니다.\n\nMonaco의 멀티 커서 편집(Alt+클릭) 및 커맨드 팔레트(Ctrl+Shift+P)와 병행하면 브라우저 안에서도 전문 데스크톱 에디터를 다루듯 거침없는 코딩을 만끽할 수 있습니다."
+            "heading": "8. 보안 경계 및 프로젝트 격리",
+            "body": "스니펫은 동일 브라우저 오리진의 프로젝트 간에 공유되는 개인 로컬 자산입니다. 스니펫 생성, 수정, 삭제는 프로젝트 파일을 변경하지 않으며 삽입 및 교체 시 원본 프로젝트, 대상 파일, 활성 에디터 모델을 재검증합니다. API 키, 토큰 등 비밀정보는 저장하지 마세요."
           }
         ],
         "relatedDocsLink": "/docs#editor",
@@ -6269,52 +6259,50 @@ export const BLOG_TRANSLATIONS: Record<string, BlogTranslations> = {
       },
       "reusable-code-snippets-and-developer-velocity": {
         "slug": "reusable-code-snippets-and-developer-velocity",
-        "title": "提速日常编码：Monaco IntelliSense 与自定义代码片段实战",
-        "description": "在 GB Coder 中利用自定义代码片段成倍提升生产力：掌握按语言划分模板、多光标制表位跳跃及缩写快速展开技巧。",
+        "title": "使用 GB Coder 代码片段管理器提升编码效率",
+        "description": "通过命令面板在本地保存、整理、搜索、导入、导出并插入可复用的 HTML、CSS 和 JavaScript 代码片段。",
         "date": "2026-10-20",
         "author": "Girish Lade",
         "tags": [
           "Code Snippets",
-          "IntelliSense",
+          "Snippet Manager",
           "Monaco Editor",
           "Developer Velocity",
           "Productivity"
         ],
-        "intro": "反复手动敲击标准的 HTML 框架骨架、React 组件基础样板或是繁杂的 CSS 居中对齐代码，无形中严重拖慢了编程思路的连贯性。GB Coder 内置了与 Monaco 编辑器浑然一体的专属代码片段（Snippets）管理器与边栏面板。通过预设带有制表位（Tab Stops）与替换占位符的复用模板，只需输入简短缩写前缀，即可在毫秒间展开复杂的代码架构。",
+        "intro": "反复输入常见 HTML 结构、CSS 重置或 JavaScript fetch 工具会拖慢原型开发。GB Coder 内置可从命令面板（Ctrl+Shift+P -> Snippets: Open Snippet Manager）按需加载的代码片段管理器，支持本地存储、快速筛选以及带撤销支持的 Monaco 插入。",
         "sections": [
           {
-            "heading": "1. 频繁复制粘贴刻板代码对研发心流的打扰",
-            "body": "在快节奏的 Web 原型开发中，频繁切换窗口去翻找历史项目并复制常用代码片段，会极大地割裂开发者的专注力。无论是手写标准 CSS 样式重置、搭建响应式栅格结构，还是初始化 React Hook 骨架，机械地输入固定语法不仅枯燥而且无端消耗创造力。\n\nGB Coder 的代码片段系统彻底清除了这种阻碍，将桌面级集成开发环境的宏展开能力无缝移植到了浏览器标签页中。"
+            "heading": "1. 重复输入样板代码如何拖慢开发节奏",
+            "body": "频繁切换窗口复制旧项目中的 HTML、CSS 或 JavaScript 片段会打断思路。将个人模板保存在 GB Coder 内，无需离开编辑器即可搜索、复制、插入或替换目标文件。"
           },
           {
-            "heading": "2. Monaco 代码片段的核心结构：前缀、代码体与制表位",
-            "body": "GB Coder 的代码片段规范严格遵守 Monaco 与 VS Code 的通用标准。一个片段由触发前缀（prefix）、代码行模板阵列以及使用 $1、$2 标识的按序跳转制表位组成。\n\n展开片段后，光标会自动落在 $1 位置；敲击 Tab 键则平滑切换至 $2。配合 ${1:ComponentName} 形式的默认占位符，开发者能够一次性同步修改多处引用的同名标识符。",
-            "codeSnippet": "{\n  \"React Functional Component\": {\n    \"prefix\": \"rfc\",\n    \"body\": [\n      \"import React, { useState } from 'react';\",\n      \"\",\n      \"export function ${1:ComponentName}() {\",\n      \"  const [state, setState] = useState(null);\",\n      \"\",\n      \"  return (\",\n      \"    <div className=\\\"${2:container}\\\">\",\n      \"      <h2>${1:ComponentName}</h2>\",\n      \"      $0\",\n      \"    </div>\",\n      \"  );\",\n      \"}\"\n    ],\n    \"description\": \"创建带有状态 Hook 的 React 函数式组件\"\n  }\n}",
-            "codeLang": "json"
+            "heading": "2. 打开并整理个人代码片段库",
+            "body": "在高级 IDE 中打开任意项目，按 Ctrl+Shift+P（macOS 为 Cmd+Shift+P）并运行 Snippets: Open Snippet Manager。可创建完整页面或单语言（HTML、CSS、JavaScript）片段，并填写名称、描述、分类、标签与范围标签（private 或 public）。创建时将代码框留空即可捕获当前活动缓冲。"
           },
           {
-            "heading": "3. 依语言类型与工程环境限定作用域",
-            "body": "为保障 IntelliSense 智能联想列表时刻精准清爽，GB Coder 中的代码片段均严格按目标编程语言设置作用域。针对 React TypeScript 编写的模板绝不会在用户编辑普通的 HTML 或 CSS 文件时产生干扰提示。\n\n开发者既可将其设为全工程通用的全局片段，也可将其绑定至特定工作区，确保在任意编码情境下都能获得最恰当的代码建议。"
+            "heading": "3. 搜索、筛选、排序与视图切换",
+            "body": "通过搜索框匹配名称、描述、分类、标签或代码。支持按类型（All Types、Full Page、HTML、CSS、JavaScript）、分类或标签筛选，按 Recent、Newest 或 Name 排序，并在列表视图与网格视图之间切换。"
           },
           {
-            "heading": "4. 代码片段侧边栏：检索翻阅与单点快速插入",
-            "body": "如果不小心遗忘了某个片段的激活前缀，侧边栏提供了直观的可视化模板库。分类目录（HTML 结构、CSS 布局、React Hooks、通用工具）层次分明，配合顶部的实时过滤输入框，能让你在瞬间锁定所需模版。\n\n鼠标悬停在条目上可直接浮现代码生成预览。轻点插入按钮，整段模板即可立即写入当前编辑器光标所处的位置。"
+            "heading": "4. Quick Insert 与 Replace Current File",
+            "body": "点击 Copy 可在不修改项目文件的情况下复制到剪贴板。点击 Quick Insert 可在当前 Monaco 光标或选区插入（支持 Ctrl+Z / Cmd+Z 撤销）。使用 Replace Current File 仅覆盖匹配的单个目标文件（style.css、script.js 或 index.html），若文件非空会先弹出包含项目名与文件名的确认对话框。"
           },
           {
-            "heading": "5. 内置开箱即用的现代 Web 经典代码库",
-            "body": "GB Coder 预装了覆盖现代 Web 核心实践的丰富代码片段库。涵盖 HTML5 语义化基础结构、Flexbox 与 Grid 居中对齐模版、具备完善异常捕获的异步 fetch 网络请求包装，以及响应式事件侦听逻辑等。\n\n无论对于初学编程的探索者，还是经验丰富的高级工程师，这些高质量预设都能带来即插即用的提速收益。"
+            "heading": "5. 内置推荐代码片段",
+            "body": "展开 Show Recommended Snippets 可直接添加响应式 CSS Grid 布局、平滑滚动、DOM ready 监听器、卡片组件和异步 fetch 封装等示例至个人片段库。"
           },
           {
-            "heading": "6. 利用动态环境变量打造高阶智能模板",
-            "body": "除了固定字符与制表位跳跃外，GB Coder 还深度支持动态宏变量。你可以把当前时间标记（$CURRENT_YEAR, $CURRENT_DATE）、当前文件名（$TM_FILENAME）乃至剪贴板暂存文本直接编织进模板中。\n\n这使得诸如自动化生成标准文件头部版权注释，或是将当前圈选的高亮代码快速包裹在 try/catch 保护块中等高阶操作变得信手拈来。"
+            "heading": "6. localStorage 持久化与离线支持",
+            "body": "片段严格以纯文本形式存储在浏览器 localStorage 的 gb-coder-snippets 键中（与 Cookie 政策一致），绝不会自动执行或上传至服务器。在编辑器范围执行 Prepare for Offline 后，SnippetManagerModal 会被缓存至本地以支持离线打开与管理。"
           },
           {
-            "heading": "7. 基于 IndexedDB 稳定存储与单文件 JSON 迁移",
-            "body": "你精心编纂的自定义代码片段将安全保存在浏览器的 IndexedDB 数据库中。通过片段管理弹窗，你可以随时编辑、重构、复制或精简你的模板藏库。\n\n若想将这套趁手的生产力武器同步至其它电脑或分享给团队搭档，只需将其导出为一个轻盈的 JSON 文件，在对方的 GB Coder 中点击导入即可秒级复现。"
+            "heading": "7. JSON 导入与导出",
+            "body": "可将单个片段导出为 <name>.json，或将整个片段库导出为 polyglot-snippets-YYYY-MM-DD.json。支持导入单个片段的 .json 文件（含仅 HTML、CSS 或 JavaScript 片段）；畸形 JSON 会被安全拒绝，已损坏的现有存储数据会原样保留。"
           },
           {
-            "heading": "8. 进阶键盘技巧与肌肉记忆节奏培养",
-            "body": "领悟代码片段的展开节奏将使你的键盘敲击速度成倍爆发。键入缩写前缀，按下 Tab 或回车，快速键入占位符参数，随后用 Tab 顺滑抵达最终的光标落脚点（$0）。\n\n结合 Monaco 编辑器的多光标并发编辑（Alt+点击）与全局命令面板（Ctrl+Shift+P），在浏览器标签页内也能收获如行云流水般丝滑且充满掌控感的高端开发体验。"
+            "heading": "8. 安全边界与项目隔离",
+            "body": "片段属于同一浏览器源下各项目共享的个人本地资源。创建、编辑或删除片段绝不会修改项目文件；插入或替换操作会在写入前重新校验来源项目、目标文件和活动编辑器模型。请勿在片段中保存 API 密钥、令牌或机密。"
           }
         ],
         "relatedDocsLink": "/docs#editor",
@@ -7273,52 +7261,50 @@ export const BLOG_TRANSLATIONS: Record<string, BlogTranslations> = {
       },
       "reusable-code-snippets-and-developer-velocity": {
         "slug": "reusable-code-snippets-and-developer-velocity",
-        "title": "Ускорение работы: пользовательские сниппеты и IntelliSense в редакторе Monaco",
-        "description": "Пишите код быстрее в GB Coder благодаря сниппетам: настраивайте шаблоны под конкретные языки, перемещайтесь по точкам табуляции и используйте быстрые сокращения.",
+        "title": "Ускорение работы с менеджером сниппетов GB Coder",
+        "description": "Сохраняйте, организуйте, ищите, импортируйте, экспортируйте и вставляйте многоразовые сниппеты HTML, CSS и JavaScript локально через палитру команд.",
         "date": "2026-10-20",
         "author": "Girish Lade",
         "tags": [
           "Code Snippets",
-          "IntelliSense",
+          "Snippet Manager",
           "Monaco Editor",
           "Developer Velocity",
           "Productivity"
         ],
-        "intro": "Регулярный ручной ввод базовой разметки HTML, заготовок компонентов React или типовых правил выравнивания CSS отвлекает от сути задачи. В GB Coder интегрированы менеджер сниппетов и удобная боковая панель, тесно взаимодействующие с Monaco Editor. Настраивая многоразовые фрагменты кода с точками табуляции и подставляемыми переменными, вы можете разворачивать объемные конструкции за доли секунды по коротким префиксам.",
+        "intro": "Повторный ввод базовых шаблонов HTML, сбросов CSS или вспомогательных функций fetch замедляет прототипирование. GB Coder включает менеджер сниппетов с отложенной загрузкой из палитры команд (Ctrl+Shift+P -> Snippets: Open Snippet Manager) с локальным хранением, фильтрацией и поддержкой отмены в Monaco.",
         "sections": [
           {
-            "heading": "1. Как рутинный код замедляет процесс разработки",
-            "body": "Постоянное переключение между окнами для копирования типовых фрагментов из старых файлов рассеивает концентрацию. Будь то сброс стилей CSS, настройка адаптивной сетки или шаблон хука React, повторный ввод известного синтаксиса отнимает творческую энергию.\n\nСистема сниппетов в GB Coder решает эту задачу, перенося функциональность макросов из профессиональных настольных IDE прямо в окно веб-браузера."
+            "heading": "1. Как рутинный ввод замедляет прототипирование",
+            "body": "Переключение между окнами для копирования HTML-, CSS- или JavaScript-фрагментов из старых проектов нарушает концентрацию. Личная библиотека внутри GB Coder позволяет искать, копировать, вставлять и заменять целевой файл не покидая редактор."
           },
           {
-            "heading": "2. Структура сниппета в Monaco: префикс, тело и точки табуляции",
-            "body": "Сниппеты в GB Coder оформляются по единым стандартам Monaco и VS Code. Шаблон включает в себя префикс вызова, строки готового кода и пронумерованные точки остановки курсора ($1, $2 и т.д.).\n\nПосле вставки курсор перемещается в точку $1. Нажатие клавиши Tab переносит вас в позицию $2, а значения по умолчанию (${1:ComponentName}) позволяют синхронно отредактировать имя компонента сразу в нескольких местах.",
-            "codeSnippet": "{\n  \"React Functional Component\": {\n    \"prefix\": \"rfc\",\n    \"body\": [\n      \"import React, { useState } from 'react';\",\n      \"\",\n      \"export function ${1:ComponentName}() {\",\n      \"  const [state, setState] = useState(null);\",\n      \"\",\n      \"  return (\",\n      \"    <div className=\\\"${2:container}\\\">\",\n      \"      <h2>${1:ComponentName}</h2>\",\n      \"      $0\",\n      \"    </div>\",\n      \"  );\",\n      \"}\"\n    ],\n    \"description\": \"Создает функциональный React-компонент с хуком состояния\"\n  }\n}",
-            "codeLang": "json"
+            "heading": "2. Открытие и организация личной библиотеки сниппетов",
+            "body": "Откройте любой проект в расширенной IDE, нажмите Ctrl+Shift+P (Cmd+Shift+P на macOS) и выполните Snippets: Open Snippet Manager. Создавайте полные или одноязычные (HTML, CSS, JavaScript) сниппеты с названием, описанием, категорией, тегами и меткой области (private / public). Оставьте поле кода пустым при создании, чтобы сохранить текущий буфер."
           },
           {
-            "heading": "3. Разграничение сниппетов по языкам и рабочим пространствам",
-            "body": "Чтобы список подсказок автодополнения IntelliSense оставался релевантным, сниппеты привязываются к конкретному языку программирования. Шаблон для React на TypeScript никогда не появится при редактировании файла HTML или таблицы стилей CSS.\n\nВы можете создавать глобальные сниппеты для всех своих проектов либо ограничивать область их действия рамками одного проекта."
+            "heading": "3. Поиск, фильтры, сортировка и режимы просмотра",
+            "body": "Используйте строку поиска по имени, описанию, категории, тегам и коду. Фильтруйте по типу (All Types, Full Page, HTML, CSS, JavaScript), категории или тегам; сортируйте по Recent, Newest или Name; переключайте режимы списка и сетки."
           },
           {
-            "heading": "4. Боковая панель сниппетов: удобный поиск и вставка в один клик",
-            "body": "Если вы забыли точный префикс шаблона, боковая панель предоставит наглядный каталог заготовок. Они сгруппированы по тематическим категориям (HTML-разметка, CSS-сетки, хуки React, служебные функции), а строка поиска позволяет мгновенно отфильтровать нужный вариант.\n\nПри наведении курсора на карточку отображается окно предварительного просмотра кода. Клик по кнопке вставки переносит фрагмент прямо в текущую позицию курсора."
+            "heading": "4. Quick Insert и Replace Current File",
+            "body": "Copy копирует код в буфер обмена без изменения файлов. Quick Insert вставляет текст в позицию курсора или выделения Monaco (с отменой Ctrl+Z / Cmd+Z). Replace Current File перезаписывает один подходящий файл (style.css, script.js или index.html) после явного подтверждения с указанием проекта и файла, если он не пуст."
           },
           {
-            "heading": "5. Встроенная библиотека шаблонов для современной веб-разработки",
-            "body": "GB Coder поставляется с обширным набором готовых сниппетов, составленных по современным стандартам. В комплекте доступны семантические каркасы HTML5, приемы центрирования на CSS Grid и Flexbox, асинхронные обертки для fetch с обработкой ошибок и обработчики событий.\n\nЭти шаблоны служат надежным ускорителем как для начинающих веб-разработчиков, так и для опытных инженеров."
+            "heading": "5. Встроенные рекомендованные сниппеты",
+            "body": "Включите Show Recommended Snippets, чтобы добавить готовые примеры: адаптивную сетку CSS Grid, плавную прокрутку, обработчик DOM ready, компонент карточки и асинхронный fetch-помощник прямо в свою библиотеку."
           },
           {
-            "heading": "6. Создание адаптивных шаблонов с динамическими переменными",
-            "body": "Помимо статичного текста и позиций табуляции, GB Coder поддерживает динамические переменные. Вы можете внедрять в код текущий год и дату ($CURRENT_YEAR, $CURRENT_DATE), имя редактируемого файла ($TM_FILENAME) или данные из буфера обмена.\n\nЭто позволяет автоматизировать рутину — например, формирование заголовков с копирайтом или обрамление выделенного блока конструкцией try/catch."
+            "heading": "6. Сохранение в localStorage и офлайн-режим",
+            "body": "Сниппеты сохраняются строго как обычный текст в localStorage под ключом gb-coder-snippets в соответствии с Политикой Cookie. Они никогда не выполняются автоматически и не отправляются на сервер. После выполнения Prepare for Offline для редактора модуль SnippetManagerModal кэшируется локально для работы без сети."
           },
           {
-            "heading": "7. Надежное сохранение в IndexedDB и перенос через JSON",
-            "body": "Все созданные вами шаблоны надежно сохраняются в базе данных IndexedDB вашего браузера. С помощью модального окна управления сниппетами вы можете в любой момент редактировать, дублировать или удалять заготовки.\n\nЧтобы перенести свой арсенал на другой компьютер или поделиться им с коллегами, экспортируйте сниппеты в один файл JSON и импортируйте его в любую копию GB Coder за пару секунд."
+            "heading": "7. Импорт и экспорт в JSON",
+            "body": "Экспортируйте один сниппет в <name>.json или всю библиотеку в polyglot-snippets-YYYY-MM-DD.json. Поддерживается импорт .json файлов с одним сниппетом (включая только HTML, CSS или JavaScript). Некорректный JSON безопасно отклоняется, а поврежденное существующее хранилище не перезаписывается."
           },
           {
-            "heading": "8. Горячие клавиши и продуктивные привычки для опытных пользователей",
-            "body": "Освоение быстрой вставки сниппетов многократно увеличивает скорость набора кода. Наберите префикс, нажмите Tab или Enter, заполните параметры и клавишей Tab переместитесь в финальную позицию курсора ($0).\n\nВ сочетании с мультикурсорным редактированием Monaco (Alt+клик) и палитрой команд (Ctrl+Shift+P) GB Coder обеспечивает скорость и гибкость профессионального настольного редактора прямо в браузере."
+            "heading": "8. Ограничения безопасности и изоляция проектов",
+            "body": "Сниппеты — это личные локальные ресурсы, общие для проектов в рамках одного origin браузера. Создание, изменение и удаление сниппетов не меняет файлы проектов, а операции вставки и замены повторно проверяют проект, файл и активную модель перед записью. Не храните API-ключи, токены и секреты в сниппетах."
           }
         ],
         "relatedDocsLink": "/docs#editor",
@@ -8274,52 +8260,50 @@ export const BLOG_TRANSLATIONS: Record<string, BlogTranslations> = {
       },
       "reusable-code-snippets-and-developer-velocity": {
         "slug": "reusable-code-snippets-and-developer-velocity",
-        "title": "Potencializando a Velocidade de Código: Snippets Personalizados e IntelliSense no Monaco",
-        "description": "Acelere seu desenvolvimento no GB Coder com snippets sob medida: crie modelos por linguagem, navegue por tabstops multicursor e use atalhos rápidos no Monaco.",
+        "title": "Acelerando a Velocidade de Código com o Snippet Manager do GB Coder",
+        "description": "Salve, organize, busque, importe, exporte e insira snippets reutilizáveis de HTML, CSS e JavaScript localmente pela Paleta de Comandos no GB Coder.",
         "date": "2026-10-20",
         "author": "Girish Lade",
         "tags": [
           "Code Snippets",
-          "IntelliSense",
+          "Snippet Manager",
           "Monaco Editor",
           "Developer Velocity",
           "Productivity"
         ],
-        "intro": "Digitar continuamente estruturas HTML básicas, modelos de componentes React ou regras comuns de alinhamento em CSS prejudica a fluidez da programação. O GB Coder conta com um Gerenciador de Snippets dedicado e uma barra lateral totalmente integrados ao Monaco Editor. Ao salvar trechos reutilizáveis providos de tabstops e variáveis dinâmicas, você instancia blocos complexos de código em milissegundos a partir de prefixos curtos.",
+        "intro": "Digitar repetidamente estruturas HTML, resets CSS ou helpers fetch em JavaScript atrasa a prototipagem. O GB Coder inclui um Snippet Manager carregado sob demanda pela Paleta de Comandos (Ctrl+Shift+P -> Snippets: Open Snippet Manager) para salvar código localmente, filtrar com rapidez e inserir no Monaco com suporte a desfazer.",
         "sections": [
           {
-            "heading": "1. Como o Código Repetitivo Prejudica a Concentração Criativa",
-            "body": "Trocar de tela repetidas vezes para localizar e copiar trechos de código de trabalhos anteriores quebra a linha de raciocínio. Seja montando um reset de estilos em CSS, configurando uma grade flexível ou criando a casca de um hook no React, digitar estruturas rotineiras dissipa seu foco criativo.\n\nO mecanismo de snippets do GB Coder resolve esse atrito, trazendo capacidades de expansão no padrão de editores de ponta para a sua aba do navegador."
+            "heading": "1. Como o Código Repetitivo Atrapalha a Prototipagem",
+            "body": "Trocar de janela para copiar trechos HTML, CSS ou JavaScript de projetos antigos quebra o foco. Manter modelos pessoais no GB Coder permite pesquisar, copiar, inserir ou substituir o arquivo correspondente sem sair do editor."
           },
           {
-            "heading": "2. A Composição de um Snippet no Monaco: Prefixo, Corpo e Tabstops",
-            "body": "Os templates no GB Coder seguem a convenção consagrada do Monaco e do VS Code. Cada snippet reúne um prefixo de disparo, as linhas de texto da estrutura e marcadores de parada numerados como $1, $2, etc.\n\nLogo após a expansão, o cursor salta para $1. Um toque na tecla Tab avança fluidamente para $2, enquanto marcadores com nomes predefinidos (${1:ComponentName}) permitem renomear identificadores em múltiplos locais simultaneamente.",
-            "codeSnippet": "{\n  \"React Functional Component\": {\n    \"prefix\": \"rfc\",\n    \"body\": [\n      \"import React, { useState } from 'react';\",\n      \"\",\n      \"export function ${1:ComponentName}() {\",\n      \"  const [state, setState] = useState(null);\",\n      \"\",\n      \"  return (\",\n      \"    <div className=\\\"${2:container}\\\">\",\n      \"      <h2>${1:ComponentName}</h2>\",\n      \"      $0\",\n      \"    </div>\",\n      \"  );\",\n      \"}\"\n    ],\n    \"description\": \"Cria componente funcional React com hook de estado\"\n  }\n}",
-            "codeLang": "json"
+            "heading": "2. Abrindo e Organizando sua Biblioteca Pessoal",
+            "body": "Abra qualquer projeto na IDE Avançada, pressione Ctrl+Shift+P (Cmd+Shift+P no macOS) e execute Snippets: Open Snippet Manager. Crie snippets completos ou de linguagem única (HTML, CSS, JavaScript) com nome, descrição, categoria, tags e rótulo de escopo (private ou public). Deixe um campo vazio ao criar para capturar o buffer ativo."
           },
           {
-            "heading": "3. Filtro de Snippets por Linguagem e Escopo do Workspace",
-            "body": "Para manter as sugestões do IntelliSense sempre pertinentes e organizadas, os snippets são catalogados por linguagem de destino. Um modelo voltado a React TypeScript jamais aparecerá ao manipular um arquivo HTML simples ou uma folha de estilos CSS.\n\nVocê tem a flexibilidade de definir snippets globais válidos para todos os projetos ou restringi-los a um espaço de trabalho específico, mantendo recomendações sempre contextuais."
+            "heading": "3. Busca, Filtros, Ordenação e Modos de Visualização",
+            "body": "Use o campo de busca para filtrar por nome, descrição, categoria, tags ou código. Filtre por tipo (All Types, Full Page, HTML, CSS, JavaScript), categoria ou tags; ordene por Recent, Newest ou Name; e alterne entre lista e grade."
           },
           {
-            "heading": "4. Barra Lateral de Snippets: Busca, Prévia e Inserção Imediata",
-            "body": "Caso não se recorde do prefixo exato de um modelo, a barra lateral reúne um catálogo visual amigável. Classificado por categorias (Estruturas HTML, Layouts CSS, Hooks React, Utilitários), você localiza rapidamente o trecho desejado via campo de pesquisa.\n\nAo posicionar o cursor sobre um item, uma prévia do código resultante é exibida. Clicar no botão de inserção escreve o modelo diretamente na posição atual do cursor no editor."
+            "heading": "4. Quick Insert vs. Replace Current File",
+            "body": "Clique em Copy para copiar para a área de transferência sem alterar arquivos. Clique em Quick Insert para inserir no cursor ou seleção ativa do Monaco (desfazer com Ctrl+Z / Cmd+Z). Use Replace Current File para substituir apenas o arquivo compatível (style.css, script.js ou index.html), com confirmação explícita identificando projeto e arquivo quando não estiver vazio."
           },
           {
-            "heading": "5. Biblioteca Pré-Instalada de Snippets para a Web Moderna",
-            "body": "O GB Coder já vem equipado com uma criteriosa seleção de snippets modernos e testados. Entre eles, esqueletos semânticos de HTML5, padrões de alinhamento com CSS Grid e Flexbox, chamadas fetch assíncronas com tratamento de erros e ouvintes de eventos reativos.\n\nEsses blocos servem como um acelerador de produtividade tanto para estudantes quanto para desenvolvedores experientes."
+            "heading": "5. Snippets Recomendados Integrados",
+            "body": "Ative Show Recommended Snippets para adicionar exemplos iniciais como layout CSS Grid responsivo, rolagem suave, listener DOM ready, componente de card e utilitário fetch assíncrono diretamente à sua biblioteca pessoal."
           },
           {
-            "heading": "6. Criação de Snippets com Variáveis Macro Dinâmicas",
-            "body": "Além de palavras fixas e paradas de tabulação, o GB Coder aceita variáveis macro dinâmicas. Você pode inserir a data ou ano correntes ($CURRENT_YEAR, $CURRENT_DATE), o nome do arquivo atual ($TM_FILENAME) ou o conteúdo copiado na área de transferência diretamente nos modelos.\n\nIsso simplifica a geração automática de cabeçalhos de comentários ou o envelopamento de linhas selecionadas em blocos de tratamento de exceções."
+            "heading": "6. Persistência em localStorage e Suporte Offline",
+            "body": "Os snippets são armazenados estritamente como texto puro no localStorage sob a chave gb-coder-snippets, conforme a Política de Cookies. Nunca são executados automaticamente nem enviados a servidores. Ao executar Prepare for Offline para o editor, o chunk SnippetManagerModal é armazenado em cache local para abrir e gerenciar snippets offline."
           },
           {
-            "heading": "7. Persistência no IndexedDB e Portabilidade em JSON",
-            "body": "Os templates cadastrados são salvos localmente na base IndexedDB do seu navegador. Você pode editá-los, duplicá-los ou excluí-los a qualquer momento pelo modal do Snippet Manager.\n\nPara transportar sua caixa de ferramentas para outro computador ou compartilhar seus atalhos com colegas, exporte a coleção inteira em um arquivo JSON e faça a importação em outro GB Coder em questão de instantes."
+            "heading": "7. Importação e Exportação em JSON",
+            "body": "Exporte um único snippet como <nome>.json ou toda a biblioteca como polyglot-snippets-YYYY-MM-DD.json. Importe arquivos .json de snippet único (incluindo apenas HTML, CSS ou JavaScript). JSON malformado é rejeitado com segurança e dados existentes corrompidos permanecem intactos."
           },
           {
-            "heading": "8. Atalhos de Teclado e Ritmo de Digitação para Usuários Avançados",
-            "body": "Dominar o fluxo de expansão de snippets eleva sensivelmente a velocidade de digitação. Digite o prefixo, pressione Tab ou Enter, preencha os parâmetros e alcance a posição final ($0) com outro toque em Tab.\n\nAliado à edição multicursor do Monaco (Alt+Clique) e à paleta de comandos (Ctrl+Shift+P), o GB Coder entrega a precisão e agilidade de um editor desktop profissional diretamente no navegador."
+            "heading": "8. Limites de Segurança e Isolamento entre Projetos",
+            "body": "Os snippets são recursos locais pessoais compartilhados entre projetos na mesma origem do navegador. Criar, editar ou excluir um snippet nunca altera arquivos de projeto, e inserções ou substituições revalidam o projeto de origem, o arquivo e o modelo ativo antes de gravar. Nunca guarde chaves API, tokens ou segredos em snippets."
           }
         ],
         "relatedDocsLink": "/docs#editor",
