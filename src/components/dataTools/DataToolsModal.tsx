@@ -84,13 +84,17 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
   const [activeTab, setActiveTab] = useState<DataToolsTab>(initialTab);
   const [banner, setBanner] = useState<{ tone: 'info' | 'ok' | 'err'; text: string } | null>(null);
 
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
   const closeAndRestore = useCallback(() => {
     onClose();
     window.requestAnimationFrame(() => onRestoreFocus?.());
   }, [onClose, onRestoreFocus]);
 
   useEffect(() => {
-    if (isOpen) setActiveTab(initialTab);
+    if (isOpen) {
+      setActiveTab(initialTab);
+      window.requestAnimationFrame(() => closeBtnRef.current?.focus());
+    }
   }, [isOpen, initialTab]);
 
   useEffect(() => {
@@ -287,6 +291,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={closeAndRestore}
             aria-label="Close Data Tools"

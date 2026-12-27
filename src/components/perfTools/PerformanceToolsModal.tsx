@@ -83,6 +83,7 @@ export const PerformanceToolsModal: React.FC<PerformanceToolsModalProps> = ({
   const monitorRef = useRef<RuntimeBudgetMonitor | null>(null);
   if (!monitorRef.current) monitorRef.current = new RuntimeBudgetMonitor();
 
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
   const closeAndRestore = useCallback(() => {
     monitorRef.current?.stop();
     onClose();
@@ -90,7 +91,10 @@ export const PerformanceToolsModal: React.FC<PerformanceToolsModalProps> = ({
   }, [onClose, onRestoreFocus]);
 
   useEffect(() => {
-    if (isOpen) setActiveTab(initialTab);
+    if (isOpen) {
+      setActiveTab(initialTab);
+      window.requestAnimationFrame(() => closeBtnRef.current?.focus());
+    }
   }, [isOpen, initialTab]);
 
   useEffect(() => {
@@ -260,6 +264,7 @@ export const PerformanceToolsModal: React.FC<PerformanceToolsModalProps> = ({
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={closeAndRestore}
             aria-label="Close Performance Tools"
