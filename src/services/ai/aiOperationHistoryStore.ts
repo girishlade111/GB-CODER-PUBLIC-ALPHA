@@ -582,6 +582,52 @@ export function loadAiOperationHistory(
 }
 
 /**
+ * Deletes only the specified AI operation record IDs belonging to `projectId`.
+ * Leaves unselected records and all other projects untouched.
+ */
+export function deleteAiOperationsByIds(
+  projectId: string,
+  ids: ReadonlyArray<string>,
+  storageOverride?: Storage | null,
+): { ok: boolean; removedIds: string[]; failedIds: string[]; error?: string } {
+  if (!isValidProjectId(projectId)) {
+    return { ok: false, removedIds: [], failedIds: [...ids], error: 'Invalid project id.' };
+  }
+  if (projectId.trim().startsWith('guest-')) {
+    return { ok: false, removedIds: [], failedIds: [...ids], error: 'Guest sessions have no persistent AI operation history.' };
+  }
+  const storage = getStorage(storageOverride);
+  const loaded = readRawMap(storage);
+  if (loaded.hasMalformedStorage) {
+    return {
+      ok: false,
+      removedIds: [],
+      failedIds: [...ids],
+      error: loaded.storageWarning || 'Existing history storage is unreadable.',
+    };
+  }
+  const current = loaded.map[projectId] ? [...loaded.map[projectId]] : [];
+  const wanted = new Set(ids);
+  const remaining = current.filter((r) => !wanted.has(r.id));
+  const removedIds = current.filter((r) => wanted.has(r.id)).map((r) => r.id);
+  const removedSet = new Set(removedIds);
+  const failedIds = ids.filter((id) => !removedSet.has(id));
+  if (removedIds.length === 0) {
+    return { ok: true, removedIds: [], failedIds };
+  }
+  if (remaining.length === 0) {
+    delete loaded.map[projectId];
+  } else {
+    loaded.map[projectId] = remaining;
+  }
+  const res = writeRawMap(loaded.map, storage);
+  if (!res.ok) {
+    return { ok: false, removedIds: [], failedIds: [...ids], error: res.error };
+  }
+  return { ok: true, removedIds, failedIds };
+}
+
+/**
  * Deletes AI operation history strictly for the specified projectId.
  */
 export function deleteAiOperationsForProject(

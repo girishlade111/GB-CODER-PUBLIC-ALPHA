@@ -102,6 +102,10 @@ async function openLabViaPalette(page) {
   await page.waitForTimeout(200);
   await page.keyboard.press('Enter');
   await page.getByTestId('storage-lab-modal').waitFor({ timeout: 10000 });
+  const simTab = page.getByTestId('storage-lab-mode-simulated');
+  if (await simTab.isVisible().catch(() => false)) {
+    await simTab.click();
+  }
 }
 
 const server = spawn(process.execPath, ['scripts/preview-combined.mjs', `--port=${PORT}`], { stdio: 'pipe' });

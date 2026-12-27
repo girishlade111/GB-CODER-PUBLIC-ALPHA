@@ -367,6 +367,29 @@ export function writeProjectTabViewState(
   });
 }
 
+/**
+ * Removes only the persisted tab view state (`tabsByProject[projectId]`) for the
+ * given project while preserving `openProjectIds`, `activeProjectId`, and every
+ * other project's tab state.
+ */
+export function clearProjectTabViewState(
+  projectId: string | null | undefined,
+): WorkspacePersistenceResult {
+  if (!projectId) return { ok: false, error: 'No project ID provided.' };
+  if (isGuestProjectId(projectId)) return { ok: true };
+  const ws = loadMultiProjectWorkspace();
+  if (!Object.prototype.hasOwnProperty.call(ws.tabsByProject, projectId)) {
+    return { ok: true };
+  }
+  const nextTabs = { ...ws.tabsByProject };
+  delete nextTabs[projectId];
+  return saveMultiProjectWorkspace({
+    openProjectIds: ws.openProjectIds,
+    activeProjectId: ws.activeProjectId,
+    tabsByProject: nextTabs,
+  });
+}
+
 export function reconcileProjectTabViewState(
   tabState: ProjectTabViewState | null | undefined,
   files: ProjectFile[],

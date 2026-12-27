@@ -33,6 +33,7 @@ import {
 import { isGuestProjectId } from '../../services/guest/guestIdentity';
 import { openStorageOfflineModal } from '../../services/storage/openStorageOfflineEvent';
 import { VscBadge, VscButton } from '../ui/vscPrimitives';
+import ActualProjectStoragePanel from './ActualProjectStoragePanel';
 
 export interface BrowserStorageLabModalProps {
   isOpen: boolean;
@@ -56,6 +57,11 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
   const lastFocusedRef = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
+  const isGuest = isGuestProjectId(contextId);
+  const [labMode, setLabMode] = useState<'actual' | 'simulated'>(() =>
+    isGuest ? 'simulated' : 'actual',
+  );
+  const [actualNestedOpen, setActualNestedOpen] = useState(false);
   const [activeKind, setActiveKind] = useState<LabStorageKind>('localStorage');
   const [entries, setEntries] = useState<LabEntry[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -75,7 +81,6 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
   const [importText, setImportText] = useState('');
   const [importStrategy, setImportStrategy] = useState<LabImportConflictStrategy>('skip');
 
-  const isGuest = isGuestProjectId(contextId);
   const capability = getLabCapability(activeKind);
 
   const refresh = useCallback(() => {
@@ -130,6 +135,9 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (labMode === 'actual' && actualNestedOpen) {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         if (confirmClearOpen) {
@@ -167,7 +175,7 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
     return () => {
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen, onClose, confirmClearOpen, importOpen, editorMode]);
+  }, [isOpen, onClose, confirmClearOpen, importOpen, editorMode, labMode, actualNestedOpen]);
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -338,7 +346,13 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
                 Browser Storage State Lab
               </h2>
               <VscBadge tone="warning" testId="storage-lab-mode-badge">
-                {capability.simulated ? 'SIMULATED' : 'UNAVAILABLE'}
+                {labMode === 'actual'
+                  ? isGuest
+                    ? 'UNAVAILABLE'
+                    : 'ACTUAL'
+                  : capability.simulated
+                    ? 'SIMULATED'
+                    : 'UNAVAILABLE'}
               </VscBadge>
             </div>
             <p id={descId} className="mt-0.5 text-xs text-content-secondary">
@@ -360,7 +374,44 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
           </button>
         </div>
 
-        {/* Capability tabs */}
+        {/* Primary Mode Selector: Actual Project Storage vs Simulated Storage */}
+        <div
+          role="tablist"
+          aria-label="Storage Lab mode"
+          className="flex shrink-0 items-center gap-1.5 border-b border-stroke-subtle bg-surface-base px-4 py-2"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={labMode === 'actual'}
+            data-testid="storage-lab-mode-actual"
+            onClick={() => setLabMode('actual')}
+            className={`rounded border px-3 py-1 text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+              labMode === 'actual'
+                ? 'border-accent bg-surface-raised font-medium text-content-primary'
+                : 'border-transparent text-content-secondary hover:bg-surface-overlay hover:text-content-primary'
+            }`}
+          >
+            Actual Project Storage
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={labMode === 'simulated'}
+            data-testid="storage-lab-mode-simulated"
+            onClick={() => setLabMode('simulated')}
+            className={`rounded border px-3 py-1 text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+              labMode === 'simulated'
+                ? 'border-accent bg-surface-raised font-medium text-content-primary'
+                : 'border-transparent text-content-secondary hover:bg-surface-overlay hover:text-content-primary'
+            }`}
+          >
+            Simulated Storage
+          </button>
+        </div>
+
+        {/* Capability tabs (Simulated mode only) */}
+        {labMode === 'simulated' && (
         <div
           role="tablist"
           aria-label="Browser storage types"
@@ -401,12 +452,22 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
             );
           })}
         </div>
+        )}
 
         {/* Body */}
         <div
           role="tabpanel"
           className="min-h-0 flex-1 overflow-y-auto p-4 text-xs"
         >
+          {labMode === 'actual' ? (
+            <ActualProjectStoragePanel
+              projectId={contextId}
+              projectName={contextName}
+              onCloseModal={onClose}
+              onNestedDialogChange={setActualNestedOpen}
+            />
+          ) : (
+          <>
           {/* Honest capability notice */}
           <div
             data-testid="storage-lab-capability-notice"
@@ -821,6 +882,8 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
                 </div>
               )}
             </div>
+          )}
+          </>
           )}
         </div>
       </div>
