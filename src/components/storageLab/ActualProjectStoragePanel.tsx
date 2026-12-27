@@ -496,73 +496,105 @@ export const ActualProjectStoragePanel: React.FC<ActualProjectStoragePanelProps>
             : 'No records match your filter.'}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded border border-stroke-subtle">
-          <table className="w-full table-fixed border-collapse text-left text-xs">
-            <thead className="bg-surface-base text-content-secondary">
-              <tr>
-                <th className="w-9 border-b border-stroke-subtle px-2 py-2 text-center">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all clearable records"
-                    disabled={selectableIds.length === 0}
-                    checked={
-                      selectableIds.length > 0 &&
-                      selectableIds.every((id) => selectedIds.has(id))
-                    }
-                    onChange={toggleSelectAll}
-                    data-testid="actual-storage-select-all"
-                  />
-                </th>
-                <th className="w-[34%] border-b border-stroke-subtle px-3 py-2 font-medium">
-                  Record
-                </th>
-                <th className="border-b border-stroke-subtle px-3 py-2 font-medium">
-                  Permitted Metadata / Preview
-                </th>
-                <th className="w-[104px] border-b border-stroke-subtle px-3 py-2 text-right font-medium">
-                  Size
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stroke-subtle bg-surface-raised">
-              {filteredRecords.map((rec) => {
-                const checked = selectedIds.has(rec.recordId);
-                return (
-                  <tr key={rec.recordId} data-testid={`actual-storage-row-${rec.recordId}`}>
-                    <td className="px-2 py-2 text-center align-top">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${rec.displayName}`}
-                        disabled={rec.protected}
-                        checked={checked}
-                        onChange={() => toggleSelect(rec.recordId)}
-                        data-testid={`actual-storage-check-${rec.recordId}`}
-                      />
-                    </td>
-                    <td className="break-all px-3 py-2 align-top font-mono text-content-primary">
-                      <div>{rec.displayName}</div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1 font-sans text-[10px] text-content-muted">
-                        <span>{rec.recordId}</span>
-                        {rec.protected && <VscBadge tone="neutral">Protected</VscBadge>}
-                        {rec.sensitive && <VscBadge tone="warning">Sensitive</VscBadge>}
+        <div
+          className="overflow-hidden rounded border border-stroke-subtle"
+          data-testid="actual-storage-list"
+        >
+          {/* Header row (tablet/desktop >= md) */}
+          <div className="hidden grid-cols-[2.25rem_minmax(0,34%)_minmax(0,1fr)_6.5rem] items-center border-b border-stroke-subtle bg-surface-base text-xs font-medium text-content-secondary md:grid">
+            <div className="px-2 py-2 text-center">
+              <input
+                type="checkbox"
+                aria-label="Select all clearable records"
+                disabled={selectableIds.length === 0}
+                checked={
+                  selectableIds.length > 0 &&
+                  selectableIds.every((id) => selectedIds.has(id))
+                }
+                onChange={toggleSelectAll}
+                data-testid="actual-storage-select-all"
+              />
+            </div>
+            <div className="px-3 py-2">Record</div>
+            <div className="px-3 py-2">Permitted Metadata / Preview</div>
+            <div className="px-3 py-2 text-right">Size</div>
+          </div>
+
+          {/* Mobile select-all bar (< md) */}
+          <div className="flex items-center justify-between border-b border-stroke-subtle bg-surface-base px-3 py-2 text-xs text-content-secondary md:hidden">
+            <label className="flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                aria-label="Select all clearable records on mobile"
+                disabled={selectableIds.length === 0}
+                checked={
+                  selectableIds.length > 0 &&
+                  selectableIds.every((id) => selectedIds.has(id))
+                }
+                onChange={toggleSelectAll}
+              />
+              <span>Select all clearable</span>
+            </label>
+            <span className="font-mono text-[11px] text-content-muted">
+              {filteredRecords.length} shown
+            </span>
+          </div>
+
+          {/* Responsive rows: stacked cards on mobile (< md), aligned grid on >= md */}
+          <ul
+            role="list"
+            className="divide-y divide-stroke-subtle bg-surface-raised text-xs"
+          >
+            {filteredRecords.map((rec) => {
+              const checked = selectedIds.has(rec.recordId);
+              return (
+                <li
+                  key={rec.recordId}
+                  data-testid={`actual-storage-row-${rec.recordId}`}
+                  className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2 gap-y-1 px-3 py-2.5 md:grid-cols-[2.25rem_minmax(0,34%)_minmax(0,1fr)_6.5rem] md:gap-0 md:p-0"
+                >
+                  <div className="pt-0.5 text-center md:px-2 md:py-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${rec.displayName}`}
+                      disabled={rec.protected}
+                      checked={checked}
+                      onChange={() => toggleSelect(rec.recordId)}
+                      data-testid={`actual-storage-check-${rec.recordId}`}
+                    />
+                  </div>
+                  <div className="min-w-0 font-mono text-content-primary md:px-3 md:py-2">
+                    <div className="flex items-baseline justify-between gap-2 md:block">
+                      <span className="min-w-0 [overflow-wrap:anywhere] font-medium">
+                        {rec.displayName}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-content-muted md:hidden">
+                        {formatSize(rec.sizeBytes, rec.sizeKind)}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 font-sans text-[10px] text-content-muted">
+                      <span className="min-w-0 [overflow-wrap:anywhere]" title={rec.recordId}>
+                        {rec.recordId}
+                      </span>
+                      {rec.protected && <VscBadge tone="neutral">Protected</VscBadge>}
+                      {rec.sensitive && <VscBadge tone="warning">Sensitive</VscBadge>}
+                    </div>
+                  </div>
+                  <div className="col-start-2 min-w-0 text-content-secondary md:col-start-auto md:px-3 md:py-2">
+                    <div className="min-w-0 [overflow-wrap:anywhere]">{rec.summary}</div>
+                    {rec.protectionReason && (
+                      <div className="mt-0.5 text-[11px] text-content-muted">
+                        {rec.protectionReason}
                       </div>
-                    </td>
-                    <td className="break-all px-3 py-2 align-top text-content-secondary">
-                      <div>{rec.summary}</div>
-                      {rec.protectionReason && (
-                        <div className="mt-0.5 text-[11px] text-content-muted">
-                          {rec.protectionReason}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right align-top font-mono text-[11px] text-content-muted">
-                      {formatSize(rec.sizeBytes, rec.sizeKind)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    )}
+                  </div>
+                  <div className="hidden px-3 py-2 text-right font-mono text-[11px] text-content-muted md:block">
+                    {formatSize(rec.sizeBytes, rec.sizeKind)}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
     </div>

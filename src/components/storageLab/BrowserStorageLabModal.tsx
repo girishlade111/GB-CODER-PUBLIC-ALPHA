@@ -364,11 +364,17 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
                     : 'UNAVAILABLE'}
               </VscBadge>
             </div>
-            <p id={descId} className="mt-0.5 text-xs text-content-secondary">
+            <p id={descId} data-testid="storage-lab-subtitle" className="mt-0.5 text-xs text-content-secondary">
               {isGuest ? 'Guest Session' : 'Project'}: {contextName}
-              {isGuest
-                ? ' (in-memory only, cleared when guest session ends)'
-                : ' (isolated virtual lab state, never exposes parent origin storage)'}
+              {labMode === 'actual'
+                ? isGuest
+                  ? ' (permanent project storage disabled in disposable guest session)'
+                  : ' (permitted project-scoped storage records)'
+                : isGuest
+                  ? ' (in-memory virtual lab state, cleared when guest session ends)'
+                  : capability.simulated
+                    ? ' (isolated virtual lab state, never exposes parent origin storage)'
+                    : ' (preview-origin storage unavailable under opaque sandbox)'}
             </p>
           </div>
           <button
