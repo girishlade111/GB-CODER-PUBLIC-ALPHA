@@ -258,7 +258,7 @@ try {
     await download.saveAs(expPath);
     const expRaw = fs.readFileSync(expPath, 'utf8');
     assert.ok(!expRaw.includes('TOP_SECRET_TOKEN_999'), 'Export leaked redacted secret!');
-    await page.getByTestId('dl-cmp-import-input').setInputFiles(expPath);
+    await page.getByTestId('dl-compare-import-input').setInputFiles(expPath);
     await page.waitForTimeout(300);
     assert.equal((await page.getByTestId('dl-cmp-status').innerText()).trim(), 'MISMATCH');
     fs.rmSync(expPath, { force: true });
