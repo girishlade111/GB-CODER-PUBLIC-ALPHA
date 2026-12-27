@@ -461,6 +461,7 @@ export const PerformanceToolsModal: React.FC<PerformanceToolsModalProps> = ({
                   <input
                     type="checkbox"
                     checked={storeState.autoCheckAfterBuild}
+                    data-testid="pf-route-autocheck-toggle"
                     onChange={(ev) => {
                       const next = setAutoCheckAfterBuild(projectId, ev.target.checked);
                       setStoreState({ ...next });
@@ -468,6 +469,11 @@ export const PerformanceToolsModal: React.FC<PerformanceToolsModalProps> = ({
                   />
                   <span>Opt-in check after builds</span>
                 </label>
+                {storeState.lastAutoRouteBudgetCheck && (
+                  <VscBadge tone={storeState.lastAutoRouteBudgetCheck.exceededCount > 0 ? 'danger' : 'success'} testId="pf-route-autocheck-badge">
+                    Last Auto ({storeState.lastAutoRouteBudgetCheck.buildId}): {storeState.lastAutoRouteBudgetCheck.exceededCount} exceeded
+                  </VscBadge>
+                )}
               </div>
 
               {activeRoute && activeRouteCfg && (

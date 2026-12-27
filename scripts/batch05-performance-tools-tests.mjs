@@ -163,6 +163,17 @@ try {
     assert.equal(store.getPerfToolsState('guest-proj-pf-1').builds.length, 1);
     store.clearGuestPerfTools('guest-proj-pf-1');
     assert.equal(store.getPerfToolsState('guest-proj-pf-1').builds.length, 0);
+
+    // #109 / GB-QA-036: opt-in post-build Route Asset Budget check
+    const sampleFiles = [{ path: 'index.html', language: 'html', content: '<h1>Hi</h1>' }];
+    assert.equal(store.runPostBuildRouteBudgetCheck('perf-auto', 'b1', 'succeeded', sampleFiles), null); // default OFF
+    store.setAutoCheckAfterBuild('perf-auto', true);
+    assert.equal(store.runPostBuildRouteBudgetCheck('perf-auto', 'b1', 'failed', sampleFiles), null); // ignore failed
+    assert.equal(store.runPostBuildRouteBudgetCheck('perf-auto', 'b1', 'cancelled', sampleFiles), null); // ignore cancelled
+    const auto1 = store.runPostBuildRouteBudgetCheck('perf-auto', 'b2', 'succeeded', sampleFiles);
+    assert.ok(auto1 && auto1.routeCount === 1);
+    assert.equal(store.runPostBuildRouteBudgetCheck('perf-auto', 'b2', 'succeeded', sampleFiles), null); // deduped
+    assert.equal(store.getPerfToolsState('perf-other').lastAutoRouteBudgetCheck, null); // project isolated
   });
 } finally {
   await store.closePerfToolsDb();
