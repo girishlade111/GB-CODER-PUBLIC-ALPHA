@@ -274,12 +274,14 @@ try {
     await page.getByTestId('storage-lab-form-save').click();
     await page.getByTestId('storage-lab-row-offline_entry').waitFor({ timeout: 5000 });
     await ctx.setOffline(false);
+    await page.waitForTimeout(400);
     pass('LAB-14', 'Simulated lab edits work offline');
 
     await page.keyboard.press('Escape');
+    await page.getByTestId('storage-lab-modal').waitFor({ state: 'detached', timeout: 5000 });
 
     // Reload verifies persistence for normal project simulated localStorage (LAB-20)
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}projects/lab-normal-a/ide`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
     await openLabViaPalette(page);
     await page.getByTestId('storage-lab-row-only_a_lab').waitFor({ timeout: 5000 });
