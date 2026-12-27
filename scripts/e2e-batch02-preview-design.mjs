@@ -157,8 +157,14 @@ try {
   assert.equal(await page.getByTestId('preview-only-vp-mobile').getAttribute('aria-pressed'), 'true');
   await page.getByTestId('exit-preview-only-btn').click();
   await page.getByTestId('exit-preview-only-btn').waitFor({ state: 'detached', timeout: 5000 });
-  const afterEdit = await page.evaluate(() => window.currentEditor.getModel().getValue());
-  assert.ok(afterEdit.includes('UNSAVED_B02'), 'Unsaved editor change was lost!');
+  await page.waitForFunction(() => window.currentEditor?.getPosition?.()?.lineNumber === 2 && window.currentEditor?.getPosition?.()?.column === 1, undefined, { timeout: 3000 });
+  const afterState = await page.evaluate(() => ({
+    value: window.currentEditor.getModel().getValue(),
+    pos: window.currentEditor.getPosition(),
+  }));
+  assert.ok(afterState.value.includes('UNSAVED_B02'), 'Unsaved editor change was lost!');
+  assert.equal(afterState.pos?.lineNumber, 2, `Expected cursor line 2 restored, got ${afterState.pos?.lineNumber}`);
+  assert.equal(afterState.pos?.column, 1, `Expected cursor column 1 restored, got ${afterState.pos?.column}`);
   // Re-enter via Command Palette & exit via Escape
   await page.keyboard.press('Control+Shift+P');
   await page.waitForTimeout(200);

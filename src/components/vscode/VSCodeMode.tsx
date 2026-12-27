@@ -3302,8 +3302,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       }
     };
-    window.addEventListener('keydown', handlePreviewShortcut);
-    return () => window.removeEventListener('keydown', handlePreviewShortcut);
+    window.addEventListener('keydown', handlePreviewShortcut, true);
+    return () => window.removeEventListener('keydown', handlePreviewShortcut, true);
   }, [isPreviewFullscreen, enterPreviewOnlyMode, exitPreviewOnlyMode]);
 
   useEffect(() => {
