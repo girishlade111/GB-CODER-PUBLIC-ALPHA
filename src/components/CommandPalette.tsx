@@ -22,6 +22,8 @@ export interface CommandPaletteProps {
   initialMode?: 'commands' | 'files';
   recentFiles?: string[];
   quickInputPosition?: 'top' | 'center';
+  /** When true (disposable guest session), suppresses reading/writing recents to localStorage. */
+  isGuestSession?: boolean;
 }
 
 interface PaletteDisplayItem {
@@ -53,6 +55,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
   initialMode = 'commands',
   recentFiles: propRecentFiles,
   quickInputPosition = 'top',
+  isGuestSession = false,
 }) => {
   const [query, setQuery] = useState(initialMode === 'files' ? '' : '>');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -73,6 +76,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
   }
 
   const [recentCommandIds, setRecentCommandIds] = useState<string[]>(() => {
+    if (isGuestSession) return [];
     try {
       const stored = localStorage.getItem('gbcoder_recent_commands');
       return stored ? JSON.parse(stored) : [];
@@ -82,6 +86,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
   });
 
   const [recentFilePaths, setRecentFilePaths] = useState<string[]>(() => {
+    if (isGuestSession) return [];
     try {
       const stored = localStorage.getItem('gbcoder_recent_files');
       return stored ? JSON.parse(stored) : [];
@@ -152,12 +157,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
           shortcut: a.shortcut,
           disabled: a.disabled,
           onSelect: () => {
-            const next = [a.id, ...recentCommandIds.filter((id) => id !== a.id)].slice(0, 8);
-            setRecentCommandIds(next);
-            try {
-              localStorage.setItem('gbcoder_recent_commands', JSON.stringify(next));
-            } catch {
-              // Ignore
+            if (!isGuestSession) {
+              const next = [a.id, ...recentCommandIds.filter((id) => id !== a.id)].slice(0, 8);
+              setRecentCommandIds(next);
+              try {
+                localStorage.setItem('gbcoder_recent_commands', JSON.stringify(next));
+              } catch {
+                // Ignore
+              }
             }
             a.perform();
             onClose();
@@ -187,12 +194,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         shortcut: a.shortcut,
         disabled: a.disabled,
         onSelect: () => {
-          const next = [a.id, ...recentCommandIds.filter((id) => id !== a.id)].slice(0, 8);
-          setRecentCommandIds(next);
-          try {
-            localStorage.setItem('gbcoder_recent_commands', JSON.stringify(next));
-          } catch {
-            // Ignore
+          if (!isGuestSession) {
+            const next = [a.id, ...recentCommandIds.filter((id) => id !== a.id)].slice(0, 8);
+            setRecentCommandIds(next);
+            try {
+              localStorage.setItem('gbcoder_recent_commands', JSON.stringify(next));
+            } catch {
+              // Ignore
+            }
           }
           a.perform();
           onClose();
@@ -292,12 +301,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             section,
             icon: <Codicon name="file" className="text-[14px] text-[#75beff]" />,
             onSelect: () => {
-              const next = [f.path, ...combinedRecent.filter((p) => p !== f.path)].slice(0, 15);
-              setRecentFilePaths(next);
-              try {
-                localStorage.setItem('gbcoder_recent_files', JSON.stringify(next));
-              } catch {
-                // Ignore
+              if (!isGuestSession) {
+                const next = [f.path, ...combinedRecent.filter((p) => p !== f.path)].slice(0, 15);
+                setRecentFilePaths(next);
+                try {
+                  localStorage.setItem('gbcoder_recent_files', JSON.stringify(next));
+                } catch {
+                  // Ignore
+                }
               }
               onSelectFile?.(f.path);
               onClose();
@@ -331,12 +342,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
           section: 'files',
           icon: <Codicon name="file-code" className="text-[14px] text-[#75beff]" />,
           onSelect: () => {
-            const next = [f.path, ...combinedRecent.filter((p) => p !== f.path)].slice(0, 15);
-            setRecentFilePaths(next);
-            try {
-              localStorage.setItem('gbcoder_recent_files', JSON.stringify(next));
-            } catch {
-              // Ignore
+            if (!isGuestSession) {
+              const next = [f.path, ...combinedRecent.filter((p) => p !== f.path)].slice(0, 15);
+              setRecentFilePaths(next);
+              try {
+                localStorage.setItem('gbcoder_recent_files', JSON.stringify(next));
+              } catch {
+                // Ignore
+              }
             }
             onSelectFile?.(f.path);
             onClose();
@@ -350,6 +363,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     actions,
     files,
     recentCommandIds,
+    isGuestSession,
     recentFilePaths,
     propRecentFiles,
     onSelectFile,

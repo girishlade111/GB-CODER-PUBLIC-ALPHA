@@ -440,6 +440,9 @@ export function recordAiOperation(
   input: RecordAiOperationInput,
   storageOverride?: Storage | null,
 ): AiOpsWriteResult {
+  if (typeof input?.projectId === 'string' && input.projectId.trim().startsWith('guest-')) {
+    return { ok: true };
+  }
   const sanitized = buildSanitizedRecord(input);
   if (!sanitized) {
     return { ok: false, error: 'Invalid AI operation metadata or project scope.' };

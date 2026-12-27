@@ -39,6 +39,7 @@ import {
   type ExternalLibrary,
   sanitizeExternalLibraries,
 } from '../externalLibraryValidation';
+import { isGuestProjectId } from '../guest/guestIdentity';
 
 export const STORAGE_WARNING_EVENT = 'gb-coder:storage-warning';
 
@@ -189,6 +190,7 @@ export const readActiveProjectId = (): string | null => {
 };
 
 export const writeActiveProjectId = (id: string | null): void => {
+  if (isGuestProjectId(id)) return;
   try {
     if (id === null) window.localStorage.removeItem(ACTIVE_PROJECT_KEY);
     else window.localStorage.setItem(ACTIVE_PROJECT_KEY, id);
@@ -483,6 +485,9 @@ export const saveProjectFiles = (
   files: ProjectFile[],
   previous: FileSnapshot | null = null,
 ): Promise<{ snapshot: FileSnapshot; persisted: boolean }> => {
+  if (isGuestProjectId(projectId)) {
+    return Promise.resolve({ snapshot: previous ?? snapshotOf(files), persisted: false });
+  }
   const isDiff = Boolean(previous);
   const changed = files.filter(
     (file) => !isDiff || previous!.get(file.path) !== file.content,
@@ -545,8 +550,9 @@ export const saveProjectFiles = (
 export const updateProject = (
   id: string,
   patch: Partial<Pick<ProjectRecord, 'name' | 'lastOpenedAt' | 'editorStyle' | 'projectType' | 'entry' | 'externalLibraries'>>,
-): Promise<ProjectRecord | null> =>
-  enqueue(() =>
+): Promise<ProjectRecord | null> => {
+  if (isGuestProjectId(id)) return Promise.resolve(null);
+  return enqueue(() =>
     withTransaction<ProjectRecord | null>(
       [PROJECTS_STORE],
       'readwrite',
@@ -580,6 +586,7 @@ export const updateProject = (
       },
     ),
   );
+};
 
 /** Marks a project as just opened, which is what orders the dashboard list. */
 export const touchProject = (id: string): Promise<ProjectRecord | null> =>

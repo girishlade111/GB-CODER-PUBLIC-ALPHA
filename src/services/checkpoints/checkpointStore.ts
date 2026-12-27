@@ -1,5 +1,6 @@
 import { languageForPath, type ProjectFile } from '../../types/files';
 import { computeSha256, safeJsonParse } from '../backup/backupCrypto';
+import { isGuestProjectId } from '../guest/guestIdentity';
 import {
   CHECKPOINT_BLOBS_STORE,
   CHECKPOINT_BUNDLE_FORMAT,
@@ -251,6 +252,9 @@ class CheckpointStore {
     const projectId = String(options.projectId || '').trim();
     if (!projectId) {
       throw new Error('A stable projectId is required to create a checkpoint.');
+    }
+    if (isGuestProjectId(projectId)) {
+      throw new Error('Checkpoints are disabled inside disposable guest sessions.');
     }
     const cleanName = String(options.name || '').trim() || `Checkpoint ${new Date().toLocaleString()}`;
     const trigger: CheckpointTrigger = options.trigger ?? 'manual';

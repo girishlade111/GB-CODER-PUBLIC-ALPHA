@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowRight,
   Cloud,
+  FlaskConical,
   FolderDown,
   FolderGit2,
   FolderPlus,
@@ -91,6 +92,8 @@ interface ProjectDashboardProps {
   onImport: () => void;
   /** Notifies parent when projects are restored or updated */
   onProjectsChanged?: () => void;
+  /** Starts an isolated, disposable in-memory guest session (Issue #91). */
+  onStartGuestSession?: () => void;
 }
 
 const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
@@ -113,6 +116,7 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   onDelete,
   onImport,
   onProjectsChanged,
+  onStartGuestSession,
 }) => {
   const { user: authUser, signInWithGitHub } = useAuth();
   const {
@@ -850,6 +854,17 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             >
               New Project
             </VscButton>
+            {onStartGuestSession && (
+              <VscButton
+                variant="secondary"
+                size="sm"
+                onClick={onStartGuestSession}
+                data-testid="dashboard-start-guest"
+                icon={<FlaskConical className="h-3.5 w-3.5 text-accent" aria-hidden />}
+              >
+                Start Guest Session
+              </VscButton>
+            )}
             {onImportPublicGitHub && (
               <VscButton
                 variant="secondary"

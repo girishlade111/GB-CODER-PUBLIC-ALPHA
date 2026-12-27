@@ -16,6 +16,7 @@
  */
 import { makeProjectFileKey } from '../../utils/monacoModelUri.ts';
 import type { ProjectFile } from '../../types/files.ts';
+import { isGuestProjectId } from '../guest/guestIdentity.ts';
 
 export const MULTI_PROJECT_WORKSPACE_KEY = 'gb-coder-multi-project-workspace-v1';
 export const MULTI_PROJECT_SETTINGS_KEY = 'gb-coder-multi-project-settings-v1';
@@ -297,8 +298,14 @@ export function saveMultiProjectWorkspace(
     return { ok: false, error: 'localStorage unavailable' };
   }
 
-  // Deduplicate open project IDs and strip tabs for closed projects.
-  const uniqueIds = Array.from(new Set(state.openProjectIds.filter((id) => typeof id === 'string' && id.trim().length > 0)));
+  // Deduplicate open project IDs, strip guest IDs, and strip tabs for closed projects.
+  const uniqueIds = Array.from(
+    new Set(
+      state.openProjectIds.filter(
+        (id) => typeof id === 'string' && id.trim().length > 0 && !isGuestProjectId(id),
+      ),
+    ),
+  );
   const tabsByProject: Record<string, ProjectTabViewState> = {};
   for (const id of uniqueIds) {
     if (state.tabsByProject[id]) {
@@ -345,6 +352,7 @@ export function writeProjectTabViewState(
   tabState: ProjectTabViewState,
 ): WorkspacePersistenceResult {
   if (!projectId) return { ok: false, error: 'No project ID provided.' };
+  if (isGuestProjectId(projectId)) return { ok: true };
   const ws = loadMultiProjectWorkspace();
   const openProjectIds = ws.openProjectIds.includes(projectId)
     ? ws.openProjectIds

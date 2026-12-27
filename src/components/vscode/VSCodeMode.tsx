@@ -16,6 +16,7 @@ import {
   Database,
   Shield,
   Code2,
+  FlaskConical,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FileTreeView, { FileTreeViewHandle } from './FileTreeView';
@@ -227,6 +228,13 @@ interface VSCodeModeProps {
     projectId: string,
     libraries: ExternalLibrary[],
   ) => void | { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>;
+  /** True when running an isolated disposable in-memory guest session (Issue #91). */
+  isGuestSession?: boolean;
+  onStartGuestSession?: () => void;
+  onSaveGuestAsProject?: () => void;
+  onExportGuestZip?: () => void;
+  onEndGuestSession?: () => void;
+  onGuestSaveSnapshot?: (files: ProjectFile[]) => { ok: boolean; savedAt: number; fileCount: number };
 }
 
 const subscribeWebContainer = (onChange: () => void) => webcontainerService.subscribe(onChange);
@@ -295,6 +303,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   onConsumeNavTarget,
   externalLibraries = [],
   onExternalLibrariesChange,
+  isGuestSession = false,
+  onStartGuestSession,
+  onSaveGuestAsProject,
+  onExportGuestZip,
+  onEndGuestSession,
+  onGuestSaveSnapshot,
 }) => {
   const { isDark } = useTheme();
 
@@ -328,6 +342,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const effectiveProjectIdRef = useRef<string>(effectiveProjectId);
   effectiveProjectIdRef.current = effectiveProjectId;
   const [restoredView] = useState(() => {
+    if (isGuestSession) {
+      const first = project.files[0];
+      return { openPaths: first ? [first.path] : [], activePath: first?.path ?? null };
+    }
     const projectScoped = readProjectTabViewState(effectiveProjectId);
     if (projectScoped) {
       return reconcileProjectTabViewState(projectScoped, project.files);
@@ -345,7 +363,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   useEffect(() => {
     let isCancelled = false;
-    if (!activeProjectId || !authUser) {
+    if (isGuestSession || !activeProjectId || !authUser) {
       setCloudRevision(null);
       return;
     }
@@ -361,7 +379,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [activeProjectId, authUser]);
+  }, [activeProjectId, authUser, isGuestSession]);
 
   // Phase 2 Workbench Layout State
   const [workbenchLayout, setWorkbenchLayout] = useState<WorkbenchLayoutState>(() => loadWorkbenchLayout());
@@ -622,7 +640,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             '../../services/checkpoints/checkpointStore'
           );
           const cpSettings = loadCheckpointSettings();
-          if (cpSettings.autoEnabled && effectiveProjectId) {
+          if (!isGuestSession && cpSettings.autoEnabled && effectiveProjectId) {
             await checkpointStore.createCheckpoint({
               projectId: effectiveProjectId,
               name: `Before AI edit (${files.length} file${files.length === 1 ? '' : 's'})`,
@@ -650,7 +668,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       }
       toast.success(`${files.length} file(s) updated in workspace`);
     },
-    [project.files, onChangeFile, onCreateFile, effectiveProjectId],
+    [project.files, onChangeFile, onCreateFile, effectiveProjectId, isGuestSession],
   );
 
   // Sync restored files from the Project Time Machine (updates, creations, and deletions).
@@ -706,7 +724,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   // Opt-in interval auto-checkpointing (disabled by default in Settings > Project Checkpoints > Advanced).
   useEffect(() => {
-    if (!effectiveProjectId) return;
+    if (isGuestSession || !effectiveProjectId) return;
     let cancelled = false;
     let timerId: number | null = null;
 
@@ -744,7 +762,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       cancelled = true;
       if (timerId !== null) window.clearInterval(timerId);
     };
-  }, [effectiveProjectId]);
+  }, [effectiveProjectId, isGuestSession]);
 
   // Single-file restore from File Timeline (#148): updates ONLY the target file,
   // persists through projectDatabase, verifies readback, syncs WebContainer,
@@ -1115,6 +1133,39 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return false;
     }
 
+    if (isGuestSession) {
+      const activeModel = curPath ? editorRef.current?.getModel() : null;
+      let filesToSave = projectFilesMirrorRef.current;
+      if (curPath && activeModel && !activeModel.isDisposed()) {
+        const modelUriStr = activeModel.uri?.toString?.() ?? activeModel.uri?.path ?? '';
+        const parsed = parseProjectModelUriPath(modelUriStr);
+        if (
+          isModelOwnedByProject(modelUriStr, effectiveProjectId) &&
+          parsed &&
+          normalizeModelRelativePath(parsed.path) === normalizeModelRelativePath(curPath)
+        ) {
+          const liveText = activeModel.getValue();
+          const existing = filesToSave.find((f) => f.path === curPath);
+          if (existing && existing.content !== liveText) {
+            filesToSave = filesToSave.map((f) =>
+              f.path === curPath ? { ...f, content: liveText } : f,
+            );
+            projectFilesMirrorRef.current = filesToSave;
+            onChangeFileRef.current(curPath, liveText);
+          }
+        }
+      }
+      const guestRes = onGuestSaveSnapshot?.(filesToSave) ?? { ok: true, savedAt: Date.now(), fileCount: filesToSave.length };
+      if (!guestRes.ok) {
+        toast.error('Failed to save inside temporary guest session.');
+        return false;
+      }
+      dirtyPathsMirrorRef.current = new Set();
+      setDirtyPaths(dirtyPathsMirrorRef.current);
+      toast.success(curPath ? `Saved ${curPath} in temporary guest session (in-memory only)` : 'Saved inside temporary guest session');
+      return true;
+    }
+
     await webcontainerService.flushFileSync();
 
     const targetProjectId = effectiveProjectId;
@@ -1176,7 +1227,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       );
     }
     return true;
-  }, [effectiveProjectId]);
+  }, [effectiveProjectId, isGuestSession, onGuestSaveSnapshot]);
 
   /**
    * Stale-chunk recovery guard.
@@ -1188,6 +1239,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
    * the user is told to save and reload manually instead.
    */
   useEffect(() => {
+    if (isGuestSession) return;
     return registerRecoveryGuard(async () => {
       const dirty = dirtyPathsMirrorRef.current;
       const active = activePathMirrorRef.current;
@@ -1229,7 +1281,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         };
       }
     });
-  }, [effectiveProjectId]);
+  }, [effectiveProjectId, isGuestSession]);
 
   /**
    * Shared startup / install / dev-server orchestrator that enforces trust
@@ -1445,7 +1497,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   /* Remember the tab layout per project (plus legacy active mirror) */
   useEffect(() => {
-    if (!hasHydratedViewRef.current || openPaths.length === 0) return;
+    if (isGuestSession || !hasHydratedViewRef.current || openPaths.length === 0) return;
     writeProjectTabViewState(effectiveProjectId, {
       openPaths,
       activePath,
@@ -1453,7 +1505,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       splitActivePath,
     });
     writeViewState({ openPaths, activePath });
-  }, [effectiveProjectId, openPaths, activePath, splitOpenPaths, splitActivePath]);
+  }, [isGuestSession, effectiveProjectId, openPaths, activePath, splitOpenPaths, splitActivePath]);
 
   // Synchronize tabs with workbench layout editor groups
   useEffect(() => {
@@ -1658,6 +1710,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     const currentFiles = projectFilesMirrorRef.current;
 
     const bootAndMount = async () => {
+      if (isGuestSession) {
+        webcontainerService.setStartupStage('idle');
+        return;
+      }
       try {
         // MR-06: Opening/importing/editing projects remains passive unless previously authorized auto-start applies.
         const trustPolicy = evaluateProjectTrustRef.current(effectiveProjectId, currentFiles);
@@ -1771,7 +1827,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         nativeRuntimeManager.dispose();
       }
     };
-  }, [effectiveProjectId, project.projectType, hasProjectFiles, detectedNativeRuntime, runManagedProjectStartup, attachWebContainerWatcher]);
+  }, [effectiveProjectId, project.projectType, hasProjectFiles, detectedNativeRuntime, runManagedProjectStartup, attachWebContainerWatcher, isGuestSession]);
 
   // Ensure file watcher also attaches after explicit lazy runtime boot (MR-06)
   useEffect(() => {
@@ -2134,7 +2190,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         f.path === path ? { ...f, content: text } : f,
       );
       onChangeFile(path, text);
-      if (!editorConflictService.hasConflict(effectiveProjectId, path)) {
+      if (!isGuestSession && !editorConflictService.hasConflict(effectiveProjectId, path)) {
         void webcontainerService.syncFile(path, text, activeProjectId ?? undefined);
         void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, path, text);
       }
@@ -2146,7 +2202,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setDirtyPaths(next);
       }
     },
-    [onChangeFile, activeProjectId, effectiveProjectId],
+    [onChangeFile, activeProjectId, effectiveProjectId, isGuestSession],
   );
 
   const handleResolveKeepMine = useCallback(
@@ -3302,6 +3358,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, evaluateProjectTrust]);
 
   const handleRestartDevServer = useCallback(async () => {
+    if (isGuestSession) {
+      toast('WebContainer dev server is disabled in disposable guest sessions. Static live preview is active.');
+      return;
+    }
     if (!hasFiles) {
       toast('Nothing to restart — load or create project files first.');
       return;
@@ -3333,7 +3393,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       targetProjectId: effectiveProjectId,
       mode: 'restart',
     });
-  }, [openTerminal, hasFiles, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust]);
+  }, [openTerminal, hasFiles, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust, isGuestSession]);
 
   const handleNewTerminal = useCallback(() => {
     openTerminal();
@@ -3360,6 +3420,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, [openTerminal]);
 
   const handleResetContainer = useCallback(() => {
+    if (isGuestSession) {
+      toast('WebContainer remount is disabled in disposable guest sessions.');
+      return;
+    }
     if (!hasFiles) {
       toast('Nothing to remount — load or create project files first.');
       return;
@@ -3384,9 +3448,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           toast('Filesystem remounted — no package.json or static HTML, staying idle.');
         }
       });
-  }, [hasFiles, project.files, project.dependencies, project.projectType, activeProjectId, effectiveProjectId, evaluateProjectTrust]);
+  }, [hasFiles, project.files, project.dependencies, project.projectType, activeProjectId, effectiveProjectId, evaluateProjectTrust, isGuestSession]);
 
   const handleCloudSync = useCallback(async () => {
+    if (isGuestSession) {
+      toast.error('Cloud sync is disabled in disposable guest sessions. Use Save as New Project first.');
+      return;
+    }
     if (!authUser) {
       toast.error('Sign in with GitHub to save projects to Private Cloud.');
       return;
@@ -3448,7 +3516,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     } finally {
       setIsCloudSyncing(false);
     }
-  }, [authUser, activeProjectId, activePath, project.files, projectName]);
+  }, [authUser, activeProjectId, activePath, project.files, projectName, isGuestSession]);
 
   // Render view content for any dockable container
   const renderViewContent = useCallback(
@@ -3623,7 +3691,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                     />
                     <span>Timeline</span>
                   </button>
-                  {isTimelineOpen && (
+                  {isTimelineOpen && isGuestSession && (
+                    <div
+                      data-testid="guest-timeline-disabled"
+                      className="px-3 py-3 text-[11px] text-[#858585] bg-[#1f1f1f]"
+                    >
+                      File Timeline is disabled in disposable guest sessions so temporary edits are not saved to permanent browser storage.
+                    </div>
+                  )}
+                  {isTimelineOpen && !isGuestSession && (
                     <LazyChunkBoundary
                       key={`timeline-boundary-${effectiveProjectId}-${timelineChunkAttempt}`}
                       label="File Timeline"
@@ -3742,6 +3818,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           );
 
         case 'source-control':
+          if (isGuestSession) {
+            return (
+              <div
+                data-testid="guest-git-disabled"
+                className="p-4 text-xs text-content-secondary"
+              >
+                <p className="font-medium text-content-primary">Git Source Control Unavailable</p>
+                <p className="mt-1">
+                  Git repositories, history, and remote credentials are disabled inside disposable guest sessions. Save as a new project to use Git.
+                </p>
+              </div>
+            );
+          }
           return (
             <GitSourceControlPanel
               projectId={effectiveProjectId}
@@ -3755,6 +3844,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           );
 
         case 'database':
+          if (isGuestSession) {
+            return (
+              <div
+                data-testid="guest-database-disabled"
+                className="p-4 text-xs text-content-secondary"
+              >
+                <p className="font-medium text-content-primary">Local Database Studio Unavailable</p>
+                <p className="mt-1">
+                  Persistent local databases are disabled inside disposable guest sessions to prevent temporary data from entering permanent browser storage.
+                </p>
+              </div>
+            );
+          }
           return (
             <React.Suspense fallback={<div className="p-3 text-xs opacity-70">Loading Database Studio...</div>}>
               <LazyDatabasePanel projectId={effectiveProjectId} />
@@ -4262,6 +4364,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       openProjectTabs.length,
       openSearchTargets,
       timelineOverridePath,
+      isGuestSession,
     ],
   );
 
@@ -4281,11 +4384,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenProjects={onOpenProjects}
         onExit={onExit}
-        onCloudSync={handleCloudSync}
+        onCloudSync={isGuestSession ? undefined : handleCloudSync}
         isCloudSyncing={isCloudSyncing}
-        cloudRevision={cloudRevision}
+        cloudRevision={isGuestSession ? null : cloudRevision}
         onOpenShareBadge={
-          importSource?.repoFullName && !importSource?.isPrivate
+          !isGuestSession && importSource?.repoFullName && !importSource?.isPrivate
             ? () => setIsShareBadgeModalOpen(true)
             : undefined
         }
@@ -4356,7 +4459,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         dirtyCount={dirtyPaths.size}
         isCodeAssistGenerating={codeAssistState.isGenerating}
         diagnostics={diagnostics}
-        onOpenSnapshots={() => setIsSnapshotsOpen(true)}
+        onOpenSnapshots={() => {
+          if (isGuestSession) {
+            toast('Time Machine checkpoints are disabled in disposable guest sessions.');
+            return;
+          }
+          setIsSnapshotsOpen(true);
+        }}
         onOpenVoiceCommands={() => setIsVoiceCommandsOpen(true)}
         onResetContainer={handleResetContainer}
         onNewTerminal={handleNewTerminal}
@@ -4533,7 +4642,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onClose={() => setIsVoiceCommandsOpen(false)}
       />
 
-      {isSnapshotsOpen && (
+      {isSnapshotsOpen && !isGuestSession && (
         <LazyChunkBoundary
           key={`snapshot-boundary-${effectiveProjectId}-${snapshotChunkAttempt}`}
           label="Project Time Machine"
@@ -5032,8 +5141,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             id: 'workbench.action.openTimeMachine',
             title: 'Project Time Machine: Open Checkpoints',
             section: 'Project',
+            disabled: isGuestSession,
             icon: <RotateCcw className="w-4 h-4 text-accent" />,
             perform: () => {
+              if (isGuestSession) {
+                toast('Time Machine checkpoints are disabled in disposable guest sessions.');
+                return;
+              }
               setIsSnapshotsOpen(true);
             },
           },
@@ -5041,11 +5155,67 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             id: 'workbench.action.openFileTimeline',
             title: 'File Timeline: Open History for Active File',
             section: 'Project',
+            disabled: isGuestSession,
             icon: <RotateCcw className="w-4 h-4 text-sky-400" />,
             perform: () => {
+              if (isGuestSession) {
+                toast('File Timeline is disabled in disposable guest sessions.');
+                return;
+              }
               handleOpenTimelineForPath(null);
             },
           },
+          ...(isGuestSession
+            ? [
+                ...(onSaveGuestAsProject
+                  ? [
+                      {
+                        id: 'guest.action.saveAsNewProject',
+                        title: 'Guest Session: Save as New Project',
+                        section: 'Guest Session',
+                        keywords: ['guest', 'save', 'permanent', 'project'],
+                        icon: <FlaskConical className="w-4 h-4 text-accent" />,
+                        perform: onSaveGuestAsProject,
+                      },
+                    ]
+                  : []),
+                ...(onExportGuestZip
+                  ? [
+                      {
+                        id: 'guest.action.exportZip',
+                        title: 'Guest Session: Export Project ZIP',
+                        section: 'Guest Session',
+                        keywords: ['guest', 'export', 'zip', 'download'],
+                        icon: <FlaskConical className="w-4 h-4 text-sky-400" />,
+                        perform: onExportGuestZip,
+                      },
+                    ]
+                  : []),
+                ...(onEndGuestSession
+                  ? [
+                      {
+                        id: 'guest.action.endSession',
+                        title: 'Guest Session: End Disposable Guest Session',
+                        section: 'Guest Session',
+                        keywords: ['guest', 'end', 'discard', 'exit', 'close'],
+                        icon: <FlaskConical className="w-4 h-4 text-danger" />,
+                        perform: onEndGuestSession,
+                      },
+                    ]
+                  : []),
+              ]
+            : onStartGuestSession
+              ? [
+                  {
+                    id: 'guest.action.startSession',
+                    title: 'Start Disposable Guest Session',
+                    section: 'Guest Session',
+                    keywords: ['guest', 'temporary', 'disposable', 'scratchpad', 'sandbox'],
+                    icon: <FlaskConical className="w-4 h-4 text-accent" />,
+                    perform: onStartGuestSession,
+                  },
+                ]
+              : []),
           {
             id: 'workbench.action.toggleMultiDevicePreview',
             title: 'Responsive Preview: Toggle Multi-Device Mode',
@@ -5082,7 +5252,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               setIsSyntaxRewriteOpen(true);
             },
           },
-          ...(onOpenEnvCredentials
+          ...(onOpenEnvCredentials && !isGuestSession
             ? [
                 {
                   id: 'workspace.openEnvCredentials',
@@ -5516,6 +5686,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           navigateToLocation(path);
         }}
         initialMode={commandPaletteMode}
+        isGuestSession={isGuestSession}
       />
     </>
   );

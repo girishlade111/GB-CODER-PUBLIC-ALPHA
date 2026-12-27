@@ -188,6 +188,34 @@ const WorkspaceResourcePanel = lazyWithRecovery(
 const ProjectEnvCredentialsModal = lazyWithRecovery(
   () => import('./components/workbench/ProjectEnvCredentialsModal'),
 );
+const GuestSessionBanner = lazyWithRecovery(
+  () => import('./components/guest/GuestSessionBanner'),
+);
+const StartGuestSessionModal = lazyWithRecovery(
+  () => import('./components/guest/GuestSessionModals').then((m) => ({ default: m.StartGuestSessionModal })),
+);
+const SaveGuestProjectModal = lazyWithRecovery(
+  () => import('./components/guest/GuestSessionModals').then((m) => ({ default: m.SaveGuestProjectModal })),
+);
+const EndGuestSessionModal = lazyWithRecovery(
+  () => import('./components/guest/GuestSessionModals').then((m) => ({ default: m.EndGuestSessionModal })),
+);
+import {
+  createGuestFile,
+  deleteGuestFile,
+  duplicateGuestFile,
+  endGuestSession,
+  getGuestSession,
+  renameGuestFile,
+  saveGuestAsNewProject,
+  saveGuestSessionSnapshot,
+  startGuestSession,
+  subscribeGuestSession,
+  updateGuestExternalLibraries,
+  updateGuestFile,
+  type GuestSessionState,
+  type GuestStarterKind,
+} from './services/guest/guestSessionStore';
 const CloseAllProjectsModal = lazyWithRecovery(
   () => import('./components/workbench/CloseAllProjectsModal'),
 );
@@ -595,6 +623,27 @@ function App() {
   const [showNewProject, setShowNewProject] = useState<boolean>(
     () => parseAppRoute().kind === 'new',
   );
+  // Phase 11B.1: Disposable Guest Session (in-memory only; never mutates activeProjectId or IDB).
+  const [guestSession, setGuestSession] = useState<GuestSessionState | null>(() => getGuestSession());
+  const [showStartGuestModal, setShowStartGuestModal] = useState(false);
+  const [showSaveGuestModal, setShowSaveGuestModal] = useState(false);
+  const [showEndGuestModal, setShowEndGuestModal] = useState(false);
+  const [isSavingGuestProject, setIsSavingGuestProject] = useState(false);
+  const [guestSaveError, setGuestSaveError] = useState<string | null>(null);
+  useEffect(() => {
+    return subscribeGuestSession(() => {
+      setGuestSession(getGuestSession());
+    });
+  }, []);
+  useEffect(() => {
+    if (!guestSession || !guestSession.hasUserEdits) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [guestSession]);
   const [dashboardSection, setDashboardSection] = useState<DashboardSection>(() =>
     getDashboardSection(),
   );
@@ -725,10 +774,10 @@ function App() {
   useAutoSave({
     projectState: snapshotProjectState,
     intervalMs: 2000,
-    enabled: autoSaveEnabled && Boolean(activeProjectId || isVSCodeRoute),
+    enabled: autoSaveEnabled && !guestSession && Boolean(activeProjectId || isVSCodeRoute),
     // Skip writing a localStorage recovery copy when an IndexedDB project has
     // no pending unsaved edits; prevents false-positive recovery prompts on reload.
-    shouldSave: () => !activeProjectId || pendingProjectSaveRef.current !== null,
+    shouldSave: () => !guestSession && (!activeProjectId || pendingProjectSaveRef.current !== null),
   });
 
   const handledForkIdRef = React.useRef<string | null>(null);
@@ -3008,6 +3057,116 @@ function App() {
   }, [flushProjectSave, beginTransition, isCurrentTransition]);
   handleReturnToDashboardRef.current = handleReturnToDashboard;
 
+  const handleRequestStartGuestSession = useCallback(() => {
+    setShowStartGuestModal(true);
+  }, []);
+
+  const handleConfirmStartGuestSession = useCallback(
+    async (options: { name: string; starterKind: GuestStarterKind }) => {
+      // Protect any active normal project's unsaved edits before switching into guest mode.
+      if (activeProjectIdRef.current && !guestSession) {
+        const flushed = await flushProjectSave();
+        if (flushed && !flushed.ok) {
+          toast.error('Could not save the current project. Staying put so no edits are lost.');
+          return;
+        }
+        snapshotActiveProjectBuffer();
+        const { webcontainerService: wc } = await loadWebContainerService();
+        wc.detachProject(activeProjectIdRef.current);
+      }
+      setShowStartGuestModal(false);
+      setShowSaveGuestModal(false);
+      setShowEndGuestModal(false);
+      setGuestSaveError(null);
+      startGuestSession({ name: options.name, starterKind: options.starterKind });
+      toast.success('Started disposable guest session (in-memory only).');
+    },
+    [flushProjectSave, guestSession, snapshotActiveProjectBuffer],
+  );
+
+  const cleanupGuestMonacoAndDiagnostics = useCallback((endedProjectId: string | null) => {
+    if (!endedProjectId) return;
+    const win = window as unknown as {
+      monaco?: Parameters<typeof disposeProjectMonacoModels>[0];
+      currentEditor?: Parameters<typeof detachProjectMonacoEditors>[2];
+    };
+    try {
+      detachProjectMonacoEditors(win?.monaco, endedProjectId, win?.currentEditor);
+      disposeProjectMonacoModels(win?.monaco, endedProjectId, win?.currentEditor);
+    } catch {
+      // Safe fallback if Monaco is not yet loaded.
+    }
+    try {
+      diagnosticsService.clearProjectDiagnostics(endedProjectId);
+    } catch {
+      // Ignore diagnostics cleanup errors.
+    }
+  }, []);
+
+  const handleConfirmEndGuestSession = useCallback(() => {
+    const summary = endGuestSession();
+    cleanupGuestMonacoAndDiagnostics(summary.endedProjectId);
+    setShowEndGuestModal(false);
+    setShowSaveGuestModal(false);
+    setGuestSaveError(null);
+    toast.success('Ended disposable guest session and cleared temporary files.');
+  }, [cleanupGuestMonacoAndDiagnostics]);
+
+  const handleExportGuestZip = useCallback(async () => {
+    const current = getGuestSession();
+    if (!current) return;
+    try {
+      const { createZipBlob, downloadBlob, formatBytes, zipFilename } = await import(
+        './services/projectArchiveService'
+      );
+      const blob = await createZipBlob(
+        { projectType: 'plain', files: current.files },
+        {
+          projectName: current.name,
+          externalLibraries: current.externalLibraries,
+          resolvedVersions: {},
+        },
+      );
+      downloadBlob(blob, zipFilename(current.name));
+      toast.success(`Exported guest ZIP (${formatBytes(blob.size)}).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to export guest ZIP.');
+    }
+  }, []);
+
+  const handleConfirmSaveGuestProject = useCallback(
+    async (name: string) => {
+      setIsSavingGuestProject(true);
+      setGuestSaveError(null);
+      const result = await saveGuestAsNewProject({
+        name,
+        existingProjects: projects,
+        createProjectFn: (input) => createProjectRecord(input),
+        verifyProjectFilesFn: (id) => readProjectFiles(id),
+      });
+      setIsSavingGuestProject(false);
+      if (!result.ok || !result.projectId) {
+        setGuestSaveError(result.error ?? 'Failed to save guest project.');
+        return;
+      }
+      const savedId = result.projectId;
+      const summary = endGuestSession();
+      cleanupGuestMonacoAndDiagnostics(summary.endedProjectId);
+      setShowSaveGuestModal(false);
+      setShowEndGuestModal(false);
+      setGuestSaveError(null);
+
+      const refreshedList = await listProjects();
+      setProjects(refreshedList);
+      const createdRecord = refreshedList.find((p) => p.id === savedId);
+      if (createdRecord) {
+        await handleOpenProject(createdRecord);
+      }
+      toast.success(`Saved "${result.projectName}" as a new permanent project.`);
+    },
+    [projects, cleanupGuestMonacoAndDiagnostics, handleOpenProject],
+  );
+
   /* The dashboard's list, loaded once. */
   useEffect(() => {
     void listProjects().then((list) => {
@@ -4148,6 +4307,135 @@ function App() {
    * honoured alongside it so any existing way into the mode keeps working even if
    * it did not move the URL.
    */
+  // Render Guest Session in a completely isolated branch so normal project state & localStorage pointers are never mutated.
+  if (guestSession) {
+    const guestMultiFileProject: MultiFileProject = {
+      projectType: 'plain',
+      files: guestSession.files,
+    };
+    return (
+      <div
+        className="flex h-screen flex-col overflow-hidden bg-vsc-editor"
+        data-testid="guest-session-workspace"
+      >
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<LazyFallback label="Guest Session" variant="panel" />}>
+            <VSCodeMode
+              key={guestSession.projectId}
+              project={guestMultiFileProject}
+              projectName={guestSession.name}
+              entryReason="manual"
+              isGuestSession={true}
+              onChangeFile={(path, content) => {
+                updateGuestFile(path, content);
+              }}
+              onCreateFile={(path, content = '') => {
+                const res = createGuestFile(path, content);
+                if (!res.ok) {
+                  toast.error(res.error ?? 'Invalid file name.');
+                  return false;
+                }
+                return true;
+              }}
+              onRenameFile={(oldPath, newPath) => {
+                const res = renameGuestFile(oldPath, newPath);
+                if (!res.ok) {
+                  toast.error(res.error ?? 'Invalid file name.');
+                  return false;
+                }
+                return true;
+              }}
+              onDeleteFile={(path) => {
+                const res = deleteGuestFile(path);
+                if (!res.ok) {
+                  toast.error(res.error ?? 'Could not delete file.');
+                  return false;
+                }
+                return true;
+              }}
+              onDuplicateFile={(path) => {
+                const res = duplicateGuestFile(path);
+                if (!res.ok) toast.error(res.error ?? 'Could not duplicate file.');
+              }}
+              onExit={() => setShowEndGuestModal(true)}
+              onOpenProjects={() => setShowEndGuestModal(true)}
+              onOpenVoiceCommands={() => setShowVoiceCommands(true)}
+              fontFamily={getFontFamilyCSS(settings.editorFontFamily)}
+              fontSize={settings.editorFontSize}
+              activeProjectId={guestSession.projectId}
+              initialDirtyPaths={guestSession.dirtyPaths}
+              externalLibraries={guestSession.externalLibraries}
+              onExternalLibrariesChange={(_pid, libs) => updateGuestExternalLibraries(libs)}
+              onSaveGuestAsProject={() => {
+                setGuestSaveError(null);
+                setShowSaveGuestModal(true);
+              }}
+              onExportGuestZip={() => void handleExportGuestZip()}
+              onEndGuestSession={() => setShowEndGuestModal(true)}
+              onGuestSaveSnapshot={(files) => saveGuestSessionSnapshot(files)}
+              projectTabBar={
+                <Suspense fallback={null}>
+                  <GuestSessionBanner
+                    sessionName={guestSession.name}
+                    fileCount={guestSession.files.length}
+                    dirtyCount={guestSession.dirtyPaths.length}
+                    lastSavedAt={guestSession.lastSavedAt}
+                    onSaveAsProject={() => {
+                      setGuestSaveError(null);
+                      setShowSaveGuestModal(true);
+                    }}
+                    onExportZip={() => void handleExportGuestZip()}
+                    onEndSession={() => setShowEndGuestModal(true)}
+                  />
+                </Suspense>
+              }
+            />
+          </Suspense>
+        </div>
+
+        {showSaveGuestModal && (
+          <Suspense fallback={null}>
+            <SaveGuestProjectModal
+              isOpen={showSaveGuestModal}
+              defaultName={guestSession.name}
+              fileCount={guestSession.files.length}
+              error={guestSaveError}
+              isSaving={isSavingGuestProject}
+              onClose={() => {
+                if (!isSavingGuestProject) {
+                  setGuestSaveError(null);
+                  setShowSaveGuestModal(false);
+                }
+              }}
+              onConfirm={(name) => void handleConfirmSaveGuestProject(name)}
+            />
+          </Suspense>
+        )}
+
+        {showEndGuestModal && (
+          <Suspense fallback={null}>
+            <EndGuestSessionModal
+              isOpen={showEndGuestModal}
+              sessionName={guestSession.name}
+              fileCount={guestSession.files.length}
+              hasUserEdits={guestSession.hasUserEdits}
+              onCancel={() => setShowEndGuestModal(false)}
+              onExportZip={() => void handleExportGuestZip()}
+              onSaveAsProject={() => {
+                setShowEndGuestModal(false);
+                setGuestSaveError(null);
+                setShowSaveGuestModal(true);
+              }}
+              onConfirmEnd={handleConfirmEndGuestSession}
+            />
+          </Suspense>
+        )}
+
+        <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
+      </div>
+    );
+  }
+
   if (isVSCodeRoute || fullStackProject) {
     return (
       /*
@@ -4217,6 +4505,7 @@ function App() {
                 onNavigateToProjectLocation={(pid, path, line, col) =>
                   void handleNavigateToProjectLocation(pid, path, line, col)
                 }
+                onStartGuestSession={handleRequestStartGuestSession}
                 onCopiedFileToProject={handleCopiedFileToProject}
                 openSearchTargets={openProjectIds
                   .map((id) => {
@@ -4346,6 +4635,16 @@ function App() {
               onSaveAndClose={() => void handleConfirmSaveAndClose()}
               onDiscardAndClose={() => void handleConfirmDiscardAndClose()}
               onCancel={() => setClosingProjectState(null)}
+            />
+          </Suspense>
+        )}
+
+        {showStartGuestModal && (
+          <Suspense fallback={null}>
+            <StartGuestSessionModal
+              isOpen={showStartGuestModal}
+              onClose={() => setShowStartGuestModal(false)}
+              onStart={(opts) => void handleConfirmStartGuestSession(opts)}
             />
           </Suspense>
         )}
@@ -4736,7 +5035,18 @@ function App() {
           onDelete={(record) => void handleDeleteProject(record)}
           onImport={() => setShowImport(true)}
           onProjectsChanged={() => void listProjects().then((list) => setProjects(list))}
+          onStartGuestSession={handleRequestStartGuestSession}
         />
+
+        {showStartGuestModal && (
+          <Suspense fallback={null}>
+            <StartGuestSessionModal
+              isOpen={showStartGuestModal}
+              onClose={() => setShowStartGuestModal(false)}
+              onStart={(opts) => void handleConfirmStartGuestSession(opts)}
+            />
+          </Suspense>
+        )}
 
         {restorePromptProjects.length > 0 && (
           <Suspense fallback={null}>
