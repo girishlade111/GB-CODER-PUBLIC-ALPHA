@@ -186,7 +186,7 @@ export const PerformanceToolsModal: React.FC<PerformanceToolsModalProps> = ({
   const [rtSnap, setRtSnap] = useState<RuntimeMonitorSnapshot>(() => monitorRef.current!.getSnapshot());
   const [rtMaxOutput, setRtMaxOutput] = useState(String(storeState.runtimeThresholds.maxOutputBytes));
   const [rtMaxDuration, setRtMaxDuration] = useState(String(storeState.runtimeThresholds.maxDurationMs));
-  const [rtCode, setRtCode] = useState('console.log("x".repeat(4096));\nreturn { ok: true };');
+  const [rtCode, setRtCode] = useState('console.log("x".repeat(4096));\nwindow.__GB_OUTPUT__ = { ok: true, size: 4096 };');
   const rtAbortRef = useRef<AbortController | null>(null);
 
   const handleStartMeasuredRun = useCallback(async () => {
