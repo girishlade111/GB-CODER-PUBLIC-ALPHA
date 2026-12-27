@@ -12,7 +12,10 @@
  */
 
 import type { ProjectFile, ProjectType } from '../../types/files';
-import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../consoleBridge';
+import {
+  buildConsoleBridgeScript,
+  PREVIEW_STORAGE_SHIM_SCRIPT,
+} from '../consoleBridge';
 import { PREVIEW_AUDIT_PROBE_SCRIPT } from '../audit/previewAuditBridge';
 import { PREVIEW_VISUAL_EDIT_PROBE_SCRIPT } from '../visualEdit/visualEditBridge';
 import { instrumentHtmlForVisualEdit } from '../visualEdit/sourceMapper';
@@ -176,6 +179,7 @@ export const buildInstrumentedStaticFallbackSrcDoc = (
   projectId: string,
   entryHtmlPath = 'index.html',
   externalLibraries: ExternalLibrary[] = [],
+  extraHeadScripts = '',
 ): { srcDoc: string | null; sourceMap: VisualEditSourceMap | null } => {
   if (!files || files.length === 0) return { srcDoc: null, sourceMap: null };
 
@@ -191,6 +195,7 @@ export const buildInstrumentedStaticFallbackSrcDoc = (
   const cssFiles = files.filter((f) => /\.css$/i.test(f.path));
   const jsFiles = files.filter((f) => /\.(m?js)$/i.test(f.path));
 
+  const consoleBridgeScript = `<script>${buildConsoleBridgeScript(`static-${projectId || 'preview'}`)}</script>`;
   if (!entryFile) {
     const extTags = generateExternalLibraryTags(externalLibraries);
     const inlineCss = cssFiles.map((f) => f.content).join('\n');
@@ -201,6 +206,8 @@ export const buildInstrumentedStaticFallbackSrcDoc = (
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 ${PREVIEW_STORAGE_SHIM_SCRIPT}
+${consoleBridgeScript}
+${extraHeadScripts}
 ${PREVIEW_AUDIT_PROBE_SCRIPT}
 ${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
 ${extTags.headHtml}<style>${inlineCss}</style>
@@ -265,6 +272,8 @@ ${extTags.bodyHtml}<script>${inlineJs.replace(/<\/script/gi, '<\\/script')}</scr
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 ${PREVIEW_STORAGE_SHIM_SCRIPT}
+${consoleBridgeScript}
+${extraHeadScripts}
 ${PREVIEW_AUDIT_PROBE_SCRIPT}
 ${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
 ${extTags.headHtml}${cssTag}
@@ -278,7 +287,7 @@ ${extTags.bodyHtml}${jsTag}
     };
   }
 
-  const probes = `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${PREVIEW_AUDIT_PROBE_SCRIPT}\n${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}`;
+  const probes = `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${consoleBridgeScript}\n${extraHeadScripts}\n${PREVIEW_AUDIT_PROBE_SCRIPT}\n${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}`;
   let outputHtml = html;
   if (/<head\b[^>]*>/i.test(outputHtml)) {
     outputHtml = outputHtml.replace(/<head\b([^>]*)>/i, `<head$1>\n${probes}\n${extTags.headHtml}`);

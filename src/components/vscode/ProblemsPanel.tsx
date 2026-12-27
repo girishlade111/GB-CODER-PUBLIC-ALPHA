@@ -149,9 +149,35 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
       </div>
 
       {/* Scope Disclaimer Banner */}
-      <div className="shrink-0 px-3 py-1 bg-[var(--background)] border-b border-[var(--border)] text-[10px] text-slate-500 flex items-center justify-between font-sans">
-        <span>Diagnostics Scope: Open Monaco editor models & container runtime errors</span>
-        <span>{filteredItems.length} displayed</span>
+      <div className="shrink-0 px-3 py-1 bg-[var(--background)] border-b border-[var(--border)] text-[10px] text-slate-500 flex flex-wrap items-center justify-between gap-2 font-sans">
+        <span>Diagnostics Scope: Open Monaco editor models, builds &amp; runtime errors</span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="problems-open-debug-lab-btn"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('gb-coder:open-debug-lab', { detail: { tab: 'timeline' } }),
+              )
+            }
+            className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10"
+          >
+            Error Timeline
+          </button>
+          <button
+            type="button"
+            data-testid="problems-open-error-trail-btn"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('gb-coder:open-debug-lab', { detail: { tab: 'trail' } }),
+              )
+            }
+            className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10"
+          >
+            Error Trail
+          </button>
+          <span>{filteredItems.length} displayed</span>
+        </div>
       </div>
 
       {/* Main Problems List */}

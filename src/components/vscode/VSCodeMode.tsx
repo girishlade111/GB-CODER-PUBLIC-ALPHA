@@ -31,6 +31,7 @@ import OutputPanel from './OutputPanel';
 import CommandPalette from '../CommandPalette';
 import type * as monacoEditor from 'monaco-editor';
 import { diagnosticsService } from '../../services/diagnostics/diagnosticsService';
+import { parseBridgeMessage } from '../../services/consoleBridge';
 import Tooltip from '../ui/Tooltip';
 import Codicon from '../ui/Codicon';
 import {
@@ -147,6 +148,11 @@ const loadVisualRegressionModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('../visualRegression/VisualRegressionBoardModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadDebugLabModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../debugLab/DebugAndRunLabModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -608,6 +614,88 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     const onOpenVisualRegression = () => setIsVisualRegressionOpen(true);
     window.addEventListener('gb-coder:open-visual-regression', onOpenVisualRegression);
     return () => window.removeEventListener('gb-coder:open-visual-regression', onOpenVisualRegression);
+  }, []);
+  const [isDebugLabOpen, setIsDebugLabOpen] = useState(false);
+  const [debugLabInitialTab, setDebugLabInitialTab] = useState<'timeline' | 'trail' | 'compare' | 'determinism' | 'patch' | 'tests'>('timeline');
+  const isDebugLabOpenRef = useRef(false);
+  isDebugLabOpenRef.current = isDebugLabOpen;
+  const [debugLabChunkAttempt, setDebugLabChunkAttempt] = useState(0);
+  const debugLabFailedUrlRef = useRef<string | null>(null);
+  const LazyDebugLabModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadDebugLabModule(
+          debugLabChunkAttempt,
+          debugLabFailedUrlRef.current,
+          (url) => {
+            debugLabFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [debugLabChunkAttempt],
+  );
+  const [previewDeterminismShims, setPreviewDeterminismShims] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const onDetChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ projectId?: string; shimScript?: string }>).detail;
+      if (!detail?.projectId) return;
+      setPreviewDeterminismShims((prev) => {
+        const next = { ...prev };
+        if (detail.shimScript) next[detail.projectId!] = detail.shimScript;
+        else delete next[detail.projectId!];
+        return next;
+      });
+    };
+    window.addEventListener('gb-coder:determinism-changed', onDetChanged);
+    return () => window.removeEventListener('gb-coder:determinism-changed', onDetChanged);
+  }, []);
+
+  // Forward verified sandboxed preview errors strictly via consoleBridge contract -> #51 Error Timeline
+  useEffect(() => {
+    const onPreviewMessage = (event: MessageEvent) => {
+      const msg = parseBridgeMessage(event, previewIframeRef.current?.contentWindow);
+      if (!msg || msg.kind !== 'console') return;
+      if (msg.level !== 'error' && msg.level !== 'warn') return;
+      const firstText = msg.args
+        .map((a) => {
+          if (a.kind === 'error') return `${a.name}: ${a.message}`;
+          if (a.kind === 'string') return a.value;
+          if (a.kind === 'number' || a.kind === 'bigint' || a.kind === 'symbol' || a.kind === 'date' || a.kind === 'regexp') return a.value;
+          if (a.kind === 'boolean') return String(a.value);
+          if (a.kind === 'null') return 'null';
+          if (a.kind === 'undefined') return 'undefined';
+          return a.kind;
+        })
+        .join(' ');
+      const topFrame = msg.stack[0];
+      void import('../../services/debugLab/debugLabStore')
+        .then((m) =>
+          m.recordErrorTimelineEvent({
+            projectId: effectiveProjectId,
+            source: 'preview',
+            runId: msg.runId,
+            severity: msg.level === 'error' ? 'error' : 'warning',
+            message: firstText || 'Preview error',
+            path: topFrame?.file && !/^about:/i.test(topFrame.file) ? topFrame.file : undefined,
+            line: topFrame?.line,
+            column: topFrame?.column,
+            timestamp: msg.timestamp,
+          }),
+        )
+        .catch(() => {});
+    };
+    window.addEventListener('message', onPreviewMessage);
+    return () => window.removeEventListener('message', onPreviewMessage);
+  }, [effectiveProjectId]);
+
+  useEffect(() => {
+    const onOpenDebugLab = (ev: Event) => {
+      const tab = (ev as CustomEvent<{ tab?: typeof debugLabInitialTab }>).detail?.tab;
+      if (tab) setDebugLabInitialTab(tab);
+      setIsDebugLabOpen(true);
+    };
+    window.addEventListener('gb-coder:open-debug-lab', onOpenDebugLab);
+    return () => window.removeEventListener('gb-coder:open-debug-lab', onOpenDebugLab);
   }, []);
   const [externalLibChunkAttempt, setExternalLibChunkAttempt] = useState(0);
   const externalLibFailedUrlRef = useRef<string | null>(null);
@@ -2915,9 +3003,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       effectiveProjectId || 'default-project',
       'index.html',
       project.projectType === 'plain' ? externalLibraries : [],
+      previewDeterminismShims[effectiveProjectId] || '',
     );
   }, [
     effectiveProjectId,
+    previewDeterminismShims,
     currentTrustPolicy.requiresConsent,
     currentTrustPolicy.canAutoStart,
     activePreview?.url,
@@ -4212,7 +4302,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           );
 
         case 'output':
-          return <OutputPanel />;
+          return <OutputPanel activeProjectId={effectiveProjectId} />;
 
         case 'ports': {
           const devPorts = devServerManager.getActivePorts();
@@ -4816,6 +4906,42 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </LazyChunkBoundary>
       )}
 
+      {isDebugLabOpen && (
+        <LazyChunkBoundary
+          label="Debug & Run Lab"
+          variant="modal"
+          testId="debug-lab-chunk-error"
+          onRetry={() => setDebugLabChunkAttempt((n) => n + 1)}
+          onClose={() => setIsDebugLabOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyDebugLabModal
+              key={effectiveProjectId}
+              isOpen={isDebugLabOpen}
+              initialTab={debugLabInitialTab}
+              projectId={effectiveProjectId}
+              projectName={projectName}
+              projectFiles={project.files}
+              activeFilePath={activePath}
+              onNavigateToLocation={(uri: string, line?: number, col?: number) => {
+                navigateToLocation(uri, line ?? 1, col ?? 1);
+              }}
+              onCreateOrUpdateProjectFile={
+                onCreateFile
+                  ? (filePath: string, content: string) => {
+                      onCreateFile(filePath, content);
+                    }
+                  : undefined
+              }
+              onClose={() => setIsDebugLabOpen(false)}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isExternalLibraryManagerOpen && (
         <LazyChunkBoundary
           label="External Library Manager"
@@ -5175,6 +5301,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               isExternalLibraryManagerOpenRef.current ||
               isStorageLabOpenRef.current ||
               isVisualRegressionOpenRef.current ||
+              isDebugLabOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -5224,6 +5351,72 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Columns className="w-4 h-4 text-sky-400" />,
             perform: () => {
               setIsVisualRegressionOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDebugLabTimeline',
+            title: 'Debug Lab: Open Error Timeline (#51)',
+            section: 'Debug & Run',
+            keywords: ['debug', 'error', 'timeline', 'history', 'pause', 'run', 'occurrences'],
+            icon: <AlertTriangle className="w-4 h-4 text-rose-400" />,
+            perform: () => {
+              setDebugLabInitialTab('timeline');
+              setIsDebugLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDebugLabTrail',
+            title: 'Debug Lab: Open Compiler Error Trail (#122)',
+            section: 'Debug & Run',
+            keywords: ['compiler', 'build', 'error', 'trail', 'diagnostics', 'history'],
+            icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
+            perform: () => {
+              setDebugLabInitialTab('trail');
+              setIsDebugLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDebugLabCompare',
+            title: 'Debug Lab: Expected vs Actual Output (#52)',
+            section: 'Debug & Run',
+            keywords: ['expected', 'actual', 'output', 'compare', 'diff', 'redact', 'export'],
+            icon: <Columns className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              setDebugLabInitialTab('compare');
+              setIsDebugLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDebugLabDeterminism',
+            title: 'Debug Lab: Fixed Time and Randomness (#53)',
+            section: 'Debug & Run',
+            keywords: ['fixed', 'time', 'date', 'seed', 'random', 'deterministic', 'repeatable'],
+            icon: <Shield className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setDebugLabInitialTab('determinism');
+              setIsDebugLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDebugLabPatch',
+            title: 'Debug Lab: Patch Input and Rerun (#123)',
+            section: 'Debug & Run',
+            keywords: ['patch', 'input', 'variant', 'rerun', 'compare', 'output'],
+            icon: <RefreshCw className="w-4 h-4 text-teal" />,
+            perform: () => {
+              setDebugLabInitialTab('patch');
+              setIsDebugLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDebugLabTests',
+            title: 'Debug Lab: Generate Test from Run (#126)',
+            section: 'Debug & Run',
+            keywords: ['generate', 'test', 'assertion', 'run', 'pass', 'fail'],
+            icon: <Code2 className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              setDebugLabInitialTab('tests');
+              setIsDebugLabOpen(true);
             },
           },
           {

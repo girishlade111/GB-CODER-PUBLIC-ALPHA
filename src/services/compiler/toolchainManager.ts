@@ -102,14 +102,46 @@ export class ToolchainManager {
       };
     }
 
+    const buildStartedAt = Date.now();
     this.activeToolchainId = toolchainId;
     const adapter = await this.getAdapter(toolchainId);
     const result = await adapter.compileAndRun(request);
+    const buildCompletedAt = Date.now();
     this.lastDiagnostics = result.diagnostics;
     diagnosticsService.setBuildDiagnostics(
       mapCompilerDiagnosticsToProblems(result.diagnostics, request.projectId),
       request.projectId,
     );
+    if (request.projectId) {
+      void import('../debugLab/debugLabStore')
+        .then((m) =>
+          m.recordBuildTrail({
+            projectId: request.projectId,
+            toolchainId,
+            language: request.language,
+            label: `${request.language} build (${request.entryFile || toolchainId})`,
+            status: result.cancelled ? 'cancelled' : result.ok ? 'succeeded' : 'failed',
+            startedAt: buildStartedAt,
+            completedAt: buildCompletedAt,
+            diagnostics: result.diagnostics.map((d, idx) => ({
+              id: `tc-${toolchainId}-${idx}-${buildCompletedAt}`,
+              source: 'compiler' as const,
+              severity: d.severity,
+              message: d.message,
+              path: d.file,
+              line: d.line,
+              column: d.column,
+              code: d.code,
+            })),
+            summary: result.ok
+              ? `Build succeeded in ${result.compileMs} ms.`
+              : result.error || result.stderr || `Build failed (${result.diagnostics.length} diagnostic(s)).`,
+          }),
+        )
+        .catch(() => {
+          // Non-fatal if lazy debug lab store is unavailable
+        });
+    }
 
     for (const d of result.diagnostics) {
       outputLogService.appendLog(

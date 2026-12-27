@@ -3112,6 +3112,11 @@ function App() {
       .catch(() => {
         // Ignore if lazy visual regression module was never loaded.
       });
+    void import('./services/debugLab/debugLabStore')
+      .then((m) => m.clearGuestDebugLab(endedProjectId))
+      .catch(() => {
+        // Ignore if lazy debug lab module was never loaded.
+      });
   }, []);
 
   const handleConfirmEndGuestSession = useCallback(() => {
