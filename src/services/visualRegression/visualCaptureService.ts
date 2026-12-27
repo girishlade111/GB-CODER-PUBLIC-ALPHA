@@ -57,7 +57,8 @@ export function detectVisualCaptureCapabilities(): VisualCaptureCapabilities {
     typeof navigator !== 'undefined' &&
     typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   const cropTarget = (globalThis as { CropTarget?: CropTargetStatic }).CropTarget;
-  const hasRegionCapture = Boolean(cropTarget && typeof cropTarget.fromElement === 'function');
+  const hasRegionCapture =
+    hasDisplayMedia && Boolean(cropTarget && typeof cropTarget.fromElement === 'function');
 
   let platformNote: string;
   if (!hasDisplayMedia) {
