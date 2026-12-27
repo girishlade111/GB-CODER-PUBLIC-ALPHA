@@ -349,14 +349,17 @@ export async function inspectActualProjectStorage(
       records = list
         .filter((cp) => cp.projectId === projectId)
         .map((cp) => {
+          const fileCount = Array.isArray(cp.files) ? cp.files.length : 0;
+          const totalLogicalBytes =
+            typeof cp.totalLogicalBytes === 'number' ? cp.totalLogicalBytes : null;
           const safeData = {
             id: cp.id,
             projectId: cp.projectId,
             name: cp.name,
             trigger: cp.trigger,
             createdAt: cp.createdAt,
-            fileCount: cp.fileCount,
-            totalBytes: cp.totalBytes,
+            fileCount,
+            totalLogicalBytes,
             protected: Boolean(cp.protected),
           };
           const isProtected = Boolean(cp.protected);
@@ -365,10 +368,10 @@ export async function inspectActualProjectStorage(
             scopeId,
             projectId,
             displayName: cp.name,
-            summary: `${cp.fileCount} files | ${cp.trigger}${isProtected ? ' | Protected' : ''}`,
+            summary: `${fileCount} file${fileCount === 1 ? '' : 's'} | ${cp.trigger}${isProtected ? ' | Protected' : ''}`,
             backend: 'IndexedDB',
-            sizeBytes: typeof cp.totalBytes === 'number' ? cp.totalBytes : null,
-            sizeKind: typeof cp.totalBytes === 'number' ? 'exact' : 'unknown',
+            sizeBytes: totalLogicalBytes,
+            sizeKind: totalLogicalBytes !== null ? 'exact' : 'unknown',
             updatedAt: cp.updatedAt ?? cp.createdAt ?? null,
             protected: isProtected,
             sensitive: false,
