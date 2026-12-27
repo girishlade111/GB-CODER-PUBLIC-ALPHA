@@ -59,7 +59,7 @@ async function seedProject(page) {
         });
         tx.objectStore('projectFiles').put({
           projectId: 'pt-proj-a', path: 'index.html',
-          content: '<!DOCTYPE html>\n<html><head><meta charset="utf-8"></head><body>\n<h1>Old</h1>\n<script src="./a.js"></script>\n</body></html>',
+          content: '<!DOCTYPE html>\n<html><head><meta charset="utf-8"></head><body>\n<h1>Old</h1>\n<script type="module" src="./a.js"></script>\n</body></html>',
           language: 'html',
         });
         tx.objectStore('projectFiles').put({
@@ -138,7 +138,13 @@ try {
   assert.equal((await page.getByTestId('pt-asset-target-path').innerText()).trim(), 'assets/dot-2.png');
   await page.getByTestId('pt-asset-confirm-btn').click();
   await page.waitForFunction(() => /assets\/dot-2\.png/.test(document.querySelector('[data-testid="pt-status-banner"]')?.textContent || ''), undefined, { timeout: 5000 });
-  pass('B03-E2E-113', 'Uploaded real PNG twice with same name; both assets/dot.png and assets/dot-2.png created without overwrite');
+  const editorValAfterPaste = await page.evaluate(() => window.currentEditor?.getModel?.()?.getValue?.() || '');
+  assert.ok(editorValAfterPaste.includes('assets/dot.png') && editorValAfterPaste.includes('assets/dot-2.png'), 'Both relative image references must be inserted into active editor');
+  // Verify rendered image inside static preview iframe (data:image/png;base64,...)
+  const previewSrcs = await page.frameLocator('[data-testid="static-fallback-preview-iframe"]').locator('img').evaluateAll((imgs) => imgs.map((i) => ({ src: i.getAttribute('src') || '', complete: i.complete })));
+  assert.ok(previewSrcs.length >= 2, `Expected >=2 rendered pasted images in preview, got ${previewSrcs.length}`);
+  assert.ok(previewSrcs.every((im) => im.src.startsWith('data:image/png;base64,')), 'Static preview must inline pasted PNG assets as data URIs');
+  pass('B03-E2E-113', 'Uploaded real PNG twice with same name; both assets/dot.png and assets/dot-2.png inserted and rendered in preview');
 
   // #108 Project Dependency Graph
   await page.getByTestId('pt-tab-graph').click();
