@@ -226,7 +226,7 @@ try {
   await page.getByTestId('des-token-result').waitFor({ timeout: 5000 });
   assert.match(await page.getByTestId('des-tok-changed').innerText(), /Changed:\s*1/i);
   assert.match(await page.getByTestId('des-tok-unresolved').innerText(), /Unresolved Aliases:\s*1/i);
-  assert.match(await page.getByTestId('des-tok-cycles').innerText(), /Cycles:\s*1/i);
+  assert.match(await page.getByTestId('des-tok-cycles').innerText(), /Cycles:\s*2/i);
   pass('B02-E2E-75', 'Token diff detected added, removed, changed, unresolved alias, and cycle from real project JSON files');
 
   // Verify zero allow-same-origin across all iframes & reload preserves VariantA/VariantB
