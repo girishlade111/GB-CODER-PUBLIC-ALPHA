@@ -126,20 +126,19 @@ try {
     name: 'STORAGE-A',
     editorStyle: 'vscode',
     projectType: 'plain',
+    files: [
+      { path: 'index.html', content: '<h1>Storage A</h1>', language: 'html' },
+      { path: '.env.local', content: 'SECRET_API_VALUE=do-not-expose', language: 'plaintext' },
+    ],
   });
   const projB = await db.createProject({
     name: 'STORAGE-B',
     editorStyle: 'vscode',
     projectType: 'plain',
+    files: [
+      { path: 'index.html', content: '<h1>Storage B</h1>', language: 'html' },
+    ],
   });
-
-  await db.writeProjectFiles(projA.id, [
-    { path: 'index.html', content: '<h1>Storage A</h1>', language: 'html' },
-    { path: '.env.local', content: 'SECRET_API_VALUE=do-not-expose', language: 'plaintext' },
-  ]);
-  await db.writeProjectFiles(projB.id, [
-    { path: 'index.html', content: '<h1>Storage B</h1>', language: 'html' },
-  ]);
 
   await db.updateProject(projA.id, {
     externalLibraries: [
@@ -153,86 +152,127 @@ try {
     ],
   });
 
-  const cpA1 = await checkpointStore.createCheckpoint({
+  const cpA1 = (
+    await checkpointStore.createCheckpoint({
+      projectId: projA.id,
+      name: 'A Checkpoint Normal',
+      trigger: 'manual',
+      files: [{ path: 'index.html', content: '<h1>A1</h1>', language: 'html' }],
+      protected: false,
+    })
+  ).checkpoint;
+  const cpAProtected = (
+    await checkpointStore.createCheckpoint({
+      projectId: projA.id,
+      name: 'A Checkpoint Protected',
+      trigger: 'manual',
+      files: [{ path: 'index.html', content: '<h1>A Protected</h1>', language: 'html' }],
+      protected: true,
+    })
+  ).checkpoint;
+  const cpB1 = (
+    await checkpointStore.createCheckpoint({
+      projectId: projB.id,
+      name: 'B Checkpoint Keep',
+      trigger: 'manual',
+      files: [{ path: 'index.html', content: '<h1>B1</h1>', language: 'html' }],
+      protected: false,
+    })
+  ).checkpoint;
+
+  const auditA1 = {
+    runId: 'audit-a-1',
     projectId: projA.id,
-    name: 'A Checkpoint Normal',
-    trigger: 'manual',
-    files: [{ path: 'index.html', content: '<h1>A1</h1>', language: 'html' }],
-    protected: false,
-  });
-  const cpAProtected = await checkpointStore.createCheckpoint({
+    projectName: 'STORAGE-A',
+    timestamp: Date.now() - 2000,
+    categories: ['accessibility', 'html'],
+    mode: 'source-only',
+    viewport: { label: 'Desktop 1366', width: 1366, height: 768 },
+    findings: [
+      {
+        id: 'f1',
+        ruleId: 'img-alt',
+        category: 'accessibility',
+        severity: 'warning',
+        classification: 'heuristic',
+        title: 'Missing alt',
+        explanation: 'img needs alt',
+        evidence: '<img src="a.png">',
+        recommendation: 'Add alt',
+        projectId: projA.id,
+        runId: 'audit-a-1',
+      },
+    ],
+    metrics: [],
+    unavailableNotes: [],
+    manualReviewCount: 0,
+  };
+  const auditA2 = {
+    runId: 'audit-a-2',
     projectId: projA.id,
-    name: 'A Checkpoint Protected',
-    trigger: 'manual',
-    files: [{ path: 'index.html', content: '<h1>A Protected</h1>', language: 'html' }],
-    protected: true,
-  });
-  const cpB1 = await checkpointStore.createCheckpoint({
+    projectName: 'STORAGE-A',
+    timestamp: Date.now() - 1000,
+    categories: ['seo'],
+    mode: 'source-only',
+    viewport: { label: 'Mobile 390', width: 390, height: 844 },
+    findings: [],
+    metrics: [],
+    unavailableNotes: [],
+    manualReviewCount: 0,
+  };
+  const auditB1 = {
+    runId: 'audit-b-1',
     projectId: projB.id,
-    name: 'B Checkpoint Keep',
-    trigger: 'manual',
-    files: [{ path: 'index.html', content: '<h1>B1</h1>', language: 'html' }],
-    protected: false,
-  });
-
-  const auditA1 = audit.saveProjectAuditRun(projA.id, 'STORAGE-A', {
-    mode: 'static',
-    viewport: { id: 'desktop', label: 'Desktop 1366', width: 1366, height: 768 },
-    findings: [{ id: 'f1', severity: 'warning', category: 'a11y', title: 'Missing alt', detail: 'img' }],
-  });
-  const auditA2 = audit.saveProjectAuditRun(projA.id, 'STORAGE-A', {
-    mode: 'static',
-    viewport: { id: 'mobile', label: 'Mobile 390', width: 390, height: 844 },
+    projectName: 'STORAGE-B',
+    timestamp: Date.now(),
+    categories: ['html'],
+    mode: 'source-only',
+    viewport: { label: 'Desktop B', width: 1366, height: 768 },
     findings: [],
-  });
-  const auditB1 = audit.saveProjectAuditRun(projB.id, 'STORAGE-B', {
-    mode: 'static',
-    viewport: { id: 'desktop', label: 'Desktop B', width: 1366, height: 768 },
-    findings: [],
-  });
+    metrics: [],
+    unavailableNotes: [],
+    manualReviewCount: 0,
+  };
+  assert.equal(audit.saveProjectAuditRun(auditA1).ok, true);
+  assert.equal(audit.saveProjectAuditRun(auditA2).ok, true);
+  assert.equal(audit.saveProjectAuditRun(auditB1).ok, true);
 
-  const aiA1 = ai.recordAiOperationStart(projA.id, {
-    operationType: 'chat',
-    providerName: 'LocalMock',
-    modelId: 'mock-1',
-    summary: 'Inspect A1',
-  });
-  const aiA2 = ai.recordAiOperationStart(projA.id, {
-    operationType: 'explain',
-    providerName: 'LocalMock',
-    modelId: 'mock-1',
-    summary: 'Explain A2',
-  });
-  const aiB1 = ai.recordAiOperationStart(projB.id, {
-    operationType: 'chat',
-    providerName: 'LocalMock',
-    modelId: 'mock-b',
-    summary: 'Keep B1',
-  });
+  const aiA1 = { id: 'aiop-a-1', projectId: projA.id, operationType: 'assist_ask', status: 'completed', providerName: 'LocalMock', modelId: 'mock-1', summary: 'Inspect A1' };
+  const aiA2 = { id: 'aiop-a-2', projectId: projA.id, operationType: 'assist_code', status: 'completed', providerName: 'LocalMock', modelId: 'mock-1', summary: 'Explain A2' };
+  const aiB1 = { id: 'aiop-b-1', projectId: projB.id, operationType: 'assist_ask', status: 'completed', providerName: 'LocalMock', modelId: 'mock-b', summary: 'Keep B1' };
+  assert.equal(ai.recordAiOperation(aiA1).ok, true);
+  assert.equal(ai.recordAiOperation(aiA2).ok, true);
+  assert.equal(ai.recordAiOperation(aiB1).ok, true);
 
-  ws.saveProjectTabViewState(projA.id, {
-    openPaths: ['index.html', 'styles.css'],
-    activePath: 'index.html',
-  });
-  ws.saveProjectTabViewState(projB.id, {
-    openPaths: ['index.html'],
-    activePath: 'index.html',
-  });
+  assert.equal(
+    ws.writeProjectTabViewState(projA.id, {
+      openPaths: ['index.html', 'styles.css'],
+      activePath: 'index.html',
+    }).ok,
+    true,
+  );
+  assert.equal(
+    ws.writeProjectTabViewState(projB.id, {
+      openPaths: ['index.html'],
+      activePath: 'index.html',
+    }).ok,
+    true,
+  );
 
-  const labAddA1 = lab.upsertLabEntry(projA.id, 'localStorage', { key: 'themePref', value: 'compact', format: 'string' });
-  const labAddASecret = lab.upsertLabEntry(projA.id, 'localStorage', {
+  const labAddA1 = lab.addLabEntry(projA.id, 'localStorage', { key: 'themePref', value: 'compact', format: 'text' });
+  const labAddASecret = lab.addLabEntry(projA.id, 'localStorage', {
     key: 'accidentalToken',
     value: 'sk-1234567890abcdefghij123456',
-    format: 'string',
+    format: 'text',
   });
-  const labAddACookie = lab.upsertLabEntry(projA.id, 'cookies', {
+  const labAddACookie = lab.addLabEntry(projA.id, 'cookies', {
     key: 'sessionHint',
     value: 'demo',
-    format: 'string',
+    format: 'text',
     cookiePersistent: true,
     cookiePath: '/',
   });
-  const labAddB = lab.upsertLabEntry(projB.id, 'localStorage', { key: 'bOnlyKey', value: 'keep-b', format: 'string' });
+  const labAddB = lab.addLabEntry(projB.id, 'localStorage', { key: 'bOnlyKey', value: 'keep-b', format: 'text' });
   assert.equal(labAddA1.ok, true);
   assert.equal(labAddASecret.ok, true);
   assert.equal(labAddACookie.ok, true);
