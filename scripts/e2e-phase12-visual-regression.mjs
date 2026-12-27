@@ -126,8 +126,20 @@ async function openVrViaPalette(page) {
 async function captureRealPreviewIframePng(page, filePath) {
   const iframe = page.locator('iframe[data-testid="preview-iframe"], iframe').first();
   await iframe.waitFor({ timeout: 15000 });
-  await page.waitForTimeout(400);
-  await iframe.screenshot({ path: filePath });
+  await page.waitForTimeout(800);
+  const box = await iframe.boundingBox();
+  assert.ok(box && box.width >= 100 && box.height >= 240, `Invalid iframe bounding box: ${JSON.stringify(box)}`);
+  // Crop strictly inside the real rendered preview iframe at fixed viewport slice
+  // so asynchronous shell toasts or status-bar height shifts never alter dimensions.
+  await page.screenshot({
+    path: filePath,
+    clip: {
+      x: Math.round(box.x),
+      y: Math.round(box.y),
+      width: Math.min(340, Math.round(box.width)),
+      height: 220,
+    },
+  });
   return filePath;
 }
 
@@ -327,17 +339,22 @@ try {
       fs.rmSync(svgPath, { force: true });
       pass('VR-16', 'Rejected invalid SVG file import cleanly');
 
-      // VR-13: Incompatible dimensions reported honestly
-      const tinyPng = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC',
-        'base64',
-      );
-      const tinyPath = path.join(EVID_DIR, 'tmp-2x2.png');
-      fs.writeFileSync(tinyPath, tinyPng);
+      // VR-13: Incompatible dimensions reported honestly (generate real 64x48 PNG via canvas)
+      const smallPngB64 = await page.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 48;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(0, 0, 64, 48);
+        return c.toDataURL('image/png').split(',')[1];
+      });
+      const tinyPath = path.join(EVID_DIR, 'tmp-64x48.png');
+      fs.writeFileSync(tinyPath, Buffer.from(smallPngB64, 'base64'));
       await page.getByTestId('vr-import-current-btn').click();
       await page.getByTestId('vr-import-file-input').setInputFiles(tinyPath);
       await page.waitForFunction(
-        () => /Imported real image as Current \(2x2/i.test(document.querySelector('[data-testid="vr-status-alert"]')?.textContent || ''),
+        () => /Imported real image as Current \(64x48/i.test(document.querySelector('[data-testid="vr-status-alert"]')?.textContent || ''),
         undefined,
         { timeout: 15000 },
       );
