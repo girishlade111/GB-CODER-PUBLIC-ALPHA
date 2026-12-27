@@ -1,0 +1,186 @@
+{
+  "generatedAt": "2026-12-27T11:03:16.130Z",
+  "snapshots": {
+    "before": {
+      "projects": [
+        {
+          "id": "storage-a",
+          "name": "STORAGE-A",
+          "fileCount": 2,
+          "externalLibraryIds": [
+            "lib-a-1",
+            "lib-a-2"
+          ]
+        },
+        {
+          "id": "storage-b",
+          "name": "STORAGE-B",
+          "fileCount": 1,
+          "externalLibraryIds": [
+            "lib-b-1"
+          ]
+        }
+      ],
+      "filePaths": [
+        "storage-a:.env.local:37",
+        "storage-a:index.html:59",
+        "storage-b:index.html:59"
+      ],
+      "checkpointIds": [
+        "storage-a:cp-a-normal:false",
+        "storage-a:cp-a-protected:true",
+        "storage-b:cp-b-keep:false"
+      ],
+      "auditIds": {
+        "storage-a": [
+          "aud-a-1",
+          "aud-a-2"
+        ],
+        "storage-b": [
+          "aud-b-keep"
+        ]
+      },
+      "aiOpIds": {
+        "storage-a": [
+          "aiop-a-1",
+          "aiop-a-2"
+        ],
+        "storage-b": [
+          "aiop-b-keep"
+        ]
+      },
+      "wsTabs": [
+        "storage-a",
+        "storage-b"
+      ],
+      "labAKeys": [
+        "flaggedSecret",
+        "ui_lab_key_1"
+      ],
+      "labB": "{\"schemaVersion\":1,\"localStorage\":[{\"key\":\"bOnlyLab\",\"value\":\"KEEP_B_LAB_VALUE\",\"format\":\"text\",\"updatedAt\":1798369278341}],\"cookies\":[]}",
+      "unrelatedGuard": "UNRELATED_OK",
+      "authGuardIntact": true
+    },
+    "afterClear": {
+      "projects": [
+        {
+          "id": "storage-a",
+          "name": "STORAGE-A",
+          "fileCount": 2,
+          "externalLibraryIds": [
+            "lib-a-1",
+            "lib-a-2"
+          ]
+        },
+        {
+          "id": "storage-b",
+          "name": "STORAGE-B",
+          "fileCount": 1,
+          "externalLibraryIds": [
+            "lib-b-1"
+          ]
+        }
+      ],
+      "filePaths": [
+        "storage-a:.env.local:37",
+        "storage-a:index.html:59",
+        "storage-b:index.html:59"
+      ],
+      "checkpointIds": [
+        "storage-a:cp-a-normal:false",
+        "storage-a:cp-a-protected:true",
+        "storage-b:cp-b-keep:false"
+      ],
+      "auditIds": {
+        "storage-a": [
+          "aud-a-1",
+          "aud-a-2"
+        ],
+        "storage-b": [
+          "aud-b-keep"
+        ]
+      },
+      "aiOpIds": {
+        "storage-a": [
+          "aiop-a-1",
+          "aiop-a-2"
+        ],
+        "storage-b": [
+          "aiop-b-keep"
+        ]
+      },
+      "wsTabs": [
+        "storage-a",
+        "storage-b"
+      ],
+      "labAKeys": [
+        "flaggedSecret"
+      ],
+      "labB": "{\"schemaVersion\":1,\"localStorage\":[{\"key\":\"bOnlyLab\",\"value\":\"KEEP_B_LAB_VALUE\",\"format\":\"text\",\"updatedAt\":1798369278341}],\"cookies\":[]}",
+      "unrelatedGuard": "UNRELATED_OK",
+      "authGuardIntact": true
+    }
+  },
+  "matrix": [
+    {
+      "viewport": "320x568",
+      "theme": "dark",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "390x844",
+      "theme": "dark",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "768x1024",
+      "theme": "dark",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "1366x768",
+      "theme": "dark",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "1920x1080",
+      "theme": "dark",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "320x568",
+      "theme": "light",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "390x844",
+      "theme": "light",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "768x1024",
+      "theme": "light",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "1366x768",
+      "theme": "light",
+      "overflow": 0,
+      "ok": true
+    },
+    {
+      "viewport": "1920x1080",
+      "theme": "light",
+      "overflow": 0,
+      "ok": true
+    }
+  ]
+}
