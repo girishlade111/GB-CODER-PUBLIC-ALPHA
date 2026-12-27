@@ -101,7 +101,7 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
     refresh();
   }, [isOpen, contextId, activeKind, refresh]);
 
-  // Accessible focus management & Escape handling
+  // Place initial focus on Close button and capture opener ONCE per modal open.
   useEffect(() => {
     if (!isOpen) return;
     const prev = document.activeElement;
@@ -110,10 +110,23 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
     } else {
       lastFocusedRef.current = null;
     }
-
     const timer = window.setTimeout(() => {
       closeBtnRef.current?.focus();
     }, 10);
+    return () => {
+      window.clearTimeout(timer);
+      const target = lastFocusedRef.current;
+      if (target && target.isConnected) {
+        window.requestAnimationFrame(() => target.focus());
+      } else if (onRestoreFocus) {
+        window.requestAnimationFrame(() => onRestoreFocus());
+      }
+    };
+  }, [isOpen, onRestoreFocus]);
+
+  // Accessible Escape & Tab focus-trap handling
+  useEffect(() => {
+    if (!isOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -152,16 +165,9 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
 
     document.addEventListener('keydown', handleKeyDown, true);
     return () => {
-      window.clearTimeout(timer);
       document.removeEventListener('keydown', handleKeyDown, true);
-      const target = lastFocusedRef.current;
-      if (target && target.isConnected) {
-        window.requestAnimationFrame(() => target.focus());
-      } else if (onRestoreFocus) {
-        window.requestAnimationFrame(() => onRestoreFocus());
-      }
     };
-  }, [isOpen, onClose, onRestoreFocus, confirmClearOpen, importOpen, editorMode]);
+  }, [isOpen, onClose, confirmClearOpen, importOpen, editorMode]);
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
