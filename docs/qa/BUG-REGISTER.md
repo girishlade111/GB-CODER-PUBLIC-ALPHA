@@ -437,4 +437,22 @@ Historical entries above are preserved verbatim. See [PHASE-11B-REPORT.md](PHASE
 - Active upstream/mitigated findings unchanged: `GB-QA-015` (P1, upstream blocked, owner approved local development only), `GB-QA-016` (P2, mitigated).
 - Recommendation: **`B. PHASE 11B PARTIALLY COMPLETE — ADDITIONAL WORK REQUIRED`** (owner confirmation needed on simulated-only Issue #69 scope).
 
+---
+
+## Phase 11B-FOLLOWUP Remediation Update (2026-12-27)
+
+Historical entries above are preserved verbatim. See [PHASE-11B-FOLLOWUP-REPORT.md](PHASE-11B-FOLLOWUP-REPORT.md), [PHASE-11B-FOLLOWUP-RESULTS.json](PHASE-11B-FOLLOWUP-RESULTS.json), and [PHASE-11B-FEATURE-MATRIX-REVISED.md](PHASE-11B-FEATURE-MATRIX-REVISED.md) for full evidence against observed HEAD `88d67637` (build `2026-12-27T11:00:45.968Z`).
+
+| ID | Severity | Previous Status | Phase 11B-FOLLOWUP Status | Summary & Verification Evidence |
+| --- | :---: | --- | --- | --- |
+| `GB-QA-026` | P2 | NEW (`ACTUAL-23` E2E) | **FIXED AND VERIFIED** | Nested `role="alertdialog"` Escape race between `BrowserStorageLabModal` (`actualNestedOpen` state) and `ActualProjectStoragePanel` passive `useEffect` caused the second `Escape` press to be ignored right after closing the confirmation dialog. Replaced state with synchronous `actualNestedOpenRef`, called `onNestedDialogChange?.(false)` synchronously on Escape, added unmount cleanup, and isolated Escape handling by `labMode`. Verified in `scripts/e2e-phase11b-actual-storage.mjs` (`ACTUAL-23 PASS`, `30/30`). |
+| `GB-QA-027` | P3 | NEW (Visual Review) | **OPEN (POLISH)** | `BrowserStorageLabModal` header subtitle reads `(isolated virtual lab state, never exposes parent origin storage)` even when **Actual Project Storage** mode is active. Cosmetic copy nit only; scope info card clearly identifies real backend and store. |
+| `GB-QA-028` | P3 | NEW (Visual Review) | **OPEN (POLISH)** | `ActualProjectStoragePanel` table uses `table-fixed` + `break-all`, wrapping words tightly on `390x844` mobile viewports (`docs/qa/evidence/phase11b-followup/actual-storage-390x844-*.png`). Zero horizontal overflow (`0px`) across all 10 viewport x theme checks. |
+
+- Original reported QA bug count: **`14/14`** (`GB-QA-001`..`GB-QA-014`) — unchanged (`0` reopened).
+- Updated original 48-feature totals: **`44` verified working** (`F-P11B-02` handoff scope verified; full GitHub issue body unavailable), **`1` partially working** (`F-CORE-04`), **`3` blocked from verification** (`F-CORE-13`, `F-CORE-14`, `F-CORE-20`), **`0` broken**, **`0` not implemented** (`44 / 48 = 91.7%`).
+- Active upstream/mitigated findings unchanged: `GB-QA-015` (P1, upstream blocked, owner approved local development only), `GB-QA-016` (P2, mitigated).
+- Recommendation: **`A. PHASE 11B HANDOFF SCOPE COMPLETE — READY FOR PHASE 12 LOCAL DEVELOPMENT`**.
+
+
 
