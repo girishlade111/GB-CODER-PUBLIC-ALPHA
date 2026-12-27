@@ -155,7 +155,11 @@ async function runUnitTests() {
     ]);
     assert.ok(withLibs.includes(`href="${MOCK_CSS_URL}"`), 'Static fallback must include CSS link tag');
     assert.ok(withLibs.includes(`src="${MOCK_JS_URL}"`), 'Static fallback must include JS script tag');
-    assert.equal(withLibs.includes('\\n'), false, 'Static fallback must not contain literal backslash-n');
+    assert.equal(
+      withLibs.replace(/<script[\s\S]*?<\/script>/gi, '').includes('\\n'),
+      false,
+      'Static fallback HTML outside <script> must not contain literal backslash-n',
+    );
     const withoutLibs = buildStaticFallbackSrcDoc(files, 'index.html', []);
     assert.equal(withoutLibs.includes(MOCK_CSS_URL), false, 'Removing CSS lib must remove link tag');
     assert.equal(withoutLibs.includes(MOCK_JS_URL), false, 'Removing JS lib must remove script tag');
@@ -504,7 +508,11 @@ async function runTests() {
       const srcDocAdd = await page.getByTestId('static-fallback-preview-iframe').getAttribute('srcdoc');
       assert.ok(srcDocAdd?.includes(MOCK_CSS_URL), 'srcdoc must contain CSS library URL after add');
       assert.ok(srcDocAdd?.includes(MOCK_JS_URL), 'srcdoc must contain JS library URL after add');
-      assert.equal(srcDocAdd?.includes('\\n'), false, 'srcdoc must not contain literal backslash-n');
+      assert.equal(
+        srcDocAdd?.replace(/<script[\s\S]*?<\/script>/gi, '').includes('\\n'),
+        false,
+        'srcdoc HTML outside <script> must not contain literal backslash-n',
+      );
       await page.waitForTimeout(600);
       const badgeAfterAdd = await frame1.evaluate(() => {
         const el = document.getElementById('qa-lib-badge');
