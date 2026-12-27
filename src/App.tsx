@@ -217,6 +217,7 @@ import {
   type GuestStarterKind,
 } from './services/guest/guestSessionStore';
 import { clearGuestStorageLab } from './services/storageLab/storageStateLabStore';
+import { clearGuestVisualRegression } from './services/visualRegression/visualRegressionStore';
 const CloseAllProjectsModal = lazyWithRecovery(
   () => import('./components/workbench/CloseAllProjectsModal'),
 );
@@ -3106,6 +3107,11 @@ function App() {
       clearGuestStorageLab(endedProjectId);
     } catch {
       // Ignore guest storage lab cleanup errors.
+    }
+    try {
+      clearGuestVisualRegression(endedProjectId);
+    } catch {
+      // Ignore guest visual regression cleanup errors.
     }
   }, []);
 

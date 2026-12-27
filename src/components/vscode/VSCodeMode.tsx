@@ -142,6 +142,11 @@ const loadStorageLabModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('../storageLab/BrowserStorageLabModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadVisualRegressionModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../visualRegression/VisualRegressionBoardModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -579,6 +584,30 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     const onOpenStorageLab = () => setIsStorageLabOpen(true);
     window.addEventListener('gb-coder:open-storage-lab', onOpenStorageLab);
     return () => window.removeEventListener('gb-coder:open-storage-lab', onOpenStorageLab);
+  }, []);
+  const [isVisualRegressionOpen, setIsVisualRegressionOpen] = useState(false);
+  const isVisualRegressionOpenRef = useRef(false);
+  isVisualRegressionOpenRef.current = isVisualRegressionOpen;
+  const [visualRegressionChunkAttempt, setVisualRegressionChunkAttempt] = useState(0);
+  const visualRegressionFailedUrlRef = useRef<string | null>(null);
+  const [previewRevision, setPreviewRevision] = useState(0);
+  const LazyVisualRegressionModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadVisualRegressionModule(
+          visualRegressionChunkAttempt,
+          visualRegressionFailedUrlRef.current,
+          (url) => {
+            visualRegressionFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [visualRegressionChunkAttempt],
+  );
+  useEffect(() => {
+    const onOpenVisualRegression = () => setIsVisualRegressionOpen(true);
+    window.addEventListener('gb-coder:open-visual-regression', onOpenVisualRegression);
+    return () => window.removeEventListener('gb-coder:open-visual-regression', onOpenVisualRegression);
   }, []);
   const [externalLibChunkAttempt, setExternalLibChunkAttempt] = useState(0);
   const externalLibFailedUrlRef = useRef<string | null>(null);
@@ -3088,6 +3117,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const handleIframeLoad = useCallback(() => {
     webcontainerService.setPreviewStatus('ready');
     setPreviewLoadError(null);
+    setPreviewRevision((n) => n + 1);
   }, []);
 
   const handleIframeError = useCallback(() => {
@@ -4039,6 +4069,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onMaximizeWidth={handleTogglePreviewWidth}
               onFullscreen={() => setIsPreviewFullscreen(true)}
               onOpenWebsiteAudit={() => setIsWebsiteAuditOpen(true)}
+              onOpenVisualRegression={() => setIsVisualRegressionOpen(true)}
               isVisualEditActive={isVisualEditOpen}
               onToggleVisualEdit={() => setIsVisualEditOpen((v) => !v)}
               visualEditPanel={
@@ -4759,6 +4790,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </LazyChunkBoundary>
       )}
 
+      {isVisualRegressionOpen && (
+        <LazyChunkBoundary
+          label="Visual Regression Board"
+          variant="modal"
+          testId="vr-chunk-error"
+          onRetry={() => setVisualRegressionChunkAttempt((n) => n + 1)}
+          onClose={() => setIsVisualRegressionOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyVisualRegressionModal
+              key={effectiveProjectId}
+              isOpen={isVisualRegressionOpen}
+              projectId={effectiveProjectId}
+              projectName={projectName}
+              previewElementRef={previewIframeRef}
+              previewMode={nativeRuntimeActive ? 'native' : activePreview?.url ? 'webcontainer' : 'static'}
+              previewRevision={previewRevision}
+              onClose={() => setIsVisualRegressionOpen(false)}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isExternalLibraryManagerOpen && (
         <LazyChunkBoundary
           label="External Library Manager"
@@ -5117,6 +5174,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               isSnippetManagerOpenRef.current ||
               isExternalLibraryManagerOpenRef.current ||
               isStorageLabOpenRef.current ||
+              isVisualRegressionOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -5156,6 +5214,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Database className="w-4 h-4 text-sky-400" />,
             perform: () => {
               setIsStorageLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openVisualRegressionBoard',
+            title: 'Visual Regression: Open Visual Regression Board',
+            section: 'Tools',
+            keywords: ['visual', 'regression', 'screenshot', 'diff', 'baseline', 'compare', 'board', 'viewport'],
+            icon: <Columns className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setIsVisualRegressionOpen(true);
             },
           },
           {

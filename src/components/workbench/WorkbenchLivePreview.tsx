@@ -60,6 +60,7 @@ interface WorkbenchLivePreviewProps {
   onCancelNative?: () => void;
   onResetNative?: () => void;
   onOpenWebsiteAudit?: () => void;
+  onOpenVisualRegression?: () => void;
   isVisualEditActive?: boolean;
   onToggleVisualEdit?: () => void;
   visualEditPanel?: React.ReactNode;
@@ -99,6 +100,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   onCancelNative,
   onResetNative,
   onOpenWebsiteAudit,
+  onOpenVisualRegression,
   isVisualEditActive = false,
   onToggleVisualEdit,
   visualEditPanel,
@@ -446,6 +448,20 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               >
                 <Codicon name="checklist" className="text-[12px]" />
                 <span className="hidden lg:inline">Audit</span>
+              </button>
+            </Tooltip>
+          )}
+          {onOpenVisualRegression && (
+            <Tooltip label="Visual Regression Board (Baseline & Diff Review)" side="bottom">
+              <button
+                type="button"
+                onClick={onOpenVisualRegression}
+                data-testid="btn-open-visual-regression"
+                aria-label="Open Visual Regression Board"
+                className="flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-[#cccccc] hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <Codicon name="diff" className="text-[12px]" />
+                <span className="hidden lg:inline">Visual</span>
               </button>
             </Tooltip>
           )}
