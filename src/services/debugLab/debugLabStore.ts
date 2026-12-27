@@ -87,7 +87,8 @@ export function buildErrorFingerprint(input: {
   code?: string | number;
 }): string {
   const normMsg = input.message.trim().slice(0, 240);
-  return `${input.source}|${input.severity}|${input.path ?? ''}|${input.line ?? ''}|${input.column ?? ''}|${input.code ?? ''}|${normMsg}`;
+  // Group identical errors within the same source/file/code/run regardless of call-site line
+  return `${input.source}|${input.severity}|${input.path ?? ''}|${input.code ?? ''}|${normMsg}`;
 }
 
 const STORE_NAME = 'projectStates';
