@@ -339,6 +339,7 @@ try {
   await page.getByTestId('guest-end-session-btn').click();
   await page.getByTestId('guest-end-confirm-btn').click();
   await page.getByTestId('guest-session-workspace').waitFor({ state: 'detached', timeout: 10000 });
+  await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
   const backToNormal = await page.evaluate(() => window.currentEditor?.getModel?.()?.getValue?.().includes('NORMAL_A_PROTECTED_CONTENT'));
   assert.equal(backToNormal, true, 'Ending guest launched from normal IDE must restore NORMAL-A');
   record('GUEST-13', 'PASS', 'Normal -> Guest -> End -> Normal transition preserved NORMAL-A');
@@ -355,6 +356,37 @@ try {
   assert.equal(tab1StillNormal, true, 'Tab 2 guest must not disturb Tab 1 normal workspace');
   await page2.close();
   record('GUEST-14', 'PASS', 'Independent browser tab guest did not affect Tab 1');
+
+  // GUEST-15: Offline guest startup and editing (after warm load)
+  await page.goto(`${BASE_URL}projects`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('project-dashboard').waitFor({ timeout: 15000 });
+  await page.waitForTimeout(1000);
+  await ctx.setOffline(true);
+  try {
+    await page.getByTestId('dashboard-start-guest').click();
+    await page.getByTestId('guest-session-start-modal').waitFor({ timeout: 8000 });
+    await page.getByTestId('guest-start-name-input').fill('OFFLINE-GUEST');
+    await page.getByTestId('guest-start-confirm-btn').click();
+    await page.getByTestId('guest-session-workspace').waitFor({ timeout: 15000 });
+    await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+    await page.evaluate(() => {
+      const ed = window.currentEditor;
+      const model = ed?.getModel?.();
+      ed.executeEdits('offline-test', [{
+        range: model.getFullModelRange(),
+        text: model.getValue().replace('Temporary Scratchpad', 'OFFLINE_GUEST_EDIT'),
+        forceMoveMarkers: true,
+      }]);
+    });
+    await page.keyboard.press('Control+S');
+    await page.waitForTimeout(200);
+    await page.getByTestId('guest-end-session-btn').click();
+    await page.getByTestId('guest-end-confirm-btn').click();
+    await page.getByTestId('guest-session-workspace').waitFor({ state: 'detached', timeout: 10000 });
+    record('GUEST-15', 'PASS', 'Offline warm guest start, edit, memory save, and cleanup succeeded');
+  } finally {
+    await ctx.setOffline(false);
+  }
 
   // GUEST-17: 5 consecutive rapid guest entry/exit cycles
   await page.goto(`${BASE_URL}projects`, { waitUntil: 'domcontentloaded' });

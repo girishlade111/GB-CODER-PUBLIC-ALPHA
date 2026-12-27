@@ -1230,6 +1230,17 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           >
             Import Files
           </VscButton>
+          {onStartGuestSession && (
+            <VscButton
+              variant="secondary"
+              size="sm"
+              onClick={onStartGuestSession}
+              data-testid="dashboard-start-guest"
+              icon={<FlaskConical className="h-3.5 w-3.5 text-accent" aria-hidden />}
+            >
+              Start Guest Session
+            </VscButton>
+          )}
           <VscButton
             variant="primary"
             size="sm"
