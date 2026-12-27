@@ -264,7 +264,15 @@ try {
     fs.rmSync(expPath, { force: true });
     pass('B01-E2E-52', 'Expected vs Actual JSON mismatch, export redacted secret completely, reopened export preserved mismatch');
 
-    // #126 Generate Test from Run: PASS -> mutate code -> FAIL
+    // #126 Generate Test from Run (enable fixed time & seed so live now/rand are repeatable): PASS -> mutate -> FAIL -> restore -> PASS
+    await page.getByTestId('dl-tab-determinism').click();
+    await page.getByTestId('dl-det-date-input').fill('2025-05-10T08:30:00.000Z');
+    await page.getByTestId('dl-det-seed-input').fill('seed-test-126');
+    await page.getByTestId('dl-det-toggle-btn').click();
+    await page.getByTestId('dl-determinism-active-badge').waitFor({ timeout: 5000 });
+    await page.getByTestId('dl-det-run-btn').click();
+    await page.waitForTimeout(400);
+
     await page.getByTestId('dl-tab-tests').click();
     await page.getByTestId('dl-test-generate-btn').click();
     await page.getByTestId('dl-test-draft').waitFor({ timeout: 5000 });
@@ -284,7 +292,17 @@ try {
     await page.getByTestId('dl-saved-test-row').first().waitFor({ timeout: 5000 });
     await page.getByTestId('dl-test-run-saved-btn').first().click();
     await page.waitForFunction(() => /FAIL/i.test(document.querySelector('[data-testid="dl-saved-test-status"]')?.textContent || ''), undefined, { timeout: 10000 });
-    pass('B01-E2E-126', 'Generated test ran live (PASS), then failed cleanly after real code change (FAIL)');
+
+    // Restore original main.js -> re-run saved test -> PASS!
+    await page.keyboard.press('Escape');
+    await seedProjects(page);
+    await page.goto(`${BASE_URL}projects/dl-proj-a/ide`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+    await openDebugLab(page, 'Generate Test from Run');
+    await page.getByTestId('dl-saved-test-row').first().waitFor({ timeout: 5000 });
+    await page.getByTestId('dl-test-run-saved-btn').first().click();
+    await page.waitForFunction(() => /PASS/i.test(document.querySelector('[data-testid="dl-saved-test-status"]')?.textContent || ''), undefined, { timeout: 10000 });
+    pass('B01-E2E-126', 'Generated test ran live (PASS), failed after real code mutation (FAIL), and passed again after restore (PASS)');
 
     // Sandbox safety check: zero allow-same-origin
     const sandboxes = await page.evaluate(() =>
