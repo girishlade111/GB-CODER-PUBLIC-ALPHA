@@ -146,6 +146,11 @@ async function createBackendAndVerifyWebContainer(
     } catch {}
   });
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  // Dismiss workspace-restore-prompt (known GB-QA-020 z-index overlap) if shown after prior project navigation.
+  const dismissRestoreBtn = page.getByTestId('workspace-restore-dismiss-x');
+  if (await dismissRestoreBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await dismissRestoreBtn.click();
+  }
   await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 20000 });
   await page.getByTestId('dashboard-new-project').click();
 
