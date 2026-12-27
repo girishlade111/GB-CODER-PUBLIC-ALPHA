@@ -17,6 +17,7 @@ import {
   PREVIEW_STORAGE_SHIM_SCRIPT,
 } from '../consoleBridge';
 import { PREVIEW_AUDIT_PROBE_SCRIPT } from '../audit/previewAuditBridge';
+import { PREVIEW_DESIGN_LAB_PROBE_SCRIPT } from '../designLab/previewDesignBridge';
 import { PREVIEW_VISUAL_EDIT_PROBE_SCRIPT } from '../visualEdit/visualEditBridge';
 import { instrumentHtmlForVisualEdit } from '../visualEdit/sourceMapper';
 import type { VisualEditSourceMap } from '../visualEdit/visualEditTypes';
@@ -209,6 +210,7 @@ ${PREVIEW_STORAGE_SHIM_SCRIPT}
 ${consoleBridgeScript}
 ${extraHeadScripts}
 ${PREVIEW_AUDIT_PROBE_SCRIPT}
+${PREVIEW_DESIGN_LAB_PROBE_SCRIPT}
 ${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
 ${extTags.headHtml}<style>${inlineCss}</style>
 </head>
@@ -275,6 +277,7 @@ ${PREVIEW_STORAGE_SHIM_SCRIPT}
 ${consoleBridgeScript}
 ${extraHeadScripts}
 ${PREVIEW_AUDIT_PROBE_SCRIPT}
+${PREVIEW_DESIGN_LAB_PROBE_SCRIPT}
 ${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}
 ${extTags.headHtml}${cssTag}
 </head>
@@ -287,7 +290,7 @@ ${extTags.bodyHtml}${jsTag}
     };
   }
 
-  const probes = `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${consoleBridgeScript}\n${extraHeadScripts}\n${PREVIEW_AUDIT_PROBE_SCRIPT}\n${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}`;
+  const probes = `${PREVIEW_STORAGE_SHIM_SCRIPT}\n${consoleBridgeScript}\n${extraHeadScripts}\n${PREVIEW_AUDIT_PROBE_SCRIPT}\n${PREVIEW_DESIGN_LAB_PROBE_SCRIPT}\n${PREVIEW_VISUAL_EDIT_PROBE_SCRIPT}`;
   let outputHtml = html;
   if (/<head\b[^>]*>/i.test(outputHtml)) {
     outputHtml = outputHtml.replace(/<head\b([^>]*)>/i, `<head$1>\n${probes}\n${extTags.headHtml}`);

@@ -153,6 +153,11 @@ const loadDebugLabModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('../debugLab/DebugAndRunLabModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadDesignLabModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../designLab/DesignLabModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -619,6 +624,35 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [debugLabInitialTab, setDebugLabInitialTab] = useState<'timeline' | 'trail' | 'compare' | 'determinism' | 'patch' | 'tests'>('timeline');
   const isDebugLabOpenRef = useRef(false);
   isDebugLabOpenRef.current = isDebugLabOpen;
+  const [isDesignLabOpen, setIsDesignLabOpen] = useState(false);
+  const [designLabInitialTab, setDesignLabInitialTab] = useState<'i18n' | 'a11y' | 'components' | 'tokens'>('i18n');
+  const isDesignLabOpenRef = useRef(false);
+  isDesignLabOpenRef.current = isDesignLabOpen;
+  const [designLabChunkAttempt, setDesignLabChunkAttempt] = useState(0);
+  const designLabFailedUrlRef = useRef<string | null>(null);
+  const LazyDesignLabModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadDesignLabModule(
+          designLabChunkAttempt,
+          designLabFailedUrlRef.current,
+          (url) => {
+            designLabFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [designLabChunkAttempt],
+  );
+  useEffect(() => {
+    const onOpenDesignLab = (ev: Event) => {
+      const tab = (ev as CustomEvent<{ tab?: typeof designLabInitialTab }>).detail?.tab;
+      if (tab) setDesignLabInitialTab(tab);
+      setIsDesignLabOpen(true);
+    };
+    window.addEventListener('gb-coder:open-design-lab', onOpenDesignLab);
+    return () => window.removeEventListener('gb-coder:open-design-lab', onOpenDesignLab);
+  }, []);
+  const savedPreviewCursorRef = useRef<{ lineNumber: number; column: number } | null>(null);
   const [debugLabChunkAttempt, setDebugLabChunkAttempt] = useState(0);
   const debugLabFailedUrlRef = useRef<string | null>(null);
   const LazyDebugLabModal = useMemo(
@@ -3230,16 +3264,58 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     });
   }, []);
 
+  const enterPreviewOnlyMode = useCallback(() => {
+    const pos = editorRef.current?.getPosition?.();
+    if (pos) {
+      savedPreviewCursorRef.current = { lineNumber: pos.lineNumber, column: pos.column };
+    }
+    setIsPreviewFullscreen(true);
+  }, []);
+
+  const exitPreviewOnlyMode = useCallback(() => {
+    setIsPreviewFullscreen(false);
+    const savedPos = savedPreviewCursorRef.current;
+    window.requestAnimationFrame(() => {
+      if (savedPos && editorRef.current) {
+        editorRef.current.setPosition?.(savedPos);
+        editorRef.current.revealPositionInCenterIfOutsideViewport?.(savedPos);
+      }
+      editorRef.current?.focus?.();
+    });
+  }, []);
+
+  // Reset Preview-Only Mode on project switch so Project A overlay never masks Project B
+  useEffect(() => {
+    setIsPreviewFullscreen(false);
+    savedPreviewCursorRef.current = null;
+  }, [effectiveProjectId]);
+
+  // Alt+P toggles Preview-Only Mode (#56) preserving file, cursor & unsaved buffers
+  useEffect(() => {
+    const handlePreviewShortcut = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        if (isPreviewFullscreen) {
+          exitPreviewOnlyMode();
+        } else {
+          enterPreviewOnlyMode();
+        }
+      }
+    };
+    window.addEventListener('keydown', handlePreviewShortcut);
+    return () => window.removeEventListener('keydown', handlePreviewShortcut);
+  }, [isPreviewFullscreen, enterPreviewOnlyMode, exitPreviewOnlyMode]);
+
   useEffect(() => {
     if (!isPreviewFullscreen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsPreviewFullscreen(false);
+        exitPreviewOnlyMode();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPreviewFullscreen]);
+  }, [isPreviewFullscreen, exitPreviewOnlyMode]);
 
   const monacoOptions = useMemo(
     () => ({
@@ -4157,7 +4233,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onInstallDependencies={handleInstallDependencies}
               onRestartDevServer={handleRestartDevServer}
               onMaximizeWidth={handleTogglePreviewWidth}
-              onFullscreen={() => setIsPreviewFullscreen(true)}
+              onFullscreen={enterPreviewOnlyMode}
               onOpenWebsiteAudit={() => setIsWebsiteAuditOpen(true)}
               onOpenVisualRegression={() => setIsVisualRegressionOpen(true)}
               isVisualEditActive={isVisualEditOpen}
@@ -4444,6 +4520,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     },
     [
       project,
+      enterPreviewOnlyMode,
       activePath,
       dirtyPaths,
       openFile,
@@ -4670,14 +4747,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 <span className="hidden sm:inline text-[11px]">New Tab</span>
               </button>
 
+              <div className="hidden sm:flex items-center rounded border border-[var(--border)] bg-[var(--card)] p-0.5 text-[11px]" role="group" aria-label="Preferred preview viewport" data-testid="preview-only-viewport-group">
+                {(['desktop', 'tablet', 'mobile'] as const).map((vp) => (
+                  <button
+                    key={vp}
+                    type="button"
+                    aria-pressed={deviceViewport === vp}
+                    data-testid={`preview-only-vp-${vp}`}
+                    onClick={() => setDeviceViewport(vp)}
+                    className={`rounded px-2 py-0.5 capitalize transition-colors ${
+                      deviceViewport === vp ? 'bg-[#0078d4] text-white font-medium' : 'text-gray-300 hover:text-white'
+                    }`}
+                  >
+                    {vp}
+                  </button>
+                ))}
+              </div>
+
               <button
                 type="button"
-                onClick={() => setIsPreviewFullscreen(false)}
+                onClick={exitPreviewOnlyMode}
+                data-testid="exit-preview-only-btn"
                 className="flex items-center gap-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white transition-colors"
-                title="Exit Fullscreen (Esc)"
+                title="Exit Preview-Only Mode (Esc or Alt+P)"
               >
                 <Minimize2 className="h-3.5 w-3.5" />
-                <span>Exit Fullscreen</span>
+                <span>Exit Preview-Only</span>
               </button>
             </div>
           </header>
@@ -4694,18 +4789,40 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             if (activePreview?.url && fullscreenProvenance?.allowed) {
               const iframeAttrs = getPreviewIframeAttributes(fullscreenProvenance);
               return (
-                <iframe
-                  key={iframeAttrs.key}
-                  ref={fullscreenIframeRef}
-                  src={activePreview.url}
-                  title="Fullscreen live preview"
-                  onLoad={handleIframeLoad}
-                  onError={handleIframeError}
-                  className="h-full w-full border-0 bg-white"
-                  allow={iframeAttrs.allow}
-                  sandbox={iframeAttrs.sandbox}
-                  data-testid="fullscreen-preview-iframe"
-                />
+                <div className="flex flex-1 min-h-0 items-center justify-center bg-[#181818]">
+                  <iframe
+                    key={iframeAttrs.key}
+                    ref={fullscreenIframeRef}
+                    src={activePreview.url}
+                    title="Fullscreen live preview"
+                    onLoad={handleIframeLoad}
+                    onError={handleIframeError}
+                    style={{
+                      width: deviceViewport === 'mobile' ? '375px' : deviceViewport === 'tablet' ? '768px' : '100%',
+                    }}
+                    className="h-full border-0 bg-white transition-all duration-200"
+                    allow={iframeAttrs.allow}
+                    sandbox={iframeAttrs.sandbox}
+                    data-testid="fullscreen-preview-iframe"
+                  />
+                </div>
+              );
+            }
+            if (staticFallbackDoc) {
+              return (
+                <div className="flex flex-1 min-h-0 items-center justify-center bg-[#181818]">
+                  <iframe
+                    ref={fullscreenIframeRef}
+                    title="Preview-only static preview"
+                    srcDoc={staticFallbackDoc}
+                    sandbox="allow-scripts"
+                    style={{
+                      width: deviceViewport === 'mobile' ? '375px' : deviceViewport === 'tablet' ? '768px' : '100%',
+                    }}
+                    className="h-full border-0 bg-white transition-all duration-200"
+                    data-testid="fullscreen-preview-iframe"
+                  />
+                </div>
               );
             }
             if (activePreview?.url && fullscreenProvenance && !fullscreenProvenance.allowed) {
@@ -4934,6 +5051,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                   : undefined
               }
               onClose={() => setIsDebugLabOpen(false)}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
+      {isDesignLabOpen && (
+        <LazyChunkBoundary
+          label="Preview & Design Lab"
+          variant="modal"
+          testId="design-lab-chunk-error"
+          onRetry={() => setDesignLabChunkAttempt((n) => n + 1)}
+          onClose={() => setIsDesignLabOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyDesignLabModal
+              key={effectiveProjectId}
+              isOpen={isDesignLabOpen}
+              initialTab={designLabInitialTab}
+              projectId={effectiveProjectId}
+              projectName={projectName}
+              projectFiles={project.files}
+              previewIframeRef={previewIframeRef}
+              onClose={() => setIsDesignLabOpen(false)}
               onRestoreFocus={() => {
                 editorRef.current?.focus();
               }}
@@ -5302,6 +5445,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               isStorageLabOpenRef.current ||
               isVisualRegressionOpenRef.current ||
               isDebugLabOpenRef.current ||
+              isDesignLabOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -5406,6 +5550,61 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             perform: () => {
               setDebugLabInitialTab('patch');
               setIsDebugLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.togglePreviewOnly',
+            title: 'Preview: Toggle Preview-Only Mode (Alt+P) (#56)',
+            section: 'Preview & Design',
+            keywords: ['preview', 'fullscreen', 'expand', 'viewport', 'only', 'focus'],
+            icon: <Maximize2 className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              if (isPreviewFullscreen) exitPreviewOnlyMode();
+              else enterPreviewOnlyMode();
+            },
+          },
+          {
+            id: 'workbench.action.openDesignLabI18n',
+            title: 'Design Lab: Localization Stress Test (#74)',
+            section: 'Preview & Design',
+            keywords: ['i18n', 'localization', 'rtl', 'pseudo', 'expansion', 'overflow', 'clip'],
+            icon: <Columns className="w-4 h-4 text-teal" />,
+            perform: () => {
+              setDesignLabInitialTab('i18n');
+              setIsDesignLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDesignLabA11y',
+            title: 'Design Lab: Accessibility Walkthrough (#73)',
+            section: 'Preview & Design',
+            keywords: ['accessibility', 'a11y', 'walkthrough', 'focus', 'keyboard', 'label', 'aria'],
+            icon: <Shield className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              setDesignLabInitialTab('a11y');
+              setIsDesignLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDesignLabComponents',
+            title: 'Design Lab: Component States (#70)',
+            section: 'Preview & Design',
+            keywords: ['component', 'states', 'props', 'variant', 'web component', 'storybook'],
+            icon: <Code2 className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setDesignLabInitialTab('components');
+              setIsDesignLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDesignLabTokens',
+            title: 'Design Lab: Design Token Diff (#75)',
+            section: 'Preview & Design',
+            keywords: ['design', 'token', 'diff', 'alias', 'cycle', 'json', 'theme'],
+            icon: <Columns className="w-4 h-4 text-amber-400" />,
+            perform: () => {
+              setDesignLabInitialTab('tokens');
+              setIsDesignLabOpen(true);
             },
           },
           {

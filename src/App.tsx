@@ -3117,6 +3117,11 @@ function App() {
       .catch(() => {
         // Ignore if lazy debug lab module was never loaded.
       });
+    void import('./services/designLab/designLabStore')
+      .then((m) => m.clearGuestDesignLab(endedProjectId))
+      .catch(() => {
+        // Ignore if lazy design lab module was never loaded.
+      });
   }, []);
 
   const handleConfirmEndGuestSession = useCallback(() => {

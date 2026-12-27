@@ -73,6 +73,15 @@ export const ACTIVE_KEYBOARD_SHORTCUTS: readonly ShortcutDefinition[] = [
     platform: 'All',
   },
   {
+    id: 'workbench.action.togglePreviewOnly',
+    category: 'Views & Navigation',
+    keys: 'Alt+P',
+    description: 'Toggle Preview-Only Mode',
+    context: 'VS Code IDE',
+    platform: 'All',
+    availability: 'Preserves active file, cursor, selection, and unsaved editor changes',
+  },
+  {
     id: 'workbench.action.closeModal',
     category: 'General & Workspace',
     keys: 'Escape',
