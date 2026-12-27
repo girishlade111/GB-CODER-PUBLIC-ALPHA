@@ -77,20 +77,75 @@ function attachTemplateDistInterceptor(page) {
   });
 }
 
+async function explicitlyStartRuntimeAndDevServer(page, starterId, { expectUnbooted = false } = {}) {
+  if (expectUnbooted) {
+    // Respect zero-unauthorized-boot policy: passive IDE load must NOT auto-boot WebContainer.
+    const idleCheck = await page.evaluate(() => ({
+      booted: Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__),
+      status: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.()?.status ?? 'idle',
+      serverUrl: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.()?.serverUrl ?? null,
+    }));
+    assert.equal(idleCheck.booted, false, `${starterId}: WebContainer must remain unbooted on passive IDE open`);
+    assert.equal(idleCheck.status, 'idle', `${starterId}: WebContainer status must remain idle on passive IDE open`);
+    assert.equal(idleCheck.serverUrl, null, `${starterId}: Preview server must not auto-start on passive IDE open`);
+  }
+
+  const startRuntimeBtn = page.getByTestId('terminal-start-runtime-btn');
+  if (await startRuntimeBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+    await startRuntimeBtn.click();
+  }
+
+  const startServerBtn = page.getByTestId('loader-start-server-btn');
+  if (await startServerBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+    await startServerBtn.click();
+  }
+
+  const trustBtn = page
+    .locator('button:has-text("Trust"), button:has-text("Authorize"), button:has-text("Continue")')
+    .first();
+  if (await trustBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+    await trustBtn.click();
+  }
+
+  // If clicking Start WebContainer only brought runtime to ready without launching a server,
+  // explicitly click Start Dev Server once ready.
+  await page.waitForFunction(
+    () => {
+      const s = window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.();
+      return Boolean(s?.serverUrl) || s?.lifecycleState === 'ready' || s?.lifecycleState === 'installing' || s?.lifecycleState === 'starting';
+    },
+    undefined,
+    { timeout: 90000 },
+  );
+
+  const needsServerStart = await page.evaluate(() => {
+    const s = window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.();
+    return Boolean(s && !s.serverUrl && s.lifecycleState === 'ready');
+  });
+  if (needsServerStart) {
+    if (await startServerBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await startServerBtn.click();
+      if (await trustBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+        await trustBtn.click();
+      }
+    }
+  }
+}
+
 async function createBackendAndVerifyWebContainer(
   page,
   starterId,
   projectName,
   expectedHeading,
   expectedFramework,
-  timeoutMs = 300000,
+  { expectUnbooted = false, previousHeadings = [], timeoutMs = 180000 } = {},
 ) {
   await page.evaluate(() => {
     try {
       localStorage.removeItem('gbcoder_autosave_current');
     } catch {}
   });
-  await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 20000 });
   await page.getByTestId('dashboard-new-project').click();
 
@@ -111,21 +166,39 @@ async function createBackendAndVerifyWebContainer(
   await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 30000 });
   await page.locator('[data-testid="vscode-mode"]').waitFor({ state: 'visible', timeout: 30000 });
 
+  const projectIdMatch = /\/app\/projects\/([^/]+)\/ide/.exec(page.url());
+  const projectId = projectIdMatch ? projectIdMatch[1] : null;
+  assert.ok(projectId, `Could not extract projectId from IDE URL: ${page.url()}`);
+
   const start = Date.now();
+  await explicitlyStartRuntimeAndDevServer(page, starterId, { expectUnbooted });
+
   await page.waitForFunction(
-    () =>
-      Boolean(
-        document.querySelector('iframe[src*="webcontainer"], iframe[src*="local-corp"]')?.getAttribute('src'),
-      ),
-    undefined,
+    (expectedProjectId) => {
+      const src = document.querySelector('iframe[src*="webcontainer"], iframe[src*="local-corp"]')?.getAttribute('src');
+      const s = window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.();
+      return Boolean(src) && Boolean(s?.serverUrl) && (!s?.activeProjectId || s.activeProjectId === expectedProjectId);
+    },
+    projectId,
     { timeout: timeoutMs, polling: 1000 },
   );
   const elapsedSec = ((Date.now() - start) / 1000).toFixed(1);
-  const iframeSrc = await page.evaluate(
-    () =>
-      document.querySelector('iframe[src*="webcontainer"], iframe[src*="local-corp"]')?.getAttribute('src') || '',
-  );
-  console.log(`[Phase 14 E2E] ${starterId} iframe URL after ${elapsedSec}s:`, iframeSrc);
+  const diag = await page.evaluate(() => {
+    const s = window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.();
+    return {
+      iframeSrc: document.querySelector('iframe[src*="webcontainer"], iframe[src*="local-corp"]')?.getAttribute('src') || '',
+      activeProjectId: s?.activeProjectId ?? null,
+      serverUrl: s?.serverUrl ?? null,
+      sessionEpoch: s?.sessionEpoch ?? null,
+      lifecycleState: s?.lifecycleState ?? null,
+    };
+  });
+  console.log(`[Phase 14 E2E] ${starterId} iframe URL after ${elapsedSec}s:`, diag.iframeSrc);
+
+  // Multi-project runtime isolation check: active runtime must belong to the current project.
+  assert.equal(diag.activeProjectId, projectId, `Expected activeProjectId=${projectId}, got ${diag.activeProjectId}`);
+  assert.equal(diag.lifecycleState, 'ready', `Expected lifecycleState=ready, got ${diag.lifecycleState}`);
+  assert.ok(diag.serverUrl?.startsWith('https://'), `Expected isolated https runtime origin, got ${diag.serverUrl}`);
 
   const previewFrame = page.frameLocator('iframe[src*="webcontainer"], iframe[src*="local-corp"]').first();
   const h1 = previewFrame.locator('h1');
@@ -142,19 +215,17 @@ async function createBackendAndVerifyWebContainer(
     headingText.includes(expectedHeading),
     `Expected preview <h1> to contain "${expectedHeading}", got "${headingText}"`,
   );
+  for (const prev of previousHeadings) {
+    assert.ok(
+      !headingText.includes(prev),
+      `Cross-project preview leak: "${starterId}" rendered previous starter heading "${prev}"`,
+    );
+  }
 
   // Exercise real HTTP endpoints from inside the running WebContainer server
   await previewFrame.getByRole('button', { name: 'Test /api/health' }).click();
   const outputPre = previewFrame.locator('#output');
   await previewFrame.locator('#output').waitFor({ state: 'visible', timeout: 10000 });
-  await page.waitForFunction(
-    () => {
-      const frames = Array.from(document.querySelectorAll('iframe[src*="webcontainer"], iframe[src*="local-corp"]'));
-      return frames.length > 0;
-    },
-    undefined,
-    { timeout: 5000 },
-  );
   // Wait for #output text to update with JSON
   let healthText = '';
   const healthDeadline = Date.now() + 15000;
@@ -180,7 +251,10 @@ async function createBackendAndVerifyWebContainer(
   assert.ok(itemsText.includes('"items":'), `Expected /api/items JSON response, got: ${itemsText}`);
 
   return {
-    iframeSrc,
+    projectId,
+    activeProjectId: diag.activeProjectId,
+    sessionEpoch: diag.sessionEpoch,
+    iframeSrc: diag.iframeSrc,
     headingText,
     elapsedSec,
     healthSample: healthText.replace(/\s+/g, ' ').slice(0, 140),
@@ -228,6 +302,7 @@ try {
     'Smoke Express JS',
     'Express.js REST API',
     'express',
+    { expectUnbooted: true, timeoutMs: 180000 },
   );
   console.log('[Phase 14 E2E] express-starter verified:', expressRes);
 
@@ -237,7 +312,9 @@ try {
     'Smoke NestJS TS',
     'NestJS TypeScript API',
     'nestjs',
+    { expectUnbooted: true, previousHeadings: ['Express.js REST API'], timeoutMs: 240000 },
   );
+  assert.notEqual(nestRes.projectId, expressRes.projectId, 'NestJS projectId must differ from Express projectId');
   console.log('[Phase 14 E2E] nestjs-ts verified:', nestRes);
 
   const h3Res = await createBackendAndVerifyWebContainer(
@@ -246,7 +323,9 @@ try {
     'Smoke H3 TS',
     'UnJS H3 TypeScript Server',
     'h3',
+    { expectUnbooted: true, previousHeadings: ['Express.js REST API', 'NestJS TypeScript API'], timeoutMs: 240000 },
   );
+  assert.notEqual(h3Res.projectId, nestRes.projectId, 'H3 projectId must differ from NestJS projectId');
   console.log('[Phase 14 E2E] h3-ts verified:', h3Res);
 
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
