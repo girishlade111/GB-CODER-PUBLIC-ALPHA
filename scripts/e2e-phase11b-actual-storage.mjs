@@ -134,8 +134,8 @@ async function seedProjectsAndRecords(page, opts = {}) {
         }
         if (!db.objectStoreNames.contains('checkpoints')) {
           const s = db.createObjectStore('checkpoints', { keyPath: 'id' });
-          s.createIndex('projectId', 'projectId');
-          s.createIndex('projectId_createdAt', ['projectId', 'createdAt']);
+          s.createIndex('by_project', 'projectId', { unique: false });
+          s.createIndex('by_project_time', ['projectId', 'createdAt'], { unique: false });
         }
         if (!db.objectStoreNames.contains('journal')) {
           db.createObjectStore('journal', { keyPath: 'id' });
@@ -248,53 +248,50 @@ async function seedProjectsAndRecords(page, opts = {}) {
       }),
     );
 
-    // Seed AI ops metadata
+    // Seed AI ops metadata (flat Record<projectId, AiOperationRecord[]>)
     localStorage.setItem(
       'gb-coder-ai-ops-history-v1',
       JSON.stringify({
-        schemaVersion: 1,
-        byProject: {
-          'storage-a': [
-            {
-              id: 'aiop-a-1',
-              projectId: 'storage-a',
-              operationType: 'assist_ask',
-              status: 'completed',
-              startedAt: now - 2000,
-              completedAt: now - 1900,
-              durationMs: 100,
-              providerName: 'LocalMock',
-              modelId: 'mock-1',
-              summary: 'A summary one',
-            },
-            {
-              id: 'aiop-a-2',
-              projectId: 'storage-a',
-              operationType: 'assist_code',
-              status: 'completed',
-              startedAt: now - 1000,
-              completedAt: now - 900,
-              durationMs: 100,
-              providerName: 'LocalMock',
-              modelId: 'mock-1',
-              summary: 'A summary two',
-            },
-          ],
-          'storage-b': [
-            {
-              id: 'aiop-b-keep',
-              projectId: 'storage-b',
-              operationType: 'assist_ask',
-              status: 'completed',
-              startedAt: now - 500,
-              completedAt: now - 400,
-              durationMs: 100,
-              providerName: 'LocalMock',
-              modelId: 'mock-b',
-              summary: 'B keep summary',
-            },
-          ],
-        },
+        'storage-a': [
+          {
+            id: 'aiop-a-1',
+            projectId: 'storage-a',
+            operationType: 'assist_ask',
+            status: 'completed',
+            startedAt: now - 2000,
+            completedAt: now - 1900,
+            durationMs: 100,
+            providerName: 'LocalMock',
+            modelId: 'mock-1',
+            summary: 'A summary one',
+          },
+          {
+            id: 'aiop-a-2',
+            projectId: 'storage-a',
+            operationType: 'assist_code',
+            status: 'completed',
+            startedAt: now - 1000,
+            completedAt: now - 900,
+            durationMs: 100,
+            providerName: 'LocalMock',
+            modelId: 'mock-1',
+            summary: 'A summary two',
+          },
+        ],
+        'storage-b': [
+          {
+            id: 'aiop-b-keep',
+            projectId: 'storage-b',
+            operationType: 'assist_ask',
+            status: 'completed',
+            startedAt: now - 500,
+            completedAt: now - 400,
+            durationMs: 100,
+            providerName: 'LocalMock',
+            modelId: 'mock-b',
+            summary: 'B keep summary',
+          },
+        ],
       }),
     );
 
@@ -404,7 +401,7 @@ async function captureIntegritySnapshot(page) {
         : {},
       aiOpIds: aiRaw
         ? Object.fromEntries(
-            Object.entries(JSON.parse(aiRaw).byProject || {}).map(([k, arr]) => [k, arr.map((r) => r.id).sort()]),
+            Object.entries(JSON.parse(aiRaw) || {}).map(([k, arr]) => [k, Array.isArray(arr) ? arr.map((r) => r.id).sort() : []]),
           )
         : {},
       wsTabs: wsRaw ? Object.keys(JSON.parse(wsRaw).tabsByProject || {}).sort() : [],
