@@ -138,6 +138,13 @@ class LivePreviewChannel {
   }
 
   private persistAndNotify(payload: LivePreviewPayload) {
+    if (typeof payload.projectId === 'string' && payload.projectId.startsWith('guest-')) {
+      if (payload.type !== 'reload') {
+        this.currentState = payload;
+      }
+      this.handleIncoming(payload);
+      return;
+    }
     if (payload.type !== 'reload') {
       this.currentState = payload;
       try {

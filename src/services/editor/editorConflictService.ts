@@ -139,7 +139,9 @@ export class EditorConflictService {
   private syncToLocalStorage(): void {
     if (typeof localStorage === 'undefined') return;
     try {
-      const active = Array.from(this.conflicts.values()).filter((c) => isActiveConflictStatus(c.status));
+      const active = Array.from(this.conflicts.values()).filter(
+        (c) => isActiveConflictStatus(c.status) && !String(c.projectId || '').startsWith('guest-'),
+      );
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(active));
     } catch {
       // Non-fatal if localStorage quota is exceeded; IndexedDB retains full records

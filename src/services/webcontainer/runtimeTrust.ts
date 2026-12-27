@@ -257,6 +257,7 @@ class RuntimeTrustRegistry {
     try {
       const serialized: Record<string, ProjectTrustState> = {};
       for (const [id, state] of this.entries.entries()) {
+        if (id.startsWith('guest-')) continue;
         serialized[id] = state;
       }
       window.localStorage.setItem(TRUST_STORAGE_KEY, JSON.stringify(serialized));

@@ -8,6 +8,7 @@
  */
 
 import { CodeAssistSession, CodeAssistMessage } from './types.ts';
+import { isGuestProjectId } from '../guest/guestIdentity.ts';
 
 const LEGACY_STORAGE_KEY = 'gbcoder_code_assist_sessions_v1';
 const PROJECT_PREFIX = 'gbcoder_ai_sessions_';
@@ -32,7 +33,7 @@ export class ConversationStore {
    * Loads all sessions for a specific project.
    */
   public static loadSessions(projectId: string): CodeAssistSession[] {
-    if (typeof window === 'undefined') {
+    if (isGuestProjectId(projectId) || typeof window === 'undefined') {
       return [this.createDefaultSession(projectId)];
     }
 
@@ -83,7 +84,7 @@ export class ConversationStore {
    * Saves sessions for a specific project.
    */
   public static saveSessions(projectId: string, sessions: CodeAssistSession[]): void {
-    if (typeof window === 'undefined') return;
+    if (isGuestProjectId(projectId) || typeof window === 'undefined') return;
     try {
       const key = `${PROJECT_PREFIX}${projectId}`;
       localStorage.setItem(key, JSON.stringify(sessions));

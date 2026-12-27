@@ -140,10 +140,13 @@ function assertNoGuestLeak(snapshot, guestMarker, label) {
   const lsText = JSON.stringify(snapshot.ls);
   const ssText = JSON.stringify(snapshot.ss);
   const idbText = JSON.stringify(snapshot.idb);
-  assert.ok(!lsText.includes(guestMarker), `[${label}] Guest marker leaked into localStorage`);
+  const leakKeysLs = Object.entries(snapshot.ls)
+    .filter(([k, v]) => k.includes('guest-proj-') || String(v).includes('guest-proj-') || String(v).includes(guestMarker))
+    .map(([k]) => k);
+  assert.ok(!lsText.includes(guestMarker), `[${label}] Guest marker leaked into localStorage keys: ${leakKeysLs.join(', ')}`);
   assert.ok(!ssText.includes(guestMarker), `[${label}] Guest marker leaked into sessionStorage`);
   assert.ok(!idbText.includes(guestMarker), `[${label}] Guest marker leaked into IndexedDB`);
-  assert.ok(!lsText.includes('guest-proj-'), `[${label}] guest-proj- ID leaked into localStorage`);
+  assert.ok(!lsText.includes('guest-proj-'), `[${label}] guest-proj- ID leaked into localStorage keys: ${leakKeysLs.join(', ')}`);
   assert.ok(!idbText.includes('guest-proj-'), `[${label}] guest-proj- ID leaked into IndexedDB`);
 }
 
