@@ -248,7 +248,13 @@ export class PGliteAdapter implements DatabaseAdapter {
     }
 
     const maxRows = Math.min(options.maxRows ?? MAX_QUERY_ROWS, MAX_QUERY_ROWS);
+    let enabledNativeReadOnly = false;
     try {
+      if (options.readOnly) {
+        // Real PostgreSQL engine-level read-only enforcement (#63) in addition to syntactic guard.
+        await this.db.exec('SET default_transaction_read_only = on;');
+        enabledNativeReadOnly = true;
+      }
       let res: PGliteResult;
       if (options.params && options.params.length > 0) {
         res = await this.db.query(sql, options.params);
@@ -289,6 +295,14 @@ export class PGliteAdapter implements DatabaseAdapter {
         error: err instanceof Error ? err.message : String(err),
         errorCode: 'DB_QUERY_FAILED',
       };
+    } finally {
+      if (enabledNativeReadOnly && this.db) {
+        try {
+          await this.db.exec('SET default_transaction_read_only = off;');
+        } catch {
+          // Ignore teardown error if connection closed
+        }
+      }
     }
   }
 

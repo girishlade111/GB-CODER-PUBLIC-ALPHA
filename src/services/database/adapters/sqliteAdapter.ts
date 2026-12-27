@@ -298,7 +298,13 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
     }
 
     const maxRows = Math.min(options.maxRows ?? MAX_QUERY_ROWS, MAX_QUERY_ROWS);
+    let enabledNativeReadOnly = false;
     try {
+      if (options.readOnly) {
+        // Real SQLite engine-level read-only enforcement (#63) in addition to syntactic guard.
+        this.db.exec({ sql: 'PRAGMA query_only = ON;' });
+        enabledNativeReadOnly = true;
+      }
       const columnNames: string[] = [];
       const execOpts: {
         sql: string;
@@ -329,6 +335,7 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
       const durationMs = Math.round(performance.now() - t0);
 
       if (
+        !options.readOnly &&
         this.persistence.persistent &&
         /^(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|REPLACE|VACUUM|PRAGMA)$/.test(statementType)
       ) {
@@ -358,6 +365,14 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
         error: err instanceof Error ? err.message : String(err),
         errorCode: 'DB_QUERY_FAILED',
       };
+    } finally {
+      if (enabledNativeReadOnly && this.db) {
+        try {
+          this.db.exec({ sql: 'PRAGMA query_only = OFF;' });
+        } catch {
+          // Ignore teardown error if connection closed
+        }
+      }
     }
   }
 

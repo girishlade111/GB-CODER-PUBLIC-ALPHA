@@ -163,6 +163,11 @@ const loadProjectToolsModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('../projectTools/ProjectToolsModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadDataToolsModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../dataTools/DataToolsModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -690,7 +695,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   // Real clipboard image paste detection (#113): only intercepts when clipboard carries an image file.
   useEffect(() => {
     const onPaste = (ev: ClipboardEvent) => {
-      if (isProjectToolsOpenRef.current || isDesignLabOpenRef.current || isDebugLabOpenRef.current) return;
+      if (
+        isProjectToolsOpenRef.current ||
+        isDesignLabOpenRef.current ||
+        isDebugLabOpenRef.current ||
+        isDataToolsOpenRef.current
+      ) return;
       const items = Array.from(ev.clipboardData?.items || []);
       const imgItem = items.find((it) => it.kind === 'file' && it.type.startsWith('image/'));
       const imgFile = imgItem?.getAsFile() ?? Array.from(ev.clipboardData?.files || []).find((f) => f.type.startsWith('image/')) ?? null;
@@ -702,6 +712,34 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     };
     window.addEventListener('paste', onPaste, true);
     return () => window.removeEventListener('paste', onPaste, true);
+  }, []);
+  const [isDataToolsOpen, setIsDataToolsOpen] = useState(false);
+  const [dataToolsInitialTab, setDataToolsInitialTab] = useState<'dblab' | 'binary' | 'wasm' | 'schema' | 'apidiff'>('dblab');
+  const isDataToolsOpenRef = useRef(false);
+  isDataToolsOpenRef.current = isDataToolsOpen;
+  const [dataToolsChunkAttempt, setDataToolsChunkAttempt] = useState(0);
+  const dataToolsFailedUrlRef = useRef<string | null>(null);
+  const LazyDataToolsModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadDataToolsModule(
+          dataToolsChunkAttempt,
+          dataToolsFailedUrlRef.current,
+          (url) => {
+            dataToolsFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [dataToolsChunkAttempt],
+  );
+  useEffect(() => {
+    const onOpenDataTools = (ev: Event) => {
+      const tab = (ev as CustomEvent<{ tab?: typeof dataToolsInitialTab }>).detail?.tab;
+      if (tab) setDataToolsInitialTab(tab);
+      setIsDataToolsOpen(true);
+    };
+    window.addEventListener('gb-coder:open-data-tools', onOpenDataTools);
+    return () => window.removeEventListener('gb-coder:open-data-tools', onOpenDataTools);
   }, []);
   const savedPreviewCursorRef = useRef<{ lineNumber: number; column: number } | null>(null);
   const [debugLabChunkAttempt, setDebugLabChunkAttempt] = useState(0);
@@ -5208,6 +5246,50 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </LazyChunkBoundary>
       )}
 
+      {isDataToolsOpen && (
+        <LazyChunkBoundary
+          label="Data and Binary Tools"
+          variant="modal"
+          testId="data-tools-chunk-error"
+          onRetry={() => setDataToolsChunkAttempt((n) => n + 1)}
+          onClose={() => setIsDataToolsOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyDataToolsModal
+              key={effectiveProjectId}
+              isOpen={isDataToolsOpen}
+              initialTab={dataToolsInitialTab}
+              projectId={effectiveProjectId}
+              projectName={projectName}
+              projectFiles={project.files}
+              onCreateOrUpdateFile={(filePath: string, content: string) => {
+                if (project.files.some((f) => f.path === filePath)) {
+                  onChangeFile(filePath, content);
+                  return true;
+                }
+                if (!onCreateFile) return false;
+                return onCreateFile(filePath, content) !== false;
+              }}
+              onNavigateToLocation={(filePath: string, line = 1, column = 1) => {
+                openFile(filePath);
+                window.setTimeout(() => {
+                  const ed = editorRef.current;
+                  if (ed) {
+                    ed.setPosition({ lineNumber: Math.max(1, line), column: Math.max(1, column) });
+                    ed.revealLineInCenter(Math.max(1, line));
+                    ed.focus();
+                  }
+                }, 60);
+              }}
+              onClose={() => setIsDataToolsOpen(false)}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isExternalLibraryManagerOpen && (
         <LazyChunkBoundary
           label="External Library Manager"
@@ -5570,6 +5652,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               isDebugLabOpenRef.current ||
               isDesignLabOpenRef.current ||
               isProjectToolsOpenRef.current ||
+              isDataToolsOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -5795,6 +5878,61 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             perform: () => {
               setProjectToolsInitialTab('walkthrough');
               setIsProjectToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDataToolsDbLab',
+            title: 'Data Tools: Local Database Lab (#63)',
+            section: 'Data & Binary',
+            keywords: ['database', 'lab', 'sql', 'experiment', 'rollback', 'read-only', 'sqlite', 'pglite', 'duckdb'],
+            icon: <Columns className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setDataToolsInitialTab('dblab');
+              setIsDataToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDataToolsBinary',
+            title: 'Data Tools: Binary Inspector (#128)',
+            section: 'Data & Binary',
+            keywords: ['binary', 'hex', 'bytes', 'offset', 'ascii', 'utf8', 'search'],
+            icon: <Code2 className="w-4 h-4 text-amber-400" />,
+            perform: () => {
+              setDataToolsInitialTab('binary');
+              setIsDataToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDataToolsWasm',
+            title: 'Data Tools: WASM Inspector (#82)',
+            section: 'Data & Binary',
+            keywords: ['wasm', 'webassembly', 'sections', 'imports', 'exports', 'binary'],
+            icon: <Code2 className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              setDataToolsInitialTab('wasm');
+              setIsDataToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDataToolsSchema',
+            title: 'Data Tools: Cross-Language Schema Desk (#127)',
+            section: 'Data & Binary',
+            keywords: ['schema', 'json schema', 'typescript', 'python', 'generate', 'types', 'lossy'],
+            icon: <Code2 className="w-4 h-4 text-teal" />,
+            perform: () => {
+              setDataToolsInitialTab('schema');
+              setIsDataToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openDataToolsApiDiff',
+            title: 'Data Tools: API Contract Diff (#62)',
+            section: 'Data & Binary',
+            keywords: ['api', 'openapi', 'swagger', 'contract', 'diff', 'breaking', 'endpoint'],
+            icon: <Columns className="w-4 h-4 text-rose-400" />,
+            perform: () => {
+              setDataToolsInitialTab('apidiff');
+              setIsDataToolsOpen(true);
             },
           },
           {

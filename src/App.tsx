@@ -3132,6 +3132,11 @@ function App() {
       .catch(() => {
         // Ignore if lazy local folder module was never loaded.
       });
+    void import('./services/dataTools/databaseLab')
+      .then((m) => m.clearGuestDatabaseExperiments(endedProjectId))
+      .catch(() => {
+        // Ignore if lazy database lab module was never loaded.
+      });
   }, []);
 
   const handleConfirmEndGuestSession = useCallback(() => {
