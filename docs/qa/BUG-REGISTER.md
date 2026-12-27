@@ -420,4 +420,21 @@ Historical entries above are preserved verbatim. See [FINAL-QA-FIX-02-REPORT.md]
 - Active upstream/mitigated findings unchanged: `GB-QA-015` (P1, upstream blocked, owner review required), `GB-QA-016` (P2, mitigated).
 - Recommendation: **`A. ALL ACTIONABLE LOCAL QA FINDINGS RESOLVED — OWNER REVIEW REQUIRED BEFORE PHASE 11B`**.
 
+---
+
+## Phase 11B Remediation Update (2026-12-27)
+
+Historical entries above are preserved verbatim. See [PHASE-11B-REPORT.md](PHASE-11B-REPORT.md), [PHASE-11B-RESULTS.json](PHASE-11B-RESULTS.json), and [PHASE-11B-FEATURE-MATRIX.md](PHASE-11B-FEATURE-MATRIX.md) for full evidence against build `ed-16084e0e` (starting commit `0e3cd39b`, HEAD `3bc5adc3`).
+
+| ID | Severity | Previous Status | Phase 11B Status | Summary & Verification Evidence |
+| --- | :---: | --- | --- | --- |
+| `GB-QA-023` | P2 | NEW (Phase 11B E2E) | **FIXED AND VERIFIED** | `ConversationStore` wrote `gbcoder_ai_sessions_guest-proj-*` to `localStorage` during guest mode. Guarded `ConversationStore` plus `runtimeTrust`, `livePreviewChannel`, `editorConflictService`, `auditHistoryStore`, and `gitRemoteService` against `guest-` IDs. Verified `0` leaks in `scripts/e2e-phase11b-guest-session.mjs` (`17/17 PASS`). |
+| `GB-QA-024` | P3 | NEW (Phase 11B E2E) | **FIXED AND VERIFIED** | `BrowserStorageLabModal` passed `data-testid` instead of `testId` to `VscBadge`. Fixed prop name; verified in `scripts/e2e-phase11b-storage-lab.mjs` (`14/14 PASS`). |
+| `GB-QA-025` | P3 | NEW (Phase 11B E2E) | **FIXED AND VERIFIED** | `BrowserStorageLabModal` initial-focus effect re-ran when closing nested dialogs (`confirmClearOpen`/`importOpen`/`editorMode`), stealing focus to Close button. Split initial-focus capture/placement into `[isOpen, onRestoreFocus]` effect. Verified `LAB-18` in `scripts/e2e-phase11b-storage-lab.mjs` (`14/14 PASS`). |
+
+- Original reported QA bug count: **`14/14`** (`GB-QA-001`..`GB-QA-014`) — unchanged (`0` reopened).
+- Updated original 48-feature totals: **`43` verified working**, **`2` partially working** (`F-CORE-04`, `F-P11B-02`), **`3` blocked from verification** (`F-CORE-13`, `F-CORE-14`, `F-CORE-20`), **`0` broken**, **`0` not implemented** (`43 / 48 = 89.6%`).
+- Active upstream/mitigated findings unchanged: `GB-QA-015` (P1, upstream blocked, owner approved local development only), `GB-QA-016` (P2, mitigated).
+- Recommendation: **`B. PHASE 11B PARTIALLY COMPLETE — ADDITIONAL WORK REQUIRED`** (owner confirmation needed on simulated-only Issue #69 scope).
+
 
