@@ -146,11 +146,6 @@ async function createBackendAndVerifyWebContainer(
     } catch {}
   });
   await page.goto(`${BASE_URL}/app/projects`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  // Dismiss workspace-restore-prompt (known GB-QA-020 z-index overlap) if shown after prior project navigation.
-  const dismissRestoreBtn = page.getByTestId('workspace-restore-dismiss-x');
-  if (await dismissRestoreBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await dismissRestoreBtn.click();
-  }
   await page.getByTestId('dashboard-new-project').waitFor({ state: 'visible', timeout: 20000 });
   await page.getByTestId('dashboard-new-project').click();
 
@@ -167,6 +162,11 @@ async function createBackendAndVerifyWebContainer(
   await card.waitFor({ state: 'visible', timeout: 10000 });
   await card.click();
 
+  // Dismiss workspace-restore-prompt (known GB-QA-020 z-index overlap) if it appeared asynchronously.
+  const dismissRestoreBtn = page.getByTestId('workspace-restore-dismiss-x');
+  if (await dismissRestoreBtn.isVisible({ timeout: 500 }).catch(() => false)) {
+    await dismissRestoreBtn.click();
+  }
   await page.getByTestId('new-project-create').click();
   await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 30000 });
   await page.locator('[data-testid="vscode-mode"]').waitFor({ state: 'visible', timeout: 30000 });
