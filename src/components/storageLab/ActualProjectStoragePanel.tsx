@@ -64,6 +64,12 @@ export const ActualProjectStoragePanel: React.FC<ActualProjectStoragePanelProps>
     onNestedDialogChange?.(confirmClearOpen);
   }, [confirmClearOpen, onNestedDialogChange]);
 
+  useEffect(() => {
+    return () => {
+      onNestedDialogChange?.(false);
+    };
+  }, [onNestedDialogChange]);
+
   // Listen for Escape while confirmClearOpen is true (handled cleanly via parent too)
   useEffect(() => {
     if (!confirmClearOpen) return;
@@ -71,12 +77,13 @@ export const ActualProjectStoragePanel: React.FC<ActualProjectStoragePanelProps>
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        onNestedDialogChange?.(false);
         setConfirmClearOpen(false);
       }
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [confirmClearOpen]);
+  }, [confirmClearOpen, onNestedDialogChange]);
 
   const scope = getActualStorageScope(scopeId) ?? ACTUAL_STORAGE_SCOPES[0];
 

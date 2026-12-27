@@ -61,7 +61,10 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
   const [labMode, setLabMode] = useState<'actual' | 'simulated'>(() =>
     isGuest ? 'simulated' : 'actual',
   );
-  const [actualNestedOpen, setActualNestedOpen] = useState(false);
+  const actualNestedOpenRef = useRef(false);
+  const handleActualNestedDialogChange = useCallback((open: boolean) => {
+    actualNestedOpenRef.current = open;
+  }, []);
   const [activeKind, setActiveKind] = useState<LabStorageKind>('localStorage');
   const [entries, setEntries] = useState<LabEntry[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -135,7 +138,13 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (labMode === 'actual' && actualNestedOpen) {
+        if (labMode === 'actual') {
+          if (actualNestedOpenRef.current) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
           return;
         }
         event.preventDefault();
@@ -175,7 +184,7 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
     return () => {
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen, onClose, confirmClearOpen, importOpen, editorMode, labMode, actualNestedOpen]);
+  }, [isOpen, onClose, confirmClearOpen, importOpen, editorMode, labMode]);
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -464,7 +473,7 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
               projectId={contextId}
               projectName={contextName}
               onCloseModal={onClose}
-              onNestedDialogChange={setActualNestedOpen}
+              onNestedDialogChange={handleActualNestedDialogChange}
             />
           ) : (
           <>
