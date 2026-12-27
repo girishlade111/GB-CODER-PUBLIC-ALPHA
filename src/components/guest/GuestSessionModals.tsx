@@ -312,7 +312,7 @@ export const SaveGuestProjectModal: React.FC<SaveGuestProjectModalProps> = ({
         aria-labelledby={titleId}
         aria-describedby={descId}
         data-testid="guest-save-project-modal"
-        className="w-full max-w-md rounded-lg border border-stroke-strong bg-surface-raised p-5 text-content-primary shadow-2xl"
+        className="w-full max-w-lg rounded-lg border border-stroke-strong bg-surface-raised p-5 text-content-primary shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -437,7 +437,7 @@ export const EndGuestSessionModal: React.FC<EndGuestSessionModalProps> = ({
         aria-labelledby={titleId}
         aria-describedby={descId}
         data-testid="guest-end-session-modal"
-        className="w-full max-w-md rounded-lg border border-stroke-strong bg-surface-raised p-5 text-content-primary shadow-2xl"
+        className="w-full max-w-lg rounded-lg border border-stroke-strong bg-surface-raised p-5 text-content-primary shadow-2xl"
       >
         <div className="flex items-start gap-3">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger" aria-hidden="true" />

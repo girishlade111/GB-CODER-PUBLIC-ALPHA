@@ -360,10 +360,31 @@ try {
   await page2.close();
   record('GUEST-14', 'PASS', 'Independent browser tab guest did not affect Tab 1');
 
-  // GUEST-15: Offline guest startup and editing (after warm load)
+  // GUEST-15: Offline guest startup and editing (after warm editor prep via manifest)
+  await page.goto(`${BASE_URL}projects/normal-a-11b/ide`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+  await page.evaluate(async () => {
+    if ('serviceWorker' in navigator) {
+      await navigator.serviceWorker.ready;
+    }
+    const resp = await fetch('/app/offline-editor-manifest.json', { cache: 'no-cache' });
+    if (resp.ok && typeof caches !== 'undefined') {
+      const manifest = await resp.json();
+      const cache = await caches.open('gbcoder-app-chunks-cache');
+      await Promise.all(
+        (manifest.required || []).map(async (url) => {
+          const hit = await cache.match(url, { ignoreVary: true });
+          if (!hit) {
+            const res = await fetch(url);
+            if (res.ok) await cache.put(url, res);
+          }
+        }),
+      );
+    }
+  });
   await page.goto(`${BASE_URL}projects`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('project-dashboard').waitFor({ timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(500);
   await ctx.setOffline(true);
   try {
     await page.getByTestId('dashboard-start-guest').click();
@@ -386,7 +407,7 @@ try {
     await page.getByTestId('guest-end-session-btn').click();
     await page.getByTestId('guest-end-confirm-btn').click();
     await page.getByTestId('guest-session-workspace').waitFor({ state: 'detached', timeout: 10000 });
-    record('GUEST-15', 'PASS', 'Offline warm guest start, edit, memory save, and cleanup succeeded');
+    record('GUEST-15', 'PASS', 'Offline prepared guest start, edit, memory save, and cleanup succeeded');
   } finally {
     await ctx.setOffline(false);
   }

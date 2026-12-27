@@ -146,6 +146,9 @@ export function saveProjectAuditRun(
   run: AuditRunResult,
   maxRuns = loadAuditSettings().maxHistoryPerProject,
 ): { ok: boolean; quotaExceeded?: boolean; error?: string } {
+  if (typeof run?.projectId === 'string' && run.projectId.startsWith('guest-')) {
+    return { ok: true };
+  }
   const clamped = Math.min(MAX_AUDIT_HISTORY, Math.max(MIN_AUDIT_HISTORY, maxRuns));
   const map = readAllHistory();
   const current = Array.isArray(map[run.projectId]) ? map[run.projectId] : [];

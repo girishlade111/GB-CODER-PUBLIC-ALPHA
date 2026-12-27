@@ -1,4 +1,13 @@
 /**
+ * HISTORICAL / SUPERSEDED IN PART (Phase 11B note):
+ * Task D (`ExternalLibraryManager`) and Task E (`KeyboardShortcutsHelp`) assertions
+ * in this script reflect the pre-fix FINAL-QA-FIX-01 baseline defects
+ * (`allowsDuplicateCustomUrl: true`, `closedByEscape: false`, stale shortcut labels).
+ * Both defects were fixed and verified in FINAL-QA-FIX-02 (`GB-QA-021`, `GB-QA-022`).
+ * Use `scripts/final-qa-fix-02-verify.mjs` as the active verification suite for
+ * `ExternalLibraryManager` and `KeyboardShortcutsHelp`.
+ * This historical script is preserved verbatim for audit traceability.
+ *
  * FINAL-QA-FIX-01 Verification Suite:
  *  - A: GB-QA-020 portaled dashboard card menu vs workspace-restore-prompt (5 viewports x 2 themes, keyboard nav, Escape restore, non-forced click)
  *  - D: F-CORE-21c External Library Manager (3 complete workflow runs + honest persistence/reachability check)

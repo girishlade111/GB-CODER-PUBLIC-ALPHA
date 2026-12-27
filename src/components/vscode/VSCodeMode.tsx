@@ -137,6 +137,11 @@ const loadExternalLibraryManagerModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('../ExternalLibraryManager'), attempt, lastFailedUrl, onErrorUrl);
+const loadStorageLabModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../storageLab/BrowserStorageLabModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -552,6 +557,29 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [isExternalLibraryManagerOpen, setIsExternalLibraryManagerOpen] = useState(false);
   const isExternalLibraryManagerOpenRef = useRef(false);
   isExternalLibraryManagerOpenRef.current = isExternalLibraryManagerOpen;
+  const [isStorageLabOpen, setIsStorageLabOpen] = useState(false);
+  const isStorageLabOpenRef = useRef(false);
+  isStorageLabOpenRef.current = isStorageLabOpen;
+  const [storageLabChunkAttempt, setStorageLabChunkAttempt] = useState(0);
+  const storageLabFailedUrlRef = useRef<string | null>(null);
+  const LazyStorageLabModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadStorageLabModule(
+          storageLabChunkAttempt,
+          storageLabFailedUrlRef.current,
+          (url) => {
+            storageLabFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [storageLabChunkAttempt],
+  );
+  useEffect(() => {
+    const onOpenStorageLab = () => setIsStorageLabOpen(true);
+    window.addEventListener('gb-coder:open-storage-lab', onOpenStorageLab);
+    return () => window.removeEventListener('gb-coder:open-storage-lab', onOpenStorageLab);
+  }, []);
   const [externalLibChunkAttempt, setExternalLibChunkAttempt] = useState(0);
   const externalLibFailedUrlRef = useRef<string | null>(null);
   const LazyExternalLibraryManager = useMemo(
@@ -4708,6 +4736,29 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </Suspense>
       )}
 
+      {isStorageLabOpen && (
+        <LazyChunkBoundary
+          label="Browser Storage State Lab"
+          variant="modal"
+          testId="storage-lab-chunk-error"
+          onRetry={() => setStorageLabChunkAttempt((n) => n + 1)}
+          onClose={() => setIsStorageLabOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyStorageLabModal
+              key={effectiveProjectId}
+              isOpen={isStorageLabOpen}
+              contextId={effectiveProjectId}
+              contextName={projectName}
+              onClose={() => setIsStorageLabOpen(false)}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isExternalLibraryManagerOpen && (
         <LazyChunkBoundary
           label="External Library Manager"
@@ -5065,6 +5116,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             if (
               isSnippetManagerOpenRef.current ||
               isExternalLibraryManagerOpenRef.current ||
+              isStorageLabOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -5094,6 +5146,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Database className="w-4 h-4 text-accent" />,
             perform: () => {
               window.dispatchEvent(new CustomEvent('gb-coder:open-storage-offline', { detail: { tab: 'storage' } }));
+            },
+          },
+          {
+            id: 'workbench.action.openStorageStateLab',
+            title: 'Storage Lab: Browser Storage State Lab',
+            section: 'Storage & Offline',
+            keywords: ['storage', 'lab', 'localstorage', 'sessionstorage', 'cookies', 'simulated', 'virtual'],
+            icon: <Database className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setIsStorageLabOpen(true);
             },
           },
           {

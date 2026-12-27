@@ -72,6 +72,7 @@ export const getRemoteConfig = (projectId: string): GitRemoteConfig | null => {
 
 /** Save configured remote for project */
 export const setRemoteConfig = (projectId: string, config: GitRemoteConfig): void => {
+  if (typeof projectId === 'string' && projectId.startsWith('guest-')) return;
   inMemoryRemotes.set(projectId, config);
   try {
     if (typeof window !== 'undefined' && window.localStorage) {

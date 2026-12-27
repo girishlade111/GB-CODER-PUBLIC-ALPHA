@@ -216,6 +216,7 @@ import {
   type GuestSessionState,
   type GuestStarterKind,
 } from './services/guest/guestSessionStore';
+import { clearGuestStorageLab } from './services/storageLab/storageStateLabStore';
 const CloseAllProjectsModal = lazyWithRecovery(
   () => import('./components/workbench/CloseAllProjectsModal'),
 );
@@ -3101,6 +3102,11 @@ function App() {
     } catch {
       // Ignore diagnostics cleanup errors.
     }
+    try {
+      clearGuestStorageLab(endedProjectId);
+    } catch {
+      // Ignore guest storage lab cleanup errors.
+    }
   }, []);
 
   const handleConfirmEndGuestSession = useCallback(() => {
@@ -4385,6 +4391,9 @@ function App() {
                       setShowSaveGuestModal(true);
                     }}
                     onExportZip={() => void handleExportGuestZip()}
+                    onOpenStorageLab={() => {
+                      window.dispatchEvent(new CustomEvent('gb-coder:open-storage-lab'));
+                    }}
                     onEndSession={() => setShowEndGuestModal(true)}
                   />
                 </Suspense>
