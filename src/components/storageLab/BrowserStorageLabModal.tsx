@@ -331,7 +331,7 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
               <h2 id={titleId} className="text-sm font-semibold text-content-primary sm:text-base">
                 Browser Storage State Lab
               </h2>
-              <VscBadge tone="warning" data-testid="storage-lab-mode-badge">
+              <VscBadge tone="warning" testId="storage-lab-mode-badge">
                 {capability.simulated ? 'SIMULATED' : 'UNAVAILABLE'}
               </VscBadge>
             </div>
