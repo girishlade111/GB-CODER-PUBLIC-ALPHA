@@ -168,6 +168,11 @@ const loadDataToolsModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('../dataTools/DataToolsModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadPerfToolsModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../perfTools/PerformanceToolsModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -740,6 +745,34 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     };
     window.addEventListener('gb-coder:open-data-tools', onOpenDataTools);
     return () => window.removeEventListener('gb-coder:open-data-tools', onOpenDataTools);
+  }, []);
+  const [isPerfToolsOpen, setIsPerfToolsOpen] = useState(false);
+  const [perfToolsInitialTab, setPerfToolsInitialTab] = useState<'output' | 'routes' | 'runtime'>('output');
+  const isPerfToolsOpenRef = useRef(false);
+  isPerfToolsOpenRef.current = isPerfToolsOpen;
+  const [perfToolsChunkAttempt, setPerfToolsChunkAttempt] = useState(0);
+  const perfToolsFailedUrlRef = useRef<string | null>(null);
+  const LazyPerfToolsModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadPerfToolsModule(
+          perfToolsChunkAttempt,
+          perfToolsFailedUrlRef.current,
+          (url) => {
+            perfToolsFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [perfToolsChunkAttempt],
+  );
+  useEffect(() => {
+    const onOpenPerfTools = (ev: Event) => {
+      const tab = (ev as CustomEvent<{ tab?: typeof perfToolsInitialTab }>).detail?.tab;
+      if (tab) setPerfToolsInitialTab(tab);
+      setIsPerfToolsOpen(true);
+    };
+    window.addEventListener('gb-coder:open-perf-tools', onOpenPerfTools);
+    return () => window.removeEventListener('gb-coder:open-perf-tools', onOpenPerfTools);
   }, []);
   const savedPreviewCursorRef = useRef<{ lineNumber: number; column: number } | null>(null);
   const [debugLabChunkAttempt, setDebugLabChunkAttempt] = useState(0);
@@ -5290,6 +5323,31 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </LazyChunkBoundary>
       )}
 
+      {isPerfToolsOpen && (
+        <LazyChunkBoundary
+          label="Performance Tools"
+          variant="modal"
+          testId="perf-tools-chunk-error"
+          onRetry={() => setPerfToolsChunkAttempt((n) => n + 1)}
+          onClose={() => setIsPerfToolsOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyPerfToolsModal
+              key={effectiveProjectId}
+              isOpen={isPerfToolsOpen}
+              initialTab={perfToolsInitialTab}
+              projectId={effectiveProjectId}
+              projectName={projectName}
+              projectFiles={project.files}
+              onClose={() => setIsPerfToolsOpen(false)}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isExternalLibraryManagerOpen && (
         <LazyChunkBoundary
           label="External Library Manager"
@@ -5653,6 +5711,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               isDesignLabOpenRef.current ||
               isProjectToolsOpenRef.current ||
               isDataToolsOpenRef.current ||
+              isPerfToolsOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -5933,6 +5992,39 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             perform: () => {
               setDataToolsInitialTab('apidiff');
               setIsDataToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openPerfToolsOutput',
+            title: 'Performance: Build Output Explorer (#121)',
+            section: 'Performance',
+            keywords: ['build', 'output', 'bundle', 'size', 'artifacts', 'gzip', 'explorer'],
+            icon: <Code2 className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setPerfToolsInitialTab('output');
+              setIsPerfToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openPerfToolsRoutes',
+            title: 'Performance: Route Asset Budgets (#109)',
+            section: 'Performance',
+            keywords: ['route', 'budget', 'shared', 'assets', 'threshold', 'warning'],
+            icon: <Columns className="w-4 h-4 text-amber-400" />,
+            perform: () => {
+              setPerfToolsInitialTab('routes');
+              setIsPerfToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openPerfToolsRuntime',
+            title: 'Performance: Runtime Budget (#57)',
+            section: 'Performance',
+            keywords: ['runtime', 'budget', 'duration', 'output', 'monitor', 'warning'],
+            icon: <Code2 className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              setPerfToolsInitialTab('runtime');
+              setIsPerfToolsOpen(true);
             },
           },
           {

@@ -3137,6 +3137,11 @@ function App() {
       .catch(() => {
         // Ignore if lazy database lab module was never loaded.
       });
+    void import('./services/perfTools/perfToolsStore')
+      .then((m) => m.clearGuestPerfTools(endedProjectId))
+      .catch(() => {
+        // Ignore if lazy perf tools module was never loaded.
+      });
   }, []);
 
   const handleConfirmEndGuestSession = useCallback(() => {
