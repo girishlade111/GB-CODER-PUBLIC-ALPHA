@@ -7,15 +7,26 @@
  */
 
 import { isGuestProjectId } from '../guest/guestIdentity.ts';
+import type { ProjectFile } from '../../types/files.ts';
 import type { BuildOutputRecord } from './buildOutputExplorer.ts';
-import type { RouteBudgetConfig } from './routeAssetBudgets.ts';
+import { evaluateRouteAssetBudgets, type RouteBudgetConfig } from './routeAssetBudgets.ts';
 import { DEFAULT_RUNTIME_THRESHOLDS, type RuntimeBudgetThresholds } from './runtimeBudget.ts';
+
+export interface AutoRouteBudgetSummary {
+  buildId: string;
+  status: 'succeeded' | 'skipped';
+  checkedAt: number;
+  routeCount: number;
+  exceededCount: number;
+  warningCount: number;
+}
 
 export interface ProjectPerfState {
   projectId: string;
   builds: BuildOutputRecord[];
   routeBudgets: Record<string, RouteBudgetConfig>;
   autoCheckAfterBuild: boolean;
+  lastAutoRouteBudgetCheck: AutoRouteBudgetSummary | null;
   runtimeThresholds: RuntimeBudgetThresholds;
   updatedAt: number;
 }
@@ -34,6 +45,7 @@ function emptyState(projectId: string): ProjectPerfState {
     builds: [],
     routeBudgets: {},
     autoCheckAfterBuild: false,
+    lastAutoRouteBudgetCheck: null,
     runtimeThresholds: { ...DEFAULT_RUNTIME_THRESHOLDS },
     updatedAt: Date.now(),
   };
@@ -160,4 +172,33 @@ export function saveRuntimeThresholds(projectId: string, thresholds: RuntimeBudg
   const st = getPerfToolsState(projectId);
   st.runtimeThresholds = { ...thresholds };
   return commit(st);
+}
+
+/**
+ * Opt-in post-build Route Asset Budget check (#109).
+ * Runs ONLY when `autoCheckAfterBuild` is enabled, `buildStatus === 'succeeded'`,
+ * and `buildId` has not already been evaluated.
+ */
+export function runPostBuildRouteBudgetCheck(
+  projectId: string,
+  buildId: string,
+  buildStatus: 'succeeded' | 'failed' | 'cancelled',
+  files: ProjectFile[],
+): AutoRouteBudgetSummary | null {
+  if (!projectId || !buildId || buildStatus !== 'succeeded') return null;
+  const st = getPerfToolsState(projectId);
+  if (!st.autoCheckAfterBuild) return null;
+  if (st.lastAutoRouteBudgetCheck?.buildId === buildId) return null;
+  const results = evaluateRouteAssetBudgets(files, st.routeBudgets);
+  const summary: AutoRouteBudgetSummary = {
+    buildId,
+    status: 'succeeded',
+    checkedAt: Date.now(),
+    routeCount: results.length,
+    exceededCount: results.filter((r) => r.status === 'exceeded').length,
+    warningCount: results.filter((r) => r.status === 'warning').length,
+  };
+  st.lastAutoRouteBudgetCheck = summary;
+  commit(st);
+  return summary;
 }

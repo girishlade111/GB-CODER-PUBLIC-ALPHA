@@ -336,6 +336,7 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
 
       if (
         !options.readOnly &&
+        !options.skipPersist &&
         this.persistence.persistent &&
         /^(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|REPLACE|VACUUM|PRAGMA)$/.test(statementType)
       ) {

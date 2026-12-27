@@ -127,6 +127,29 @@ export function diffTableRows(
   };
 }
 
+function stripSqlNoise(sql: string): string {
+  return (sql || '')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--[^\r\n]*/g, ' ')
+    .replace(/'(?:''|[^'])*'/g, "''");
+}
+
+function validateExperimentSql(sql: string): { ok: boolean; error?: string } {
+  const cleaned = stripSqlNoise(sql).trim();
+  if (!cleaned) return { ok: false, error: 'SQL statement is empty.' };
+  const parts = cleaned.split(';').map((s) => s.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    return { ok: false, error: 'Multi-statement SQL is blocked inside isolated Database Lab experiments. Run one statement at a time.' };
+  }
+  if (/^\s*(COMMIT|END|ROLLBACK|RELEASE|SAVEPOINT|ATTACH|DETACH|VACUUM)\b/i.test(cleaned)) {
+    return { ok: false, error: 'Transaction-escape / file-attach SQL is blocked inside isolated Database Lab experiments. Use Rollback or End Experiment.' };
+  }
+  if (/\bPRAGMA\s+query_only\b|\bSET\s+default_transaction_read_only\b/i.test(cleaned)) {
+    return { ok: false, error: 'Overriding read-only enforcement is blocked inside isolated Database Lab experiments.' };
+  }
+  return { ok: true };
+}
+
 export async function startDatabaseExperiment(params: {
   projectId: string;
   ownerProjectId: string;
@@ -141,12 +164,12 @@ export async function startDatabaseExperiment(params: {
   const cap = DATABASE_ENGINE_ISOLATION_MATRIX[params.engineId];
   const dialect = params.adapter.capabilities.dialect;
   const qTable = quoteSqlIdentifier(params.tableName, dialect);
-  const baselineRes = await params.adapter.execute(`SELECT * FROM ${qTable} LIMIT 500;`, { readOnly: true });
+  const baselineRes = await params.adapter.execute(`SELECT * FROM ${qTable} LIMIT 500;`, { readOnly: true, skipPersist: true });
   if (!baselineRes.ok) {
     return { ok: false, error: baselineRes.error ?? `Failed to snapshot table "${params.tableName}".` };
   }
   const beginSql = params.engineId === 'pglite' ? 'BEGIN;' : 'BEGIN TRANSACTION;';
-  const beginRes = await params.adapter.execute(beginSql, { readOnly: false, allowDestructive: false });
+  const beginRes = await params.adapter.execute(beginSql, { readOnly: false, allowDestructive: false, skipPersist: true });
   if (!beginRes.ok) {
     return { ok: false, error: beginRes.error ?? 'Failed to open isolated experiment transaction.' };
   }
@@ -178,10 +201,11 @@ export async function runExperimentQuery(params: {
   if (!session || session.status !== 'active' || !session.inTransaction) {
     return { ok: false, error: 'No active isolated database experiment for this project.' };
   }
-  if (/\b(COMMIT|END\s+TRANSACTION|RELEASE\s+SAVEPOINT)\b/i.test(params.sql)) {
-    return { ok: false, error: 'COMMIT is blocked inside isolated Database Lab experiments. Use Rollback or End Experiment.' };
+  const sqlCheck = validateExperimentSql(params.sql);
+  if (!sqlCheck.ok) {
+    return { ok: false, error: sqlCheck.error };
   }
-  const res = await params.adapter.execute(params.sql, { readOnly: false, allowDestructive: false });
+  const res = await params.adapter.execute(params.sql, { readOnly: false, allowDestructive: false, skipPersist: true });
   session.history.unshift({
     sql: params.sql,
     ok: res.ok,
@@ -191,7 +215,7 @@ export async function runExperimentQuery(params: {
     at: Date.now(),
   });
   const qTable = quoteSqlIdentifier(session.tableName, params.adapter.capabilities.dialect);
-  const afterRes = await params.adapter.execute(`SELECT * FROM ${qTable} LIMIT 500;`, { readOnly: true });
+  const afterRes = await params.adapter.execute(`SELECT * FROM ${qTable} LIMIT 500;`, { readOnly: true, skipPersist: true });
   if (afterRes.ok) {
     session.latestRows = afterRes.rows;
   }
@@ -206,7 +230,7 @@ export async function rollbackDatabaseExperiment(params: {
   const session = activeExperiments.get(params.projectId);
   if (!session) return { ok: false, error: 'No experiment found for this project.' };
   if (session.inTransaction) {
-    const rb = await params.adapter.execute('ROLLBACK;', { readOnly: false, allowDestructive: false });
+    const rb = await params.adapter.execute('ROLLBACK;', { readOnly: false, allowDestructive: false, skipPersist: true });
     if (!rb.ok) {
       session.status = 'error';
       return { ok: false, error: rb.error ?? 'Rollback failed.' };
@@ -215,7 +239,7 @@ export async function rollbackDatabaseExperiment(params: {
   }
   session.status = 'rolled-back';
   const qTable = quoteSqlIdentifier(session.tableName, params.adapter.capabilities.dialect);
-  const verifyRes = await params.adapter.execute(`SELECT * FROM ${qTable} LIMIT 500;`, { readOnly: true });
+  const verifyRes = await params.adapter.execute(`SELECT * FROM ${qTable} LIMIT 500;`, { readOnly: true, skipPersist: true });
   if (verifyRes.ok) {
     session.latestRows = verifyRes.rows;
   }

@@ -200,7 +200,19 @@ try {
   await page.getByTestId('des-a11y-note-input').fill('Icon button needs aria-label');
   await page.getByTestId('des-a11y-add-note-btn').click();
   await page.waitForFunction(() => /Icon button needs aria-label/.test(document.querySelector('[data-testid="des-a11y-manual"]')?.textContent || ''), undefined, { timeout: 5000 });
-  pass('B02-E2E-73', 'Accessibility walkthrough listed focusable controls, flagged missing label, navigated, and saved manual note');
+  // Source-fix-and-rerun check (#73): add accessible labels in Monaco, wait for preview refresh, re-run walkthrough -> 0 missing labels
+  await page.evaluate(() => {
+    const model = window.currentEditor.getModel();
+    const fixed = model
+      .getValue()
+      .replace('<button id="icon-btn" aria-label=""></button>', '<button id="icon-btn" aria-label="Close"></button>')
+      .replace('<input id="email" type="email" />', '<label for="email">Email</label><input id="email" type="email" />');
+    model.setValue(fixed);
+  });
+  await page.waitForTimeout(1200);
+  await page.getByTestId('des-a11y-run-btn').click();
+  await page.waitForFunction(() => /0\s+missing label/i.test(document.querySelector('[data-testid="des-a11y-missing-badge"]')?.textContent || ''), undefined, { timeout: 5000 });
+  pass('B02-E2E-73', 'Accessibility walkthrough flagged missing label, navigated, saved manual note, and cleared finding to 0 after real source fix + rerun');
 
   // #70 Component States (real Web Component + variants persisted across reload!)
   await page.getByTestId('des-tab-components').click();

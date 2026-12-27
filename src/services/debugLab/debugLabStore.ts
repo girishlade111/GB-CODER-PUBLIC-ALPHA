@@ -395,6 +395,17 @@ export function recordBuildTrail(input: {
       });
     }
   }
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent('gb-coder:build-completed', {
+          detail: { projectId: record.projectId, buildId: record.buildId, status: record.status },
+        }),
+      );
+    } catch {
+      // Ignore non-window dispatch errors
+    }
+  }
   return record;
 }
 

@@ -774,6 +774,26 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     window.addEventListener('gb-coder:open-perf-tools', onOpenPerfTools);
     return () => window.removeEventListener('gb-coder:open-perf-tools', onOpenPerfTools);
   }, []);
+  // Opt-in post-build Route Asset Budget check (#109 / GB-QA-036): default OFF, deduped per buildId.
+  useEffect(() => {
+    const onBuildCompleted = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ projectId?: string; buildId?: string; status?: 'succeeded' | 'failed' | 'cancelled' }>).detail;
+      if (!detail || detail.projectId !== effectiveProjectId || !detail.buildId || detail.status !== 'succeeded') {
+        return;
+      }
+      const filesSnapshot = projectFilesMirrorRef.current;
+      void import('../../services/perfTools/perfToolsStore')
+        .then(async (m) => {
+          await m.hydratePerfToolsState(effectiveProjectId);
+          m.runPostBuildRouteBudgetCheck(effectiveProjectId, detail.buildId!, 'succeeded', filesSnapshot);
+        })
+        .catch(() => {
+          // Ignore if perf tools chunk unavailable
+        });
+    };
+    window.addEventListener('gb-coder:build-completed', onBuildCompleted);
+    return () => window.removeEventListener('gb-coder:build-completed', onBuildCompleted);
+  }, [effectiveProjectId]);
   const savedPreviewCursorRef = useRef<{ lineNumber: number; column: number } | null>(null);
   const [debugLabChunkAttempt, setDebugLabChunkAttempt] = useState(0);
   const debugLabFailedUrlRef = useRef<string | null>(null);

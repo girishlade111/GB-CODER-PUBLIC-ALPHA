@@ -90,6 +90,8 @@ export interface DatabaseQueryOptions {
   timeoutMs?: number;
   readOnly?: boolean;
   allowDestructive?: boolean;
+  /** When true, skips auto-persisting uncommitted experimental writes to IndexedDB (#63). */
+  skipPersist?: boolean;
 }
 
 export interface DatabaseQueryResult {

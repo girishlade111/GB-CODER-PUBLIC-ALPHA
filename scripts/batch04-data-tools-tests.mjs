@@ -130,6 +130,16 @@ try {
 
     const blockedCommit = await dbLab.runExperimentQuery({ projectId: 'proj-a', adapter: txAdapter, sql: 'COMMIT;' });
     assert.equal(blockedCommit.ok, false);
+    const blockedEnd = await dbLab.runExperimentQuery({ projectId: 'proj-a', adapter: txAdapter, sql: 'END;' });
+    assert.equal(blockedEnd.ok, false);
+    const blockedMulti = await dbLab.runExperimentQuery({ projectId: 'proj-a', adapter: txAdapter, sql: 'SELECT 1; COMMIT;' });
+    assert.equal(blockedMulti.ok, false);
+    const blockedAttach = await dbLab.runExperimentQuery({ projectId: 'proj-a', adapter: txAdapter, sql: "ATTACH 'evil.db' AS e;" });
+    assert.equal(blockedAttach.ok, false);
+    const blockedPragma = await dbLab.runExperimentQuery({ projectId: 'proj-a', adapter: txAdapter, sql: 'PRAGMA query_only = OFF;' });
+    assert.equal(blockedPragma.ok, false);
+    // Verify SQLite adapter honors skipPersist so uncommitted experiment writes never hit IndexedDB
+    assert.ok(sqliteSrc.includes('!options.skipPersist'), 'SQLite adapter must skip auto-persist when skipPersist is true');
 
     const upd = await dbLab.runExperimentQuery({ projectId: 'proj-a', adapter: txAdapter, sql: "UPDATE items SET name='Mutated' WHERE id=1;" });
     assert.equal(upd.ok, true);

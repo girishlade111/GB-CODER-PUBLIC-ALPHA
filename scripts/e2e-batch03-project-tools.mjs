@@ -124,6 +124,30 @@ try {
   await page.goto(`${BASE_URL}projects/pt-proj-a/ide`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
 
+  // #113 Verify plain-text ClipboardEvent does NOT intercept or open ProjectToolsModal
+  const textPasteOpened = await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'hello world');
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    return Boolean(document.querySelector('[data-testid="project-tools-modal"]'));
+  });
+  assert.equal(textPasteOpened, false, 'Plain text paste must never open ProjectToolsModal');
+  // #113 Verify real image ClipboardEvent('paste') opens ProjectToolsModal on asset tab with preview
+  await page.evaluate((b64) => {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], 'clip.png', { type: 'image/png' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, PNG_BASE64);
+  await page.getByTestId('project-tools-modal').waitFor({ timeout: 10000 });
+  await page.getByTestId('pt-asset-preview-img').waitFor({ timeout: 5000 });
+  assert.equal((await page.getByTestId('pt-asset-target-path').innerText()).trim(), 'assets/clip.png');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('project-tools-modal').waitFor({ state: 'detached', timeout: 5000 });
+
   // #113 Paste Image as Asset (upload same filename twice -> assets/dot.png & assets/dot-2.png)
   await openProjectTools(page, 'Paste Image as Asset');
   const pngBuf = Buffer.from(PNG_BASE64, 'base64');
