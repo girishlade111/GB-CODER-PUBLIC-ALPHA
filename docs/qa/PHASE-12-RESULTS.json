@@ -1,0 +1,79 @@
+{
+  "phase": "12",
+  "date": "2026-12-27",
+  "branch": "main",
+  "startingHead": "ac0417d6",
+  "buildCommit": "c760bc6c774a579fbeca728a34f56d5e6017ed56",
+  "buildTime": "2026-12-27T11:49:54.565Z",
+  "buildDurationMs": 200443,
+  "buildStatus": "SUCCESS",
+  "totalDistBytes": 68968343,
+  "nodeVersion": "v26.4.0",
+  "npmVersion": "11.17.0",
+  "githubIssueBodiesVerified": false,
+  "original48": {
+    "tracked": 48,
+    "implemented": 48,
+    "verifiedWorking": 44,
+    "partiallyWorking": 1,
+    "blocked": 3,
+    "broken": 0,
+    "notImplemented": 0,
+    "verificationRatePercent": 91.7
+  },
+  "expanded50": {
+    "tracked": 50,
+    "implemented": 50,
+    "verifiedWorking": 45,
+    "partiallyWorking": 2,
+    "blocked": 3,
+    "broken": 0,
+    "notImplemented": 0,
+    "verificationRatePercent": 90.0,
+    "fP1201": "PARTIALLY WORKING",
+    "fP1202": "VERIFIED WORKING"
+  },
+  "bundle": {
+    "initialJsRawBytes": 617237,
+    "initialJsGzipBytes": 185708,
+    "initialCssRawBytes": 191141,
+    "initialCssGzipBytes": 36800,
+    "offlineManifestRequired": 74,
+    "offlineManifestOptional": 1,
+    "swPrecacheEntries": 16,
+    "swPrecacheKiB": 811.10,
+    "monacoInPrecache": false,
+    "vrInIndexHtml": false
+  },
+  "staticGates": {
+    "typecheckAppExit": 0,
+    "typecheckNodeExit": 0,
+    "eslintFiles": 870,
+    "eslintErrors": 0,
+    "eslintWarnings": 0,
+    "verifyDeployExit": 0,
+    "buildExit": 0,
+    "verifyBundleExit": 0,
+    "auditBuildOutput": "15/15 PASS",
+    "gitDiffCheckExit": 0
+  },
+  "securityAudit": {
+    "prod": { "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "all": { "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 },
+    "marketing": { "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0 }
+  },
+  "bugs": {
+    "gbQa027": "FIXED AND VERIFIED",
+    "gbQa028": "FIXED AND VERIFIED",
+    "gbQa029": "FIXED AND VERIFIED (hasRegionCapture requires hasDisplayMedia)"
+  },
+  "realBrowserEvidence": {
+    "baselineDimensions": "340x220",
+    "comparedPixels": 74800,
+    "differingPixels": 8922,
+    "diffPercent": 11.9278,
+    "vr03LivePermission": "BLOCKED (interactive OS consent unavailable unattended in headless Chromium)",
+    "vr18LiveAutoCompare": "BLOCKED (depends on authorized live stream)"
+  },
+  "recommendation": "B. PHASE 12 PARTIALLY COMPLETE — ADDITIONAL WORK REQUIRED"
+}

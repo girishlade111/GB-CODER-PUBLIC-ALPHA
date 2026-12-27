@@ -454,5 +454,22 @@ Historical entries above are preserved verbatim. See [PHASE-11B-FOLLOWUP-REPORT.
 - Active upstream/mitigated findings unchanged: `GB-QA-015` (P1, upstream blocked, owner approved local development only), `GB-QA-016` (P2, mitigated).
 - Recommendation: **`A. PHASE 11B HANDOFF SCOPE COMPLETE — READY FOR PHASE 12 LOCAL DEVELOPMENT`**.
 
+---
+
+## Phase 12 Remediation Update (2026-12-27)
+
+Historical entries above are preserved verbatim. See [PHASE-12-REPORT.md](PHASE-12-REPORT.md), [PHASE-12-RESULTS.json](PHASE-12-RESULTS.json), and [PHASE-12-FEATURE-MATRIX.md](PHASE-12-FEATURE-MATRIX.md) for full evidence against build commit `c760bc6c`.
+
+| ID | Severity | Previous Status | Phase 12 Status | Summary & Verification Evidence |
+| --- | :---: | --- | --- | --- |
+| `GB-QA-027` | P3 | OPEN (POLISH) | **FIXED AND VERIFIED** | Updated `BrowserStorageLabModal` header subtitle to reflect Actual (`permitted project-scoped storage records`), Simulated (`isolated virtual lab state`), guest, and unavailable modes accurately. Verified in `e2e-phase12-visual-regression.mjs` (`GB-QA-027 PASS`). |
+| `GB-QA-028` | P3 | OPEN (POLISH) | **FIXED AND VERIFIED** | Replaced tight `table-fixed` + `break-all` in `ActualProjectStoragePanel` with responsive stacked mobile cards (`< md`) and aligned CSS grid columns (`>= md`) using `[overflow-wrap:anywhere]`. Verified visually in `docs/qa/evidence/phase12/storage-lab-actual-390x844-dark.png` (`0px` overflow). |
+| `GB-QA-029` | P3 | NEW (`VR-15` E2E) | **FIXED AND VERIFIED** | `detectVisualCaptureCapabilities()` returned `regionCaptureAvailable: true` whenever `globalThis.CropTarget` existed even when `getDisplayMedia` was unavailable, displaying `REGION CAPTURE` instead of `IMPORT ONLY`. Fixed to require `hasDisplayMedia`. Verified in `e2e-phase12-visual-regression.mjs` (`VR-15 PASS`). |
+
+- Original 48-feature verification rate: **`44 / 48 = 91.7%`** (unchanged).
+- Expanded 50-feature inventory (incl. `F-P12-01`, `F-P12-02`): **`45` verified working**, **`2` partially working** (`F-CORE-04`, `F-P12-01`), **`3` blocked**, **`0` broken** (`45 / 50 = 90.0%`).
+- Recommendation: **`B. PHASE 12 PARTIALLY COMPLETE — ADDITIONAL WORK REQUIRED`** (interactive live `getDisplayMedia` consent `VR-03` and live auto-compare stream `VR-18` remain blocked in unattended headless Chromium).
+
+
 
 
