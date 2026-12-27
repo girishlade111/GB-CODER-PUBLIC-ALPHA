@@ -242,13 +242,18 @@ try {
     await openVrViaPalette(page);
     await page.getByTestId('vr-import-current-btn').click();
     await page.getByTestId('vr-import-file-input').setInputFiles(changedPngPath);
-    await page.waitForTimeout(300);
+    await page.waitForFunction(
+      () => /Imported real image as Current/i.test(document.querySelector('[data-testid="vr-status-alert"]')?.textContent || ''),
+      undefined,
+      { timeout: 15000 },
+    );
     await page.getByTestId('vr-compare-btn').click();
     await page.waitForFunction(
       () => {
         const el = document.querySelector('[data-testid="vr-selected-status"]');
         return el && /Exceeds Tolerance|Difference Detected/i.test(el.textContent || '');
       },
+      undefined,
       { timeout: 15000 },
     );
     const metricsText = await page.getByTestId('vr-metrics-bar').innerText();
@@ -306,6 +311,7 @@ try {
       await page.getByTestId('vr-compare-btn').click();
       await page.waitForFunction(
         () => /Difference Detected/i.test(document.querySelector('[data-testid="vr-selected-status"]')?.textContent || ''),
+        undefined,
         { timeout: 15000 },
       );
       pass('VR-10', 'Tolerance adjustment changed outcome from Exceeds Tolerance to Difference Detected');
@@ -330,10 +336,15 @@ try {
       fs.writeFileSync(tinyPath, tinyPng);
       await page.getByTestId('vr-import-current-btn').click();
       await page.getByTestId('vr-import-file-input').setInputFiles(tinyPath);
-      await page.waitForTimeout(300);
+      await page.waitForFunction(
+        () => /Imported real image as Current \(2x2/i.test(document.querySelector('[data-testid="vr-status-alert"]')?.textContent || ''),
+        undefined,
+        { timeout: 15000 },
+      );
       await page.getByTestId('vr-compare-btn').click();
       await page.waitForFunction(
         () => /Incompatible Size/i.test(document.querySelector('[data-testid="vr-selected-status"]')?.textContent || ''),
+        undefined,
         { timeout: 15000 },
       );
       fs.rmSync(tinyPath, { force: true });
@@ -343,14 +354,23 @@ try {
     // VR-12: Re-import changed PNG & verify explicit approval updates baseline
     await page.getByTestId('vr-import-current-btn').click();
     await page.getByTestId('vr-import-file-input').setInputFiles(changedPngPath);
-    await page.waitForTimeout(300);
+    await page.waitForFunction(
+      () => /Imported real image as Current/i.test(document.querySelector('[data-testid="vr-status-alert"]')?.textContent || ''),
+      undefined,
+      { timeout: 15000 },
+    );
     await page.getByTestId('vr-compare-btn').click();
-    await page.waitForTimeout(400);
+    await page.waitForFunction(
+      () => /Exceeds Tolerance|Difference Detected/i.test(document.querySelector('[data-testid="vr-selected-status"]')?.textContent || ''),
+      undefined,
+      { timeout: 15000 },
+    );
     await page.getByTestId('vr-approve-btn').click();
     await page.getByTestId('vr-approve-confirm').waitFor({ timeout: 5000 });
     await page.getByTestId('vr-approve-confirm-btn').click();
     await page.waitForFunction(
       () => /Approved/i.test(document.querySelector('[data-testid="vr-selected-status"]')?.textContent || ''),
+      undefined,
       { timeout: 10000 },
     );
     if (run === 1) {
