@@ -94,7 +94,7 @@ function resolveLocalSchema(
   return resolveLocalSchema(root, cur, nextVisited);
 }
 
-function extractResponseSchema(spec: JsonObj, responseObj: JsonObj): { node: unknown; ref?: string } {
+function extractResponseSchema(responseObj: JsonObj): { node: unknown; ref?: string } {
   // OpenAPI 3.x
   const content = responseObj.content as JsonObj | undefined;
   const appJson = content?.['application/json'] as JsonObj | undefined;
@@ -296,8 +296,8 @@ export function diffApiContracts(beforeText: string, afterText: string): ApiCont
           continue;
         }
 
-        const bsRaw = extractResponseSchema(b.doc, br);
-        const asRaw = extractResponseSchema(a.doc, ar);
+        const bsRaw = extractResponseSchema(br);
+        const asRaw = extractResponseSchema(ar);
         if (!bsRaw.node && !asRaw.node) continue;
         const bResolved = resolveLocalSchema(b.doc, bsRaw.node);
         const aResolved = resolveLocalSchema(a.doc, asRaw.node);

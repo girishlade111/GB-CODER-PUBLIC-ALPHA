@@ -178,8 +178,8 @@ export function convertJsonSchema(
       ? rawType.find((t) => t !== 'null')
       : rawType;
 
-    let ts = config.unknownTsType;
-    let py = 'Any';
+    let ts: string = config.unknownTsType;
+    let py: string = 'Any';
 
     if (primaryType === 'string') {
       ts = 'string';
