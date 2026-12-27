@@ -37,7 +37,7 @@ self.onmessage = (event: MessageEvent<VisualWorkerRequest>) => {
   });
 
   const { diffRgba, ...rest } = output;
-  const diffBuffer = diffRgba ? diffRgba.buffer : null;
+  const diffBuffer: ArrayBuffer | null = diffRgba ? diffRgba.slice().buffer : null;
   const response: VisualWorkerResponse = {
     requestId: req.requestId,
     result: {

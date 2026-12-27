@@ -4805,7 +4805,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               projectId={effectiveProjectId}
               projectName={projectName}
               previewElementRef={previewIframeRef}
-              previewMode={nativeRuntimeActive ? 'native' : activePreview?.url ? 'webcontainer' : 'static'}
+              previewMode={detectedNativeRuntime ? 'native' : activePreview?.url ? 'webcontainer' : 'static'}
               previewRevision={previewRevision}
               onClose={() => setIsVisualRegressionOpen(false)}
               onRestoreFocus={() => {
