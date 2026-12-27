@@ -46,6 +46,7 @@ function toPascalCase(raw: string): string {
 }
 
 function resolveLocalRef(root: JsonSchema, ref: string): JsonSchema | null {
+  if (ref === '#') return root;
   if (!ref.startsWith('#/')) return null;
   const segments = ref.slice(2).split('/').map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'));
   let cur: unknown = root;
@@ -83,7 +84,7 @@ export function convertJsonSchema(
   const warnings: SchemaConversionWarning[] = [];
   const tsDecls: string[] = [];
   const pyDecls: string[] = [];
-  const activeRefs = new Set<string>();
+  const activeRefs = new Set<string>(['#']);
 
   const checkLossyKeywords = (node: JsonSchema, fieldPath: string) => {
     if (typeof node.format === 'string') {

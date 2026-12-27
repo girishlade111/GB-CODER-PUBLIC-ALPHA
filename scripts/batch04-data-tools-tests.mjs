@@ -177,8 +177,11 @@ try {
     assert.equal(res.memories[0].max, 2);
     assert.equal(res.sections.find((s) => s.id === 0).customName, 'name');
 
-    // Verify source never calls WebAssembly API
-    const wasmSrc = fs.readFileSync('src/services/dataTools/wasmInspector.ts', 'utf8');
+    // Verify executable code never calls WebAssembly API (strip comments first)
+    const wasmSrc = fs
+      .readFileSync('src/services/dataTools/wasmInspector.ts', 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
     assert.ok(!/WebAssembly\.(compile|instantiate)/.test(wasmSrc), 'WASM inspector must never execute modules');
 
     // Malformed cases
