@@ -108,14 +108,20 @@ test('approval is required for edits and terminal actions but not low-risk reads
 });
 
 test('external library tags escape query delimiters and require HTTPS', async () => {
-  globalThis.localStorage = storage();
-  const { externalLibraryService } = await moduleFromTs(source('src/services/externalLibraryService.ts'));
-  externalLibraryService.addLibrary({ name: 'fixture', type: 'js', url: 'https://cdn.example/library.js?a=1&b=2' });
-  externalLibraryService.addLibrary({ name: 'insecure transport', type: 'css', url: 'http://cdn.example/style.css' });
-  const html = externalLibraryService.generateInjectionHTML();
+  const { generateExternalLibraryTags, validateNewExternalLibrary } = await moduleFromTs(
+    source('src/services/externalLibraryValidation.ts'),
+  );
+  const ok = validateNewExternalLibrary({ name: 'fixture', type: 'js', url: 'https://cdn.example/library.js?a=1&b=2' }, []);
+  assert.equal(ok.ok, true);
+  const insecure = validateNewExternalLibrary({ name: 'insecure transport', type: 'css', url: 'http://cdn.example/style.css' }, []);
+  assert.equal(insecure.ok, false);
+  const tags = generateExternalLibraryTags([
+    ok.library,
+    { id: 'bad', name: 'insecure transport', type: 'css', url: 'http://cdn.example/style.css' },
+  ]);
+  const html = `${tags.headHtml}\n${tags.bodyHtml}`;
   assert.match(html, /library\.js\?a=1&amp;b=2/);
   assert.doesNotMatch(html, /style\.css/);
-  delete globalThis.localStorage;
 });
 
 test('storage shim installs in-memory storage only when real storage throws', async () => {
