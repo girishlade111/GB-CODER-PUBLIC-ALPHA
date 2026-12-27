@@ -158,6 +158,11 @@ const loadDesignLabModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('../designLab/DesignLabModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadProjectToolsModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../projectTools/ProjectToolsModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -651,6 +656,52 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     };
     window.addEventListener('gb-coder:open-design-lab', onOpenDesignLab);
     return () => window.removeEventListener('gb-coder:open-design-lab', onOpenDesignLab);
+  }, []);
+  const [isProjectToolsOpen, setIsProjectToolsOpen] = useState(false);
+  const [projectToolsInitialTab, setProjectToolsInitialTab] = useState<'asset' | 'graph' | 'folder' | 'patch' | 'secrets' | 'walkthrough'>('asset');
+  const [pendingPastedImageFile, setPendingPastedImageFile] = useState<File | null>(null);
+  const isProjectToolsOpenRef = useRef(false);
+  isProjectToolsOpenRef.current = isProjectToolsOpen;
+  const [projectToolsChunkAttempt, setProjectToolsChunkAttempt] = useState(0);
+  const projectToolsFailedUrlRef = useRef<string | null>(null);
+  const LazyProjectToolsModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadProjectToolsModule(
+          projectToolsChunkAttempt,
+          projectToolsFailedUrlRef.current,
+          (url) => {
+            projectToolsFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [projectToolsChunkAttempt],
+  );
+  useEffect(() => {
+    const onOpenProjectTools = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tab?: typeof projectToolsInitialTab; imageFile?: File }>).detail;
+      if (detail?.tab) setProjectToolsInitialTab(detail.tab);
+      if (detail?.imageFile) setPendingPastedImageFile(detail.imageFile);
+      setIsProjectToolsOpen(true);
+    };
+    window.addEventListener('gb-coder:open-project-tools', onOpenProjectTools);
+    return () => window.removeEventListener('gb-coder:open-project-tools', onOpenProjectTools);
+  }, []);
+  // Real clipboard image paste detection (#113): only intercepts when clipboard carries an image file.
+  useEffect(() => {
+    const onPaste = (ev: ClipboardEvent) => {
+      if (isProjectToolsOpenRef.current || isDesignLabOpenRef.current || isDebugLabOpenRef.current) return;
+      const items = Array.from(ev.clipboardData?.items || []);
+      const imgItem = items.find((it) => it.kind === 'file' && it.type.startsWith('image/'));
+      const imgFile = imgItem?.getAsFile() ?? Array.from(ev.clipboardData?.files || []).find((f) => f.type.startsWith('image/')) ?? null;
+      if (!imgFile) return;
+      ev.preventDefault();
+      setPendingPastedImageFile(imgFile);
+      setProjectToolsInitialTab('asset');
+      setIsProjectToolsOpen(true);
+    };
+    window.addEventListener('paste', onPaste, true);
+    return () => window.removeEventListener('paste', onPaste, true);
   }, []);
   const savedPreviewCursorRef = useRef<{ lineNumber: number; column: number } | null>(null);
   const [debugLabChunkAttempt, setDebugLabChunkAttempt] = useState(0);
@@ -5085,6 +5136,78 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </LazyChunkBoundary>
       )}
 
+      {isProjectToolsOpen && (
+        <LazyChunkBoundary
+          label="Project Tools"
+          variant="modal"
+          testId="project-tools-chunk-error"
+          onRetry={() => setProjectToolsChunkAttempt((n) => n + 1)}
+          onClose={() => {
+            setIsProjectToolsOpen(false);
+            setPendingPastedImageFile(null);
+          }}
+        >
+          <Suspense fallback={null}>
+            <LazyProjectToolsModal
+              key={effectiveProjectId}
+              isOpen={isProjectToolsOpen}
+              initialTab={projectToolsInitialTab}
+              pendingImageFile={pendingPastedImageFile}
+              projectId={effectiveProjectId}
+              projectName={projectName}
+              projectFiles={project.files}
+              activeFilePath={activePath}
+              latestBuffers={(() => {
+                const buffers: Record<string, string> = {};
+                const activeVal = editorRef.current?.getModel?.()?.getValue?.();
+                if (activePath && typeof activeVal === 'string') {
+                  buffers[activePath] = activeVal;
+                }
+                return buffers;
+              })()}
+              onCreateAssetFile={(assetPath: string, content: string) => {
+                if (!onCreateFile) return false;
+                const result = onCreateFile(assetPath, content);
+                return result !== false;
+              }}
+              onUpdateProjectFile={(filePath: string, content: string) => {
+                onChangeFile(filePath, content);
+              }}
+              onInsertEditorSnippet={(snippet: string) => {
+                const ed = editorRef.current;
+                const sel = ed?.getSelection?.();
+                if (ed && sel) {
+                  ed.executeEdits('asset-paste', [{ range: sel, text: snippet, forceMoveMarkers: true }]);
+                  ed.focus();
+                } else if (activePath) {
+                  const cur = project.files.find((f) => f.path === activePath)?.content ?? '';
+                  onChangeFile(activePath, `${cur}\n${snippet}`);
+                }
+              }}
+              onNavigateToLocation={(filePath: string, line = 1, column = 1) => {
+                openFile(filePath);
+                window.setTimeout(() => {
+                  const ed = editorRef.current;
+                  if (ed) {
+                    ed.setPosition({ lineNumber: Math.max(1, line), column: Math.max(1, column) });
+                    ed.revealLineInCenter(Math.max(1, line));
+                    ed.focus();
+                  }
+                }, 60);
+              }}
+              onExportZipFallback={onExportGuestZip}
+              onClose={() => {
+                setIsProjectToolsOpen(false);
+                setPendingPastedImageFile(null);
+              }}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isExternalLibraryManagerOpen && (
         <LazyChunkBoundary
           label="External Library Manager"
@@ -5446,6 +5569,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               isVisualRegressionOpenRef.current ||
               isDebugLabOpenRef.current ||
               isDesignLabOpenRef.current ||
+              isProjectToolsOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -5605,6 +5729,72 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             perform: () => {
               setDesignLabInitialTab('tokens');
               setIsDesignLabOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openProjectToolsAsset',
+            title: 'Project Tools: Paste Image as Asset (#113)',
+            section: 'Project Tools',
+            keywords: ['paste', 'image', 'asset', 'png', 'jpg', 'webp', 'svg', 'insert'],
+            icon: <Code2 className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setProjectToolsInitialTab('asset');
+              setIsProjectToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openProjectToolsGraph',
+            title: 'Project Tools: Project Dependency Graph (#108)',
+            section: 'Project Tools',
+            keywords: ['dependency', 'graph', 'imports', 'cycle', 'missing', 'reverse'],
+            icon: <Columns className="w-4 h-4 text-teal" />,
+            perform: () => {
+              setProjectToolsInitialTab('graph');
+              setIsProjectToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openProjectToolsFolder',
+            title: 'Project Tools: Local Folder Editing (#102)',
+            section: 'Project Tools',
+            keywords: ['local', 'folder', 'disk', 'file system', 'permission', 'sync'],
+            icon: <Columns className="w-4 h-4 text-amber-400" />,
+            perform: () => {
+              setProjectToolsInitialTab('folder');
+              setIsProjectToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openProjectToolsPatch',
+            title: 'Project Tools: Patch Studio (#100)',
+            section: 'Project Tools',
+            keywords: ['patch', 'diff', 'unified', 'hunk', 'apply', 'undo'],
+            icon: <Code2 className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              setProjectToolsInitialTab('patch');
+              setIsProjectToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openProjectToolsSecrets',
+            title: 'Project Tools: Workspace Secret Scanner (#88)',
+            section: 'Project Tools',
+            keywords: ['secret', 'scan', 'api key', 'token', 'credential', 'mask', 'security'],
+            icon: <Shield className="w-4 h-4 text-rose-400" />,
+            perform: () => {
+              setProjectToolsInitialTab('secrets');
+              setIsProjectToolsOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.openProjectToolsWalkthrough',
+            title: 'Project Tools: Project Walkthrough (#95)',
+            section: 'Project Tools',
+            keywords: ['walkthrough', 'tour', 'steps', 'onboarding', 'guide', 'repair'],
+            icon: <Code2 className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setProjectToolsInitialTab('walkthrough');
+              setIsProjectToolsOpen(true);
             },
           },
           {

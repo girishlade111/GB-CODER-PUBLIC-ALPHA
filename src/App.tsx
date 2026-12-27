@@ -3122,6 +3122,16 @@ function App() {
       .catch(() => {
         // Ignore if lazy design lab module was never loaded.
       });
+    void import('./services/projectTools/projectToolsStore')
+      .then((m) => m.clearGuestProjectTools(endedProjectId))
+      .catch(() => {
+        // Ignore if lazy project tools module was never loaded.
+      });
+    void import('./services/projectTools/localFolderService')
+      .then((m) => m.clearGuestLocalFolder(endedProjectId))
+      .catch(() => {
+        // Ignore if lazy local folder module was never loaded.
+      });
   }, []);
 
   const handleConfirmEndGuestSession = useCallback(() => {

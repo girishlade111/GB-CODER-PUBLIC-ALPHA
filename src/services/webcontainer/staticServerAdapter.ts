@@ -257,6 +257,34 @@ ${extTags.bodyHtml}<script>${inlineJs.replace(/<\/script/gi, '<\\/script')}</scr
     },
   );
 
+  // Inline local <img src="..."> references (supports data URLs, base64, and SVG)
+  const imageMime = (filePath: string): string => {
+    const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+    if (ext === 'png') return 'image/png';
+    if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+    if (ext === 'gif') return 'image/gif';
+    if (ext === 'webp') return 'image/webp';
+    if (ext === 'svg') return 'image/svg+xml';
+    return 'application/octet-stream';
+  };
+  html = html.replace(
+    /<img\b([^>]*?)src=["']([^"']+)["']([^>]*)>/gi,
+    (full, before, src, after) => {
+      if (/^(https?:|data:|blob:|\/\/)/i.test(src)) return full;
+      const match = byPath.get(normalizeAssetPath(src).toLowerCase());
+      if (!match || !match.content) return full;
+      let dataUri: string;
+      if (match.content.startsWith('data:image/')) {
+        dataUri = match.content;
+      } else if (/\.svg$/i.test(match.path) && match.encoding !== 'base64') {
+        dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(match.content)}`;
+      } else {
+        dataUri = `data:${imageMime(match.path)};base64,${match.content.replace(/\s+/g, '')}`;
+      }
+      return `<img${before}src="${dataUri}"${after}>`;
+    },
+  );
+
   const hasHtmlShell = /^<!doctype\b/i.test(trimmed) || /<html\b/i.test(trimmed);
   const styleFile = byPath.get('style.css');
   const scriptFile = byPath.get('script.js');
