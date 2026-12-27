@@ -190,7 +190,7 @@ try {
     await openVrViaPalette(page);
     if (run === 1) {
       const capBadge = await page.getByTestId('vr-capability-badge').innerText();
-      assert.ok(['REGION CAPTURE', 'TAB CAPTURE', 'IMPORT ONLY'].includes(capBadge.trim()));
+      assert.ok(['ELEMENT CAPTURE', 'REGION CAPTURE', 'IMPORT ONLY'].includes(capBadge.trim()), `Unexpected badge: ${capBadge}`);
       const autoText = await page.getByTestId('vr-auto-compare-toggle').innerText();
       assert.ok(autoText.includes('OFF'), 'Auto-compare must default to OFF');
       pass('VR-01', `Opened Visual Regression Board via Command Palette (badge: ${capBadge.trim()})`);
@@ -474,6 +474,83 @@ try {
     await page.getByTestId('vr-scenario-save-btn').click();
     assert.equal(await page.getByTestId('vr-capture-preview-btn').isDisabled(), true);
     pass('VR-15', 'Unsupported getDisplayMedia reports IMPORT ONLY and disables live capture');
+    await ctx.close();
+  }
+
+  // === VR-15B: getDisplayMedia present without Element/Region Capture MUST fail closed ===
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      Object.defineProperty(globalThis, 'CropTarget', { configurable: true, value: undefined });
+      Object.defineProperty(globalThis, 'RestrictionTarget', { configurable: true, value: undefined });
+    });
+    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+    await seedVisualProjects(page);
+    await page.goto(`${BASE_URL}projects/visual-a/ide`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+    await openVrViaPalette(page);
+    assert.equal((await page.getByTestId('vr-capability-badge').innerText()).trim(), 'IMPORT ONLY');
+    await page.getByTestId('vr-new-scenario-btn').click();
+    await page.getByTestId('vr-scenario-name-input').fill('No Region Check');
+    await page.getByTestId('vr-scenario-save-btn').click();
+    assert.equal(await page.getByTestId('vr-capture-preview-btn').isDisabled(), true);
+    assert.equal(await page.getByTestId('vr-auto-compare-toggle').isDisabled(), true);
+    pass('VR-15B', 'getDisplayMedia without Element/Region Capture fails closed (IMPORT ONLY, live & auto disabled)');
+    await ctx.close();
+  }
+
+  // === VR-WRONG-SURFACE & VR-FAIL-CLOSED: Reject monitor surface and unverified foreign tab ===
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      window.__stoppedTracks = 0;
+      const mkStream = (surface) => {
+        const track = {
+          readyState: 'live',
+          stop() { this.readyState = 'ended'; window.__stoppedTracks += 1; },
+          getSettings: () => ({ displaySurface: surface }),
+          getCaptureHandle: () => null,
+          addEventListener() {},
+          removeEventListener() {},
+          restrictTo: async () => { throw new Error('InvalidStateError: foreign tab'); },
+          cropTo: async () => { throw new Error('InvalidStateError: foreign tab'); },
+        };
+        return { getVideoTracks: () => [track], getTracks: () => [track] };
+      };
+      window.__nextSurface = 'monitor';
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getDisplayMedia: async () => mkStream(window.__nextSurface),
+        },
+      });
+    });
+    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+    await seedVisualProjects(page);
+    await page.goto(`${BASE_URL}projects/visual-a/ide`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), { timeout: 25000 });
+    await openVrViaPalette(page);
+    await page.getByTestId('vr-new-scenario-btn').click();
+    await page.getByTestId('vr-scenario-name-input').fill('Privacy Boundary Check');
+    await page.getByTestId('vr-scenario-save-btn').click();
+
+    await page.getByTestId('vr-capture-preview-btn').click();
+    await page.getByTestId('vr-error-alert').waitFor({ timeout: 5000 });
+    assert.match(await page.getByTestId('vr-error-alert').innerText(), /browser tab|screen|window/i);
+    assert.equal(await page.evaluate(() => window.__stoppedTracks), 1);
+    pass('VR-WRONG-SURFACE', 'Monitor displaySurface rejected and track stopped immediately');
+
+    await page.evaluate(() => { window.__nextSurface = 'browser'; });
+    await page.getByTestId('vr-capture-preview-btn').click();
+    await page.waitForFunction(
+      () => /could not prove preview-only ownership/i.test(document.querySelector('[data-testid="vr-error-alert"]')?.textContent || ''),
+      undefined,
+      { timeout: 5000 },
+    );
+    assert.equal(await page.evaluate(() => window.__stoppedTracks), 2);
+    pass('VR-FAIL-CLOSED', 'Foreign browser tab (restrictTo & cropTo reject) failed closed and stopped track');
     await ctx.close();
   }
 

@@ -602,7 +602,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                     title="Simple Browser preview"
                     onLoad={onIframeLoad}
                     onError={onIframeError}
-                    className="min-h-0 flex-1 border-0 bg-white"
+                    className="isolate min-h-0 flex-1 border-0 bg-white"
                     allow={iframeAttrs.allow}
                     sandbox={iframeAttrs.sandbox}
                     data-testid="preview-iframe"
@@ -667,7 +667,9 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                 title="Static fallback preview"
                 srcDoc={staticFallbackDoc}
                 sandbox="allow-scripts"
-                className="min-h-0 flex-1 border-0 bg-white"
+                onLoad={onIframeLoad}
+                onError={onIframeError}
+                className="isolate min-h-0 flex-1 border-0 bg-white"
                 data-testid="static-fallback-preview-iframe"
               />
             </div>

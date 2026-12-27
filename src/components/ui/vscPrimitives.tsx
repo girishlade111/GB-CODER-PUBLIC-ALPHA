@@ -144,9 +144,13 @@ export const VscSelect: React.FC<VscSelectProps> = ({
   className = '',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(() =>
-    Math.max(0, options.findIndex((o) => o.value === value)),
-  );
+  const initialHighlighted = Math.max(0, options.findIndex((o) => o.value === value));
+  const [highlightedIndex, setHighlightedIndex] = useState(initialHighlighted);
+  const highlightedIndexRef = useRef(initialHighlighted);
+  const updateHighlightedIndex = (idx: number) => {
+    highlightedIndexRef.current = idx;
+    setHighlightedIndex(idx);
+  };
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -217,11 +221,11 @@ export const VscSelect: React.FC<VscSelectProps> = ({
 
   const moveHighlight = (step: number) => {
     if (options.length === 0) return;
-    let next = highlightedIndex;
+    let next = highlightedIndexRef.current;
     for (let i = 0; i < options.length; i += 1) {
       next = (next + step + options.length) % options.length;
       if (!options[next].disabled) {
-        setHighlightedIndex(next);
+        updateHighlightedIndex(next);
         return;
       }
     }
@@ -241,7 +245,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
       case 'ArrowDown':
         event.preventDefault();
         if (!isOpen) {
-          setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+          updateHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
           setIsOpen(true);
         } else {
           moveHighlight(1);
@@ -250,7 +254,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
       case 'ArrowUp':
         event.preventDefault();
         if (!isOpen) {
-          setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+          updateHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
           setIsOpen(true);
         } else {
           moveHighlight(-1);
@@ -260,7 +264,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
         if (isOpen) {
           event.preventDefault();
           const firstEnabled = options.findIndex((o) => !o.disabled);
-          if (firstEnabled !== -1) setHighlightedIndex(firstEnabled);
+          if (firstEnabled !== -1) updateHighlightedIndex(firstEnabled);
         }
         break;
       case 'End':
@@ -268,7 +272,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
           event.preventDefault();
           for (let i = options.length - 1; i >= 0; i -= 1) {
             if (!options[i].disabled) {
-              setHighlightedIndex(i);
+              updateHighlightedIndex(i);
               break;
             }
           }
@@ -278,9 +282,9 @@ export const VscSelect: React.FC<VscSelectProps> = ({
       case ' ':
         event.preventDefault();
         if (isOpen) {
-          commitIndex(highlightedIndex);
+          commitIndex(highlightedIndexRef.current);
         } else {
-          setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+          updateHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
           setIsOpen(true);
         }
         break;
@@ -298,7 +302,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
           const char = event.key.toLowerCase();
           const idx = options.findIndex((o) => !o.disabled && o.label.toLowerCase().startsWith(char));
           if (idx !== -1) {
-            setHighlightedIndex(idx);
+            updateHighlightedIndex(idx);
             if (!isOpen) onChange(options[idx].value);
           }
         }
@@ -327,7 +331,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
         }
         data-testid={testId}
         onClick={() => {
-          setHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+          updateHighlightedIndex(Math.max(0, options.findIndex((o) => o.value === value)));
           setIsOpen((prev) => !prev);
         }}
         onKeyDown={handleKeyDown}
@@ -369,7 +373,7 @@ export const VscSelect: React.FC<VscSelectProps> = ({
                     role="option"
                     aria-selected={isSelected}
                     aria-disabled={option.disabled || undefined}
-                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onMouseEnter={() => updateHighlightedIndex(index)}
                     onClick={() => commitIndex(index)}
                     className={`flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-xs transition-colors ${
                       option.disabled

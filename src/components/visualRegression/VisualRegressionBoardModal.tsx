@@ -88,8 +88,9 @@ const STATUS_META: Record<
 };
 
 function sourceLabel(src: VisualImageRecord['source'] | undefined): string {
+  if (src === 'display-media-element') return 'Live Element Capture';
   if (src === 'display-media-region') return 'Live Region Capture';
-  if (src === 'display-media-cropped') return 'Live Tab Crop';
+  if (src === 'display-media-cropped') return 'Live Tab Crop (Legacy)';
   if (src === 'imported-image') return 'Imported Image';
   if (src === 'diff-engine') return 'Diff Engine';
   return 'Unknown';
@@ -108,6 +109,7 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
   const titleId = useId();
   const descId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastFocusedRef = useRef<HTMLElement | null>(null);
   const nestedDialogOpenRef = useRef(false);
@@ -117,6 +119,9 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
   const liveSessionRef = useRef<LiveCaptureSession | null>(null);
   const activeProjectRef = useRef(projectId);
   activeProjectRef.current = projectId;
+  const activeScenarioIdRef = useRef<string | null>(null);
+  const captureEpochRef = useRef(0);
+  const autoCaptureInFlightRef = useRef(false);
   const loadSeqRef = useRef(0);
 
   const isGuest = isGuestProjectId(projectId);
@@ -125,6 +130,7 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
   const [scenarios, setScenarios] = useState<VisualScenarioRecord[]>([]);
   const [resultsByScenario, setResultsByScenario] = useState<Record<string, VisualComparisonResultRecord | null>>({});
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
+  activeScenarioIdRef.current = selectedScenarioId;
   const [baselineImg, setBaselineImg] = useState<VisualImageRecord | null>(null);
   const [currentImg, setCurrentImg] = useState<VisualImageRecord | null>(null);
   const [diffImg, setDiffImg] = useState<VisualImageRecord | null>(null);
@@ -160,6 +166,8 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
   }, [confirmApproveOpen, confirmDeleteOpen, presetMenuOpen]);
 
   const stopLiveSession = useCallback(() => {
+    captureEpochRef.current += 1;
+    autoCaptureInFlightRef.current = false;
     if (liveSessionRef.current) {
       liveSessionRef.current.stop();
       liveSessionRef.current = null;
@@ -168,7 +176,16 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
     setAutoStreamActive(false);
   }, []);
 
-  // Cleanup on modal close / unmount / project change
+  // Ensure any active capture stream stops immediately when modal closes
+  useEffect(() => {
+    if (!isOpen) {
+      compareAbortRef.current?.abort();
+      stopLiveSession();
+      terminateVisualComparisonWorker();
+    }
+  }, [isOpen, stopLiveSession]);
+
+  // Cleanup on unmount / project change
   useEffect(() => {
     return () => {
       compareAbortRef.current?.abort();
@@ -283,6 +300,10 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
     () => scenarios.find((s) => s.id === selectedScenarioId) ?? null,
     [scenarios, selectedScenarioId],
   );
+  const selectedScenarioRef = useRef<VisualScenarioRecord | null>(selectedScenario);
+  selectedScenarioRef.current = selectedScenario;
+  const previewModeRef = useRef(previewMode);
+  previewModeRef.current = previewMode;
   const selectedResult = selectedScenario ? resultsByScenario[selectedScenario.id] ?? null : null;
 
   useEffect(() => {
@@ -472,43 +493,93 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
     [settings.pixelTolerance, settings.allowedDiffPercent, loadAllScenarios],
   );
 
-  // Opt-in Automatic Comparison when user keeps an authorized live capture stream open
+  const runComparisonRef = useRef(runComparisonForScenario);
+  runComparisonRef.current = runComparisonForScenario;
+
+  // Opt-in Automatic Comparison when user keeps an authorized live capture stream open.
+  // Never auto-approves baselines; aborts cleanly on disable, close, switch, or track end.
   useEffect(() => {
-    if (!isOpen || !settings.autoCompareEnabled || !autoStreamActive || !selectedScenario) return;
-    if (!selectedScenario.approvedBaselineId || !liveSessionRef.current?.isActive()) return;
+    if (!isOpen || !settings.autoCompareEnabled || !autoStreamActive) return;
+    if (!selectedScenario?.approvedBaselineId || !liveSessionRef.current?.isActive()) return;
     if (!previewElementRef.current || previewRevision <= 0) return;
 
+    const scheduledEpoch = captureEpochRef.current;
+    const scheduledProject = activeProjectRef.current;
+    const scheduledScenarioId = selectedScenario.id;
+
     const timer = window.setTimeout(async () => {
-      if (!liveSessionRef.current?.isActive() || !previewElementRef.current) return;
-      const targetProject = activeProjectRef.current;
-      const cap = await liveSessionRef.current.captureFrame(
-        previewElementRef.current,
-        selectedScenario.viewportWidth,
-        selectedScenario.viewportHeight,
-        previewMode,
-      );
-      if (!cap.ok || !cap.image || activeProjectRef.current !== targetProject) {
-        if (cap.status === 'capture-unavailable') {
-          stopLiveSession();
-          setStatusMessage('Auto-compare stopped because the authorized capture session ended.');
-        }
+      if (autoCaptureInFlightRef.current) return;
+      if (
+        captureEpochRef.current !== scheduledEpoch ||
+        activeProjectRef.current !== scheduledProject ||
+        activeScenarioIdRef.current !== scheduledScenarioId ||
+        !liveSessionRef.current?.isActive() ||
+        !previewElementRef.current
+      ) {
         return;
       }
-      const saved = await saveScenarioCapture({
-        projectId: targetProject,
-        scenarioId: selectedScenario.id,
-        role: 'current',
-        image: cap.image,
-        expectedProjectId: activeProjectRef.current,
-      });
-      if (saved.ok && saved.scenario && saved.imageRecord) {
-        await runComparisonForScenario(saved.scenario, undefined, saved.imageRecord);
+      const liveScenario = selectedScenarioRef.current;
+      if (!liveScenario || !liveScenario.approvedBaselineId) return;
+
+      autoCaptureInFlightRef.current = true;
+      try {
+        const cap = await liveSessionRef.current.captureFrame(
+          previewElementRef.current,
+          liveScenario.viewportWidth,
+          liveScenario.viewportHeight,
+          previewModeRef.current,
+          undefined,
+          liveSessionRef.current.source === 'display-media-region'
+            ? {
+                onBeforeGrabFrame: () => {
+                  if (backdropRef.current) backdropRef.current.style.visibility = 'hidden';
+                },
+                onAfterGrabFrame: () => {
+                  if (backdropRef.current) backdropRef.current.style.visibility = '';
+                },
+              }
+            : undefined,
+        );
+        if (
+          captureEpochRef.current !== scheduledEpoch ||
+          activeProjectRef.current !== scheduledProject ||
+          activeScenarioIdRef.current !== scheduledScenarioId
+        ) {
+          return;
+        }
+        if (!cap.ok || !cap.image) {
+          if (cap.status === 'capture-unavailable' || cap.status === 'capture-denied') {
+            stopLiveSession();
+            updateSetting('autoCompareEnabled', false);
+            setStatusMessage(cap.error ?? 'Auto-compare stopped because the authorized capture session ended.');
+          }
+          return;
+        }
+        const saved = await saveScenarioCapture({
+          projectId: scheduledProject,
+          scenarioId: scheduledScenarioId,
+          role: 'current',
+          image: cap.image,
+          expectedProjectId: activeProjectRef.current,
+        });
+        if (
+          captureEpochRef.current !== scheduledEpoch ||
+          activeProjectRef.current !== scheduledProject ||
+          activeScenarioIdRef.current !== scheduledScenarioId
+        ) {
+          return;
+        }
+        if (saved.ok && saved.scenario && saved.imageRecord) {
+          await runComparisonRef.current(saved.scenario, undefined, saved.imageRecord);
+        }
+      } finally {
+        autoCaptureInFlightRef.current = false;
       }
     }, settings.debounceMs);
 
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewRevision, settings.autoCompareEnabled, autoStreamActive]);
+  }, [previewRevision, settings.autoCompareEnabled, autoStreamActive, isOpen, selectedScenario?.id, settings.debounceMs]);
 
   const handleCapturePreview = async (role: 'baseline' | 'current') => {
     if (!selectedScenario) return;
@@ -516,15 +587,27 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
     setErrorMessage(null);
     setStatusMessage(null);
     const targetProject = activeProjectRef.current;
+    const targetScenarioId = selectedScenario.id;
+    const targetEpoch = captureEpochRef.current;
 
     const cap = await captureAuthorizedPreviewOnce({
       previewElement: previewElementRef.current,
       viewportWidth: selectedScenario.viewportWidth,
       viewportHeight: selectedScenario.viewportHeight,
       previewMode,
+      onBeforeRegionGrab: () => {
+        if (backdropRef.current) backdropRef.current.style.visibility = 'hidden';
+      },
+      onAfterRegionGrab: () => {
+        if (backdropRef.current) backdropRef.current.style.visibility = '';
+      },
     });
 
-    if (activeProjectRef.current !== targetProject) {
+    if (
+      activeProjectRef.current !== targetProject ||
+      activeScenarioIdRef.current !== targetScenarioId ||
+      captureEpochRef.current !== targetEpoch
+    ) {
       setBusyState('idle');
       return;
     }
@@ -537,7 +620,7 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
 
     const saved = await saveScenarioCapture({
       projectId: targetProject,
-      scenarioId: selectedScenario.id,
+      scenarioId: targetScenarioId,
       role,
       image: cap.image,
       expectedProjectId: activeProjectRef.current,
@@ -556,13 +639,13 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
   const handleToggleAutoCompare = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
-    if (settings.autoCompareEnabled || autoStreamActive) {
+    if (autoStreamActive) {
       updateSetting('autoCompareEnabled', false);
       stopLiveSession();
       setStatusMessage('Automatic comparison disabled and capture stream stopped.');
       return;
     }
-    if (!capabilities.displayMediaAvailable) {
+    if (!capabilities.safeLiveCaptureAvailable) {
       setErrorMessage(capabilities.platformNote);
       return;
     }
@@ -570,23 +653,37 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
       setErrorMessage('Open the Live Preview panel before enabling automatic comparison.');
       return;
     }
+    const targetProject = activeProjectRef.current;
     const started = await startAuthorizedCaptureSession({
       previewElement: previewElementRef.current,
-      onEnded: () => {
+      onEnded: (reason) => {
+        captureEpochRef.current += 1;
+        autoCaptureInFlightRef.current = false;
         liveSessionRef.current = null;
         setAutoStreamActive(false);
         updateSetting('autoCompareEnabled', false);
-        setStatusMessage('Capture session ended. Automatic comparison stopped; existing results preserved.');
+        setStatusMessage(
+          reason
+            ? `Capture stopped: ${reason} Existing results preserved.`
+            : 'Capture session ended. Automatic comparison stopped; existing results preserved.',
+        );
       },
     });
+    if (activeProjectRef.current !== targetProject) {
+      started.session?.stop();
+      return;
+    }
     if (!started.ok || !started.session) {
+      updateSetting('autoCompareEnabled', false);
       setErrorMessage(started.error ?? 'Could not authorize live capture for auto-compare.');
       return;
     }
     liveSessionRef.current = started.session;
     setAutoStreamActive(true);
     updateSetting('autoCompareEnabled', true);
-    setStatusMessage('Opt-in automatic comparison enabled. Approved baselines are never replaced automatically.');
+    setStatusMessage(
+      `Opt-in automatic comparison enabled (${sourceLabel(started.session.source)}). Approved baselines are never replaced automatically.`,
+    );
   };
 
   const triggerImport = (role: 'baseline' | 'current') => {
@@ -710,6 +807,7 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
 
   return (
     <div
+      ref={backdropRef}
       className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-2 sm:p-4"
       role="presentation"
       onMouseDown={(e) => {
@@ -746,15 +844,20 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
                 {isGuest ? 'GUEST MEMORY ONLY' : 'LOCAL INDEXEDDB'}
               </VscBadge>
               <VscBadge
-                tone={capabilities.displayMediaAvailable ? 'success' : 'neutral'}
+                tone={capabilities.safeLiveCaptureAvailable ? 'success' : 'neutral'}
                 testId="vr-capability-badge"
               >
-                {capabilities.regionCaptureAvailable
-                  ? 'REGION CAPTURE'
-                  : capabilities.displayMediaAvailable
-                    ? 'TAB CAPTURE'
+                {capabilities.elementCaptureAvailable
+                  ? 'ELEMENT CAPTURE'
+                  : capabilities.regionCaptureAvailable
+                    ? 'REGION CAPTURE'
                     : 'IMPORT ONLY'}
               </VscBadge>
+              {autoStreamActive && (
+                <VscBadge tone="danger" testId="vr-live-capture-indicator">
+                  LIVE CAPTURE ACTIVE
+                </VscBadge>
+              )}
             </div>
             <p id={descId} className="mt-0.5 text-xs text-content-secondary">
               {isGuest ? 'Guest Session' : 'Project'}: {projectName} | Compare actual preview captures or imported screenshots without modifying source files.
@@ -795,12 +898,13 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <VscButton
-                variant={settings.autoCompareEnabled ? 'primary' : 'secondary'}
+                variant={autoStreamActive ? 'danger' : 'secondary'}
                 size="sm"
+                disabled={!autoStreamActive && !capabilities.safeLiveCaptureAvailable}
                 onClick={() => void handleToggleAutoCompare()}
                 data-testid="vr-auto-compare-toggle"
               >
-                Auto-Compare: {settings.autoCompareEnabled && autoStreamActive ? 'ON' : 'OFF'}
+                {autoStreamActive ? 'Auto-Compare: ON (Stop)' : 'Auto-Compare: OFF'}
               </VscButton>
             </div>
           </div>
@@ -1192,7 +1296,7 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
                     <VscButton
                       variant="secondary"
                       size="sm"
-                      disabled={busyState !== 'idle' || !capabilities.displayMediaAvailable}
+                      disabled={busyState !== 'idle' || !capabilities.safeLiveCaptureAvailable}
                       onClick={() => void handleCapturePreview(selectedScenario.approvedBaselineId ? 'current' : 'baseline')}
                       data-testid="vr-capture-preview-btn"
                       icon={<Camera className="h-3.5 w-3.5" aria-hidden="true" />}

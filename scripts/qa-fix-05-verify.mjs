@@ -309,22 +309,52 @@ async function runResponsiveMatrix(browser) {
   });
   await page.getByRole('heading', { name: 'Code History' }).waitFor({ timeout: 15000 });
   const historyLangBtn = page.getByTestId('history-language-filter');
-  await historyLangBtn.waitFor({ timeout: 10000 });
+  await historyLangBtn.waitFor({ state: 'visible', timeout: 10000 });
   assert.equal(await page.locator('select').count(), 0, 'Expected 0 native <select> in CodeHistoryPage');
 
   await historyLangBtn.click();
-  await page.getByRole('listbox', { name: 'Filter history by language' }).waitFor({ timeout: 5000 });
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="history-language-filter"]')?.getAttribute('aria-expanded') === 'true',
+    undefined,
+    { timeout: 5000 },
+  );
+  const langListbox = page.getByRole('listbox', { name: 'Filter history by language' });
+  await langListbox.waitFor({ state: 'visible', timeout: 5000 });
+  const initialLangActive = await historyLangBtn.getAttribute('aria-activedescendant');
   await page.keyboard.press('ArrowDown'); // HTML
+  await page.waitForFunction(
+    (prev) => {
+      const cur = document.querySelector('[data-testid="history-language-filter"]')?.getAttribute('aria-activedescendant');
+      return Boolean(cur) && cur !== prev;
+    },
+    initialLangActive,
+    { timeout: 5000 },
+  );
   await page.keyboard.press('Enter');
-  await page.getByRole('listbox', { name: 'Filter history by language' }).waitFor({ state: 'detached', timeout: 5000 });
+  await langListbox.waitFor({ state: 'detached', timeout: 5000 });
   await historyLangBtn.getByText('HTML', { exact: true }).waitFor({ timeout: 5000 });
 
   const historySortBtn = page.getByTestId('history-sort-select');
   await historySortBtn.click();
-  await page.getByRole('listbox', { name: 'Sort saved code files' }).waitFor({ timeout: 5000 });
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="history-sort-select"]')?.getAttribute('aria-expanded') === 'true',
+    undefined,
+    { timeout: 5000 },
+  );
+  const sortListbox = page.getByRole('listbox', { name: 'Sort saved code files' });
+  await sortListbox.waitFor({ state: 'visible', timeout: 5000 });
+  const initialSortActive = await historySortBtn.getAttribute('aria-activedescendant');
   await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(
+    (prev) => {
+      const cur = document.querySelector('[data-testid="history-sort-select"]')?.getAttribute('aria-activedescendant');
+      return Boolean(cur) && cur !== prev;
+    },
+    initialSortActive,
+    { timeout: 5000 },
+  );
   await page.keyboard.press('Enter');
-  await page.getByRole('listbox', { name: 'Sort saved code files' }).waitFor({ state: 'detached', timeout: 5000 });
+  await sortListbox.waitFor({ state: 'detached', timeout: 5000 });
   await historySortBtn.getByText('Sort by Title', { exact: true }).waitFor({ timeout: 5000 });
 
   // Verify focus enters preview dialog, traps Tab, closes on Escape, and restores focus

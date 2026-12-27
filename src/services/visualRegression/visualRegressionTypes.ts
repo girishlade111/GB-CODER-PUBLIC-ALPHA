@@ -24,6 +24,7 @@ export const DEFAULT_AUTO_COMPARE_DELAY_MS = 1200;
 export const COMPARISON_ALGORITHM_NAME = 'premultiplied-rgba-chebyshev-v1' as const;
 
 export type VisualCaptureSource =
+  | 'display-media-element'
   | 'display-media-region'
   | 'display-media-cropped'
   | 'imported-image'
@@ -130,8 +131,12 @@ export const DEFAULT_VISUAL_SETTINGS: Readonly<VisualRegressionSettings> = {
 };
 
 export interface VisualCaptureCapabilities {
+  secureContext: boolean;
   displayMediaAvailable: boolean;
+  elementCaptureAvailable: boolean;
   regionCaptureAvailable: boolean;
+  captureHandleAvailable: boolean;
+  safeLiveCaptureAvailable: boolean;
   iframeDirectReadAvailable: false;
   platformNote: string;
 }

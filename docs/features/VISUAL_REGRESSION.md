@@ -19,12 +19,15 @@ GB Coder keeps static previews inside an opaque sandbox (`sandbox="allow-scripts
 
 | Capture Path | Availability | Permission Required | Honest Label |
 | --- | --- | --- | --- |
-| Live Region Capture (`getDisplayMedia` + `CropTarget.fromElement`) | Chromium desktop browsers supporting Region Capture | Yes (explicit user gesture) | `Live Region Capture` |
-| Live Tab Crop (`getDisplayMedia`, `displaySurface === 'browser'`) | Browsers with `getDisplayMedia` (no Region Capture) | Yes (rejects full-screen / other-window captures) | `Live Tab Crop` |
+| Live Element Capture (`getDisplayMedia` + `RestrictionTarget.fromElement` + Capture Handle) | Chromium desktop 132+ in secure context | Yes (explicit user gesture; excludes overlays & unrelated tabs) | `Live Element Capture` |
+| Live Region Capture (`getDisplayMedia` + `CropTarget.fromElement` + Capture Handle) | Chromium desktop 104+ in secure context | Yes (explicit user gesture; same-tab identity enforced; briefly hides modal chrome) | `Live Region Capture` |
 | Imported Real Screenshot (PNG, JPEG, WebP) | All browsers (incl. offline) | Local file picker | `Imported Image` |
+| Unverified Tab-Crop fallback | **Disabled (fail-closed)** | N/A | Unavailable (cannot prove current-tab identity) |
 | Direct iframe DOM read | Disabled by design | N/A | Unavailable (`sandbox="allow-scripts"`) |
 
 Privacy & cleanup guarantees:
+- Unverified tab-crop fallbacks are disabled; if Element Capture and Region Capture cannot both prove preview-only ownership of this exact tab, capture is rejected and all tracks stop immediately.
+- Per-document Capture Handle (`setCaptureHandleConfig` / `getCaptureHandle` / `capturehandlechange`) rejects foreign GB Coder tabs and stops active sessions on surface switch.
 - Uncropped full-screen frames are never saved.
 - All capture tracks stop immediately on cancel, error, modal close, project switch, or guest session exit.
 - SVG and HTML files are blocked from screenshot import to prevent script execution.

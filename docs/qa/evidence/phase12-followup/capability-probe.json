@@ -1,0 +1,28 @@
+{
+  "probeDate": "2026-12-27",
+  "origin": "http://127.0.0.1",
+  "headers": {
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp"
+  },
+  "playwrightChromium": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+    "version": "151.0.7922.34",
+    "isSecureContext": true,
+    "crossOriginIsolated": true,
+    "hasDisplayMedia": true,
+    "hasCropTargetFromElement": true,
+    "hasMediaStreamTrackCropTo": false,
+    "hasBrowserCaptureMediaStreamTrackCropTo": true,
+    "hasRestrictionTargetFromElement": true,
+    "hasMediaStreamTrackRestrictTo": false,
+    "hasBrowserCaptureMediaStreamTrackRestrictTo": true,
+    "hasSetCaptureHandleConfig": true,
+    "hasGetCaptureHandle": true
+  },
+  "installedDesktopChrome": {
+    "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "version": "159.0.8154.113"
+  },
+  "note": "cropTo and restrictTo live on BrowserCaptureMediaStreamTrack.prototype, not MediaStreamTrack.prototype. Unattended headless Chromium cannot approve interactive OS/browser getDisplayMedia permission pickers."
+}

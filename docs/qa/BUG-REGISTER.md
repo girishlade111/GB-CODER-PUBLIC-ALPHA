@@ -470,6 +470,23 @@ Historical entries above are preserved verbatim. See [PHASE-12-REPORT.md](PHASE-
 - Expanded 50-feature inventory (incl. `F-P12-01`, `F-P12-02`): **`45` verified working**, **`2` partially working** (`F-CORE-04`, `F-P12-01`), **`3` blocked**, **`0` broken** (`45 / 50 = 90.0%`).
 - Recommendation: **`B. PHASE 12 PARTIALLY COMPLETE — ADDITIONAL WORK REQUIRED`** (interactive live `getDisplayMedia` consent `VR-03` and live auto-compare stream `VR-18` remain blocked in unattended headless Chromium).
 
+---
+
+## Phase 12-FOLLOWUP Remediation Update (2026-12-27)
+
+Historical entries above are preserved verbatim. See [PHASE-12-FOLLOWUP-REPORT.md](PHASE-12-FOLLOWUP-REPORT.md), [PHASE-12-FOLLOWUP-RESULTS.json](PHASE-12-FOLLOWUP-RESULTS.json), and [PHASE-12-FEATURE-MATRIX-REVISED.md](PHASE-12-FEATURE-MATRIX-REVISED.md) for full evidence against build `2026-12-27T15:19:55.430Z` (starting HEAD `f6bf9d92`).
+
+| ID | Severity | Previous Status | Phase 12-FOLLOWUP Status | Summary & Verification Evidence |
+| --- | :---: | --- | --- | --- |
+| `GB-QA-030` | P1 HIGH | NEW (Privacy Audit) | **FIXED AND VERIFIED** | `visualCaptureService.ts` silently fell back to unverified `display-media-cropped` when `cropTo` rejected (foreign tab/window) and failed open when `displaySurface` was undefined. Disabled fallback (fail-closed), enforced `window.isSecureContext`, `BrowserCaptureMediaStreamTrack.prototype.cropTo`/`restrictTo`, Element Capture + Region Capture ownership proof, per-tab CSPRNG Capture Handle (`setCaptureHandleConfig` / `getCaptureHandle` / `capturehandlechange`), and top-level `surfaceSwitching: 'exclude'` / `monitorTypeSurfaces: 'exclude'`. Verified in `phase12-followup-capture-tests.mjs` (`12/12 PASS`) and `e2e-phase12-visual-regression.mjs` (`VR-15B`, `VR-WRONG-SURFACE`, `VR-FAIL-CLOSED PASS`). |
+| `GB-QA-031` | P2 MEDIUM | NEW (Architecture Audit) | **FIXED AND VERIFIED (AUTO) / MANUAL PENDING** | `VisualRegressionBoardModal` (`fixed inset-0 z-[10000]`) occluded `previewIframe` under `CropTarget` Region Capture. Added Element Capture (`RestrictionTarget.fromElement` + `isolate` stacking context on preview iframes) and temporary `visibility: hidden` modal hide hook for Region Capture frame grabs. Manual interactive live confirmation tracked under `VR-03`. |
+| `GB-QA-032` | P2 MEDIUM | NEW (Architecture Audit) | **FIXED AND VERIFIED (AUTO) / MANUAL PENDING** | `WorkbenchLivePreview.tsx` `staticFallbackDoc` iframe lacked `onLoad={onIframeLoad}`, so `previewRevision` stayed `0` forever and auto-compare never fired on static HTML/CSS projects. Added `onLoad`/`onError`, fixed stale closures and epoch cancellation in `VisualRegressionBoardModal.tsx`, fixed `handleToggleAutoCompare` check on `autoStreamActive`, and added visible `LIVE CAPTURE ACTIVE` badge. Manual interactive confirmation tracked under `VR-18`. |
+| `GB-QA-033` | P2 MEDIUM | NEW (Flake Root Cause) | **FIXED AND VERIFIED** | `VscSelect` (`src/components/ui/vscPrimitives.tsx`) read stale `highlightedIndex` React state inside `handleKeyDown`, causing rapid `ArrowDown` + `Enter` to commit index `0` (`All Languages`) and close the listbox (reproducing historical `qa-fix-05-verify.mjs` `history-language-filter` timeout). Fixed via `highlightedIndexRef` + deterministic `aria-expanded` / `aria-activedescendant` waits in `scripts/qa-fix-05-verify.mjs`. Verified **`3/3` consecutive PASS** (`36` matrix rows, `0` pageerrors each). |
+
+- Original 48-feature verification rate: **`44 / 48 = 91.7%`** (unchanged).
+- Expanded 50-feature inventory: **`45` verified working**, **`2` partially working** (`F-CORE-04`, `F-P12-01`), **`3` blocked**, **`0` broken** (`45 / 50 = 90.0%`).
+- Recommendation: **`B. PHASE 12 IMPLEMENTATION VERIFIED WHERE POSSIBLE — MANUAL BROWSER ACCEPTANCE STILL REQUIRED`** (`scripts/manual-live-capture-qa.mjs`).
+
 
 
 

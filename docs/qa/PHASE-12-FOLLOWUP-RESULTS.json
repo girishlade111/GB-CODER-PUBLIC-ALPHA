@@ -1,0 +1,88 @@
+{
+  "phase": "12-FOLLOWUP",
+  "date": "2026-12-27",
+  "branch": "main",
+  "startingHead": "f6bf9d9274f1791a81831a44822bd9f1bd71cd1e",
+  "buildTime": "2026-12-27T15:19:55.430Z",
+  "buildDurationMs": 106864,
+  "buildStatus": "SUCCESS",
+  "totalDistBytes": 68973945,
+  "nodeVersion": "v26.4.0",
+  "npmVersion": "11.17.0",
+  "playwrightChromiumVersion": "151.0.7922.34",
+  "hostDesktopChromeVersion": "159.0.8154.113",
+  "original48": {
+    "tracked": 48,
+    "implemented": 48,
+    "verifiedWorking": 44,
+    "partiallyWorking": 1,
+    "blocked": 3,
+    "broken": 0,
+    "notImplemented": 0,
+    "verificationRatePercent": 91.7
+  },
+  "expanded50": {
+    "tracked": 50,
+    "implemented": 50,
+    "verifiedWorking": 45,
+    "partiallyWorking": 2,
+    "blocked": 3,
+    "broken": 0,
+    "notImplemented": 0,
+    "verificationRatePercent": 90.0,
+    "fP1201": "PARTIALLY WORKING",
+    "fP1202": "VERIFIED WORKING"
+  },
+  "defectsFoundAndFixed": [
+    "GB-QA-030: Unverified display-media-cropped fallback and fail-open displaySurface check; disabled fallback, enforced Element/Region Capture + Capture Handle + isSecureContext",
+    "GB-QA-031: Region Capture modal occlusion; added Element Capture (isolate stacking context) + temporary Region Capture modal hide hook",
+    "GB-QA-032: staticFallbackDoc iframe missing onLoad/onError prevented previewRevision increment for auto-compare on static HTML/CSS projects; fixed stale closures and added LIVE CAPTURE ACTIVE badge",
+    "GB-QA-033: VscSelect highlightedIndex stale-closure race on rapid ArrowDown+Enter; fixed via highlightedIndexRef and deterministic aria-activedescendant test waits"
+  ],
+  "liveCaptureAcceptance": {
+    "vr03Status": "BLOCKED",
+    "vr03Category": "browser-permission-and-automation-environment",
+    "vr18Status": "BLOCKED",
+    "vr18Category": "depends-on-authorized-live-stream",
+    "manualHarness": "scripts/manual-live-capture-qa.mjs",
+    "fixtureProject": "VISUAL-LIVE-QA"
+  },
+  "tests": {
+    "phase12VisualRegressionUnit": "9/9 PASS",
+    "phase12VisualBoardUnit": "6/6 PASS",
+    "phase12FollowupCaptureUnit": "12/12 PASS",
+    "e2ePhase12VisualRegression": "25 PASS, 1 BLOCKED (VR-03), 0 FAIL",
+    "e2ePhase12VisualBoard": "12/12 PASS",
+    "e2ePhase05Responsive": "9/9 PASS",
+    "e2ePhase08Audit": "4/4 PASS",
+    "e2ePhase10VisualEdit": "9/9 PASS",
+    "e2ePhase07MultiProject": "PASS (0 pageerrors)",
+    "e2ePhase11bGuestSession": "17/17 PASS",
+    "e2ePhase11bActualStorage": "30/30 PASS",
+    "qaFix05Verify3x": "3/3 PASS (36 matrix rows, 0 pageerrors each)"
+  },
+  "bundle": {
+    "initialJsRaw": "602.9 kB",
+    "initialJsGzip": "181.4 kB",
+    "initialCssRaw": "186.7 kB",
+    "initialCssGzip": "35.9 kB",
+    "swPrecacheEntries": 16,
+    "swPrecacheKiB": 811.19,
+    "vrInIndexHtml": false,
+    "monacoInPrecache": false
+  },
+  "staticGates": {
+    "typecheckAppExit": 0,
+    "typecheckNodeExit": 0,
+    "lintExit": 0,
+    "verifyDeployExit": 0,
+    "buildExit": 0,
+    "verifyBundleExit": 0,
+    "auditBuildOutput": "15/15 PASS",
+    "gitDiffCheckExit": 0
+  },
+  "securityAudit": {
+    "prod": { "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2 }
+  },
+  "recommendation": "B. PHASE 12 IMPLEMENTATION VERIFIED WHERE POSSIBLE — MANUAL BROWSER ACCEPTANCE STILL REQUIRED"
+}
