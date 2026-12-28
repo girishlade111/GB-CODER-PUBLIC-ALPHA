@@ -842,7 +842,32 @@ export interface OfflinePrepResult {
   cancelled: boolean;
   completedIds: string[];
   failed: Array<{ id: string; error: string }>;
+  failedAssetPaths: string[];
   notes: string[];
+  verifiedAt?: number;
+}
+
+const LAST_OFFLINE_PREP_KEY = 'gbcoder_offline_last_prep_at';
+
+export function getLastOfflinePrepTimestamp(): number | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(LAST_OFFLINE_PREP_KEY);
+    if (!raw) return null;
+    const ts = Number(raw);
+    return Number.isFinite(ts) && ts > 0 ? ts : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLastOfflinePrepTimestamp(ts: number): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(LAST_OFFLINE_PREP_KEY, String(ts));
+  } catch {
+    // Non-fatal in restricted storage contexts.
+  }
 }
 
 /**
@@ -865,6 +890,7 @@ export async function prepareSelectedOfflineAssets(
 ): Promise<OfflinePrepResult> {
   const completedIds: string[] = [];
   const failed: Array<{ id: string; error: string }> = [];
+  const failedAssetPaths: string[] = [];
   const notes: string[] = [];
   const prepEngine = options.prepareEngineFn ?? prepareEngineForOffline;
   const warmBackup = options.warmBackupFn ?? (() => import('jszip'));
@@ -883,6 +909,7 @@ export async function prepareSelectedOfflineAssets(
         cancelled: true,
         completedIds,
         failed,
+        failedAssetPaths,
         notes: [...notes, 'Preparation cancelled by user.'],
       };
     }
@@ -899,6 +926,7 @@ export async function prepareSelectedOfflineAssets(
           cancelled: true,
           completedIds,
           failed,
+          failedAssetPaths,
           notes: [...notes, `${id} preparation cancelled.`],
         };
       }
@@ -947,6 +975,7 @@ export async function prepareSelectedOfflineAssets(
                 cancelled: true,
                 completedIds,
                 failed,
+                failedAssetPaths,
                 notes: [...notes, 'Editor offline preparation cancelled by user.'],
               };
             }
@@ -955,6 +984,7 @@ export async function prepareSelectedOfflineAssets(
             try {
               const res = await fetchFn(assetPath, { signal: options.signal });
               if (!res.ok) {
+                failedAssetPaths.push(assetPath);
                 fetchErrors.push(`${assetPath} (HTTP ${res.status})`);
                 continue;
               }
@@ -968,9 +998,11 @@ export async function prepareSelectedOfflineAssets(
                   cancelled: true,
                   completedIds,
                   failed,
+                  failedAssetPaths,
                   notes: [...notes, 'Editor offline preparation cancelled by user.'],
                 };
               }
+              failedAssetPaths.push(assetPath);
               fetchErrors.push(`${assetPath} (${err instanceof Error ? err.message : String(err)})`);
             }
           }
@@ -1101,11 +1133,17 @@ export async function prepareSelectedOfflineAssets(
     }
   }
 
+  const verifiedAt = failed.length === 0 && completedIds.length > 0 ? Date.now() : undefined;
+  if (verifiedAt) {
+    saveLastOfflinePrepTimestamp(verifiedAt);
+  }
   return {
     ok: failed.length === 0,
     cancelled: false,
     completedIds,
     failed,
+    failedAssetPaths,
     notes,
+    verifiedAt,
   };
 }

@@ -13,6 +13,7 @@ import {
   htmlFilename,
 } from '../services/projectArchiveService';
 import {
+  MAX_SHARE_URL_LENGTH,
   buildShareLinkAsync, openInCodePen, openInJsFiddle, prepareExternalExport,
 } from '../services/shareLinkService';
 import { generatePreviewShareURL } from '../services/shareExportService';
@@ -73,6 +74,12 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
   const [zipPercent, setZipPercent] = useState<number | null>(null);
 
   const [includeInjections, setIncludeInjections] = useState(true);
+  const [fallbackShareLink, setFallbackShareLink] = useState<{
+    url: string;
+    length: number;
+    encoding: 'deflate-raw-base64url' | 'base64url-utf8';
+    clipboardFailed: boolean;
+  } | null>(null);
 
   const isFrameworkProject = project.projectType !== 'plain';
   const triple = useMemo(() => projectToTriple(project), [project]);
@@ -123,6 +130,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
       setCaptureError(null);
       setZipPercent(null);
       setBusy(null);
+      setFallbackShareLink(null);
     }
   }, [isOpen]);
 
@@ -214,6 +222,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
     try {
       const result = await buildShareLinkAsync(project);
       if (!result.ok) {
+        setFallbackShareLink(null);
         if (result.reason === 'too-large') {
           toast.error(`${result.message} Switching to Export options.`, { duration: 6000 });
           setTab('export');
@@ -222,10 +231,28 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         }
         return;
       }
-      await navigator.clipboard.writeText(result.url);
-      flashCopied('link');
-      const modeLabel = result.encoding === 'deflate-raw-base64url' ? 'compressed' : 'uncompressed';
-      toast.success(`Share link copied (${formatBytes(result.length)}, ${modeLabel}).`);
+      const modeLabel = result.encoding === 'deflate-raw-base64url' ? 'compressed z1.' : 'uncompressed';
+      try {
+        await navigator.clipboard.writeText(result.url);
+        setFallbackShareLink({
+          url: result.url,
+          length: result.length,
+          encoding: result.encoding,
+          clipboardFailed: false,
+        });
+        flashCopied('link');
+        toast.success(`Share link copied (${result.length.toLocaleString()} / ${MAX_SHARE_URL_LENGTH.toLocaleString()} chars, ${modeLabel}).`);
+      } catch {
+        setFallbackShareLink({
+          url: result.url,
+          length: result.length,
+          encoding: result.encoding,
+          clipboardFailed: true,
+        });
+        toast.error('Clipboard access unavailable. Copy the generated link manually below.', { duration: 6000 });
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not build share link.');
     } finally {
       setBusy(null);
     }
@@ -543,7 +570,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         </span>
       </button>
 
-      <button type="button" onClick={handleCopyShareLink} className={rowClass}>
+      <button type="button" onClick={handleCopyShareLink} disabled={busy === 'share-link'} className={rowClass} data-testid="btn-copy-share-link">
         {copied === 'link' ? (
           <Check className="h-4 w-4 shrink-0 text-emerald-300" />
         ) : (
@@ -552,10 +579,40 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         <span className="min-w-0 flex-1">
           <span className="block font-medium text-content-primary">Copy self-contained link</span>
           <span className="block text-xs text-content-muted">
-            UTF-8 Base64 encoded in the URL hash (not compressed, no server needed).
+            Compressed deflate-raw (z1.) in URL hash when smaller, max {MAX_SHARE_URL_LENGTH.toLocaleString()} chars. No server needed.
           </span>
         </span>
       </button>
+
+      {fallbackShareLink && (
+        <div
+          className="rounded-md border border-stroke-subtle bg-surface-canvas p-3 space-y-2 text-xs"
+          data-testid="share-link-result-box"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-content-primary">
+              {fallbackShareLink.clipboardFailed
+                ? 'Clipboard blocked: copy link manually'
+                : 'Self-contained link ready'}
+            </span>
+            <span className="text-content-muted">
+              {fallbackShareLink.length.toLocaleString()} / {MAX_SHARE_URL_LENGTH.toLocaleString()} chars ({fallbackShareLink.encoding === 'deflate-raw-base64url' ? 'compressed z1.' : 'uncompressed'})
+            </span>
+          </div>
+          <input
+            type="text"
+            readOnly
+            value={fallbackShareLink.url}
+            onFocus={(e) => e.currentTarget.select()}
+            aria-label="Generated self-contained share link"
+            data-testid="input-share-link-fallback"
+            className="w-full rounded border border-stroke-subtle bg-surface-base px-2.5 py-1.5 font-mono text-[11px] text-content-primary focus:border-accent focus:outline-none"
+          />
+          <p className="text-[11px] text-content-muted">
+            Includes: {writtenFiles.map((f) => f.name).join(', ')}. Anyone with this URL can read and fork that code. Potential credentials are blocked automatically.
+          </p>
+        </div>
+      )}
 
       <div className="pt-1">
         <p className="mb-2 text-xs font-medium uppercase tracking-wide text-content-muted">
