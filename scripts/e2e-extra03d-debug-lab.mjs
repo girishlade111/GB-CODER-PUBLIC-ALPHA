@@ -92,7 +92,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const page = await ctx.newPage();
   const pageErrors = [];
-  page.on('pageerror', (e) => pageErrors.push(`${e.message}\n${e.stack ?? ''}`));
+  page.on('pageerror', (e) => pageErrors.push(e.message));
 
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
   await seedProject(page, [
@@ -110,6 +110,12 @@ try {
   assert.match(await page.getByTestId('dl-build-detail').innerText(), /FAILED/i);
 
   await page.keyboard.press('Escape');
+  // Clear intentional syntax error from step 1 before asserting zero page errors for the rest of the session
+  const intentionalSyntaxErrors = pageErrors.splice(0, pageErrors.length);
+  assert.ok(
+    intentionalSyntaxErrors.every((m) => /Unexpected number|Unexpected token/i.test(m)),
+    `Unexpected page errors during broken fixture step: ${intentionalSyntaxErrors.join(' | ')}`,
+  );
   await seedProject(page, [
     { path: 'index.html', content: '<!DOCTYPE html><html><body><script src="main.js"></script></body></html>', language: 'html' },
     { path: 'main.js', content: 'function run(input) { return { now: new Date().toISOString(), score: (input?.value ?? 10) * 1.5, rand: Number(Math.random().toFixed(6)) }; }\n', language: 'javascript' },
