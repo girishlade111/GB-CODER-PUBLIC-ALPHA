@@ -1073,6 +1073,7 @@ export async function prepareSelectedOfflineAssets(
               cancelled: true,
               completedIds,
               failed,
+              failedAssetPaths,
               notes: [...notes, 'Optional JS/TS worker preparation cancelled by user.'],
             };
           }
@@ -1093,6 +1094,7 @@ export async function prepareSelectedOfflineAssets(
                 cancelled: true,
                 completedIds,
                 failed,
+                failedAssetPaths,
                 notes: [...notes, 'Optional JS/TS worker preparation cancelled by user.'],
               };
             }

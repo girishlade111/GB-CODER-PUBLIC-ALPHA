@@ -574,10 +574,10 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-content-muted">
                     <span>
-                      Format: {analysis.manifest.format} v{analysis.manifest.formatVersion} | Exported {new Date(analysis.manifest.exportedAt).toLocaleString()}
+                      Format: {analysis.plan.manifest.format} v{analysis.plan.manifest.formatVersion} | Exported {new Date(analysis.plan.manifest.exportedAt).toLocaleString()}
                     </span>
                     <span>
-                      {analysis.manifest.integrityAlgorithm} verified
+                      {analysis.encrypted ? 'AES-256-GCM encrypted | ' : ''}{analysis.plan.manifest.integrityAlgorithm} verified
                     </span>
                   </div>
                   {/* Summary Bar */}
