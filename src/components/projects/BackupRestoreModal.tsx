@@ -572,6 +572,14 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               {/* Analysis / Restore Plan Preview */}
               {analysis && !restoreResult && (
                 <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-content-muted">
+                    <span>
+                      Format: {analysis.manifest.format} v{analysis.manifest.formatVersion} | Exported {new Date(analysis.manifest.exportedAt).toLocaleString()}
+                    </span>
+                    <span>
+                      {analysis.manifest.integrityAlgorithm} verified
+                    </span>
+                  </div>
                   {/* Summary Bar */}
                   <div className="grid grid-cols-3 gap-2.5 text-xs">
                     <div className="rounded-lg border border-stroke-subtle bg-surface-canvas p-3">
@@ -745,10 +753,15 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
               {/* Restore Error Banner */}
               {restoreError && (
-                <div className="rounded-lg border border-danger/30 bg-danger/10 p-4 text-danger">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 shrink-0" />
-                    <p className="text-xs font-medium">{restoreError}</p>
+                <div className="rounded-lg border border-danger/30 bg-danger/10 p-4 text-danger" role="alert">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div className="space-y-1 text-xs">
+                      <p className="font-medium">{restoreError}</p>
+                      <p className="text-danger/90">
+                        Existing projects were left untouched. Retry with the correct passphrase or choose a different backup archive.
+                      </p>
+                    </div>
                   </div>
                 </div>
               )}
