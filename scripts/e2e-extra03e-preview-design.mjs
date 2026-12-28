@@ -360,6 +360,11 @@ async function main() {
     await tabB.getByTestId('des-comp-load-variant-Primary (Copy)').waitFor({ timeout: 5000 });
 
     await tabB.getByTestId('des-tab-tokens').click();
+    // Explicitly select before/after so alphabetical file ordering never swaps direction
+    await tabB.getByTestId('des-token-before-select').click();
+    await tabB.getByRole('option', { name: 'tokens-before.json' }).click();
+    await tabB.getByTestId('des-token-after-select').click();
+    await tabB.getByRole('option', { name: 'tokens-after.json' }).click();
     await tabB.getByTestId('des-token-compare-btn').click();
     await tabB.getByTestId('des-token-result').waitFor({ timeout: 5000 });
     assert.match(await tabB.getByTestId('des-tok-unchanged').innerText(), /Unchanged:\s*2/);
