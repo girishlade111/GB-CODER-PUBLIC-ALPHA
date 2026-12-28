@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T16:32:33.004Z",
+  "generatedAt": "2026-12-28T16:41:14.810Z",
   "snapshots": {
     "before": {
       "projects": [
@@ -57,7 +57,7 @@
         "flaggedSecret",
         "ui_lab_key_1"
       ],
-      "labB": "{\"schemaVersion\":1,\"localStorage\":[{\"key\":\"bOnlyLab\",\"value\":\"KEEP_B_LAB_VALUE\",\"format\":\"text\",\"updatedAt\":1798475491037}],\"cookies\":[]}",
+      "labB": "{\"schemaVersion\":1,\"localStorage\":[{\"key\":\"bOnlyLab\",\"value\":\"KEEP_B_LAB_VALUE\",\"format\":\"text\",\"updatedAt\":1798476003141}],\"cookies\":[]}",
       "unrelatedGuard": "UNRELATED_OK",
       "authGuardIntact": true
     },
@@ -116,7 +116,7 @@
       "labAKeys": [
         "flaggedSecret"
       ],
-      "labB": "{\"schemaVersion\":1,\"localStorage\":[{\"key\":\"bOnlyLab\",\"value\":\"KEEP_B_LAB_VALUE\",\"format\":\"text\",\"updatedAt\":1798475491037}],\"cookies\":[]}",
+      "labB": "{\"schemaVersion\":1,\"localStorage\":[{\"key\":\"bOnlyLab\",\"value\":\"KEEP_B_LAB_VALUE\",\"format\":\"text\",\"updatedAt\":1798476003141}],\"cookies\":[]}",
       "unrelatedGuard": "UNRELATED_OK",
       "authGuardIntact": true
     }
