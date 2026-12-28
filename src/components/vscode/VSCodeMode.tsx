@@ -5673,8 +5673,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                   const uriStr = m.uri?.toString?.() ?? '';
                   if (!isModelOwnedByProject(uriStr, effectiveProjectId)) continue;
                   const parsed = parseProjectModelUriPath(uriStr);
-                  if (parsed) {
-                    buffers[parsed] = m.getValue();
+                  if (parsed?.path) {
+                    buffers[parsed.path] = m.getValue();
                   }
                 }
                 const activeVal = editorRef.current?.getModel?.()?.getValue?.();

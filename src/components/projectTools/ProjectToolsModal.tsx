@@ -1509,13 +1509,13 @@ export const ProjectToolsModal: React.FC<ProjectToolsModalProps> = ({
                       {visualLayout.truncatedVisual ? ' (Showing first 60 nodes.)' : ''}
                     </span>
                     <div className="flex gap-1">
-                      <VscButton variant="secondary" size="sm" ariaLabel="Zoom in" onClick={() => setGraphZoom((z) => Math.min(2.5, +(z + 0.2).toFixed(2)))}>
+                      <VscButton variant="secondary" size="sm" aria-label="Zoom in" onClick={() => setGraphZoom((z) => Math.min(2.5, +(z + 0.2).toFixed(2)))}>
                         <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
                       </VscButton>
-                      <VscButton variant="secondary" size="sm" ariaLabel="Zoom out" onClick={() => setGraphZoom((z) => Math.max(0.4, +(z - 0.2).toFixed(2)))}>
+                      <VscButton variant="secondary" size="sm" aria-label="Zoom out" onClick={() => setGraphZoom((z) => Math.max(0.4, +(z - 0.2).toFixed(2)))}>
                         <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
                       </VscButton>
-                      <VscButton variant="secondary" size="sm" ariaLabel="Reset graph view" onClick={() => { setGraphZoom(1); setGraphPan({ x: 0, y: 0 }); }}>
+                      <VscButton variant="secondary" size="sm" aria-label="Reset graph view" onClick={() => { setGraphZoom(1); setGraphPan({ x: 0, y: 0 }); }}>
                         <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </VscButton>
                     </div>

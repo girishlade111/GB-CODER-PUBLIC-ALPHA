@@ -566,8 +566,8 @@ export function evaluateAndApplyPatch(params: {
     const totalSrcEnd = srcLines.length;
     for (const m of matched) {
       const touchesEof = m.index + m.oldLen >= totalSrcEnd;
-      if (touchesEof) {
-        trailingNewline = !m.endsNoNewline;
+      if (touchesEof && m.endsNoNewline) {
+        trailingNewline = false;
       }
       nextLines.splice(m.index, m.oldLen, ...m.replacement);
       appliedCount++;

@@ -95,11 +95,11 @@ try {
     const files = [
       { path: 'index.html', language: 'html', content: '<script src="./src/a.js"></script><link rel="stylesheet" href="./style.css">' },
       { path: 'style.css', language: 'css', content: 'body { color: #000; }' },
-      { path: 'src/a.js', language: 'javascript', content: 'import { b } from "./b.js";\nimport { missing } from "./nope.js";\nimport pkg from "lodash";\nimport("./lazy.js");' },
+      { path: 'src/a.js', language: 'javascript', content: 'import { b } from "./b.js";\nimport { missing } from "./nope.js";\nimport pkg from "lodash";\nimport("./lazy.js");\nconst p = "./dyn"; import(p);' },
       { path: 'src/b.js', language: 'javascript', content: 'import { a } from "./a.js";' },
     ];
     const g = graph.buildProjectDependencyGraph(files);
-    assert.equal(g.summary.missingCount, 1);
+    assert.equal(g.summary.missingCount, 2);
     assert.equal(g.summary.externalCount, 1);
     assert.ok(g.summary.cycleCount >= 1, 'Expected cycle src/a.js <-> src/b.js');
     assert.equal(g.summary.dynamicImportCount, 1);
