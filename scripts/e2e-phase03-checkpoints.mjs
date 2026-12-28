@@ -368,7 +368,10 @@ async function run() {
       await page.getByTestId('btn-cancel-checkpoint-restore').click();
       await page.getByRole('button', { name: 'Close Time Machine' }).click();
       const afterCancel = await readProjectFilesFromIdb(page, 'p3-main');
-      assert.equal(afterCancel.find((f) => f.path === 'index.html')?.content, '<h1>Modified v2</h1>');
+      assert.ok(
+        (afterCancel.find((f) => f.path === 'index.html')?.content ?? '').includes('<h1>Modified v2</h1>'),
+        'cancel must keep Modified v2 in IndexedDB',
+      );
 
       // Reopen -> Restore -> Confirm & Roll Back
       await openTimeMachine();

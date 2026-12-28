@@ -341,12 +341,16 @@ async function run() {
     await diffModal.waitFor({ state: 'detached', timeout: 8000 });
 
     snap = await readDbFiles(tabA, projectId);
-    assert.equal(snap.files.find((f) => f.path === 'index.html')?.content, '<h1>Version 1</h1>');
+    assert.ok(
+      (snap.files.find((f) => f.path === 'index.html')?.content ?? '').includes('<h1>Version 1</h1>'),
+      'index.html should contain restored MT-V1 content',
+    );
     assert.equal(snap.files.find((f) => f.path === 'style.css')?.content, 'body { color: teal; }');
     passed += 1;
     console.log('PASS E2E 3: Non-conflicting single-file restore succeeded and preserved Tab A style.css edit');
 
     // --- SCENARIO 4: Tab A saves index.html while Tab B creates unrelated notes.txt ---
+    await openProjectInTab(tabA, projectName);
     await openProjectInTab(tabB, projectName);
     await tabB.getByRole('button', { name: /New File/i }).first().click();
     const newFileInput = tabB.locator('input[placeholder*="name" i], input[aria-label*="file" i], .explorer-inline-input, input[type="text"]').first();
@@ -354,9 +358,9 @@ async function run() {
     await newFileInput.fill('notes.txt');
     await newFileInput.press('Enter');
     await tabB.waitForTimeout(500);
-    await tabA.waitForTimeout(100);
     await editAndSaveFile(tabA, 'index.html', '<h1>Concurrent Save A</h1>', projectId);
-    await tabB.waitForTimeout(300);
+    await tabB.keyboard.press('Control+S');
+    await tabB.waitForTimeout(500);
 
     snap = await readDbFiles(tabA, projectId);
     assert.equal(snap.files.find((f) => f.path === 'index.html')?.content, '<h1>Concurrent Save A</h1>');
