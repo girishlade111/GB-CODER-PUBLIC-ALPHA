@@ -199,11 +199,22 @@ export function parseTokenJson(rawJson: string): ParsedTokenDocument {
 
   // Resolve aliases with memoization & bounded depth to prevent exponential DAG blowup or cycles
   const resolvedMemo = new Map<string, string | null>();
+  const cycleNodes = new Set<string>();
   const aliasChains: Record<string, string[]> = {};
   const MAX_ALIAS_DEPTH = 32;
 
   const resolveToken = (pathKey: string, stack: string[]): string | null => {
-    if (resolvedMemo.has(pathKey)) return resolvedMemo.get(pathKey) ?? null;
+    if (resolvedMemo.has(pathKey)) {
+      const cached = resolvedMemo.get(pathKey) ?? null;
+      if (cached === null && stack.length === 0 && cycleNodes.has(pathKey)) {
+        issues.push({
+          kind: 'circular-alias',
+          path: pathKey,
+          message: `Circular alias detected involving "${pathKey}".`,
+        });
+      }
+      return cached;
+    }
     const tok = tokens[pathKey];
     if (!tok) return null;
     if (!tok.aliasRef) {
@@ -212,6 +223,7 @@ export function parseTokenJson(rawJson: string): ParsedTokenDocument {
     }
     const ref = tok.aliasRef;
     if (stack.length >= MAX_ALIAS_DEPTH) {
+      cycleNodes.add(pathKey);
       issues.push({
         kind: 'circular-alias',
         path: pathKey,
@@ -221,6 +233,9 @@ export function parseTokenJson(rawJson: string): ParsedTokenDocument {
       return null;
     }
     if (ref === pathKey || stack.includes(ref)) {
+      const cycleStart = stack.indexOf(ref);
+      const members = cycleStart >= 0 ? [...stack.slice(cycleStart), pathKey] : [pathKey];
+      for (const m of members) cycleNodes.add(m);
       issues.push({
         kind: 'circular-alias',
         path: pathKey,
