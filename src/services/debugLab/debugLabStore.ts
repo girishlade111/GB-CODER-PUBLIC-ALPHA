@@ -215,6 +215,12 @@ export async function flushDebugLabPersistence(projectId?: string): Promise<void
   }
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    void flushDebugLabPersistence();
+  });
+}
+
 export async function closeDebugLabDb(): Promise<void> {
   for (const t of persistTimers.values()) clearTimeout(t);
   persistTimers.clear();
@@ -392,7 +398,7 @@ export function setErrorCollectionPaused(projectId: string, paused: boolean): vo
   const state = getOrCreateCache(projectId);
   state.collectionPaused = paused;
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
 }
 
 export interface ErrorTimelineEventInput {
@@ -609,7 +615,7 @@ export function clearErrorTimeline(projectId: string, sourceFilter?: ErrorTimeli
     state.errors = state.errors.filter((e) => e.source !== sourceFilter);
   }
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
 }
 
 // ============================================================================
@@ -688,7 +694,7 @@ export function recordBuildTrail(input: {
   }
 
   notify();
-  schedulePersistProjectState(input.projectId);
+  void flushDebugLabPersistence(input.projectId);
 
   if (typeof window !== 'undefined') {
     try {
@@ -749,7 +755,7 @@ export function recordRun(input: Omit<RunRecord, 'runId'> & { runId?: string }):
   }
 
   notify();
-  schedulePersistProjectState(input.projectId);
+  void flushDebugLabPersistence(input.projectId);
   return record;
 }
 
@@ -776,7 +782,7 @@ export function saveOutputComparison(
   const state = getOrCreateCache(input.projectId);
   state.comparisons = [record, ...state.comparisons].slice(0, DEBUG_LAB_MAX_COMPARISONS);
   notify();
-  schedulePersistProjectState(input.projectId);
+  void flushDebugLabPersistence(input.projectId);
   return record;
 }
 
@@ -786,7 +792,7 @@ export function deleteOutputComparison(projectId: string, comparisonId: string):
   state.comparisons = state.comparisons.filter((c) => !(c.id === comparisonId && c.projectId === projectId));
   if (state.comparisons.length === before) return false;
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
   return true;
 }
 
@@ -826,7 +832,7 @@ export function saveDeterminismConfig(
   };
   state.determinism = next;
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
   return { ...next, presets: [...(next.presets ?? [])] };
 }
 
@@ -853,7 +859,7 @@ export function saveDeterminismPreset(
   const nextPresets = [created, ...(state.determinism.presets ?? [])].slice(0, DEBUG_LAB_MAX_DETERMINISM_PRESETS);
   state.determinism = { ...state.determinism, presets: nextPresets, updatedAt: Date.now() };
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
   return created;
 }
 
@@ -864,7 +870,7 @@ export function deleteDeterminismPreset(projectId: string, presetId: string): bo
   if (next.length === current.length) return false;
   state.determinism = { ...state.determinism, presets: next, updatedAt: Date.now() };
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
   return true;
 }
 
@@ -873,7 +879,7 @@ export function resetDeterminismConfig(projectId: string): DeterminismConfig {
   const preservedPresets = state.determinism.presets ?? [];
   state.determinism = { ...DEFAULT_DETERMINISM_CONFIG, presets: preservedPresets, updatedAt: Date.now() };
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
   return { ...state.determinism, presets: [...preservedPresets] };
 }
 
@@ -927,7 +933,7 @@ export function saveInputVariant(input: {
     DEBUG_LAB_MAX_VARIANTS,
   );
   notify();
-  schedulePersistProjectState(input.projectId);
+  void flushDebugLabPersistence(input.projectId);
   return record;
 }
 
@@ -940,7 +946,7 @@ export function renameInputVariant(projectId: string, variantId: string, newName
   found.name = cleaned;
   found.updatedAt = Date.now();
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
   return { ...found };
 }
 
@@ -966,7 +972,7 @@ export function deleteInputVariant(projectId: string, variantId: string): boolea
   state.variants = state.variants.filter((v) => !(v.id === variantId && v.projectId === projectId));
   if (state.variants.length === before) return false;
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
   return true;
 }
 
@@ -990,7 +996,7 @@ export function saveGeneratedTest(
   };
   state.tests = [record, ...state.tests.filter((t) => t.id !== record.id)].slice(0, DEBUG_LAB_MAX_TESTS);
   notify();
-  schedulePersistProjectState(input.projectId);
+  void flushDebugLabPersistence(input.projectId);
   return record;
 }
 
@@ -1000,6 +1006,6 @@ export function deleteGeneratedTest(projectId: string, testId: string): boolean 
   state.tests = state.tests.filter((t) => !(t.id === testId && t.projectId === projectId));
   if (state.tests.length === before) return false;
   notify();
-  schedulePersistProjectState(projectId);
+  void flushDebugLabPersistence(projectId);
   return true;
 }
