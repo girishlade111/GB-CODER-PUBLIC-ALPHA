@@ -82,8 +82,15 @@ export const LivePreviewPopoutPage: React.FC = () => {
   const [verifiedOrigins, setVerifiedOrigins] = useState<string[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestEpochRef = useRef<{ projectId: string; epoch: number; timestamp: number } | null>(null);
   const [srcDocRevision, setSrcDocRevision] = useState(0);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const isAllowedDevUrl = (url: string): boolean => {
@@ -128,6 +135,14 @@ export const LivePreviewPopoutPage: React.FC = () => {
         return;
       }
 
+      if (newPayload.type === 'standalone_code') {
+        // Switching to standalone static code revokes any previously verified dev-server origin privileges.
+        setVerifiedOrigins([]);
+        setIsConnected(true);
+        setPayload(newPayload);
+        return;
+      }
+
       if (newPayload.type === 'dev_server') {
         if (!isAllowedDevUrl(newPayload.url)) {
           return;
@@ -150,15 +165,10 @@ export const LivePreviewPopoutPage: React.FC = () => {
         }
         if (newPayload.originVerified === true) {
           const origin = normalizeOrigin(newPayload.url);
-          if (origin) {
-            setVerifiedOrigins((prev) => (prev.includes(origin) ? prev : [...prev, origin]));
-          }
+          // Scope verified origins strictly to the active dev-server origin so switching projects never retains stale privileges.
+          setVerifiedOrigins(origin ? [origin] : []);
         } else {
-          // Do not retain stale privileged provenance if a follow-up broadcast is unverified.
-          const origin = normalizeOrigin(newPayload.url);
-          if (origin) {
-            setVerifiedOrigins((prev) => prev.filter((o) => o !== origin));
-          }
+          setVerifiedOrigins([]);
         }
       }
 
@@ -190,7 +200,8 @@ export const LivePreviewPopoutPage: React.FC = () => {
       if (typeof window !== 'undefined') {
         await navigator.clipboard.writeText(window.location.href);
         setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
       }
     } catch (err) {
       console.warn('Copy failed:', err);

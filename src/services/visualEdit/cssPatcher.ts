@@ -399,9 +399,19 @@ export function buildCssRulePatchProposal(params: {
   for (const ch of changes) {
     const prop = ch.property.toLowerCase();
     const val = ch.value.trim();
-    const declRe = new RegExp(`(^|[;\\s{])(${prop}\\s*:\\s*)([^;}\\r\\n]+)(\\s*;?)`, 'i');
-    if (declRe.test(nextBody)) {
-      nextBody = nextBody.replace(declRe, (_full, lead, p, _oldVal, semi) => `${lead}${p}${val}${semi || ';'}`);
+    // Parse real declarations (skipping CSS comments) so commented-out declarations are never overwritten.
+    const parsedDecls = parseDeclarations(nextBody, 0);
+    const existing = parsedDecls.find((d) => d.property === prop);
+    if (existing) {
+      const slice = nextBody.slice(existing.startOffset, existing.endOffset);
+      const colonIdx = slice.indexOf(':');
+      if (colonIdx !== -1) {
+        const nextDecl = `${slice.slice(0, colonIdx + 1)} ${val};`;
+        nextBody =
+          nextBody.slice(0, existing.startOffset) +
+          nextDecl +
+          nextBody.slice(existing.endOffset);
+      }
     } else {
       const trimmedEnd = nextBody.replace(/[ \t]*$/, '');
       const needsNewline = !trimmedEnd.endsWith('\n');

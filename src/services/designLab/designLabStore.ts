@@ -193,6 +193,63 @@ export function clearGuestDesignLab(projectId: string | null | undefined): void 
   notify();
 }
 
+export async function deleteProjectDesignLab(projectId: string | null | undefined): Promise<void> {
+  if (!projectId) return;
+  cache.delete(projectId);
+  hydrated.delete(projectId);
+  notify();
+  if (isGuestProjectId(projectId)) return;
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE_NAME], 'readwrite');
+      tx.objectStore(STORE_NAME).delete(projectId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch {
+    // Non-fatal in restricted environments
+  }
+}
+
+export function renameComponentVariant(
+  projectId: string,
+  variantId: string,
+  newName: string,
+): ComponentVariantRecord | null {
+  const clean = newName.trim().slice(0, 60);
+  if (!clean) return null;
+  const st = getBucket(projectId);
+  const idx = st.variants.findIndex((v) => v.id === variantId && v.projectId === projectId);
+  if (idx === -1) return null;
+  const updated: ComponentVariantRecord = {
+    ...st.variants[idx],
+    name: clean,
+    updatedAt: Date.now(),
+  };
+  st.variants = st.variants.map((v, i) => (i === idx ? updated : v));
+  notify();
+  void persist(projectId);
+  return updated;
+}
+
+export function duplicateComponentVariant(
+  projectId: string,
+  variantId: string,
+): ComponentVariantRecord | null {
+  const st = getBucket(projectId);
+  const orig = st.variants.find((v) => v.id === variantId && v.projectId === projectId);
+  if (!orig) return null;
+  return saveComponentVariant({
+    projectId,
+    componentId: orig.componentId,
+    componentName: orig.componentName,
+    name: `${orig.name} (Copy)`.slice(0, 60),
+    propsValues: { ...orig.propsValues },
+  });
+}
+
 export function saveLocalizationConfig(
   projectId: string,
   patch: Partial<LocalizationStressConfig>,
@@ -209,6 +266,14 @@ export function saveLocalizationConfig(
         ? Boolean(patch.pseudoLocalize)
         : st.localization.pseudoLocalize,
     rtl: patch.rtl !== undefined ? Boolean(patch.rtl) : st.localization.rtl,
+    longWordStress:
+      patch.longWordStress !== undefined
+        ? Boolean(patch.longWordStress)
+        : Boolean(st.localization.longWordStress),
+    multilineStress:
+      patch.multilineStress !== undefined
+        ? Boolean(patch.multilineStress)
+        : Boolean(st.localization.multilineStress),
   };
   notify();
   void persist(projectId);

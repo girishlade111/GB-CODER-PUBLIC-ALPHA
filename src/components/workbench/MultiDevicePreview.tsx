@@ -63,6 +63,7 @@ const ADD_PRESET_OPTIONS = RESPONSIVE_PRESETS.map((p) => ({
 interface SingleViewportCardProps {
   panel: PreviewPanelConfig;
   isActive: boolean;
+  isPaused: boolean;
   canRemove: boolean;
   showDeviceFrame: boolean;
   projectId: string;
@@ -72,6 +73,7 @@ interface SingleViewportCardProps {
   staticDoc: string | null;
   reloadNonce: number;
   onSelect: () => void;
+  onTogglePause: () => void;
   onUpdate: (next: PreviewPanelConfig) => void;
   onRemove: () => void;
   onReloadOne: () => void;
@@ -81,6 +83,7 @@ interface SingleViewportCardProps {
 const SingleViewportCard: React.FC<SingleViewportCardProps> = ({
   panel,
   isActive,
+  isPaused,
   canRemove,
   showDeviceFrame,
   projectId,
@@ -90,6 +93,7 @@ const SingleViewportCard: React.FC<SingleViewportCardProps> = ({
   staticDoc,
   reloadNonce,
   onSelect,
+  onTogglePause,
   onUpdate,
   onRemove,
   onReloadOne,
@@ -249,6 +253,24 @@ const SingleViewportCard: React.FC<SingleViewportCardProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              onTogglePause();
+            }}
+            aria-pressed={isPaused}
+            title={isPaused ? 'Resume viewport preview' : 'Pause viewport preview to save resources'}
+            aria-label={isPaused ? `Enable ${panel.label}` : `Disable ${panel.label}`}
+            data-testid={`viewport-pause-${panel.id}`}
+            className={`rounded-[2px] border px-1.5 py-0.5 text-[10px] cursor-pointer ${
+              isPaused
+                ? 'border-[#0078d4] bg-[#0078d4]/20 text-white'
+                : 'border-[#3c3c3c] bg-[#181818] text-[#9d9d9d] hover:text-white'
+            }`}
+          >
+            {isPaused ? 'Paused' : 'Live'}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
               onReloadOne();
             }}
             title="Reload this viewport"
@@ -304,7 +326,24 @@ const SingleViewportCard: React.FC<SingleViewportCardProps> = ({
             className="overflow-hidden bg-white"
             style={{ width: `${wrapper.width}px`, height: `${wrapper.height}px` }}
           >
-            {safePreviewUrl && iframeAttrs ? (
+            {isPaused ? (
+              <div
+                data-testid={`viewport-paused-placeholder-${panel.id}`}
+                className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#1a1a1a] p-4 text-center text-xs text-[#9d9d9d]"
+              >
+                <span>Viewport paused ({panel.width}x{panel.height} CSS px).</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTogglePause();
+                  }}
+                  className="rounded border border-[#3c3c3c] bg-[#252526] px-2.5 py-1 text-[11px] text-white hover:bg-[#2a2d2e]"
+                >
+                  Resume Preview
+                </button>
+              </div>
+            ) : safePreviewUrl && iframeAttrs ? (
               <iframe
                 key={frameKey}
                 ref={(el) => registerIframe(panel.id, el)}
@@ -370,6 +409,7 @@ export const MultiDevicePreview: React.FC<MultiDevicePreviewProps> = ({
   const [activePanelId, setActivePanelId] = useState<string>(initialSettings.panels[0]?.id ?? '');
   const [selectedAddPreset, setSelectedAddPreset] = useState<Exclude<ResponsivePresetId, 'custom'>>('tablet');
   const [reloadNonceMap, setReloadNonceMap] = useState<Record<string, number>>({});
+  const [pausedPanelIds, setPausedPanelIds] = useState<Set<string>>(() => new Set());
   const [isRefreshingAll, setIsRefreshingAll] = useState(false);
 
   const iframeRefs = useRef<Map<string, HTMLIFrameElement>>(new Map());
@@ -504,6 +544,28 @@ export const MultiDevicePreview: React.FC<MultiDevicePreviewProps> = ({
     persist({ panels: next });
   };
 
+  const handleCompareBreakpoints = () => {
+    const zoom = loadResponsiveSettings().defaultZoom;
+    const next = [
+      createPanelFromPreset('mobile', 'vp-bp-mobile', zoom),
+      createPanelFromPreset('tablet', 'vp-bp-tablet', zoom),
+      createPanelFromPreset('desktop', 'vp-bp-desktop', zoom),
+    ];
+    setPanels(next);
+    setPausedPanelIds(new Set());
+    setActivePanelId(next[0].id);
+    persist({ panels: next });
+  };
+
+  const handleTogglePause = (panelId: string) => {
+    setPausedPanelIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(panelId)) next.delete(panelId);
+      else next.add(panelId);
+      return next;
+    });
+  };
+
   const handleReloadOne = async (panelId: string) => {
     if (safePreviewUrl) {
       const iframe = iframeRefs.current.get(panelId) ?? null;
@@ -569,6 +631,16 @@ export const MultiDevicePreview: React.FC<MultiDevicePreviewProps> = ({
             icon={<Plus className="h-3 w-3" />}
           >
             Add ({panels.length}/{effectiveMaxPanels})
+          </VscButton>
+
+          <VscButton
+            variant="secondary"
+            size="xs"
+            onClick={handleCompareBreakpoints}
+            data-testid="btn-compare-breakpoints"
+            title="Load Mobile (390px), Tablet (768px), and Desktop (1440px) side-by-side"
+          >
+            Breakpoints
           </VscButton>
 
           <button
@@ -682,6 +754,7 @@ export const MultiDevicePreview: React.FC<MultiDevicePreviewProps> = ({
               key={`${projectId}:${panel.id}`}
               panel={panel}
               isActive={activePanelId === panel.id}
+              isPaused={pausedPanelIds.has(panel.id)}
               canRemove={panels.length > 1}
               showDeviceFrame={showDeviceFrame}
               projectId={projectId}
@@ -691,6 +764,7 @@ export const MultiDevicePreview: React.FC<MultiDevicePreviewProps> = ({
               staticDoc={panelStaticDoc}
               reloadNonce={reloadNonceMap[panel.id] ?? 0}
               onSelect={() => setActivePanelId(panel.id)}
+              onTogglePause={() => handleTogglePause(panel.id)}
               onUpdate={handleUpdatePanel}
               onRemove={() => handleRemovePanel(panel.id)}
               onReloadOne={() => void handleReloadOne(panel.id)}

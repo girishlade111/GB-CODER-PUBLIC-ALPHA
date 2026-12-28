@@ -36,11 +36,13 @@ import {
   approveResultAsBaseline,
   createVisualScenario,
   deleteVisualScenario,
+  getProjectVisualStorageBytes,
   getVisualImage,
   listProjectScenarios,
   listScenarioResults,
   loadVisualSettings,
   rejectComparisonResult,
+  renameVisualScenario,
   saveComparisonResult,
   saveScenarioCapture,
   saveVisualSettings,
@@ -129,6 +131,8 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
 
   const [scenarios, setScenarios] = useState<VisualScenarioRecord[]>([]);
   const [resultsByScenario, setResultsByScenario] = useState<Record<string, VisualComparisonResultRecord | null>>({});
+  const [historyByScenario, setHistoryByScenario] = useState<Record<string, VisualComparisonResultRecord[]>>({});
+  const [storageBytes, setStorageBytes] = useState<number>(0);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
   activeScenarioIdRef.current = selectedScenarioId;
   const [baselineImg, setBaselineImg] = useState<VisualImageRecord | null>(null);
@@ -137,8 +141,12 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
 
   const [viewportFilter, setViewportFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<ViewMode>('side-by-side');
+  const [diffZoom, setDiffZoom] = useState<'fit' | '100' | '150' | '200'>('fit');
   const [overlayOpacity, setOverlayOpacity] = useState(50);
+  const [renamingScenarioId, setRenamingScenarioId] = useState<string | null>(null);
+  const [renamingScenarioText, setRenamingScenarioText] = useState('');
 
   const [settings, setSettings] = useState<VisualRegressionSettings>(() => loadVisualSettings());
   const [autoStreamActive, setAutoStreamActive] = useState(false);
@@ -271,12 +279,17 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
       setScenarios(res.scenarios);
 
       const latestMap: Record<string, VisualComparisonResultRecord | null> = {};
+      const histMap: Record<string, VisualComparisonResultRecord[]> = {};
       for (const scen of res.scenarios) {
         const list = await listScenarioResults(targetProject, scen.id, targetProject);
         latestMap[scen.id] = list[0] ?? null;
+        histMap[scen.id] = list;
       }
+      const bytes = await getProjectVisualStorageBytes(targetProject, targetProject);
       if (seq !== loadSeqRef.current || activeProjectRef.current !== targetProject) return;
       setResultsByScenario(latestMap);
+      setHistoryByScenario(histMap);
+      setStorageBytes(bytes);
       setLoading(false);
 
       const candidate =
@@ -333,8 +346,12 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
   }, [projectId, selectedScenario, selectedResult]);
 
   const filteredScenarios = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return scenarios.filter((s) => {
       if (viewportFilter !== 'all' && s.viewportId !== viewportFilter) return false;
+      if (q && !s.name.toLowerCase().includes(q) && !s.viewportLabel.toLowerCase().includes(q)) {
+        return false;
+      }
       const latest = resultsByScenario[s.id];
       const st: VisualResultStatus = !s.approvedBaselineId
         ? 'no-baseline'
@@ -350,7 +367,7 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
       }
       return true;
     });
-  }, [scenarios, resultsByScenario, viewportFilter, statusFilter]);
+  }, [scenarios, resultsByScenario, viewportFilter, statusFilter, searchQuery]);
 
   const updateSetting = <K extends keyof VisualRegressionSettings>(
     key: K,
@@ -1144,6 +1161,18 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
 
           {/* Filters */}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search scenarios..."
+              aria-label="Search visual scenarios"
+              data-testid="vr-search-input"
+              className="h-7 w-44 rounded border border-stroke-strong bg-surface-raised px-2 text-[11px] text-content-primary focus:border-accent focus:outline-none"
+            />
+            <span className="text-[11px] font-mono text-content-muted" data-testid="vr-storage-usage">
+              Storage: {(storageBytes / 1024).toFixed(1)} KiB
+            </span>
             <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by viewport">
               {[
                 { id: 'all', label: 'All Viewports' },
@@ -1268,9 +1297,35 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
                   <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stroke-subtle pb-2.5">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold text-content-primary [overflow-wrap:anywhere]">
-                          {selectedScenario.name}
-                        </h3>
+                        {renamingScenarioId === selectedScenario.id ? (
+                          <input
+                            type="text"
+                            value={renamingScenarioText}
+                            onChange={(e) => setRenamingScenarioText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                void renameVisualScenario({
+                                  projectId,
+                                  scenarioId: selectedScenario.id,
+                                  name: renamingScenarioText,
+                                  expectedProjectId: activeProjectRef.current,
+                                }).then((r) => {
+                                  if (r.ok) void loadAllScenarios(selectedScenario.id);
+                                  setRenamingScenarioId(null);
+                                });
+                              } else if (e.key === 'Escape') {
+                                setRenamingScenarioId(null);
+                              }
+                            }}
+                            aria-label="Rename scenario"
+                            className="rounded border border-accent bg-surface-raised px-2 py-0.5 text-xs text-content-primary"
+                            autoFocus
+                          />
+                        ) : (
+                          <h3 className="text-sm font-semibold text-content-primary [overflow-wrap:anywhere]">
+                            {selectedScenario.name}
+                          </h3>
+                        )}
                         <VscBadge tone={STATUS_META[selectedStatus].tone} testId="vr-selected-status">
                           {STATUS_META[selectedStatus].label}
                         </VscBadge>
@@ -1279,16 +1334,30 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
                         Target viewport: {selectedScenario.viewportLabel} ({selectedScenario.viewportWidth}x{selectedScenario.viewportHeight}, {selectedScenario.orientation}) | Baseline revision: {selectedScenario.revision}
                       </p>
                     </div>
-                    <VscButton
-                      variant="ghost"
-                      size="sm"
-                      disabled={busyState !== 'idle'}
-                      onClick={() => setConfirmDeleteOpen(true)}
-                      data-testid="vr-delete-scenario-btn"
-                      icon={<Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden="true" />}
-                    >
-                      Delete
-                    </VscButton>
+                    <div className="flex items-center gap-1">
+                      <VscButton
+                        variant="ghost"
+                        size="sm"
+                        disabled={busyState !== 'idle'}
+                        onClick={() => {
+                          setRenamingScenarioId(selectedScenario.id);
+                          setRenamingScenarioText(selectedScenario.name);
+                        }}
+                        data-testid="vr-rename-scenario-btn"
+                      >
+                        Rename
+                      </VscButton>
+                      <VscButton
+                        variant="ghost"
+                        size="sm"
+                        disabled={busyState !== 'idle'}
+                        onClick={() => setConfirmDeleteOpen(true)}
+                        data-testid="vr-delete-scenario-btn"
+                        icon={<Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden="true" />}
+                      >
+                        Delete
+                      </VscButton>
+                    </div>
                   </div>
 
                   {/* Capture / Import / Compare / Approve actions */}
@@ -1507,52 +1576,75 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
                         </button>
                       ))}
                     </div>
-                    {viewMode === 'overlay' && (
-                      <label className="flex items-center gap-2 text-[11px] text-content-secondary">
-                        <span>Current opacity {overlayOpacity}%</span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={overlayOpacity}
-                          onChange={(e) => setOverlayOpacity(Number(e.target.value))}
-                        />
-                      </label>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-1" role="group" aria-label="Diff zoom level">
+                        {(['fit', '100', '150', '200'] as const).map((z) => (
+                          <button
+                            key={z}
+                            type="button"
+                            aria-pressed={diffZoom === z}
+                            data-testid={`vr-zoom-${z}`}
+                            onClick={() => setDiffZoom(z)}
+                            className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                              diffZoom === z
+                                ? 'border-accent bg-surface-raised font-medium text-content-primary'
+                                : 'border-stroke-subtle bg-surface-raised text-content-secondary hover:bg-surface-overlay'
+                            }`}
+                          >
+                            {z === 'fit' ? 'Fit' : `${z}%`}
+                          </button>
+                        ))}
+                      </div>
+                      {viewMode === 'overlay' && (
+                        <label className="flex items-center gap-2 text-[11px] text-content-secondary">
+                          <span>Current opacity {overlayOpacity}%</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={overlayOpacity}
+                            onChange={(e) => setOverlayOpacity(Number(e.target.value))}
+                          />
+                        </label>
+                      )}
+                    </div>
                   </div>
 
                   {/* Image Viewer */}
-                  <div className="rounded border border-stroke-subtle bg-surface-raised p-2.5">
+                  <div className="rounded border border-stroke-subtle bg-surface-raised p-2.5 overflow-auto">
                     {viewMode === 'side-by-side' && (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <ImageSlot
                           label="Baseline"
                           img={baselineImg}
+                          zoom={diffZoom}
                           testId="vr-img-baseline"
                           emptyText="No approved baseline yet."
                         />
                         <ImageSlot
                           label="Current"
                           img={currentImg}
+                          zoom={diffZoom}
                           testId="vr-img-current"
                           emptyText="No current capture yet."
                         />
                         <ImageSlot
                           label="Difference"
                           img={diffImg}
+                          zoom={diffZoom}
                           testId="vr-img-diff"
                           emptyText="Run Compare to generate diff."
                         />
                       </div>
                     )}
                     {viewMode === 'baseline' && (
-                      <ImageSlot label="Baseline" img={baselineImg} testId="vr-img-baseline" emptyText="No approved baseline yet." />
+                      <ImageSlot label="Baseline" img={baselineImg} zoom={diffZoom} testId="vr-img-baseline" emptyText="No approved baseline yet." />
                     )}
                     {viewMode === 'current' && (
-                      <ImageSlot label="Current" img={currentImg} testId="vr-img-current" emptyText="No current capture yet." />
+                      <ImageSlot label="Current" img={currentImg} zoom={diffZoom} testId="vr-img-current" emptyText="No current capture yet." />
                     )}
                     {viewMode === 'difference' && (
-                      <ImageSlot label="Difference" img={diffImg} testId="vr-img-diff" emptyText="Run Compare to generate diff." />
+                      <ImageSlot label="Difference" img={diffImg} zoom={diffZoom} testId="vr-img-diff" emptyText="Run Compare to generate diff." />
                     )}
                     {viewMode === 'overlay' && (
                       <div className="space-y-1.5">
@@ -1581,6 +1673,24 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
                       </div>
                     )}
                   </div>
+
+                  {/* Scenario Comparison History */}
+                  {(historyByScenario[selectedScenario.id]?.length ?? 0) > 0 && (
+                    <div className="rounded border border-stroke-subtle bg-surface-raised p-2.5" data-testid="vr-history-panel">
+                      <div className="mb-1.5 text-[11px] font-medium text-content-secondary">
+                        Comparison History ({historyByScenario[selectedScenario.id].length})
+                      </div>
+                      <ul className="max-h-32 divide-y divide-stroke-subtle overflow-y-auto text-[11px] font-mono">
+                        {historyByScenario[selectedScenario.id].map((h) => (
+                          <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-1">
+                            <span className="text-content-muted">{new Date(h.createdAt).toLocaleString()}</span>
+                            <span className="text-content-primary">{h.diffPercent}% ({h.differingPixels.toLocaleString()} px)</span>
+                            <VscBadge tone={STATUS_META[h.status].tone}>{STATUS_META[h.status].label}</VscBadge>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -1594,11 +1704,12 @@ export const VisualRegressionBoardModal: React.FC<VisualRegressionBoardModalProp
 interface ImageSlotProps {
   label: string;
   img: VisualImageRecord | null;
+  zoom?: 'fit' | '100' | '150' | '200';
   testId: string;
   emptyText: string;
 }
 
-const ImageSlot: React.FC<ImageSlotProps> = ({ label, img, testId, emptyText }) => (
+const ImageSlot: React.FC<ImageSlotProps> = ({ label, img, zoom = 'fit', testId, emptyText }) => (
   <div className="flex min-w-0 flex-col gap-1" data-testid={testId}>
     <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-content-secondary">
       <span className="font-medium text-content-primary">{label}</span>
@@ -1609,11 +1720,16 @@ const ImageSlot: React.FC<ImageSlotProps> = ({ label, img, testId, emptyText }) 
       )}
     </div>
     {img ? (
-      <div className="flex min-h-[120px] items-center justify-center overflow-hidden rounded border border-stroke-subtle bg-surface-base p-1">
+      <div className="flex min-h-[120px] items-start justify-center overflow-auto rounded border border-stroke-subtle bg-surface-base p-1">
         <img
           src={img.dataUrl}
           alt={`${label} image (${img.width}x${img.height} px, ${sourceLabel(img.source)})`}
-          className="max-h-64 w-full object-contain"
+          style={
+            zoom === 'fit'
+              ? undefined
+              : { width: `${Math.round((img.width * Number(zoom)) / 100)}px`, maxWidth: 'none' }
+          }
+          className={zoom === 'fit' ? 'max-h-64 w-full object-contain' : 'block h-auto'}
         />
       </div>
     ) : (

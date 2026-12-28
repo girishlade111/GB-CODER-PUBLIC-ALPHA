@@ -34,6 +34,7 @@ export interface ParsedTokenDocument {
   tokens: Record<string, ParsedToken>;
   issues: TokenParseIssue[];
   resolvedValues: Record<string, string>;
+  aliasChains?: Record<string, string[]>;
 }
 
 export type TokenDiffKind = 'added' | 'removed' | 'changed' | 'unchanged';
@@ -44,10 +45,14 @@ export interface TokenDiffEntry {
   kind: TokenDiffKind;
   beforeValue?: string;
   afterValue?: string;
+  resolvedBeforeValue?: string;
+  resolvedAfterValue?: string;
   beforeType?: string;
   afterType?: string;
   beforeAlias?: string | null;
   afterAlias?: string | null;
+  beforeAliasChain?: string[];
+  afterAliasChain?: string[];
   aliasIssues: string[];
 }
 
@@ -192,18 +197,36 @@ export function parseTokenJson(rawJson: string): ParsedTokenDocument {
 
   walk(parsed as Record<string, unknown>, '', 0, '');
 
-  // Resolve aliases & detect unresolved / circular chains
+  // Resolve aliases with memoization & bounded depth to prevent exponential DAG blowup or cycles
+  const resolvedMemo = new Map<string, string | null>();
+  const aliasChains: Record<string, string[]> = {};
+  const MAX_ALIAS_DEPTH = 32;
+
   const resolveToken = (pathKey: string, stack: string[]): string | null => {
+    if (resolvedMemo.has(pathKey)) return resolvedMemo.get(pathKey) ?? null;
     const tok = tokens[pathKey];
     if (!tok) return null;
-    if (!tok.aliasRef) return tok.rawValue;
+    if (!tok.aliasRef) {
+      resolvedMemo.set(pathKey, tok.rawValue);
+      return tok.rawValue;
+    }
     const ref = tok.aliasRef;
-    if (stack.includes(ref)) {
+    if (stack.length >= MAX_ALIAS_DEPTH) {
+      issues.push({
+        kind: 'circular-alias',
+        path: pathKey,
+        message: `Alias chain exceeded max depth (${MAX_ALIAS_DEPTH}): ${[...stack, pathKey, ref].join(' -> ')}`,
+      });
+      resolvedMemo.set(pathKey, null);
+      return null;
+    }
+    if (ref === pathKey || stack.includes(ref)) {
       issues.push({
         kind: 'circular-alias',
         path: pathKey,
         message: `Circular alias detected: ${[...stack, pathKey, ref].join(' -> ')}`,
       });
+      resolvedMemo.set(pathKey, null);
       return null;
     }
     if (!(ref in tokens)) {
@@ -212,17 +235,32 @@ export function parseTokenJson(rawJson: string): ParsedTokenDocument {
         path: pathKey,
         message: `Unresolved alias "{${ref}}" referenced by "${pathKey}".`,
       });
+      resolvedMemo.set(pathKey, null);
       return null;
     }
-    return resolveToken(ref, [...stack, pathKey]);
+    const result = resolveToken(ref, [...stack, pathKey]);
+    resolvedMemo.set(pathKey, result);
+    return result;
   };
 
   for (const pathKey of Object.keys(tokens)) {
     const resolved = resolveToken(pathKey, []);
     if (resolved !== null) resolvedValues[pathKey] = resolved;
+    if (tokens[pathKey].aliasRef) {
+      const chain: string[] = [];
+      const seen = new Set<string>([pathKey]);
+      let cur: string | null = tokens[pathKey].aliasRef;
+      while (cur && chain.length < MAX_ALIAS_DEPTH) {
+        chain.push(cur);
+        if (seen.has(cur) || !(cur in tokens)) break;
+        seen.add(cur);
+        cur = tokens[cur].aliasRef;
+      }
+      aliasChains[pathKey] = chain;
+    }
   }
 
-  return { ok: true, tokens, issues, resolvedValues };
+  return { ok: true, tokens, issues, resolvedValues, aliasChains };
 }
 
 export function diffDesignTokens(beforeJson: string, afterJson: string): TokenDiffResult {
@@ -282,8 +320,10 @@ export function diffDesignTokens(beforeJson: string, afterJson: string): TokenDi
         group,
         kind: 'added',
         afterValue: a.rawValue,
+        resolvedAfterValue: after.resolvedValues[p],
         afterType: a.type,
         afterAlias: a.aliasRef,
+        afterAliasChain: after.aliasChains?.[p],
         aliasIssues,
       });
     } else if (b && !a) {
@@ -293,8 +333,10 @@ export function diffDesignTokens(beforeJson: string, afterJson: string): TokenDi
         group,
         kind: 'removed',
         beforeValue: b.rawValue,
+        resolvedBeforeValue: before.resolvedValues[p],
         beforeType: b.type,
         beforeAlias: b.aliasRef,
+        beforeAliasChain: before.aliasChains?.[p],
         aliasIssues,
       });
     } else if (b && a) {
@@ -307,10 +349,14 @@ export function diffDesignTokens(beforeJson: string, afterJson: string): TokenDi
           kind: 'changed',
           beforeValue: b.rawValue,
           afterValue: a.rawValue,
+          resolvedBeforeValue: before.resolvedValues[p],
+          resolvedAfterValue: after.resolvedValues[p],
           beforeType: b.type,
           afterType: a.type,
           beforeAlias: b.aliasRef,
           afterAlias: a.aliasRef,
+          beforeAliasChain: before.aliasChains?.[p],
+          afterAliasChain: after.aliasChains?.[p],
           aliasIssues,
         });
       } else {
@@ -321,10 +367,14 @@ export function diffDesignTokens(beforeJson: string, afterJson: string): TokenDi
           kind: 'unchanged',
           beforeValue: b.rawValue,
           afterValue: a.rawValue,
+          resolvedBeforeValue: before.resolvedValues[p],
+          resolvedAfterValue: after.resolvedValues[p],
           beforeType: b.type,
           afterType: a.type,
           beforeAlias: b.aliasRef,
           afterAlias: a.aliasRef,
+          beforeAliasChain: before.aliasChains?.[p],
+          afterAliasChain: after.aliasChains?.[p],
           aliasIssues,
         });
       }

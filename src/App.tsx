@@ -3011,6 +3011,12 @@ function App() {
       void import('./services/ai/aiOperationHistoryStore')
         .then(({ deleteAiOperationsForProject }) => deleteAiOperationsForProject(record.id))
         .catch(() => {});
+      void import('./services/visualRegression/visualRegressionStore')
+        .then(({ deleteProjectVisualRegression }) => deleteProjectVisualRegression(record.id))
+        .catch(() => {});
+      void import('./services/designLab/designLabStore')
+        .then(({ deleteProjectDesignLab }) => deleteProjectDesignLab(record.id))
+        .catch(() => {});
       if (openProjectIdsRef.current.includes(record.id)) {
         const reconciled = removeOpenProject(
           openProjectIdsRef.current,

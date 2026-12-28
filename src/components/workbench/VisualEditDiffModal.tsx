@@ -61,6 +61,19 @@ export const VisualEditDiffModal: React.FC<VisualEditDiffModalProps> = ({
     };
   }, [proposal, isOpen, disposeDiffModels]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !proposal) return null;
 
   const targetFile = currentFiles.find((f) => f.path === proposal.filePath);
@@ -131,8 +144,16 @@ export const VisualEditDiffModal: React.FC<VisualEditDiffModalProps> = ({
               </div>
             )}
             {conflictDetected && (
-              <div className="text-red-300" data-testid="ve-diff-conflict">
-                Target file changed since preview was built. Refresh preview and re-inspect before applying.
+              <div className="flex flex-wrap items-center justify-between gap-2 text-red-300" data-testid="ve-diff-conflict">
+                <span>Target file changed since preview was built. Refresh preview and re-inspect before applying.</span>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  data-testid="ve-diff-reload-btn"
+                  className="rounded-[2px] border border-red-400/50 px-2 py-0.5 text-[10px] hover:bg-red-500/20"
+                >
+                  Close &amp; Refresh Preview
+                </button>
               </div>
             )}
             {error && <div className="text-red-300">{error}</div>}

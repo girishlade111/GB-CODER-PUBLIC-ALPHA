@@ -37,8 +37,25 @@ export interface VisualStyleInspectorPanelProps {
   onStageStyle: (property: VisualCssProperty, value: string) => void;
   onRevertStaged: () => void;
   onReviewDiff: (proposal: VisualSourcePatchProposal) => void;
+  onJumpToSource?: (filePath: string, line: number, column?: number) => void;
   onClearSelection: () => void;
   onExit: () => void;
+}
+
+const COLOR_PROPS = new Set<VisualCssProperty>(['color', 'background-color', 'border-color']);
+
+function toHexColorOrFallback(raw: string): string {
+  const s = raw.trim();
+  if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+  if (/^#[0-9a-f]{3}$/i.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
+  }
+  const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(s);
+  if (rgb) {
+    const h = (n: string) => Math.max(0, Math.min(255, Number(n) || 0)).toString(16).padStart(2, '0');
+    return `#${h(rgb[1])}${h(rgb[2])}${h(rgb[3])}`;
+  }
+  return '#000000';
 }
 
 const PROPERTY_GROUPS: Array<{
@@ -80,6 +97,7 @@ export const VisualStyleInspectorPanel: React.FC<VisualStyleInspectorPanelProps>
   onStageStyle,
   onRevertStaged,
   onReviewDiff,
+  onJumpToSource,
   onClearSelection,
   onExit,
 }) => {
@@ -253,13 +271,31 @@ export const VisualStyleInspectorPanel: React.FC<VisualStyleInspectorPanelProps>
                   {selectedElement.id ? `#${selectedElement.id}` : ''}
                   {selectedElement.classes.length ? `.${selectedElement.classes.slice(0, 2).join('.')}` : ''}&gt;
                 </span>
-                <button
-                  type="button"
-                  onClick={onClearSelection}
-                  className="text-[10px] opacity-70 hover:opacity-100"
-                >
-                  Clear
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onJumpToSource && (resolution?.entry || activeRule) && (
+                    <button
+                      type="button"
+                      data-testid="ve-jump-source-btn"
+                      onClick={() => {
+                        if (activeRule) {
+                          onJumpToSource(activeRule.filePath, activeRule.line, 1);
+                        } else if (resolution?.entry) {
+                          onJumpToSource(resolution.entry.path, resolution.entry.line, resolution.entry.column);
+                        }
+                      }}
+                      className="rounded-[2px] border border-[var(--vscode-panel-border,#3c3c3c)] px-1.5 py-0.5 text-[10px] hover:bg-white/10"
+                    >
+                      Scroll to Source
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClearSelection}
+                    className="text-[10px] opacity-70 hover:opacity-100"
+                  >
+                    Clear
+                  </button>
+                </div>
               </div>
               {selectedElement.logicalViewport && (
                 <div className="text-[10px] opacity-70" data-testid="ve-logical-viewport">
@@ -382,23 +418,39 @@ export const VisualStyleInspectorPanel: React.FC<VisualStyleInspectorPanelProps>
                             {computed || 'n/a'}
                           </span>
                         </div>
-                        <input
-                          id={`ve-prop-${prop}`}
-                          type="text"
-                          disabled={!canEdit}
-                          data-testid={`ve-input-${prop}`}
-                          value={inputVal}
-                          placeholder={computed || 'value'}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setDraftValues((prev) => ({ ...prev, [prop]: val }));
-                          }}
-                          onBlur={(e) => handlePropCommit(prop, e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') handlePropCommit(prop, (e.target as HTMLInputElement).value);
-                          }}
-                          className="w-full rounded-[2px] border border-[var(--vscode-input-border,#3c3c3c)] bg-[var(--vscode-input-background,#1f1f1f)] px-2 py-1 font-mono text-[11px] disabled:opacity-45"
-                        />
+                        <div className="flex items-center gap-1.5">
+                          {COLOR_PROPS.has(prop) && (
+                            <input
+                              type="color"
+                              disabled={!canEdit}
+                              aria-label={`${prop} color picker`}
+                              value={toHexColorOrFallback(inputVal || computed)}
+                              onChange={(e) => {
+                                const hex = e.target.value;
+                                setDraftValues((prev) => ({ ...prev, [prop]: hex }));
+                                handlePropCommit(prop, hex);
+                              }}
+                              className="h-6 w-7 shrink-0 cursor-pointer rounded-[2px] border border-[var(--vscode-input-border,#3c3c3c)] bg-transparent p-0 disabled:opacity-45"
+                            />
+                          )}
+                          <input
+                            id={`ve-prop-${prop}`}
+                            type="text"
+                            disabled={!canEdit}
+                            data-testid={`ve-input-${prop}`}
+                            value={inputVal}
+                            placeholder={computed || 'value'}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setDraftValues((prev) => ({ ...prev, [prop]: val }));
+                            }}
+                            onBlur={(e) => handlePropCommit(prop, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handlePropCommit(prop, (e.target as HTMLInputElement).value);
+                            }}
+                            className="w-full rounded-[2px] border border-[var(--vscode-input-border,#3c3c3c)] bg-[var(--vscode-input-background,#1f1f1f)] px-2 py-1 font-mono text-[11px] disabled:opacity-45"
+                          />
+                        </div>
                       </div>
                     );
                   })}

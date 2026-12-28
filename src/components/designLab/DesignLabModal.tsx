@@ -30,8 +30,10 @@ import {
   deleteA11yObservation,
   deleteComponentVariant,
   discoverProjectComponents,
+  duplicateComponentVariant,
   getDesignLabState,
   hydrateDesignLabProject,
+  renameComponentVariant,
   saveComponentVariant,
   saveLocalizationConfig,
   subscribeDesignLab,
@@ -71,6 +73,24 @@ function escapeAttr(raw: string): string {
   return escapeHtml(raw).replace(/'/g, '&#39;');
 }
 
+function isValidColorSwatch(raw: string | undefined): boolean {
+  if (!raw) return false;
+  const s = raw.trim();
+  return /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s) || /^rgba?\([\d\s.,%]+\)$/i.test(s) || /^hsla?\([\d\s.,%deg]+\)$/i.test(s);
+}
+
+function downloadJsonFile(filename: string, data: unknown): void {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const DesignLabModal: React.FC<DesignLabModalProps> = ({
   isOpen,
   initialTab = 'i18n',
@@ -100,12 +120,15 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
   const [expansionPct, setExpansionPct] = useState(labState.localization.expansionPercent);
   const [pseudoLocalize, setPseudoLocalize] = useState(labState.localization.pseudoLocalize);
   const [rtlMode, setRtlMode] = useState(labState.localization.rtl);
+  const [longWordStress, setLongWordStress] = useState(Boolean(labState.localization.longWordStress));
+  const [multilineStress, setMultilineStress] = useState(Boolean(labState.localization.multilineStress));
   const [i18nActiveDir, setI18nActiveDir] = useState<'ltr' | 'rtl'>('ltr');
   const [i18nTransformedCount, setI18nTransformedCount] = useState(0);
   const [overflowFindings, setOverflowFindings] = useState<OverflowFinding[]>([]);
 
   // #73 A11y Walkthrough state
   const [a11yReport, setA11yReport] = useState<A11yWalkthroughReport | null>(null);
+  const [prevA11yReport, setPrevA11yReport] = useState<A11yWalkthroughReport | null>(null);
   const [selectedA11yIdx, setSelectedA11yIdx] = useState<number>(-1);
   const [manualNoteInput, setManualNoteInput] = useState('');
 
@@ -120,6 +143,10 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
   const [newVariantName, setNewVariantName] = useState('');
   const [newPropName, setNewPropName] = useState('');
   const [newPropValue, setNewPropValue] = useState('');
+  const [compViewport, setCompViewport] = useState<'100%' | '375px' | '768px' | '1280px'>('100%');
+  const [compCompareVariantId, setCompCompareVariantId] = useState<string>('');
+  const [renamingVariantId, setRenamingVariantId] = useState<string | null>(null);
+  const [renamingVariantText, setRenamingVariantText] = useState('');
 
   // #75 Design Token Diff
   const jsonFiles = useMemo(() => projectFiles.filter((f) => /\.json$/i.test(f.path)), [projectFiles]);
@@ -143,12 +170,16 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
     setExpansionPct(init.localization.expansionPercent);
     setPseudoLocalize(init.localization.pseudoLocalize);
     setRtlMode(init.localization.rtl);
+    setLongWordStress(Boolean(init.localization.longWordStress));
+    setMultilineStress(Boolean(init.localization.multilineStress));
     void hydrateDesignLabProject(projectId).then((st) => {
       if (!mounted) return;
       setLabState({ ...st });
       setExpansionPct(st.localization.expansionPercent);
       setPseudoLocalize(st.localization.pseudoLocalize);
       setRtlMode(st.localization.rtl);
+      setLongWordStress(Boolean(st.localization.longWordStress));
+      setMultilineStress(Boolean(st.localization.multilineStress));
     });
     const unsub = subscribeDesignLab(() => {
       if (mounted) setLabState({ ...getDesignLabState(projectId) });
@@ -268,11 +299,20 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
           elements: Array.isArray(d.elements) ? (d.elements as FocusableElementInfo[]) : [],
           missingLabelCount: Number(d.missingLabelCount) || 0,
           positiveTabIndexCount: Number(d.positiveTabIndexCount) || 0,
+          missingAltCount: Number(d.missingAltCount) || 0,
+          headingSkipCount: Number(d.headingSkipCount) || 0,
+          lowContrastCount: Number(d.lowContrastCount) || 0,
+          findings: Array.isArray(d.findings) ? (d.findings as A11yWalkthroughReport['findings']) : [],
           disclaimer: String(d.disclaimer ?? ''),
         };
-        setA11yReport(rep);
+        setA11yReport((prev) => {
+          if (prev) setPrevA11yReport(prev);
+          return rep;
+        });
         setSelectedA11yIdx(rep.elements.length > 0 ? 0 : -1);
-        setStatusMsg(`Inspected ${rep.elements.length} focusable element(s) (${rep.missingLabelCount} missing label(s)).`);
+        setStatusMsg(
+          `Inspected ${rep.elements.length} focusable element(s) (${rep.missingLabelCount} missing label(s), ${rep.missingAltCount ?? 0} missing alt, ${rep.headingSkipCount ?? 0} heading skip(s), ${rep.lowContrastCount ?? 0} low-contrast warning(s)).`,
+        );
       }
     };
     window.addEventListener('message', onMsg);
@@ -292,6 +332,8 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
       expansionPercent: expansionPct,
       pseudoLocalize,
       rtl: rtlMode,
+      longWordStress,
+      multilineStress,
     });
     postToPreview({
       runId: makeRunId('i18n'),
@@ -299,13 +341,17 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
       expansionPercent: expansionPct,
       pseudoLocalize,
       rtl: rtlMode,
+      longWordStress,
+      multilineStress,
     });
   };
 
   const handleResetI18n = () => {
     setErrorMsg(null);
-    saveLocalizationConfig(projectId, { enabled: false, rtl: false });
+    saveLocalizationConfig(projectId, { enabled: false, rtl: false, longWordStress: false, multilineStress: false });
     setRtlMode(false);
+    setLongWordStress(false);
+    setMultilineStress(false);
     postToPreview({
       runId: makeRunId('i18n-rst'),
       type: 'i18n-reset',
@@ -330,35 +376,49 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
   };
 
   // #70 Build live isolated srcDoc for selected real component
-  const componentSrcDoc = useMemo(() => {
-    if (!selectedComp || selectedComp.kind === 'unsupported-framework') return null;
-    const css = projectFiles
-      .filter((f) => /\.css$/i.test(f.path))
-      .map((f) => f.content ?? '')
-      .join('\n');
+  const buildComponentSrcDoc = useCallback(
+    (values: Record<string, string>) => {
+      if (!selectedComp || selectedComp.kind === 'unsupported-framework') return null;
+      const css = projectFiles
+        .filter((f) => /\.css$/i.test(f.path))
+        .map((f) => f.content ?? '')
+        .join('\n');
 
-    if (selectedComp.kind === 'web-component' && selectedComp.tagName) {
-      const jsFile = projectFiles.find((f) => f.path === selectedComp.filePath);
-      const safeJs = (jsFile?.content ?? '').replace(/<\/script/gi, '<\\/script');
-      const attrs = Object.entries(propValues)
-        .filter(([k]) => /^[a-zA-Z0-9_-]+$/.test(k))
-        .map(([k, v]) => `${k}="${escapeAttr(v)}"`)
-        .join(' ');
-      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a}${css}</style></head><body><${selectedComp.tagName} ${attrs}></${selectedComp.tagName}><script>${safeJs}</script></body></html>`;
-    }
+      if (selectedComp.kind === 'web-component' && selectedComp.tagName) {
+        const jsFile = projectFiles.find((f) => f.path === selectedComp.filePath);
+        const safeJs = (jsFile?.content ?? '').replace(/<\/script/gi, '<\\/script');
+        const attrs = Object.entries(values)
+          .filter(([k]) => /^[a-zA-Z0-9_-]+$/.test(k))
+          .map(([k, v]) => `${k}="${escapeAttr(v)}"`)
+          .join(' ');
+        return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a}${css}</style></head><body><${selectedComp.tagName} ${attrs}></${selectedComp.tagName}><script>${safeJs}</script></body></html>`;
+      }
 
-    const htmlFile = projectFiles.find((f) => f.path === selectedComp.filePath);
-    let markup = htmlFile?.content ?? '';
-    for (const [k, v] of Object.entries(propValues)) {
-      const re = new RegExp(`\\{\\{\\s*${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\}\\}`, 'g');
-      markup = markup.replace(re, escapeHtml(v));
-    }
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a}${css}</style></head><body>${markup}</body></html>`;
-  }, [selectedComp, projectFiles, propValues]);
+      const htmlFile = projectFiles.find((f) => f.path === selectedComp.filePath);
+      let markup = htmlFile?.content ?? '';
+      for (const [k, v] of Object.entries(values)) {
+        const re = new RegExp(`\\{\\{\\s*${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\}\\}`, 'g');
+        markup = markup.replace(re, escapeHtml(v));
+      }
+      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a}${css}</style></head><body>${markup}</body></html>`;
+    },
+    [selectedComp, projectFiles],
+  );
+
+  const componentSrcDoc = useMemo(() => buildComponentSrcDoc(propValues), [buildComponentSrcDoc, propValues]);
 
   const componentVariants = useMemo(
     () => (selectedComp ? labState.variants.filter((v) => v.componentId === selectedComp.id) : []),
     [labState.variants, selectedComp],
+  );
+
+  const compareVariant = useMemo(
+    () => componentVariants.find((v) => v.id === compCompareVariantId) ?? null,
+    [componentVariants, compCompareVariantId],
+  );
+  const compareVariantSrcDoc = useMemo(
+    () => (compareVariant ? buildComponentSrcDoc(compareVariant.propsValues) : null),
+    [compareVariant, buildComponentSrcDoc],
   );
 
   // #75 Token Diff runner
@@ -561,9 +621,17 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
                     <input type="checkbox" checked={rtlMode} onChange={(e) => setRtlMode(e.target.checked)} data-testid="des-i18n-rtl" />
                     <span>Right-to-Left (RTL) layout</span>
                   </label>
+                  <label className="flex items-center gap-2 text-content-primary">
+                    <input type="checkbox" checked={longWordStress} onChange={(e) => setLongWordStress(e.target.checked)} data-testid="des-i18n-longword" />
+                    <span>Long-word wrap stress</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-content-primary">
+                    <input type="checkbox" checked={multilineStress} onChange={(e) => setMultilineStress(e.target.checked)} data-testid="des-i18n-multiline" />
+                    <span>Multiline expansion stress</span>
+                  </label>
                 </div>
                 <p className="text-[11px] text-content-muted">
-                  Transformed text nodes: {i18nTransformedCount}. Never modifies scripts, styles, form values, or project source files.
+                  Simulated expansion/pseudo-localization only (not real translation). Transformed text nodes: {i18nTransformedCount}. Never modifies scripts, styles, code samples, form values, or project source files.
                 </p>
               </div>
 
@@ -584,7 +652,22 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
                           <span className="text-content-muted">({f.scrollWidth}px / {f.clientWidth}px)</span>
                           <div className="truncate text-content-secondary">{f.textPreview}</div>
                         </div>
-                        <VscBadge tone="warning">{f.classification}</VscBadge>
+                        <div className="flex items-center gap-1.5">
+                          <VscButton
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              postToPreview({
+                                runId: activeRunIdRef.current || 'i18n-hl',
+                                type: 'i18n-highlight',
+                                selector: f.selector,
+                              })
+                            }
+                          >
+                            Highlight
+                          </VscButton>
+                          <VscBadge tone="warning">{f.classification}</VscBadge>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -627,13 +710,59 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
                   >
                     Next
                   </VscButton>
+                  <VscButton
+                    variant="secondary"
+                    size="sm"
+                    disabled={!a11yReport}
+                    data-testid="des-a11y-export-btn"
+                    onClick={() => {
+                      if (!a11yReport) return;
+                      downloadJsonFile(`a11y-report-${projectId.slice(0, 12)}.json`, {
+                        exportedAt: new Date().toISOString(),
+                        projectName,
+                        automatedReport: a11yReport,
+                        manualObservations: labState.observations,
+                      });
+                    }}
+                  >
+                    Export JSON
+                  </VscButton>
                 </div>
               </div>
 
               {a11yReport && (
-                <div className="flex items-start gap-2 rounded border border-stroke-subtle bg-surface-base p-2 text-[11px] text-content-secondary">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-                  <span>{a11yReport.disclaimer}</span>
+                <div className="space-y-2">
+                  <div className="flex items-start gap-2 rounded border border-stroke-subtle bg-surface-base p-2 text-[11px] text-content-secondary">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{a11yReport.disclaimer}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <VscBadge tone={a11yReport.missingLabelCount > 0 ? 'danger' : 'success'}>
+                      Missing Labels: {a11yReport.missingLabelCount}
+                    </VscBadge>
+                    <VscBadge tone={(a11yReport.missingAltCount ?? 0) > 0 ? 'danger' : 'neutral'}>
+                      Missing Alt: {a11yReport.missingAltCount ?? 0}
+                    </VscBadge>
+                    <VscBadge tone={(a11yReport.headingSkipCount ?? 0) > 0 ? 'warning' : 'neutral'}>
+                      Heading Skips: {a11yReport.headingSkipCount ?? 0}
+                    </VscBadge>
+                    <VscBadge tone={(a11yReport.lowContrastCount ?? 0) > 0 ? 'warning' : 'neutral'}>
+                      Contrast Warnings: {a11yReport.lowContrastCount ?? 0}
+                    </VscBadge>
+                    {prevA11yReport && (() => {
+                      const prevKeys = new Set((prevA11yReport.findings ?? []).map((f) => `${f.code}:${f.selector}`));
+                      const currKeys = new Set((a11yReport.findings ?? []).map((f) => `${f.code}:${f.selector}`));
+                      let resolved = 0;
+                      prevKeys.forEach((k) => { if (!currKeys.has(k)) resolved += 1; });
+                      let added = 0;
+                      currKeys.forEach((k) => { if (!prevKeys.has(k)) added += 1; });
+                      return (
+                        <VscBadge tone={resolved > 0 ? 'success' : 'neutral'} testId="des-a11y-delta-badge">
+                          vs Prev Run: {resolved} resolved, {added} new
+                        </VscBadge>
+                      );
+                    })()}
+                  </div>
                 </div>
               )}
 
@@ -843,13 +972,66 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
                       <ul className="space-y-1" data-testid="des-comp-variant-list">
                         {componentVariants.map((v) => (
                           <li key={v.id} className="flex items-center justify-between gap-1 rounded border border-stroke-subtle bg-surface-raised px-2 py-1">
+                            {renamingVariantId === v.id ? (
+                              <input
+                                type="text"
+                                value={renamingVariantText}
+                                onChange={(e) => setRenamingVariantText(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    renameComponentVariant(projectId, v.id, renamingVariantText);
+                                    setRenamingVariantId(null);
+                                  } else if (e.key === 'Escape') {
+                                    setRenamingVariantId(null);
+                                  }
+                                }}
+                                onBlur={() => {
+                                  if (renamingVariantText.trim()) renameComponentVariant(projectId, v.id, renamingVariantText);
+                                  setRenamingVariantId(null);
+                                }}
+                                aria-label="Rename variant"
+                                className="flex-1 rounded border border-accent bg-surface-base px-1 py-0.5 text-xs"
+                                autoFocus
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setPropValues({ ...v.propsValues })}
+                                data-testid={`des-comp-load-variant-${v.name}`}
+                                className="flex-1 truncate text-left font-medium text-content-primary hover:text-accent"
+                              >
+                                {v.name}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => setPropValues({ ...v.propsValues })}
-                              data-testid={`des-comp-load-variant-${v.name}`}
-                              className="flex-1 truncate text-left font-medium text-content-primary hover:text-accent"
+                              onClick={() => {
+                                setRenamingVariantId(v.id);
+                                setRenamingVariantText(v.name);
+                              }}
+                              className="text-[10px] text-content-muted hover:text-content-primary px-1"
+                              aria-label={`Rename variant ${v.name}`}
                             >
-                              {v.name}
+                              Rename
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                duplicateComponentVariant(projectId, v.id);
+                                setStatusMsg(`Duplicated variant "${v.name}".`);
+                              }}
+                              className="text-[10px] text-content-muted hover:text-content-primary px-1"
+                              aria-label={`Duplicate variant ${v.name}`}
+                            >
+                              Copy
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCompCompareVariantId((cur) => (cur === v.id ? '' : v.id))}
+                              className={`text-[10px] px-1 ${compCompareVariantId === v.id ? 'text-accent font-semibold' : 'text-content-muted hover:text-content-primary'}`}
+                              aria-label={`Compare variant ${v.name}`}
+                            >
+                              Cmp
                             </button>
                             <button type="button" onClick={() => deleteComponentVariant(projectId, v.id)} className="text-content-muted hover:text-danger" aria-label={`Delete variant ${v.name}`}>
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -857,22 +1039,76 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
                           </li>
                         ))}
                       </ul>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <VscButton
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            const defaults: Record<string, string> = {};
+                            for (const p of selectedComp.props) defaults[p.name] = p.defaultValue;
+                            setPropValues(defaults);
+                            setStatusMsg('Reset properties to component defaults.');
+                          }}
+                        >
+                          Reset Defaults
+                        </VscButton>
+                        <VscButton
+                          size="sm"
+                          variant="ghost"
+                          disabled={componentVariants.length === 0}
+                          onClick={() => downloadJsonFile(`variants-${selectedComp.name.replace(/[^a-z0-9_-]/gi, '')}.json`, componentVariants)}
+                        >
+                          Export Variants
+                        </VscButton>
+                      </div>
                     </div>
                   </div>
 
                   <div className="flex min-h-[260px] flex-col overflow-hidden rounded border border-stroke-subtle bg-surface-base">
-                    <div className="border-b border-stroke-subtle px-3 py-1.5 text-[11px] text-content-secondary">
-                      Isolated Sandbox Preview ({selectedComp.filePath}) — <code>sandbox=&quot;allow-scripts&quot;</code>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stroke-subtle px-3 py-1.5 text-[11px] text-content-secondary">
+                      <span>Isolated Sandbox Preview ({selectedComp.filePath}) | <code>sandbox=&quot;allow-scripts&quot;</code></span>
+                      <div className="flex items-center gap-1" role="group" aria-label="Component preview viewport width">
+                        {(['100%', '375px', '768px', '1280px'] as const).map((w) => (
+                          <button
+                            key={w}
+                            type="button"
+                            aria-pressed={compViewport === w}
+                            onClick={() => setCompViewport(w)}
+                            className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                              compViewport === w ? 'border-accent bg-surface-raised text-content-primary' : 'border-transparent hover:bg-surface-overlay'
+                            }`}
+                          >
+                            {w}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    {componentSrcDoc && (
-                      <iframe
-                        title={`Component preview ${selectedComp.name}`}
-                        sandbox="allow-scripts"
-                        srcDoc={componentSrcDoc}
-                        data-testid="des-comp-preview-iframe"
-                        className="min-h-[240px] flex-1 border-0 bg-white"
-                      />
-                    )}
+                    <div className={`flex flex-1 gap-2 overflow-auto p-2 ${compareVariant ? 'flex-col md:flex-row' : 'justify-center'}`}>
+                      {componentSrcDoc && (
+                        <div className="flex min-w-0 flex-1 flex-col items-center">
+                          {compareVariant && <div className="mb-1 text-[10px] text-content-secondary">Active Draft</div>}
+                          <iframe
+                            title={`Component preview ${selectedComp.name}`}
+                            sandbox="allow-scripts"
+                            srcDoc={componentSrcDoc}
+                            style={{ width: compareVariant ? '100%' : compViewport }}
+                            data-testid="des-comp-preview-iframe"
+                            className="min-h-[240px] flex-1 border border-stroke-subtle bg-white"
+                          />
+                        </div>
+                      )}
+                      {compareVariant && compareVariantSrcDoc && (
+                        <div className="flex min-w-0 flex-1 flex-col items-center">
+                          <div className="mb-1 text-[10px] text-content-secondary">Comparing: {compareVariant.name}</div>
+                          <iframe
+                            title={`Compare variant ${compareVariant.name}`}
+                            sandbox="allow-scripts"
+                            srcDoc={compareVariantSrcDoc}
+                            className="min-h-[240px] w-full flex-1 border border-stroke-subtle bg-white"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -920,12 +1156,21 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
                     <VscBadge tone="success" testId="des-tok-added">Added: {tokenDiffResult.summary.added}</VscBadge>
                     <VscBadge tone="danger" testId="des-tok-removed">Removed: {tokenDiffResult.summary.removed}</VscBadge>
                     <VscBadge tone="warning" testId="des-tok-changed">Changed: {tokenDiffResult.summary.changed}</VscBadge>
+                    <VscBadge tone="neutral" testId="des-tok-unchanged">Unchanged: {tokenDiffResult.summary.unchanged}</VscBadge>
                     <VscBadge tone={tokenDiffResult.summary.unresolvedAliases > 0 ? 'danger' : 'neutral'} testId="des-tok-unresolved">
                       Unresolved Aliases: {tokenDiffResult.summary.unresolvedAliases}
                     </VscBadge>
                     <VscBadge tone={tokenDiffResult.summary.circularAliases > 0 ? 'danger' : 'neutral'} testId="des-tok-cycles">
                       Cycles: {tokenDiffResult.summary.circularAliases}
                     </VscBadge>
+                    <VscButton
+                      size="sm"
+                      variant="ghost"
+                      data-testid="des-token-export-btn"
+                      onClick={() => downloadJsonFile(`token-diff-${projectId.slice(0, 12)}.json`, tokenDiffResult)}
+                    >
+                      Export JSON
+                    </VscButton>
                   </div>
 
                   {tokenDiffResult.issues.length > 0 && (
@@ -960,6 +1205,7 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
                         { value: 'added', label: 'Added' },
                         { value: 'removed', label: 'Removed' },
                         { value: 'changed', label: 'Changed' },
+                        { value: 'unchanged', label: 'Unchanged' },
                         { value: 'alias-issues', label: 'Alias Issues' },
                       ]}
                     />
@@ -983,8 +1229,40 @@ export const DesignLabModal: React.FC<DesignLabModalProps> = ({
                             </VscBadge>
                             {e.aliasIssues.length > 0 && <VscBadge tone="danger">alias</VscBadge>}
                           </div>
-                          <div className="text-content-secondary [overflow-wrap:anywhere]">before: {e.beforeValue ?? '(none)'}</div>
-                          <div className="text-content-primary [overflow-wrap:anywhere]">after: {e.afterValue ?? '(none)'}</div>
+                          <div className="space-y-0.5 text-content-secondary [overflow-wrap:anywhere]">
+                            <div className="flex items-center gap-1.5">
+                              {isValidColorSwatch(e.resolvedBeforeValue ?? e.beforeValue) && (
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-block h-3 w-3 shrink-0 rounded-sm border border-stroke-strong"
+                                  style={{ backgroundColor: e.resolvedBeforeValue ?? e.beforeValue }}
+                                />
+                              )}
+                              <span>before: {e.beforeValue ?? '(none)'}</span>
+                            </div>
+                            {e.beforeAlias && e.resolvedBeforeValue && (
+                              <div className="text-[10px] text-content-muted">
+                                resolved: {e.resolvedBeforeValue} {e.beforeAliasChain?.length ? `(${e.beforeAliasChain.join(' -> ')})` : ''}
+                              </div>
+                            )}
+                          </div>
+                          <div className="space-y-0.5 text-content-primary [overflow-wrap:anywhere]">
+                            <div className="flex items-center gap-1.5">
+                              {isValidColorSwatch(e.resolvedAfterValue ?? e.afterValue) && (
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-block h-3 w-3 shrink-0 rounded-sm border border-stroke-strong"
+                                  style={{ backgroundColor: e.resolvedAfterValue ?? e.afterValue }}
+                                />
+                              )}
+                              <span>after: {e.afterValue ?? '(none)'}</span>
+                            </div>
+                            {e.afterAlias && e.resolvedAfterValue && (
+                              <div className="text-[10px] text-content-muted">
+                                resolved: {e.resolvedAfterValue} {e.afterAliasChain?.length ? `(${e.afterAliasChain.join(' -> ')})` : ''}
+                              </div>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>

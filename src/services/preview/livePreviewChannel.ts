@@ -61,6 +61,39 @@ export function isPreviewPayloadForProject(
 const CHANNEL_NAME = 'gbcoder_live_preview_channel';
 const STORAGE_KEY = 'gbcoder_live_preview_last_state';
 
+function isAllowedDevServerPayload(payload: LivePreviewPayload | null | undefined): boolean {
+  if (!payload || payload.type !== 'dev_server') return true;
+  try {
+    const parsed = new URL(String(payload.url || '').trim());
+    const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+    return (
+      isSafePreviewUrl(payload.url, hostOrigin) &&
+      (isKnownWebContainerHost(parsed.hostname) || isLoopbackUrl(parsed))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeStoredState(raw: unknown): LivePreviewPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as LivePreviewPayload;
+  if (candidate.type === 'dev_server') {
+    if (!isAllowedDevServerPayload(candidate)) return null;
+    // Storage hydration never grants privileged originVerified status; live BroadcastChannel sync must confirm provenance.
+    return { ...candidate, originVerified: false };
+  }
+  if (
+    candidate.type === 'standalone_code' ||
+    candidate.type === 'dev_server_offline' ||
+    candidate.type === 'reload' ||
+    candidate.type === 'preview_sync_request'
+  ) {
+    return candidate;
+  }
+  return null;
+}
+
 class LivePreviewChannel {
   private channel: BroadcastChannel | null = null;
   private storageListener: ((event: StorageEvent) => void) | null = null;
@@ -74,7 +107,7 @@ class LivePreviewChannel {
       try {
         const stored = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
         if (stored) {
-          this.currentState = JSON.parse(stored);
+          this.currentState = sanitizeStoredState(JSON.parse(stored));
         }
       } catch {
         // Ignored
@@ -97,8 +130,8 @@ class LivePreviewChannel {
       this.storageListener = (event: StorageEvent) => {
         if (event.key === STORAGE_KEY && event.newValue) {
           try {
-            const parsed = JSON.parse(event.newValue);
-            this.handleIncoming(parsed);
+            const parsed = sanitizeStoredState(JSON.parse(event.newValue));
+            if (parsed) this.handleIncoming(parsed);
           } catch {
             // Ignored
           }
@@ -139,19 +172,8 @@ class LivePreviewChannel {
   private handleIncoming(payload: LivePreviewPayload) {
     // Validate dev_server URL BEFORE recording epoch watermark so an untrusted
     // URL with a spoofed high sessionEpoch can never poison legitimate updates.
-    if (payload.type === 'dev_server') {
-      try {
-        const parsed = new URL(String(payload.url || '').trim());
-        const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
-        if (
-          !isSafePreviewUrl(payload.url, hostOrigin) ||
-          (!isKnownWebContainerHost(parsed.hostname) && !isLoopbackUrl(parsed))
-        ) {
-          return;
-        }
-      } catch {
-        return;
-      }
+    if (payload.type === 'dev_server' && !isAllowedDevServerPayload(payload)) {
+      return;
     }
     // Reject stale dev_server / offline broadcasts from older session epochs for the same project.
     if (
@@ -304,7 +326,7 @@ class LivePreviewChannel {
     try {
       const stored = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        this.currentState = JSON.parse(stored);
+        this.currentState = sanitizeStoredState(JSON.parse(stored));
       }
     } catch {
       // Ignored

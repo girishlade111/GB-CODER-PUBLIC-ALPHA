@@ -809,7 +809,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     window.addEventListener('gb-coder:build-completed', onBuildCompleted);
     return () => window.removeEventListener('gb-coder:build-completed', onBuildCompleted);
   }, [effectiveProjectId]);
-  const savedPreviewCursorRef = useRef<{ lineNumber: number; column: number } | null>(null);
+  const savedPreviewCursorRef = useRef<{
+    lineNumber: number;
+    column: number;
+    selection?: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number } | null;
+    scrollTop?: number;
+    scrollLeft?: number;
+  } | null>(null);
+  const [staticPreviewReloadNonce, setStaticPreviewReloadNonce] = useState(0);
   const [debugLabChunkAttempt, setDebugLabChunkAttempt] = useState(0);
   const debugLabFailedUrlRef = useRef<string | null>(null);
   const LazyDebugLabModal = useMemo(
@@ -3710,22 +3717,55 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, []);
 
   const enterPreviewOnlyMode = useCallback(() => {
-    const pos = editorRef.current?.getPosition?.();
+    const ed = editorRef.current;
+    const pos = ed?.getPosition?.();
+    const sel = ed?.getSelection?.();
+    const scrollTop = typeof ed?.getScrollTop === 'function' ? ed.getScrollTop() : undefined;
+    const scrollLeft = typeof ed?.getScrollLeft === 'function' ? ed.getScrollLeft() : undefined;
     if (pos) {
-      savedPreviewCursorRef.current = { lineNumber: pos.lineNumber, column: pos.column };
+      savedPreviewCursorRef.current = {
+        lineNumber: pos.lineNumber,
+        column: pos.column,
+        selection: sel
+          ? {
+              startLineNumber: sel.startLineNumber,
+              startColumn: sel.startColumn,
+              endLineNumber: sel.endLineNumber,
+              endColumn: sel.endColumn,
+            }
+          : null,
+        scrollTop,
+        scrollLeft,
+      };
     }
     setIsPreviewFullscreen(true);
   }, []);
 
   const exitPreviewOnlyMode = useCallback(() => {
     setIsPreviewFullscreen(false);
-    const savedPos = savedPreviewCursorRef.current;
+    const saved = savedPreviewCursorRef.current;
     window.requestAnimationFrame(() => {
-      if (savedPos && editorRef.current) {
-        editorRef.current.setPosition?.(savedPos);
-        editorRef.current.revealPositionInCenterIfOutsideViewport?.(savedPos);
+      const ed = editorRef.current;
+      if (saved && ed) {
+        if (saved.selection && typeof ed.setSelection === 'function') {
+          ed.setSelection(saved.selection);
+        } else {
+          ed.setPosition?.({ lineNumber: saved.lineNumber, column: saved.column });
+        }
+        if (typeof saved.scrollTop === 'number' && typeof ed.setScrollTop === 'function') {
+          ed.setScrollTop(saved.scrollTop);
+        }
+        if (typeof saved.scrollLeft === 'number' && typeof ed.setScrollLeft === 'function') {
+          ed.setScrollLeft(saved.scrollLeft);
+        }
+        if (!saved.scrollTop && saved.scrollTop !== 0) {
+          ed.revealPositionInCenterIfOutsideViewport?.({
+            lineNumber: saved.lineNumber,
+            column: saved.column,
+          });
+        }
       }
-      editorRef.current?.focus?.();
+      ed?.focus?.();
     });
   }, []);
 
@@ -3754,13 +3794,33 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   useEffect(() => {
     if (!isPreviewFullscreen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        exitPreviewOnlyMode();
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Do not close Preview-Only Mode when a nested modal/dialog is open above it.
+      if (
+        isCommandPaletteOpen ||
+        isDesignLabOpenRef.current ||
+        isVisualRegressionOpenRef.current ||
+        isDebugLabOpenRef.current ||
+        isSnippetManagerOpenRef.current ||
+        isExternalLibraryManagerOpenRef.current ||
+        isStorageLabOpenRef.current ||
+        isProjectToolsOpenRef.current ||
+        isDataToolsOpenRef.current ||
+        isPerfToolsOpenRef.current ||
+        pendingVisualProposal
+      ) {
+        return;
       }
+      const openDialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+        (el) => el.getAttribute('aria-label') !== 'Fullscreen Live Preview',
+      );
+      if (openDialog) return;
+      e.preventDefault();
+      exitPreviewOnlyMode();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPreviewFullscreen, exitPreviewOnlyMode]);
+  }, [isPreviewFullscreen, exitPreviewOnlyMode, isCommandPaletteOpen, pendingVisualProposal]);
 
   const monacoOptions = useMemo(
     () => ({
@@ -4759,6 +4819,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                         );
                       }}
                       onReviewDiff={(proposal) => setPendingVisualProposal(proposal)}
+                      onJumpToSource={(filePath, line, column) => navigateToLocation(filePath, line, column)}
                       onClearSelection={() => {
                         setSelectedVisualElement(null);
                         setStagedVisualStyles({});
@@ -5174,21 +5235,49 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         >
           <header className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--sidebar)] px-4">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className={`h-2.5 w-2.5 rounded-full ${activePreview?.url ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'} shrink-0`} />
+              <span
+                className={`h-2.5 w-2.5 rounded-full ${
+                  activePreview?.url
+                    ? 'bg-emerald-400 animate-pulse'
+                    : staticFallbackDoc
+                      ? 'bg-sky-400'
+                      : 'bg-amber-400'
+                } shrink-0`}
+              />
               <span className="font-semibold text-xs text-white truncate">
-                {activePreview?.label || 'Development Preview'}
+                {activePreview?.label || (staticFallbackDoc ? 'Static HTML Preview' : 'Development Preview')}
               </span>
-              <span className="hidden sm:inline-flex items-center rounded bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400 border border-emerald-500/20">
-                Live Fullscreen Preview
+              <span
+                data-testid="preview-only-status-badge"
+                className={`hidden sm:inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium border ${
+                  activePreview?.url
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : staticFallbackDoc
+                      ? 'bg-sky-500/10 text-sky-300 border-sky-500/20'
+                      : 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                }`}
+              >
+                {activePreview?.url ? 'Live Dev Server' : staticFallbackDoc ? 'Static Preview' : 'Waiting / Offline'}
+              </span>
+              <span className="hidden md:inline font-mono text-[10px] text-gray-400">
+                {deviceViewport === 'mobile' ? '375px' : deviceViewport === 'tablet' ? '768px' : '100%'}
               </span>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => void handleReloadPreview()}
-                disabled={isReloadingPreview || !activePreview?.url}
-                className="flex items-center gap-1.5 rounded px-2.5 py-1 text-xs bg-[var(--card)] hover:bg-[var(--muted)] text-gray-200 transition-colors"
+                onClick={() => {
+                  if (activePreview?.url) {
+                    void handleReloadPreview();
+                  } else if (staticFallbackDoc) {
+                    setStaticPreviewReloadNonce((n) => n + 1);
+                  }
+                }}
+                disabled={isReloadingPreview || (!activePreview?.url && !staticFallbackDoc)}
+                className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs bg-[var(--card)] hover:bg-[var(--muted)] text-gray-200 transition-colors ${
+                  !activePreview?.url && !staticFallbackDoc ? 'opacity-50 cursor-not-allowed' : ''
+                }`}
                 title="Reload preview"
                 data-testid="fullscreen-preview-reload-btn"
               >
@@ -5277,6 +5366,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               return (
                 <div className="flex flex-1 min-h-0 items-center justify-center bg-[#181818]">
                   <iframe
+                    key={`static-po-${staticPreviewReloadNonce}`}
                     ref={fullscreenIframeRef}
                     title="Preview-only static preview"
                     srcDoc={staticFallbackDoc}

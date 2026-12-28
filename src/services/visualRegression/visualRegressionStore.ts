@@ -817,3 +817,104 @@ export async function deleteVisualScenario(input: {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to delete scenario.' };
   }
 }
+
+export async function renameVisualScenario(input: {
+  projectId: string;
+  scenarioId: string;
+  name: string;
+  expectedProjectId?: string | null;
+}): Promise<{ ok: boolean; scenario?: VisualScenarioRecord; error?: string }> {
+  const owner = validateProjectOwner(input.projectId, input.expectedProjectId);
+  if (!owner.ok) return { ok: false, error: owner.error };
+  const cleanName = input.name.trim().slice(0, 80);
+  if (!cleanName) return { ok: false, error: 'Scenario name is required.' };
+
+  if (isGuestProjectId(input.projectId)) {
+    const bucket = getOrCreateGuestBucket(input.projectId);
+    const scen = bucket.scenarios.get(input.scenarioId);
+    if (!scen || scen.projectId !== input.projectId) {
+      return { ok: false, error: 'Scenario not found for this guest session.' };
+    }
+    const updated: VisualScenarioRecord = { ...scen, name: cleanName, updatedAt: Date.now() };
+    bucket.scenarios.set(updated.id, updated);
+    return { ok: true, scenario: updated };
+  }
+
+  try {
+    const db = await openDb();
+    const tx = db.transaction([VISUAL_SCENARIOS_STORE], 'readwrite');
+    const store = tx.objectStore(VISUAL_SCENARIOS_STORE);
+    const scen = (await reqPromise(store.get(input.scenarioId))) as VisualScenarioRecord | undefined;
+    if (!scen || scen.projectId !== input.projectId) {
+      tx.abort();
+      return { ok: false, error: 'Scenario not found for this project.' };
+    }
+    const updated: VisualScenarioRecord = { ...scen, name: cleanName, updatedAt: Date.now() };
+    store.put(updated);
+    await txDone(tx);
+    return { ok: true, scenario: updated };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to rename scenario.' };
+  }
+}
+
+export async function getProjectVisualStorageBytes(
+  projectId: string,
+  expectedProjectId?: string | null,
+): Promise<number> {
+  const owner = validateProjectOwner(projectId, expectedProjectId);
+  if (!owner.ok) return 0;
+
+  if (isGuestProjectId(projectId)) {
+    let total = 0;
+    for (const img of getOrCreateGuestBucket(projectId).images.values()) {
+      if (img.projectId === projectId) total += img.bytes || 0;
+    }
+    return total;
+  }
+
+  try {
+    const db = await openDb();
+    const tx = db.transaction([VISUAL_IMAGES_STORE], 'readonly');
+    const imgs = (await reqPromise(
+      tx.objectStore(VISUAL_IMAGES_STORE).index('by_project').getAll(projectId),
+    )) as VisualImageRecord[];
+    return imgs.reduce((sum, img) => sum + (img.projectId === projectId ? img.bytes || 0 : 0), 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Removes all visual scenarios, stored images, and comparison results for a deleted project.
+ */
+export async function deleteProjectVisualRegression(
+  projectId: string | null | undefined,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!projectId) return { ok: true };
+  if (isGuestProjectId(projectId)) {
+    clearGuestVisualRegression(projectId);
+    return { ok: true };
+  }
+
+  try {
+    const db = await openDb();
+    const tx = db.transaction(
+      [VISUAL_SCENARIOS_STORE, VISUAL_IMAGES_STORE, VISUAL_RESULTS_STORE],
+      'readwrite',
+    );
+    const stores = [VISUAL_SCENARIOS_STORE, VISUAL_IMAGES_STORE, VISUAL_RESULTS_STORE] as const;
+    for (const name of stores) {
+      const store = tx.objectStore(name);
+      const keys = (await reqPromise(store.index('by_project').getAllKeys(projectId))) as IDBValidKey[];
+      for (const k of keys) store.delete(k);
+    }
+    await txDone(tx);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to clean up visual regression records.',
+    };
+  }
+}
