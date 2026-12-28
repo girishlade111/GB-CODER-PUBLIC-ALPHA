@@ -2239,6 +2239,7 @@ function App() {
             setIsRestoringWorkspace(false);
             setUnavailableProjectId(null);
             diagnosticsService.setProjectId(cached.record.id);
+            setRestorePromptProjects([]);
             setOpenProjectIds(result.openProjectIds);
             persistOpenProjectsMetadata(result.openProjectIds, cached.record.id);
             wc.attachProject(cached.record.id);
@@ -2343,6 +2344,7 @@ function App() {
         }
 
         wc.attachProject(opened.id);
+        setRestorePromptProjects([]);
         applyProjectToEditor(opened, restored, {
           navigate: !options?.replaceUrl,
           seededEmpty: recoveredEmpty,
@@ -2858,6 +2860,7 @@ function App() {
       }
 
       setShowNewProject(false);
+      setRestorePromptProjects([]);
       setPendingStarter(null);
       setPendingWebsiteTemplate(null);
       setPendingWebsiteTemplateId(null);
@@ -2982,6 +2985,12 @@ function App() {
         return;
       }
       setProjects((current) => current.filter((item) => item.id !== record.id));
+      setRestorePromptProjects((current) => {
+        if (!current.some((item) => item.id === record.id)) return current;
+        const remaining = current.filter((item) => item.id !== record.id);
+        return remaining.length >= 2 ? remaining : [];
+      });
+      setRestorePromptActiveId((current) => (current === record.id ? null : current));
       projectBuffersRef.current.delete(record.id);
       const win = typeof window !== 'undefined' ? (window as unknown as { monaco?: Parameters<typeof disposeProjectMonacoModels>[0] }) : undefined;
       disposeProjectMonacoModels(win?.monaco, record.id);
@@ -5092,7 +5101,7 @@ function App() {
           </Suspense>
         )}
 
-        {restorePromptProjects.length > 0 && (
+        {restorePromptProjects.length > 0 && !activeProjectId && !isOpeningProject && (
           <Suspense fallback={null}>
             <WorkspaceRestorePrompt
               isOpen={true}
