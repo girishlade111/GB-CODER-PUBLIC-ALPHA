@@ -297,6 +297,9 @@ export class DevServerManager {
     }, STARTUP_MAX_TIMEOUT_MS);
 
     let outputTail = '';
+    let sawCommandEcho = false;
+    const commandSentAt = Date.now();
+    const cmdLead = command.trim().split(/\s+/).slice(0, 2).join(' ').toLowerCase();
     this.startupOutputUnsub = terminalSessionManager.subscribeSession(
       sessionId,
       (chunk) => {
@@ -312,7 +315,10 @@ export class DevServerManager {
         // Strip ANSI escape sequences and inspect a rolling tail for unambiguous fatal exits.
         // eslint-disable-next-line no-control-regex
         const clean = chunk.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
-        outputTail = (outputTail + clean).slice(-1200);
+        outputTail = (outputTail + clean).slice(-1600);
+        if (!sawCommandEcho && cmdLead && outputTail.toLowerCase().includes(cmdLead)) {
+          sawCommandEcho = true;
+        }
         const exitCodeMatch =
           /npm\s+(?:ERR!|error)\s+code\s+([1-9]\d*)/i.exec(outputTail) ||
           /Command failed with exit code\s+([1-9]\d*)/i.exec(outputTail) ||
@@ -320,13 +326,21 @@ export class DevServerManager {
         const missingScript = /npm\s+(?:ERR!|error)\s+Missing script:/i.test(outputTail);
         const cmdNotFound = /\bjsh:\s+[^\r\n]*command not found/i.test(outputTail);
         const elifecycle = /\bELIFECYCLE\b/.test(outputTail);
-        if (exitCodeMatch || missingScript || cmdNotFound || elifecycle) {
+        // WebContainer jsh often omits npm ERR!/ELIFECYCLE when a script exits non-zero
+        // and simply returns to the shell prompt (`~/... 3s\n❯`).
+        const returnedToPromptAfterCommand =
+          sawCommandEcho &&
+          Date.now() - commandSentAt > 1200 &&
+          /\r?\n~\/[^\r\n]*\r?\n\s*❯\s*$/.test(outputTail);
+        if (exitCodeMatch || missingScript || cmdNotFound || elifecycle || returnedToPromptAfterCommand) {
           const parsedCode = exitCodeMatch ? Number(exitCodeMatch[1]) : 1;
           const msg = missingScript
             ? 'Dev server failed: missing npm script in package.json.'
             : cmdNotFound
               ? 'Dev server failed: startup command not found.'
-              : `Dev server exited with code ${parsedCode}. Check terminal logs and retry.`;
+              : returnedToPromptAfterCommand && !exitCodeMatch
+                ? 'Dev server exited before listening on a port. Check terminal logs and retry.'
+                : `Dev server exited with code ${parsedCode}. Check terminal logs and retry.`;
           this.handleProcessExit(parsedCode, msg, boundProject, boundEpoch);
         }
       },
