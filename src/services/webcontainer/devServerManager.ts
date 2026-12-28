@@ -91,11 +91,18 @@ export class DevServerManager {
           terminalSessionManager.writeToSession(this.devSessionId, '\x03\r');
         }
         console.warn('[DevServerManager] Startup timed out waiting for server-ready event.');
+        const timeoutMsg = 'Dev server startup timed out with no port readiness signal. Check terminal logs for compilation or port errors.';
         this.updateState({
           status: 'error',
-          error: 'Dev server startup timed out with no port readiness signal. Check terminal logs for compilation or port errors.',
+          serverUrl: null,
+          serverPort: null,
+          selectedPort: null,
+          error: timeoutMsg,
         });
-        webcontainerService.setDevServerStarting(false);
+        webcontainerService.reportDevServerFailure(timeoutMsg, {
+          projectId: boundProject,
+          epoch: boundEpoch,
+        });
       }
     }, waitMs);
   }
@@ -274,24 +281,53 @@ export class DevServerManager {
           terminalSessionManager.writeToSession(this.devSessionId, '\x03\r');
         }
         console.warn(`[DevServerManager] Startup exceeded ${Math.round(STARTUP_MAX_TIMEOUT_MS / 1000)}s maximum startup budget.`);
+        const maxTimeoutMsg = `Dev server startup exceeded ${Math.round(STARTUP_MAX_TIMEOUT_MS / 1000)}s limit. Check terminal logs or restart the server.`;
         this.updateState({
           status: 'error',
-          error: `Dev server startup exceeded ${Math.round(STARTUP_MAX_TIMEOUT_MS / 1000)}s limit. Check terminal logs or restart the server.`,
+          serverUrl: null,
+          serverPort: null,
+          selectedPort: null,
+          error: maxTimeoutMsg,
         });
-        webcontainerService.setDevServerStarting(false);
+        webcontainerService.reportDevServerFailure(maxTimeoutMsg, {
+          projectId: boundProject,
+          epoch: boundEpoch,
+        });
       }
     }, STARTUP_MAX_TIMEOUT_MS);
 
+    let outputTail = '';
     this.startupOutputUnsub = terminalSessionManager.subscribeSession(
       sessionId,
       (chunk) => {
         if (
-          chunk &&
-          this.state.status === 'starting' &&
-          this.state.projectId === boundProject &&
-          this.state.sessionEpoch === boundEpoch
+          !chunk ||
+          this.state.status !== 'starting' ||
+          this.state.projectId !== boundProject ||
+          this.state.sessionEpoch !== boundEpoch
         ) {
-          this.scheduleIdleStartupTimeout(boundProject, boundEpoch);
+          return;
+        }
+        this.scheduleIdleStartupTimeout(boundProject, boundEpoch);
+        // Strip ANSI escape sequences and inspect a rolling tail for unambiguous fatal exits.
+        // eslint-disable-next-line no-control-regex
+        const clean = chunk.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
+        outputTail = (outputTail + clean).slice(-1200);
+        const exitCodeMatch =
+          /npm\s+(?:ERR!|error)\s+code\s+([1-9]\d*)/i.exec(outputTail) ||
+          /Command failed with exit code\s+([1-9]\d*)/i.exec(outputTail) ||
+          /\bexit(?:ed)?\s+(?:with\s+)?code\s+([1-9]\d*)/i.exec(outputTail);
+        const missingScript = /npm\s+(?:ERR!|error)\s+Missing script:/i.test(outputTail);
+        const cmdNotFound = /\bjsh:\s+[^\r\n]*command not found/i.test(outputTail);
+        const elifecycle = /\bELIFECYCLE\b/.test(outputTail);
+        if (exitCodeMatch || missingScript || cmdNotFound || elifecycle) {
+          const parsedCode = exitCodeMatch ? Number(exitCodeMatch[1]) : 1;
+          const msg = missingScript
+            ? 'Dev server failed: missing npm script in package.json.'
+            : cmdNotFound
+              ? 'Dev server failed: startup command not found.'
+              : `Dev server exited with code ${parsedCode}. Check terminal logs and retry.`;
+          this.handleProcessExit(parsedCode, msg, boundProject, boundEpoch);
         }
       },
       false,
@@ -503,6 +539,58 @@ export class DevServerManager {
       sessionEpoch: boundEpoch,
     });
     webcontainerService.setDevServerStarting(false);
+  }
+
+  /**
+   * Handles unexpected child dev-server exit during startup or while running.
+   * Ignores stale events from prior projects/epochs and intentional cancellations.
+   */
+  public handleProcessExit(
+    exitCode: number | null,
+    message?: string,
+    eventProjectId?: string | null,
+    eventEpoch?: number,
+  ): boolean {
+    if (
+      eventProjectId !== undefined &&
+      eventProjectId !== null &&
+      this.state.projectId !== null &&
+      eventProjectId !== this.state.projectId
+    ) {
+      return false;
+    }
+    if (
+      eventEpoch !== undefined &&
+      this.state.sessionEpoch !== undefined &&
+      eventEpoch !== this.state.sessionEpoch
+    ) {
+      return false;
+    }
+    // Intentional stop/cancellation must not be misclassified as a crash.
+    if (this.state.status === 'stopping' || this.state.status === 'stopped' || this.state.status === 'idle') {
+      return false;
+    }
+    this.clearStartupTimers();
+    const resolvedMsg =
+      message ||
+      (typeof exitCode === 'number'
+        ? `Dev server exited with code ${exitCode}. Check terminal logs and retry.`
+        : 'Dev server process exited unexpectedly. Check terminal logs and retry.');
+    const markedPorts = this.state.ports.map((p) => ({ ...p, active: false }));
+    this.updateState({
+      status: 'error',
+      serverUrl: null,
+      serverPort: null,
+      selectedPort: null,
+      ports: markedPorts,
+      error: resolvedMsg,
+    });
+    webcontainerService.reportDevServerFailure(resolvedMsg, {
+      exitCode,
+      projectId: eventProjectId ?? this.state.projectId,
+      epoch: eventEpoch ?? this.state.sessionEpoch,
+    });
+    return true;
   }
 
   /**

@@ -4887,12 +4887,26 @@ function App() {
           <Suspense fallback={null}>
             <SessionRecoveryModal
               lastSavedAt={sessionRecoveryData.lastModified}
+              hasActiveProject={Boolean(activeProjectId)}
+              activeProjectName={activeProject?.name ?? null}
               onRestore={() => {
                 setFileProject(sessionRecoveryData.project);
                 setFullStackProject(sessionRecoveryData.project);
                 snapshotService.clearAutoSave();
                 setSessionRecoveryData(null);
-                toast.success('Session restored');
+                toast.success('Unsaved draft restored');
+              }}
+              onDiscardDraft={() => {
+                const backedUp = snapshotService.backupAutoSave();
+                if (!backedUp) {
+                  toast.error('Could not back up the unsaved draft; it was kept in place.');
+                  return;
+                }
+                snapshotService.clearAutoSave();
+                setSessionRecoveryData(null);
+                toast.success(
+                  `Unsaved draft discarded. Kept "${activeProject?.name ?? 'current project'}" intact.`,
+                );
               }}
               onDismiss={() => {
                 // Safe dismissal: close the modal without deleting saved recovery data.

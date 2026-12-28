@@ -22,6 +22,8 @@ export interface DevServerPreviewState {
   label?: string;
   projectId?: string | null;
   sessionEpoch?: number;
+  /** True only when the owning IDE tab verified this origin via webcontainerService.getVerifiedPreviewOrigins(). */
+  originVerified?: boolean;
   timestamp: number;
 }
 
@@ -39,7 +41,8 @@ export type LivePreviewPayload =
   | DevServerPreviewState
   | StandaloneCodePreviewState
   | { type: 'dev_server_offline'; projectId?: string | null; sessionEpoch?: number; timestamp: number }
-  | { type: 'reload'; projectId?: string | null; sessionEpoch?: number; timestamp: number };
+  | { type: 'reload'; projectId?: string | null; sessionEpoch?: number; timestamp: number }
+  | { type: 'preview_sync_request'; projectId?: string | null; timestamp: number };
 
 /**
  * Checks whether a preview broadcast payload belongs to `activeProjectId`.
@@ -169,7 +172,7 @@ class LivePreviewChannel {
         timestamp: payload.timestamp,
       });
     }
-    if (payload.type !== 'reload') {
+    if (payload.type !== 'reload' && payload.type !== 'preview_sync_request') {
       this.currentState = payload;
     }
     this.listeners.forEach((listener) => {
@@ -189,7 +192,7 @@ class LivePreviewChannel {
       this.handleIncoming(payload);
       return;
     }
-    if (payload.type !== 'reload') {
+    if (payload.type !== 'reload' && payload.type !== 'preview_sync_request') {
       this.currentState = payload;
       try {
         const json = JSON.stringify(payload);
@@ -217,7 +220,7 @@ class LivePreviewChannel {
     url: string,
     port: number,
     label?: string,
-    meta?: { projectId?: string | null; sessionEpoch?: number },
+    meta?: { projectId?: string | null; sessionEpoch?: number; originVerified?: boolean },
   ): void {
     this.persistAndNotify({
       type: 'dev_server',
@@ -226,8 +229,27 @@ class LivePreviewChannel {
       label: label || `Port ${port}`,
       projectId: meta?.projectId ?? undefined,
       sessionEpoch: meta?.sessionEpoch,
+      originVerified: meta?.originVerified === true,
       timestamp: Date.now(),
     });
+  }
+
+  /**
+   * Asks the owning IDE tab to re-broadcast its current verified dev-server
+   * provenance so a freshly opened/reloaded popout never grants privileged
+   * iframe capabilities from a raw query-string URL alone.
+   */
+  public requestPreviewSync(projectId?: string | null): void {
+    const payload: LivePreviewPayload = {
+      type: 'preview_sync_request',
+      projectId: projectId ?? undefined,
+      timestamp: Date.now(),
+    };
+    try {
+      this.channel?.postMessage(payload);
+    } catch {
+      // BroadcastChannel unavailable
+    }
   }
 
   /**

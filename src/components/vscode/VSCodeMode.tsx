@@ -1012,9 +1012,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       _meta: { projectId: string; preRestoreCheckpointId?: string },
     ) => {
       if (effectiveProjectId && effectiveProjectId !== 'default-project') {
-        const saveRes = await saveProjectFiles(effectiveProjectId, nextFiles);
+        const previousSnapshot =
+          lastSavedSnapshotRef.current.projectId === effectiveProjectId
+            ? lastSavedSnapshotRef.current.snapshot
+            : null;
+        const saveRes = await saveProjectFiles(effectiveProjectId, nextFiles, previousSnapshot);
         if (!saveRes.persisted) {
+          if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+            throw new Error(
+              `Checkpoint restore blocked: ${saveRes.conflicts.join(', ')} changed in another tab. Reload to compare before restoring.`,
+            );
+          }
+          if (saveRes.projectMissing) {
+            throw new Error('Checkpoint restore blocked: this project was deleted in another tab.');
+          }
           throw new Error('Failed to persist restored project files to IndexedDB.');
+        }
+        if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
+          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: saveRes.snapshot };
         }
       }
 
@@ -1147,9 +1162,25 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         const nextDbFiles = existedInDb
           ? persistedBefore.map((f) => (f.path === proposal.filePath ? updatedFile : f))
           : [...persistedBefore, updatedFile];
-        const saveRes = await saveProjectFiles(effectiveProjectId, nextDbFiles);
+        const saveRes = await saveProjectFiles(
+          effectiveProjectId,
+          nextDbFiles,
+          snapshotOf(persistedBefore),
+        );
         if (!saveRes.persisted) {
+          if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+            return {
+              ok: false,
+              error: `Visual edit blocked: ${saveRes.conflicts.join(', ')} changed in another tab.`,
+            };
+          }
+          if (saveRes.projectMissing) {
+            return { ok: false, error: 'Visual edit blocked: project was deleted in another tab.' };
+          }
           return { ok: false, error: 'Failed to persist visual edit to IndexedDB.' };
+        }
+        if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
+          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: saveRes.snapshot };
         }
         const verified = await readProjectFiles(effectiveProjectId);
         const matched = verified.find((f) => f.path === proposal.filePath);
@@ -1196,9 +1227,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         const nextDbFiles = existedInDb
           ? persistedBefore.map((f) => (f.path === restoredFile.path ? restoredFile : f))
           : [...persistedBefore, restoredFile];
-        const saveRes = await saveProjectFiles(effectiveProjectId, nextDbFiles);
+        const saveRes = await saveProjectFiles(
+          effectiveProjectId,
+          nextDbFiles,
+          snapshotOf(persistedBefore),
+        );
         if (!saveRes.persisted) {
+          if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+            throw new Error(
+              `File restore blocked: ${saveRes.conflicts.join(', ')} changed in another tab. Reload to compare first.`,
+            );
+          }
+          if (saveRes.projectMissing) {
+            throw new Error('File restore blocked: this project was deleted in another tab.');
+          }
           throw new Error('Failed to persist restored file to IndexedDB.');
+        }
+        if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
+          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: saveRes.snapshot };
         }
         const verified = await readProjectFiles(effectiveProjectId);
         const matched = verified.find((f) => f.path === restoredFile.path);
@@ -1257,9 +1303,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         const nextDbFiles = persistedBefore.map((f) =>
           updateMap.has(f.path) ? { ...f, content: updateMap.get(f.path)! } : f,
         );
-        const saveRes = await saveProjectFiles(targetProjectId, nextDbFiles);
+        const saveRes = await saveProjectFiles(
+          targetProjectId,
+          nextDbFiles,
+          snapshotOf(persistedBefore),
+        );
         if (!saveRes.persisted) {
+          if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+            throw new Error(
+              `Syntax rewrite blocked: ${saveRes.conflicts.join(', ')} changed in another tab. Reload before retrying.`,
+            );
+          }
+          if (saveRes.projectMissing) {
+            throw new Error('Syntax rewrite blocked: this project was deleted in another tab.');
+          }
           throw new Error('Failed to persist syntax rewrite changes to IndexedDB.');
+        }
+        if (lastSavedSnapshotRef.current.projectId === targetProjectId) {
+          lastSavedSnapshotRef.current = { projectId: targetProjectId, snapshot: saveRes.snapshot };
         }
         const verified = await readProjectFiles(targetProjectId);
         for (const u of updates) {
@@ -2624,9 +2685,21 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           f.path === conflict.path ? { ...f, content: conflict.monacoContent } : f,
         );
         projectFilesMirrorRef.current = updatedFiles;
-        const saveRes = await saveProjectFiles(targetProjectId, updatedFiles);
+        const previousSnapshot =
+          lastSavedSnapshotRef.current.projectId === targetProjectId
+            ? lastSavedSnapshotRef.current.snapshot
+            : null;
+        const saveRes = await saveProjectFiles(targetProjectId, updatedFiles, previousSnapshot);
         if (!saveRes.persisted) {
-          toast.error('Failed to save project changes to local database.');
+          if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+            toast.error(`Save conflict: ${saveRes.conflicts.join(', ')} changed in another tab.`);
+          } else if (saveRes.projectMissing) {
+            toast.error('Save blocked: this project was deleted in another tab.');
+          } else {
+            toast.error('Failed to save project changes to local database.');
+          }
+        } else if (lastSavedSnapshotRef.current.projectId === targetProjectId) {
+          lastSavedSnapshotRef.current = { projectId: targetProjectId, snapshot: saveRes.snapshot };
         }
 
         onChangeFile(conflict.path, conflict.monacoContent);
@@ -2714,9 +2787,21 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         if (isDeletion) {
           const updatedFiles = projectFilesMirrorRef.current.filter((f) => f.path !== conflict.path);
           projectFilesMirrorRef.current = updatedFiles;
-          const saveRes = await saveProjectFiles(targetProjectId, updatedFiles);
+          const previousSnapshot =
+            lastSavedSnapshotRef.current.projectId === targetProjectId
+              ? lastSavedSnapshotRef.current.snapshot
+              : null;
+          const saveRes = await saveProjectFiles(targetProjectId, updatedFiles, previousSnapshot);
           if (!saveRes.persisted) {
-            toast.error('Failed to save project changes to local database.');
+            if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+              toast.error(`Save conflict: ${saveRes.conflicts.join(', ')} changed in another tab.`);
+            } else if (saveRes.projectMissing) {
+              toast.error('Save blocked: this project was deleted in another tab.');
+            } else {
+              toast.error('Failed to save project changes to local database.');
+            }
+          } else if (lastSavedSnapshotRef.current.projectId === targetProjectId) {
+            lastSavedSnapshotRef.current = { projectId: targetProjectId, snapshot: saveRes.snapshot };
           }
 
           const container = webcontainerService.getInstance();
@@ -2747,9 +2832,21 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             f.path === conflict.path ? { ...f, content: conflict.externalContent } : f,
           );
           projectFilesMirrorRef.current = updatedFiles;
-          const saveRes = await saveProjectFiles(targetProjectId, updatedFiles);
+          const previousSnapshot =
+            lastSavedSnapshotRef.current.projectId === targetProjectId
+              ? lastSavedSnapshotRef.current.snapshot
+              : null;
+          const saveRes = await saveProjectFiles(targetProjectId, updatedFiles, previousSnapshot);
           if (!saveRes.persisted) {
-            toast.error('Failed to save project changes to local database.');
+            if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+              toast.error(`Save conflict: ${saveRes.conflicts.join(', ')} changed in another tab.`);
+            } else if (saveRes.projectMissing) {
+              toast.error('Save blocked: this project was deleted in another tab.');
+            } else {
+              toast.error('Failed to save project changes to local database.');
+            }
+          } else if (lastSavedSnapshotRef.current.projectId === targetProjectId) {
+            lastSavedSnapshotRef.current = { projectId: targetProjectId, snapshot: saveRes.snapshot };
           }
 
           if (activePathMirrorRef.current === conflict.path && editorRef.current) {
@@ -3345,17 +3442,36 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, [isVisualEditOpen, activePreview?.url, staticFallbackDoc, visualEditSourceMap, effectiveProjectId, visualEditSessionId]);
 
   useEffect(() => {
-    if (activePreview?.url) {
+    const broadcastVerifiedDevServer = () => {
+      if (!activePreview?.url) {
+        livePreviewChannel.broadcastServerOffline({
+          projectId: effectiveProjectId,
+          sessionEpoch: webcontainer.sessionEpoch,
+        });
+        return;
+      }
+      const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+      const provenance = evaluatePreviewProvenance(
+        activePreview.url,
+        webcontainerService.getVerifiedPreviewOrigins(),
+        hostOrigin,
+      );
       livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label, {
         projectId: effectiveProjectId,
         sessionEpoch: webcontainer.sessionEpoch,
+        originVerified: provenance.allowed,
       });
-    } else {
-      livePreviewChannel.broadcastServerOffline({
-        projectId: effectiveProjectId,
-        sessionEpoch: webcontainer.sessionEpoch,
-      });
-    }
+    };
+
+    broadcastVerifiedDevServer();
+
+    return livePreviewChannel.subscribe((incoming) => {
+      if (incoming.type !== 'preview_sync_request') return;
+      if (incoming.projectId && incoming.projectId !== effectiveProjectId) return;
+      if (activePreview?.url) {
+        broadcastVerifiedDevServer();
+      }
+    });
   }, [activePreview?.url, activePreview?.port, activePreview?.label, effectiveProjectId, webcontainer.sessionEpoch]);
 
   const handleOpenInNewTab = useCallback(() => {
@@ -3373,9 +3489,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     }
 
     try {
+      const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+      const provenance = evaluatePreviewProvenance(
+        activePreview.url,
+        webcontainerService.getVerifiedPreviewOrigins(),
+        hostOrigin,
+      );
       livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label, {
         projectId: effectiveProjectId,
         sessionEpoch: webcontainer.sessionEpoch,
+        originVerified: provenance.allowed,
       });
       const urlParam = encodeURIComponent(activePreview.url);
       const portParam = encodeURIComponent(String(activePreview.port));
@@ -3901,7 +4024,27 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       }
 
-      await saveProjectFiles(activeProjectId, filesToSync);
+      const previousSnapshot =
+        lastSavedSnapshotRef.current.projectId === activeProjectId
+          ? lastSavedSnapshotRef.current.snapshot
+          : null;
+      const syncSaveRes = await saveProjectFiles(activeProjectId, filesToSync, previousSnapshot);
+      if (!syncSaveRes.persisted) {
+        if (syncSaveRes.conflicts && syncSaveRes.conflicts.length > 0) {
+          toast.error(
+            `Cloud sync blocked: ${syncSaveRes.conflicts.join(', ')} changed in another tab. Reload to resolve before syncing.`,
+            { id: toastId },
+          );
+        } else if (syncSaveRes.projectMissing) {
+          toast.error('Cloud sync blocked: this project was deleted in another tab.', { id: toastId });
+        } else {
+          toast.error('Could not save local changes before syncing to Private Cloud.', { id: toastId });
+        }
+        return;
+      }
+      if (lastSavedSnapshotRef.current.projectId === activeProjectId) {
+        lastSavedSnapshotRef.current = { projectId: activeProjectId, snapshot: syncSaveRes.snapshot };
+      }
       await webcontainerService.flushFileSync();
 
       const existing = await getCloudProject(activeProjectId);

@@ -1459,11 +1459,14 @@ class WebContainerManager {
       this.devServerStartEpoch = epoch ?? this.sessionEpoch;
       this.devServerStartProjectId = projectId ?? this.activeProjectId;
       this.updateState({
+        status: this.instance ? 'ready' : this.state.status,
         startupStage:
           this.automaticStartup?.needsInstall &&
           !this.automaticStartup.completionObserved
             ? 'installing'
             : 'starting_server',
+        error: null,
+        runtimeError: null,
       });
     } else {
       this.devServerStartEpoch = null;
@@ -1474,6 +1477,62 @@ class WebContainerManager {
         });
       }
     }
+  }
+
+  /**
+   * Transitions the runtime out of `starting_server` / `ready` into an explicit
+   * error state when a dev-server process crashes, exits non-zero, or times out.
+   * Rejects stale callbacks from previous projects or session epochs.
+   */
+  public reportDevServerFailure(
+    message: string,
+    details?: {
+      exitCode?: number | null;
+      projectId?: string | null;
+      epoch?: number;
+    },
+  ): boolean {
+    if (
+      details?.projectId &&
+      this.activeProjectId &&
+      details.projectId !== this.activeProjectId
+    ) {
+      return false;
+    }
+    if (
+      details?.epoch !== undefined &&
+      details.epoch !== this.sessionEpoch
+    ) {
+      return false;
+    }
+    this.isDevServerStartingState = false;
+    this.devServerStartEpoch = null;
+    this.devServerStartProjectId = null;
+    this.isDevServerActive = false;
+    this.verifiedPreviewOrigins.clear();
+    const sanitizedMsg = sanitizeRuntimeErrorMessage(message);
+    this.updateState({
+      status: 'error',
+      startupStage: 'error',
+      previewStatus: 'idle',
+      serverUrl: null,
+      serverPort: null,
+      activeServers: [],
+      error: sanitizedMsg,
+      runtimeError: {
+        phase: 'server',
+        message: sanitizedMsg,
+        details:
+          typeof details?.exitCode === 'number'
+            ? `Exit code: ${details.exitCode}`
+            : undefined,
+        timestamp: Date.now(),
+        recoverable: true,
+        retryAction: 'restart_server',
+      },
+    });
+    this.diagnostics.finish(this.diagnosticAttempt, 'failed');
+    return true;
   }
 
   public getSessionEpoch(): number {

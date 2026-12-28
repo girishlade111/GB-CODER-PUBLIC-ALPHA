@@ -17,7 +17,7 @@ import type { ProjectFile } from '../../types/files.ts';
 import { languageForPath } from '../../types/files.ts';
 import { normalizeWorkspaceRelativePath } from '../../utils/workspacePath.ts';
 import { isSensitiveSearchPath } from '../search/workspaceSearchService.ts';
-import { readProjectFiles, saveProjectFiles } from '../projects/projectDatabase.ts';
+import { readProjectFiles, saveProjectFiles, snapshotOf } from '../projects/projectDatabase.ts';
 import { checkpointStore } from '../checkpoints/checkpointStore.ts';
 
 export type CrossProjectCopyErrorCode =
@@ -217,12 +217,21 @@ export async function copyFileAcrossProjects(
       )
     : [...destFiles, copiedFile];
 
-  const saveRes = await saveProjectFiles(dstPid, nextDestFiles);
+  const saveRes = await saveProjectFiles(dstPid, nextDestFiles, snapshotOf(destFiles));
   if (!saveRes.persisted) {
+    if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+      return {
+        ok: false,
+        errorCode: 'PERSISTENCE_FAILED',
+        error: `Copy blocked: ${saveRes.conflicts.join(', ')} changed concurrently in destination project.`,
+      };
+    }
     return {
       ok: false,
       errorCode: 'PERSISTENCE_FAILED',
-      error: 'Failed to persist copied file to the destination project.',
+      error: saveRes.projectMissing
+        ? 'Copy blocked: destination project no longer exists.'
+        : 'Failed to persist copied file to the destination project.',
     };
   }
 

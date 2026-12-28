@@ -17,9 +17,12 @@ import {
   LivePreviewPayload,
 } from '../../services/preview/livePreviewChannel';
 import {
+  evaluatePreviewProvenance,
+  getPreviewIframeAttributes,
   isKnownWebContainerHost,
   isLoopbackUrl,
   isSafePreviewUrl,
+  normalizeOrigin,
 } from '../../services/webcontainer/previewProvenance';
 import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../../services/consoleBridge';
 
@@ -73,6 +76,10 @@ export const LivePreviewPopoutPage: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isConnected, setIsConnected] = useState(true);
   const [copied, setCopied] = useState(false);
+  // Origins explicitly verified by an owning IDE tab via same-origin BroadcastChannel.
+  // Never populated from raw `?url=` query strings alone so untrusted URLs cannot
+  // acquire unsandboxed WebContainer ServiceWorker privileges.
+  const [verifiedOrigins, setVerifiedOrigins] = useState<string[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const latestEpochRef = useRef<{ projectId: string; epoch: number; timestamp: number } | null>(null);
@@ -98,14 +105,19 @@ export const LivePreviewPopoutPage: React.FC = () => {
         return;
       }
 
+      if (newPayload.type === 'preview_sync_request') {
+        return;
+      }
+
       if (newPayload.type === 'reload') {
         handleManualReload();
         return;
       }
 
       if (newPayload.type === 'dev_server_offline') {
-        // Clear stale URL so a stopped/closed project preview is never left rendered.
+        // Clear stale URL and revoke verified runtime origin privileges immediately.
         setIsConnected(false);
+        setVerifiedOrigins([]);
         setPayload((prev) => {
           if (!prev) return null;
           if (newPayload.projectId && 'projectId' in prev && prev.projectId && prev.projectId !== newPayload.projectId) {
@@ -136,11 +148,26 @@ export const LivePreviewPopoutPage: React.FC = () => {
             timestamp: newPayload.timestamp,
           };
         }
+        if (newPayload.originVerified === true) {
+          const origin = normalizeOrigin(newPayload.url);
+          if (origin) {
+            setVerifiedOrigins((prev) => (prev.includes(origin) ? prev : [...prev, origin]));
+          }
+        } else {
+          // Do not retain stale privileged provenance if a follow-up broadcast is unverified.
+          const origin = normalizeOrigin(newPayload.url);
+          if (origin) {
+            setVerifiedOrigins((prev) => prev.filter((o) => o !== origin));
+          }
+        }
       }
 
       setIsConnected(true);
       setPayload(newPayload);
     });
+
+    // Ask the active owning IDE tab to confirm provenance for this popout session.
+    livePreviewChannel.requestPreviewSync(pinnedProjectId);
 
     return unsubscribe;
   }, [pinnedProjectId]);
@@ -230,6 +257,15 @@ export const LivePreviewPopoutPage: React.FC = () => {
     const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
     return isSafePreviewUrl(payload.url, hostOrigin) ? payload.url.trim() : null;
   }, [payload]);
+  const devServerProvenance = useMemo(() => {
+    if (!devServerUrl) return null;
+    const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+    return evaluatePreviewProvenance(devServerUrl, verifiedOrigins, hostOrigin);
+  }, [devServerUrl, verifiedOrigins]);
+  const devServerIframeAttrs = useMemo(
+    () => (devServerProvenance?.allowed ? getPreviewIframeAttributes(devServerProvenance) : null),
+    [devServerProvenance],
+  );
   const devServerPort = payload?.type === 'dev_server' ? payload.port : null;
 
   return (
@@ -374,19 +410,39 @@ export const LivePreviewPopoutPage: React.FC = () => {
 
       {/* Main Preview Container */}
       <main className="relative flex flex-1 items-center justify-center overflow-auto bg-[#0a0a09] p-0">
-        {devServerUrl ? (
+        {devServerUrl && devServerProvenance?.allowed && devServerIframeAttrs ? (
           <div
             style={{ width: deviceWidth }}
             className="h-full max-h-full transition-all duration-200 flex flex-col shadow-2xl bg-white"
           >
             <iframe
+              key={devServerIframeAttrs.key}
               ref={iframeRef}
               src={devServerUrl}
               title="Live Dev Server"
               className="h-full w-full border-0 bg-white"
-              sandbox="allow-scripts allow-forms allow-modals allow-downloads"
+              allow={devServerIframeAttrs.allow}
+              sandbox={devServerIframeAttrs.sandbox}
               data-testid="popout-preview-iframe"
             />
+          </div>
+        ) : devServerUrl && devServerProvenance && !devServerProvenance.allowed ? (
+          <div
+            data-testid="popout-unverified-notice"
+            className="flex flex-col items-center justify-center p-8 text-center text-[#8e8b82]"
+          >
+            <div className="h-10 w-10 rounded-full bg-[#1a1917] flex items-center justify-center mb-4 border border-[#2d2b27]">
+              <Radio className="h-5 w-5 text-amber-400" />
+            </div>
+            <h2 className="text-base font-semibold text-white">
+              Waiting for IDE Origin Verification...
+            </h2>
+            <p className="mt-1 text-xs max-w-sm leading-relaxed text-[#8e8b82]">
+              {devServerProvenance.reason || 'This preview URL cannot be elevated until the owning GB Coder IDE tab confirms it.'}
+            </p>
+            <p className="mt-3 text-[11px] max-w-xs text-[#6e6b62]">
+              Keep the owning GB Coder project open in this browser so runtime provenance can be verified securely.
+            </p>
           </div>
         ) : srcDoc ? (
           <div

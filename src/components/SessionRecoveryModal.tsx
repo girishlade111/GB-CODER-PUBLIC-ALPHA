@@ -1,20 +1,26 @@
 import React, { useEffect } from 'react';
-import { AlertCircle, RotateCcw, Trash2, Code2, X } from 'lucide-react';
+import { AlertCircle, RotateCcw, Trash2, Code2, X, FilePlus2 } from 'lucide-react';
 
 interface SessionRecoveryModalProps {
   lastSavedAt: string;
   onRestore: () => void;
   onStartFresh: () => void;
+  onDiscardDraft?: () => void;
   onDismiss?: () => void;
   onViewDiff?: () => void;
+  hasActiveProject?: boolean;
+  activeProjectName?: string | null;
 }
 
 const SessionRecoveryModal: React.FC<SessionRecoveryModalProps> = ({
   lastSavedAt,
   onRestore,
   onStartFresh,
+  onDiscardDraft,
   onDismiss,
-  onViewDiff
+  onViewDiff,
+  hasActiveProject = false,
+  activeProjectName = null,
 }) => {
   useEffect(() => {
     if (!onDismiss) return;
@@ -41,6 +47,8 @@ const SessionRecoveryModal: React.FC<SessionRecoveryModalProps> = ({
     return date.toLocaleDateString();
   };
 
+  const projectLabel = activeProjectName || 'your current project';
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
@@ -61,12 +69,13 @@ const SessionRecoveryModal: React.FC<SessionRecoveryModalProps> = ({
               id="session-recovery-title"
               className="font-sans text-[18px] font-medium text-content-on-dark"
             >
-              Session Recovered
+              {hasActiveProject ? 'Unsaved Draft Found' : 'Session Recovered'}
             </h2>
           </div>
           {onDismiss && (
             <button
               type="button"
+              data-testid="session-recovery-dismiss-btn"
               onClick={onDismiss}
               aria-label="Dismiss recovery prompt without discarding saved data"
               className="p-1.5 rounded-md text-content-on-dark-soft hover:text-content-on-dark hover:bg-product-elevated transition-colors"
@@ -77,21 +86,39 @@ const SessionRecoveryModal: React.FC<SessionRecoveryModalProps> = ({
         </div>
 
         <p className="mb-6 text-content-on-dark-soft text-sm">
-          We found unsaved work from your last session ({timeAgo(lastSavedAt)}). Would you like to restore it?
+          {hasActiveProject
+            ? `We found an unsaved draft from your last session (${timeAgo(lastSavedAt)}). Discarding it only clears the draft and keeps "${projectLabel}" intact.`
+            : `We found unsaved work from your last session (${timeAgo(lastSavedAt)}). Would you like to restore it?`}
         </p>
 
         <div className="flex flex-col gap-3">
           <button
+            type="button"
+            data-testid="session-recovery-restore-btn"
             onClick={onRestore}
             className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-accent hover:bg-accent-hover text-content-on-dark rounded-md font-medium transition-colors text-sm"
           >
             <RotateCcw className="w-4 h-4" />
-            Restore Session
+            {hasActiveProject ? 'Restore Unsaved Draft' : 'Restore Session'}
           </button>
+
+          {hasActiveProject && onDiscardDraft && (
+            <button
+              type="button"
+              data-testid="session-recovery-discard-draft-btn"
+              onClick={onDiscardDraft}
+              className="flex items-center justify-center gap-2 w-full py-2 px-4 rounded-md font-medium transition-colors border border-stroke-dark bg-product-elevated hover:bg-product-active text-content-on-dark text-sm"
+            >
+              <Trash2 className="w-4 h-4" />
+              Discard Draft & Keep Project
+            </button>
+          )}
           
           <div className="flex gap-3">
             {onViewDiff && (
               <button
+                type="button"
+                data-testid="session-recovery-diff-btn"
                 onClick={onViewDiff}
                 className="flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-md font-medium transition-colors border border-stroke-dark bg-product-elevated hover:bg-product-active text-content-on-dark-soft hover:text-content-on-dark text-sm"
               >
@@ -100,13 +127,27 @@ const SessionRecoveryModal: React.FC<SessionRecoveryModalProps> = ({
               </button>
             )}
             
-            <button
-              onClick={onStartFresh}
-              className="flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-md font-medium transition-colors bg-danger hover:bg-danger/90 text-white text-sm"
-            >
-              <Trash2 className="w-4 h-4 text-white" />
-              Start Fresh
-            </button>
+            {hasActiveProject ? (
+              <button
+                type="button"
+                data-testid="session-recovery-new-blank-btn"
+                onClick={onStartFresh}
+                className="flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-md font-medium transition-colors border border-stroke-dark bg-transparent hover:bg-product-elevated text-content-on-dark-soft hover:text-content-on-dark text-sm"
+              >
+                <FilePlus2 className="w-4 h-4" />
+                New Blank Project
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="session-recovery-start-fresh-btn"
+                onClick={onStartFresh}
+                className="flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-md font-medium transition-colors bg-danger hover:bg-danger/90 text-white text-sm"
+              >
+                <Trash2 className="w-4 h-4 text-white" />
+                Start Fresh
+              </button>
+            )}
           </div>
         </div>
       </div>
