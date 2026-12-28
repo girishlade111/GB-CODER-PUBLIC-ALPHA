@@ -1,3 +1,4 @@
+import { isGuestProjectId } from '../guest/guestIdentity';
 import { redactNativeOutput } from '../nativeRuntime/security';
 import { defaultRuntimeRegistry } from '../runtime/runtimeCatalog';
 import { resourceScheduler } from '../runtime/runtimeScheduler';
@@ -124,6 +125,8 @@ export class DatabaseManager {
   private activeAdapter: DatabaseAdapter | null = null;
   private activeSchedulerSessionId: string | null = null;
   private sessionGen = 0;
+  private queryGen = 0;
+  private opQueue: Promise<void> = Promise.resolve();
   private listeners = new Set<() => void>();
   private state: DatabaseManagerState = {
     projectId: null,
@@ -175,6 +178,15 @@ export class DatabaseManager {
     }
   }
 
+  private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.opQueue;
+    let release!: () => void;
+    this.opQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return prev.then(fn, fn).finally(() => release());
+  }
+
   private assertAuthorizedProjectScope(engineId?: DatabaseEngineId): string {
     const activeProjectId = typeof this.state.projectId === 'string' ? this.state.projectId.trim() : '';
     if (!activeProjectId) {
@@ -208,6 +220,22 @@ export class DatabaseManager {
       await this.closeActive();
     }
     const gen = ++this.sessionGen;
+    if (isGuestProjectId(projectId)) {
+      this.patch({
+        projectId,
+        databases: [],
+        history: [],
+        activeDatabaseId: null,
+        activeEngineId: null,
+        persistence: null,
+        schema: null,
+        snapshots: [],
+        lastResult: null,
+        error: null,
+        statusMessage: 'Guest session (in-memory only; persistent databases disabled)',
+      });
+      return [];
+    }
     const databases = await this.store.listMetaByProject(projectId);
     const history = await this.store.listHistory(projectId);
     if (gen !== this.sessionGen) return databases;
@@ -240,6 +268,13 @@ export class DatabaseManager {
       throw new DatabaseError('Database creation requires a valid projectId.', 'DB_POLICY_BLOCKED', {
         engineId: options.engineId,
       });
+    }
+    if (isGuestProjectId(targetProjectId)) {
+      throw new DatabaseError(
+        'Disposable guest sessions cannot create persistent databases in browser storage.',
+        'DB_POLICY_BLOCKED',
+        { engineId: options.engineId },
+      );
     }
     if (this.state.projectId && this.state.projectId !== targetProjectId) {
       throw new DatabaseError(
@@ -471,105 +506,131 @@ export class DatabaseManager {
   }
 
   public async execute(sql: string, options?: DatabaseQueryOptions): Promise<DatabaseQueryResult> {
-    if (!this.activeAdapter || !this.state.activeDatabaseId || !this.state.projectId || !this.state.activeEngineId) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: 0,
-        truncated: false,
-        error: 'No active database is open.',
-        errorCode: 'DB_NOT_OPEN',
-      };
-    }
+    return this.runSerialized(async () => {
+      if (!this.activeAdapter || !this.state.activeDatabaseId || !this.state.projectId || !this.state.activeEngineId) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: 0,
+          truncated: false,
+          error: 'No active database is open.',
+          errorCode: 'DB_NOT_OPEN',
+        };
+      }
 
-    const gen = this.sessionGen;
-    const ownerProjectId = this.state.projectId;
-    const ownerDatabaseId = this.state.activeDatabaseId;
-    const ownerEngineId = this.state.activeEngineId;
-    const adapter = this.activeAdapter;
+      const gen = this.sessionGen;
+      const qGen = ++this.queryGen;
+      const ownerProjectId = this.state.projectId;
+      const ownerDatabaseId = this.state.activeDatabaseId;
+      const ownerEngineId = this.state.activeEngineId;
+      const adapter = this.activeAdapter;
 
-    this.patch({ isBusy: true, error: null, statusMessage: 'Running query...' });
-    const res = await adapter.execute(sql, options);
-    const safeError = res.error ? redactNativeOutput(res.error) : undefined;
-    const finalRes: DatabaseQueryResult = { ...res, error: safeError };
+      this.patch({ isBusy: true, error: null, statusMessage: 'Running query...' });
+      const res = await adapter.execute(sql, options);
+      const safeError = res.error ? redactNativeOutput(res.error) : undefined;
+      let finalRes: DatabaseQueryResult = { ...res, error: safeError };
 
-    const entry: DatabaseHistoryEntry = {
-      id: makeId('qh'),
-      databaseId: ownerDatabaseId,
-      projectId: ownerProjectId,
-      engineId: ownerEngineId,
-      sql: sql.slice(0, 4000),
-      ok: finalRes.ok,
-      rowCount: finalRes.rowCount,
-      durationMs: finalRes.durationMs,
-      error: safeError,
-      executedAt: Date.now(),
-    };
-    await this.store.appendHistory(entry).catch(() => {});
-
-    // Guard against project or database switching while query was executing.
-    if (gen !== this.sessionGen || this.state.projectId !== ownerProjectId || this.state.activeDatabaseId !== ownerDatabaseId) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
+      const entry: DatabaseHistoryEntry = {
+        id: makeId('qh'),
+        databaseId: ownerDatabaseId,
+        projectId: ownerProjectId,
+        engineId: ownerEngineId,
+        sql: sql.slice(0, 4000),
+        ok: finalRes.ok,
+        rowCount: finalRes.rowCount,
         durationMs: finalRes.durationMs,
-        truncated: false,
-        error: 'Query discarded because the active project or database changed.',
-        errorCode: 'DB_QUERY_CANCELLED',
+        error: safeError,
+        executedAt: Date.now(),
       };
-    }
+      if (!isGuestProjectId(ownerProjectId)) {
+        await this.store.appendHistory(entry).catch(() => {});
+      }
 
-    if (
-      finalRes.ok &&
-      finalRes.statementType &&
-      adapter.persist &&
-      /^(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|RENAME|REPLACE|TRUNCATE|IMPORT_CSV|IMPORT_JSON)$/.test(finalRes.statementType)
-    ) {
-      try { await adapter.persist(); } catch {}
-    }
+      // Guard against project switch, database switch, or explicit cancellation while query ran.
+      if (
+        gen !== this.sessionGen ||
+        qGen !== this.queryGen ||
+        this.state.projectId !== ownerProjectId ||
+        this.state.activeDatabaseId !== ownerDatabaseId
+      ) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: finalRes.durationMs,
+          truncated: false,
+          error: 'Query discarded because the active project, database, or query state changed.',
+          errorCode: 'DB_QUERY_CANCELLED',
+        };
+      }
 
-    let nextSchema = this.state.schema;
-    if (
-      finalRes.ok &&
-      finalRes.statementType &&
-      /^(CREATE|ALTER|DROP|RENAME|IMPORT_CSV|IMPORT_JSON)$/.test(finalRes.statementType)
-    ) {
-      try { nextSchema = await adapter.inspectSchema(); } catch {}
-    }
-    const history = await this.store.listHistory(ownerProjectId, ownerDatabaseId).catch(() => [entry, ...this.state.history]);
+      if (
+        finalRes.ok &&
+        !options?.readOnly &&
+        !options?.skipPersist &&
+        finalRes.statementType &&
+        adapter.persist &&
+        /^(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|RENAME|REPLACE|TRUNCATE|IMPORT_CSV|IMPORT_JSON)$/.test(finalRes.statementType)
+      ) {
+        try {
+          await adapter.persist();
+        } catch (persistErr) {
+          const pMsg = redactNativeOutput(persistErr instanceof Error ? persistErr.message : String(persistErr));
+          const isQuota = /quota|storage.*full|QuotaExceededError/i.test(pMsg);
+          finalRes = {
+            ...finalRes,
+            ok: false,
+            error: `Query ran in memory, but persisting to IndexedDB failed: ${pMsg}`,
+            errorCode: isQuota ? 'DB_QUOTA_EXCEEDED' : 'DB_QUERY_FAILED',
+          };
+        }
+      }
 
-    if (gen !== this.sessionGen) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: finalRes.durationMs,
-        truncated: false,
-        error: 'Query discarded because the active project or database changed.',
-        errorCode: 'DB_QUERY_CANCELLED',
-      };
-    }
+      let nextSchema = this.state.schema;
+      if (
+        finalRes.ok &&
+        finalRes.statementType &&
+        /^(CREATE|ALTER|DROP|RENAME|IMPORT_CSV|IMPORT_JSON)$/.test(finalRes.statementType)
+      ) {
+        try { nextSchema = await adapter.inspectSchema(); } catch {}
+      }
+      const history = isGuestProjectId(ownerProjectId)
+        ? this.state.history
+        : await this.store.listHistory(ownerProjectId, ownerDatabaseId).catch(() => [entry, ...this.state.history]);
 
-    this.patch({
-      isBusy: false,
-      lastResult: finalRes,
-      schema: nextSchema,
-      history,
-      persistence: adapter.getPersistenceStatus(),
-      error: finalRes.ok ? null : safeError || 'Query failed.',
-      statusMessage: finalRes.ok
-        ? `${finalRes.rowCount} row(s) in ${finalRes.durationMs}ms`
-        : 'Query error',
+      if (gen !== this.sessionGen || qGen !== this.queryGen) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: finalRes.durationMs,
+          truncated: false,
+          error: 'Query discarded because the active project, database, or query state changed.',
+          errorCode: 'DB_QUERY_CANCELLED',
+        };
+      }
+
+      this.patch({
+        isBusy: false,
+        lastResult: finalRes,
+        schema: nextSchema,
+        history,
+        persistence: adapter.getPersistenceStatus(),
+        error: finalRes.ok ? null : finalRes.error || 'Query failed.',
+        statusMessage: finalRes.ok
+          ? `${finalRes.rowCount} row(s) in ${finalRes.durationMs}ms`
+          : 'Query error',
+      });
+      return finalRes;
     });
-    return finalRes;
   }
 
   public cancelQuery(): void {
+    this.queryGen += 1;
     this.activeAdapter?.cancel();
     this.patch({ isBusy: false, statusMessage: 'Query cancellation requested' });
   }
@@ -816,8 +877,9 @@ export class DatabaseManager {
     if (!tableName) {
       throw new DatabaseError('CSV/JSON export requires a tableName.', 'DB_UNSUPPORTED_OPERATION');
     }
-    const q = tableName.replace(/"/g, '""');
-    const res = await this.activeAdapter.execute(`SELECT * FROM "${q}";`, { readOnly: true });
+    const dialect = this.state.activeEngineId ? DIALECT_BY_ENGINE[this.state.activeEngineId] : 'sqlite';
+    const q = quoteSqlIdentifier(tableName, dialect);
+    const res = await this.activeAdapter.execute(`SELECT * FROM ${q};`, { readOnly: true, skipPersist: true });
     if (!res.ok) throw new DatabaseError(res.error || 'Export query failed.', 'DB_QUERY_FAILED');
     if (format === 'csv') {
       const text = serializeRowsToCsv(res.columns, res.rows);
@@ -998,8 +1060,24 @@ export class DatabaseManager {
         replace: options.replace,
       });
     } else if (options.kind === 'json') {
-      const parsed = JSON.parse(options.text || '[]') as Array<Record<string, unknown>>;
-      res = await adapter.importJson(options.tableName || 'imported_json', parsed, {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(options.text || '[]');
+      } catch (parseErr) {
+        throw new DatabaseError(
+          `Invalid JSON import payload: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+          'DB_CORRUPT_BACKUP',
+          { engineId: ownerEngineId },
+        );
+      }
+      if (!Array.isArray(parsed)) {
+        throw new DatabaseError(
+          'JSON import payload must be a JSON array of row objects.',
+          'DB_CORRUPT_BACKUP',
+          { engineId: ownerEngineId },
+        );
+      }
+      res = await adapter.importJson(options.tableName || 'imported_json', parsed as Array<Record<string, unknown>>, {
         replace: options.replace,
       });
     } else {

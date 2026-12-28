@@ -3141,8 +3141,16 @@ function App() {
       .catch(() => {
         // Ignore if lazy local folder module was never loaded.
       });
-    void import('./services/dataTools/databaseLab')
-      .then((m) => m.clearGuestDatabaseExperiments(endedProjectId))
+    void Promise.all([
+      import('./services/dataTools/databaseLab'),
+      import('./services/database/databaseManager').catch(() => null),
+    ])
+      .then(([lab, dbMod]) => {
+        const mgr = dbMod?.defaultDatabaseManager;
+        const adapter =
+          mgr && mgr.getState().projectId === endedProjectId ? mgr.getActiveAdapter() : null;
+        lab.clearGuestDatabaseExperiments(endedProjectId, adapter);
+      })
       .catch(() => {
         // Ignore if lazy database lab module was never loaded.
       });
@@ -5101,31 +5109,6 @@ function App() {
           </Suspense>
         )}
 
-        {restorePromptProjects.length > 0 && !activeProjectId && !isOpeningProject && (
-          <Suspense fallback={null}>
-            <WorkspaceRestorePrompt
-              isOpen={true}
-              projects={restorePromptProjects}
-              activeProjectName={
-                restorePromptProjects.find((p) => p.id === restorePromptActiveId)?.name ?? null
-              }
-              onRestore={() => {
-                const targetId = restorePromptActiveId ?? restorePromptProjects[0]?.id;
-                const ids = restorePromptProjects.map((p) => p.id);
-                setRestorePromptProjects([]);
-                setOpenProjectIds(ids);
-                if (targetId) {
-                  void handleOpenProjectById(targetId);
-                }
-              }}
-              onDismiss={() => {
-                // Declining restoration preserves every saved project in IndexedDB.
-                setRestorePromptProjects([]);
-              }}
-            />
-          </Suspense>
-        )}
-
         {showNewProject && (
           <Suspense fallback={<LazyFallback label="new project" variant="overlay" />}>
             <NewProjectModal
@@ -5256,6 +5239,33 @@ function App() {
           onRetrySave={handleRetryStorageSave}
           activeProjectName={activeProject?.name ?? null}
           activeProjectFiles={snapshotProjectState.project.files}
+          topSlot={
+            restorePromptProjects.length > 0 && !activeProjectId && !isOpeningProject ? (
+              <Suspense fallback={null}>
+                <WorkspaceRestorePrompt
+                  isOpen={true}
+                  inline={true}
+                  projects={restorePromptProjects}
+                  activeProjectName={
+                    restorePromptProjects.find((p) => p.id === restorePromptActiveId)?.name ?? null
+                  }
+                  onRestore={() => {
+                    const targetId = restorePromptActiveId ?? restorePromptProjects[0]?.id;
+                    const ids = restorePromptProjects.map((p) => p.id);
+                    setRestorePromptProjects([]);
+                    setOpenProjectIds(ids);
+                    if (targetId) {
+                      void handleOpenProjectById(targetId);
+                    }
+                  }}
+                  onDismiss={() => {
+                    // Declining restoration preserves every saved project in IndexedDB.
+                    setRestorePromptProjects([]);
+                  }}
+                />
+              </Suspense>
+            ) : null
+          }
         />
         <Toaster position="bottom-right" toastOptions={APP_TOASTER_OPTIONS} />
       </>

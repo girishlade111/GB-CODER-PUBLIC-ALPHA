@@ -41,6 +41,8 @@ interface OfflineWorkspaceBannerProps {
   /** Active project metadata for scoped external dependency scanning. */
   activeProjectName?: string | null;
   activeProjectFiles?: readonly ProjectFile[];
+  /** Optional non-modal banner slot stacked above status cards to prevent bottom-right overlap. */
+  topSlot?: React.ReactNode;
 }
 
 export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
@@ -51,6 +53,7 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
   onRetrySave,
   activeProjectName,
   activeProjectFiles,
+  topSlot,
 }) => {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -125,17 +128,18 @@ export const OfflineWorkspaceBanner: React.FC<OfflineWorkspaceBannerProps> = ({
     Boolean(storageWriteError) ||
     pwaState.offlineReady;
 
-  if (!hasBanner && !explorerState.open) {
+  if (!hasBanner && !topSlot && !explorerState.open) {
     return null;
   }
 
   return (
     <>
-      {hasBanner && (
+      {(hasBanner || topSlot) && (
         <div
-          className="fixed bottom-4 right-4 z-[60] flex max-w-sm flex-col gap-2"
+          className="fixed bottom-4 right-4 z-40 flex max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-sm flex-col gap-2 overflow-y-auto"
           data-testid="workspace-status-stack"
         >
+      {topSlot}
       {showOffline && (
         <div
           role="status"

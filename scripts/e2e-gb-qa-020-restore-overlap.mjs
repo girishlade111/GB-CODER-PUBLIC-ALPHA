@@ -296,6 +296,38 @@ async function main() {
       // Reload and verify Restore Workspace button still works cleanly
       await page.goto(APP_PROJECTS, { waitUntil: 'domcontentloaded' });
       await page.getByTestId('workspace-restore-accept-btn').waitFor({ state: 'visible', timeout: 15000 });
+
+      // Simultaneous OfflineWorkspaceBanner + WorkspaceRestorePrompt must stack vertically with ZERO overlap
+      await ctx.setOffline(true);
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+      await page.getByTestId('offline-indicator').waitFor({ state: 'visible', timeout: 5000 });
+      for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(vp);
+        await page.waitForTimeout(80);
+        const col = await page.evaluate(() => {
+          const prompt = document.querySelector('[data-testid="workspace-restore-prompt"]');
+          const offline = document.querySelector('[data-testid="offline-indicator"]');
+          const accept = document.querySelector('[data-testid="workspace-restore-accept-btn"]');
+          const decline = document.querySelector('[data-testid="workspace-restore-decline-btn"]');
+          const pRect = prompt.getBoundingClientRect();
+          const oRect = offline.getBoundingClientRect();
+          const aRect = accept.getBoundingClientRect();
+          const dRect = decline.getBoundingClientRect();
+          const topA = document.elementFromPoint(aRect.left + aRect.width / 2, aRect.top + aRect.height / 2);
+          const topD = document.elementFromPoint(dRect.left + dRect.width / 2, dRect.top + dRect.height / 2);
+          return {
+            overlaps: !(pRect.right <= oRect.left || pRect.left >= oRect.right || pRect.bottom <= oRect.top || pRect.top >= oRect.bottom),
+            acceptOk: accept.contains(topA),
+            declineOk: decline.contains(topD),
+          };
+        });
+        assert.equal(col.overlaps, false, `Restore prompt and offline banner overlap at ${vp.width}x${vp.height}`);
+        assert.equal(col.acceptOk, true, `Restore Workspace button intercepted at ${vp.width}x${vp.height}`);
+        assert.equal(col.declineOk, true, `Not Now button intercepted at ${vp.width}x${vp.height}`);
+      }
+      await ctx.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await page.setViewportSize({ width: 1280, height: 720 });
       await page.getByTestId('workspace-restore-accept-btn').click();
       await page.getByTestId('project-tab-qa020-a').waitFor({ state: 'visible', timeout: 20000 });
       await page.getByTestId('project-tab-qa020-b').waitFor({ state: 'visible', timeout: 10000 });

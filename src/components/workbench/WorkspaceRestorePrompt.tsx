@@ -10,6 +10,8 @@ export interface WorkspaceRestorePromptProps {
   isOpen: boolean;
   projects: RecoverableProjectSummary[];
   activeProjectName?: string | null;
+  /** When true, renders inline inside a coordinated status stack instead of fixed-positioned. */
+  inline?: boolean;
   onRestore: () => void;
   onDismiss: () => void;
 }
@@ -25,6 +27,7 @@ export const WorkspaceRestorePrompt: React.FC<WorkspaceRestorePromptProps> = ({
   isOpen,
   projects,
   activeProjectName,
+  inline = false,
   onRestore,
   onDismiss,
 }) => {
@@ -38,13 +41,17 @@ export const WorkspaceRestorePrompt: React.FC<WorkspaceRestorePromptProps> = ({
     }
   };
 
+  const containerClass = inline
+    ? 'w-full rounded-[6px] border border-stroke-strong bg-surface-raised p-4 text-xs text-content-primary shadow-2xl'
+    : 'fixed bottom-4 right-4 z-40 w-[calc(100%-2rem)] max-w-sm rounded-[6px] border border-stroke-strong bg-surface-raised p-4 text-xs text-content-primary shadow-2xl';
+
   return (
     <div
       role="region"
       aria-label="Restore previous workspace"
       data-testid="workspace-restore-prompt"
       onKeyDown={handleKeyDown}
-      className="fixed bottom-4 right-4 z-40 w-[calc(100%-2rem)] max-w-sm rounded-[6px] border border-stroke-strong bg-surface-raised p-4 text-xs text-content-primary shadow-2xl"
+      className={containerClass}
     >
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">

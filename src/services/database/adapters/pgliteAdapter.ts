@@ -86,6 +86,7 @@ export class PGliteAdapter implements DatabaseAdapter {
   private db: PGliteInstance | null = null;
   private databaseName = 'postgres';
   private cancelled = false;
+  private execQueue: Promise<void> = Promise.resolve();
   private persistence: DatabasePersistenceStatus = {
     mode: 'memory-volatile',
     persistent: false,
@@ -190,50 +191,19 @@ export class PGliteAdapter implements DatabaseAdapter {
     return { ...this.persistence };
   }
 
-  public async execute(sql: string, options: DatabaseQueryOptions = {}): Promise<DatabaseQueryResult> {
-    const t0 = performance.now();
-    if (!this.db) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: 0,
-        truncated: false,
-        error: 'PGlite database is not open.',
-        errorCode: 'DB_NOT_OPEN',
-      };
-    }
-    if (this.cancelled) {
-      this.cancelled = false;
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: 0,
-        truncated: false,
-        error: 'Query cancelled.',
-        errorCode: 'DB_QUERY_CANCELLED',
-      };
-    }
-    if (!options.allowDestructive && isDestructiveSql(sql)) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: 0,
-        truncated: false,
-        error: 'Destructive SQL blocked (DROP/TRUNCATE/unbounded DELETE/ALTER DROP). Confirm explicitly to proceed.',
-        errorCode: 'DB_DESTRUCTIVE_BLOCKED',
-      };
-    }
+  private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.execQueue;
+    let release!: () => void;
+    this.execQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return prev.then(fn, fn).finally(() => release());
+  }
 
-    const statementType = classifySqlStatement(sql);
-    if (options.readOnly) {
-      const check = validateReadOnlySql(sql, 'postgresql');
-      if (!check.allowed) {
+  public async execute(sql: string, options: DatabaseQueryOptions = {}): Promise<DatabaseQueryResult> {
+    return this.runSerialized(async () => {
+      const t0 = performance.now();
+      if (!this.db) {
         return {
           ok: false,
           columns: [],
@@ -241,98 +211,142 @@ export class PGliteAdapter implements DatabaseAdapter {
           rowCount: 0,
           durationMs: 0,
           truncated: false,
-          error: check.reason || `Read-only mode blocks ${statementType} statements.`,
-          errorCode: 'DB_POLICY_BLOCKED',
+          error: 'PGlite database is not open.',
+          errorCode: 'DB_NOT_OPEN',
         };
       }
-    }
+      if (this.cancelled) {
+        this.cancelled = false;
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: 0,
+          truncated: false,
+          error: 'Query cancelled.',
+          errorCode: 'DB_QUERY_CANCELLED',
+        };
+      }
+      if (!options.allowDestructive && isDestructiveSql(sql)) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: 0,
+          truncated: false,
+          error: 'Destructive SQL blocked (DROP/TRUNCATE/unbounded DELETE/ALTER DROP). Confirm explicitly to proceed.',
+          errorCode: 'DB_DESTRUCTIVE_BLOCKED',
+        };
+      }
 
-    const maxRows = Math.min(options.maxRows ?? MAX_QUERY_ROWS, MAX_QUERY_ROWS);
-    let enabledNativeReadOnly = false;
-    try {
+      const statementType = classifySqlStatement(sql);
       if (options.readOnly) {
-        // Real PostgreSQL engine-level read-only enforcement (#63) in addition to syntactic guard.
-        await this.db.exec('SET default_transaction_read_only = on;');
-        enabledNativeReadOnly = true;
-      }
-      let res: PGliteResult;
-      if (options.params && options.params.length > 0) {
-        res = await this.db.query(sql, options.params);
-      } else {
-        const list = await this.db.exec(sql);
-        res = list[list.length - 1] ?? { rows: [], fields: [] };
-      }
-      const allRows = Array.isArray(res.rows) ? res.rows : [];
-      const totalRows = allRows.length;
-      const offset = Math.max(0, options.offset ?? 0);
-      const sliced = allRows.slice(offset, offset + maxRows);
-      const columns =
-        res.fields && res.fields.length > 0
-          ? res.fields.map((f) => f.name)
-          : sliced.length > 0
-            ? Object.keys(sliced[0])
-            : [];
-      return {
-        ok: true,
-        columns,
-        rows: sliced,
-        rowCount: sliced.length,
-        totalRows,
-        rowsAffected: res.affectedRows ?? 0,
-        durationMs: Math.round(performance.now() - t0),
-        truncated: totalRows > offset + maxRows,
-        statementType,
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: Math.round(performance.now() - t0),
-        truncated: false,
-        statementType,
-        error: err instanceof Error ? err.message : String(err),
-        errorCode: 'DB_QUERY_FAILED',
-      };
-    } finally {
-      if (enabledNativeReadOnly && this.db) {
-        try {
-          await this.db.exec('SET default_transaction_read_only = off;');
-        } catch {
-          // Ignore teardown error if connection closed
+        const check = validateReadOnlySql(sql, 'postgresql');
+        if (!check.allowed) {
+          return {
+            ok: false,
+            columns: [],
+            rows: [],
+            rowCount: 0,
+            durationMs: 0,
+            truncated: false,
+            error: check.reason || `Read-only mode blocks ${statementType} statements.`,
+            errorCode: 'DB_POLICY_BLOCKED',
+          };
         }
       }
-    }
+
+      const maxRows = Math.min(options.maxRows ?? MAX_QUERY_ROWS, MAX_QUERY_ROWS);
+      let enabledNativeReadOnly = false;
+      try {
+        if (options.readOnly) {
+          // Real PostgreSQL engine-level read-only enforcement (#63) in addition to syntactic guard.
+          await this.db.exec('SET default_transaction_read_only = on;');
+          enabledNativeReadOnly = true;
+        }
+        let res: PGliteResult;
+        if (options.params && options.params.length > 0) {
+          res = await this.db.query(sql, options.params);
+        } else {
+          const list = await this.db.exec(sql);
+          res = list[list.length - 1] ?? { rows: [], fields: [] };
+        }
+        const allRows = Array.isArray(res.rows) ? res.rows : [];
+        const totalRows = allRows.length;
+        const offset = Math.max(0, options.offset ?? 0);
+        const sliced = allRows.slice(offset, offset + maxRows);
+        const columns =
+          res.fields && res.fields.length > 0
+            ? res.fields.map((f) => f.name)
+            : sliced.length > 0
+              ? Object.keys(sliced[0])
+              : [];
+        return {
+          ok: true,
+          columns,
+          rows: sliced,
+          rowCount: sliced.length,
+          totalRows,
+          rowsAffected: res.affectedRows ?? 0,
+          durationMs: Math.round(performance.now() - t0),
+          truncated: totalRows > offset + maxRows,
+          statementType,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: Math.round(performance.now() - t0),
+          truncated: false,
+          statementType,
+          error: err instanceof Error ? err.message : String(err),
+          errorCode: 'DB_QUERY_FAILED',
+        };
+      } finally {
+        if (enabledNativeReadOnly && this.db) {
+          try {
+            await this.db.exec('SET default_transaction_read_only = off;');
+          } catch {
+            // Ignore teardown error if connection closed or inside aborted transaction
+          }
+        }
+      }
+    });
   }
 
   public async transaction<T>(
     fn: (exec: (sql: string, params?: unknown[]) => Promise<DatabaseQueryResult>) => Promise<T>,
   ): Promise<T> {
-    if (!this.db) throw new DatabaseError('PGlite database is not open.', 'DB_NOT_OPEN', { engineId: this.id });
-    return this.db.transaction(async (tx) => {
-      return fn(async (sql, params) => {
-        const t0 = performance.now();
-        try {
-          const res = await tx.query(sql, params);
-          const rows = res.rows || [];
-          const columns = res.fields?.map((f) => f.name) ?? (rows[0] ? Object.keys(rows[0]) : []);
-          return {
-            ok: true,
-            columns,
-            rows,
-            rowCount: rows.length,
-            rowsAffected: res.affectedRows ?? 0,
-            durationMs: Math.round(performance.now() - t0),
-            truncated: false,
-            statementType: classifySqlStatement(sql),
-          };
-        } catch (err) {
-          throw new DatabaseError(err instanceof Error ? err.message : String(err), 'DB_QUERY_FAILED', {
-            engineId: this.id,
-            cause: err,
-          });
-        }
+    return this.runSerialized(async () => {
+      if (!this.db) throw new DatabaseError('PGlite database is not open.', 'DB_NOT_OPEN', { engineId: this.id });
+      return this.db.transaction(async (tx) => {
+        return fn(async (sql, params) => {
+          const t0 = performance.now();
+          try {
+            const res = await tx.query(sql, params);
+            const rows = res.rows || [];
+            const columns = res.fields?.map((f) => f.name) ?? (rows[0] ? Object.keys(rows[0]) : []);
+            return {
+              ok: true,
+              columns,
+              rows,
+              rowCount: rows.length,
+              rowsAffected: res.affectedRows ?? 0,
+              durationMs: Math.round(performance.now() - t0),
+              truncated: false,
+              statementType: classifySqlStatement(sql),
+            };
+          } catch (err) {
+            throw new DatabaseError(err instanceof Error ? err.message : String(err), 'DB_QUERY_FAILED', {
+              engineId: this.id,
+              cause: err,
+            });
+          }
+        });
       });
     });
   }

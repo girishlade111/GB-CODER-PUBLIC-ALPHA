@@ -313,7 +313,45 @@ export class DatabasePersistenceStore {
         if (v.databaseId === databaseId) this.memMigrations.delete(k);
       }
       this.memHistory = this.memHistory.filter((h) => h.databaseId !== databaseId);
+      return;
     }
+    const db = await this.openIdb();
+    await Promise.all([
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_MIGRATIONS, 'readwrite');
+        const store = tx.objectStore(STORE_MIGRATIONS);
+        const idx = store.index('databaseId');
+        const req = idx.openCursor(IDBKeyRange.only(databaseId));
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (cursor) {
+            cursor.delete();
+            cursor.continue();
+          }
+        };
+        req.onerror = () => reject(mapQuotaError(req.error));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(mapQuotaError(tx.error));
+        tx.onabort = () => reject(mapQuotaError(tx.error || new Error('Failed to delete migration records.')));
+      }),
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_HISTORY, 'readwrite');
+        const store = tx.objectStore(STORE_HISTORY);
+        const idx = store.index('databaseId');
+        const req = idx.openCursor(IDBKeyRange.only(databaseId));
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (cursor) {
+            cursor.delete();
+            cursor.continue();
+          }
+        };
+        req.onerror = () => reject(mapQuotaError(req.error));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(mapQuotaError(tx.error));
+        tx.onabort = () => reject(mapQuotaError(tx.error || new Error('Failed to delete query history.')));
+      }),
+    ]);
   }
 
   public static encodeBytes = bytesToBase64;

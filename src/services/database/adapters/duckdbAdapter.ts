@@ -192,23 +192,29 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
 
     const preferPersistent = options.preferPersistent !== false;
     const idbOk = preferPersistent && isIndexedDbAvailable();
+    let corruptSnapshotWarning: string | null = null;
     if (idbOk) {
       try {
         const dumpBytes = await defaultDatabasePersistenceStore.loadBinaryBlob(this.databaseId);
         if (dumpBytes && dumpBytes.byteLength > 0) {
           const dumpSql = new TextDecoder().decode(dumpBytes);
-          await this.execute(dumpSql, { allowDestructive: true });
+          const restoreRes = await this.execute(dumpSql, { allowDestructive: true });
+          if (!restoreRes.ok) {
+            corruptSnapshotWarning = `Stored DuckDB snapshot could not be restored (${restoreRes.error || 'invalid SQL'}). Opened volatile to avoid overwriting saved snapshot.`;
+            options.onLog?.('error', corruptSnapshotWarning);
+          }
         }
-      } catch {
-        // Recover cleanly to fresh DB
+      } catch (err) {
+        corruptSnapshotWarning = `Stored DuckDB snapshot read failed (${err instanceof Error ? err.message : String(err)}). Opened volatile to preserve stored data.`;
+        options.onLog?.('error', corruptSnapshotWarning);
       }
     }
-    if (options.initialSql) {
+    if (options.initialSql && !corruptSnapshotWarning) {
       await this.execute(options.initialSql, { allowDestructive: false });
     }
 
     const quota = await estimateStorageQuota();
-    this.persistence = idbOk
+    this.persistence = idbOk && !corruptSnapshotWarning
       ? {
           mode: 'memory-with-idb-snapshots',
           persistent: true,
@@ -218,8 +224,8 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
       : {
           mode: 'memory-volatile',
           persistent: false,
-          label: 'In-memory DuckDB (volatile)',
-          warning: 'IndexedDB unavailable; analytical tables are volatile.',
+          label: corruptSnapshotWarning ? 'In-memory DuckDB (snapshot preserved)' : 'In-memory DuckDB (volatile)',
+          warning: corruptSnapshotWarning || 'IndexedDB unavailable; analytical tables are volatile.',
           ...quota,
         };
     options.onLog?.('success', `DuckDB-WASM ${DUCKDB_VERSION} ready (${this.persistence.label}).`);
@@ -290,10 +296,14 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
 
   public async exportParquetBytes(tableName: string): Promise<Uint8Array> {
     if (!this.db || !this.conn) throw new DatabaseError('DuckDB is not open.', 'DB_NOT_OPEN', { engineId: this.id });
-    const outName = `__export_${Date.now()}.parquet`;
+    const outName = `__export_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.parquet`;
     const qTable = quoteSqlIdentifier(tableName, 'duckdb');
-    await this.conn.query(`COPY ${qTable} TO '${outName}' (FORMAT PARQUET);`);
-    return this.db.copyFileToBuffer(outName);
+    try {
+      await this.conn.query(`COPY ${qTable} TO '${outName}' (FORMAT PARQUET);`);
+      return await this.db.copyFileToBuffer(outName);
+    } finally {
+      await this.dropFile(outName);
+    }
   }
 
   public async execute(sql: string, options: DatabaseQueryOptions = {}): Promise<DatabaseQueryResult> {
@@ -513,15 +523,52 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
 
   public async importCsv(tableName: string, csvText: string, options?: { replace?: boolean }): Promise<DatabaseQueryResult> {
     if (!this.db) throw new DatabaseError('DuckDB is not open.', 'DB_NOT_OPEN', { engineId: this.id });
-    const virtualName = `${tableName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${Date.now()}.csv`;
-    await this.db.registerFileText(virtualName, csvText);
+    const rand = Math.random().toString(36).slice(2, 10);
+    const virtualName = `__gbc_csv_${Date.now().toString(36)}_${rand}.csv`;
     const qTable = quoteSqlIdentifier(tableName, 'duckdb');
-    const sql = options?.replace
-      ? `CREATE OR REPLACE TABLE ${qTable} AS SELECT * FROM read_csv_auto('${virtualName}');`
-      : `CREATE TABLE IF NOT EXISTS ${qTable} AS SELECT * FROM read_csv_auto('${virtualName}');`;
-    const createRes = await this.execute(sql, { allowDestructive: Boolean(options?.replace) });
-    if (!createRes.ok) return createRes;
-    return this.execute(`SELECT * FROM ${qTable} LIMIT 50;`, { readOnly: true });
+    await this.db.registerFileText(virtualName, csvText);
+    try {
+      if (options?.replace) {
+        // Stage into a temporary table first so corrupt CSV input never destroys an existing table.
+        const stageName = `__gbc_csv_stage_${Date.now().toString(36)}_${rand}`;
+        const qStage = quoteSqlIdentifier(stageName, 'duckdb');
+        const stageRes = await this.execute(
+          `CREATE TABLE ${qStage} AS SELECT * FROM read_csv_auto('${virtualName}');`,
+          { allowDestructive: false },
+        );
+        if (!stageRes.ok) return stageRes;
+        try {
+          await this.transaction(async (exec) => {
+            const dropRes = await exec(`DROP TABLE IF EXISTS ${qTable};`);
+            if (!dropRes.ok) throw new DatabaseError(dropRes.error || 'Failed to replace table.', 'DB_QUERY_FAILED');
+            const renameRes = await exec(`ALTER TABLE ${qStage} RENAME TO ${qTable};`);
+            if (!renameRes.ok) throw new DatabaseError(renameRes.error || 'Failed to promote staged CSV table.', 'DB_QUERY_FAILED');
+          });
+        } catch (swapErr) {
+          await this.execute(`DROP TABLE IF EXISTS ${qStage};`, { allowDestructive: true }).catch(() => {});
+          return {
+            ok: false,
+            columns: [],
+            rows: [],
+            rowCount: 0,
+            durationMs: stageRes.durationMs,
+            truncated: false,
+            error: swapErr instanceof Error ? swapErr.message : String(swapErr),
+            errorCode: 'DB_QUERY_FAILED',
+            statementType: 'IMPORT_CSV',
+          };
+        }
+      } else {
+        const createRes = await this.execute(
+          `CREATE TABLE IF NOT EXISTS ${qTable} AS SELECT * FROM read_csv_auto('${virtualName}');`,
+          { allowDestructive: false },
+        );
+        if (!createRes.ok) return createRes;
+      }
+      return await this.execute(`SELECT * FROM ${qTable} LIMIT 50;`, { readOnly: true });
+    } finally {
+      await this.dropFile(virtualName);
+    }
   }
 
   public async importJson(
@@ -533,15 +580,16 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
       return { ok: false, columns: [], rows: [], rowCount: 0, durationMs: 0, truncated: false, error: 'JSON array is empty.' };
     }
     const cols = [...new Set(rows.flatMap((r) => Object.keys(r || {})))];
+    const escapeCsvField = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
     const csvLines = [
-      cols.join(','),
+      cols.map(escapeCsvField).join(','),
       ...rows.map((r) =>
         cols
           .map((c) => {
             const v = r[c];
             if (v === null || v === undefined) return '';
             const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
-            return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+            return escapeCsvField(s);
           })
           .join(','),
       ),

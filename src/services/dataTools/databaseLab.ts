@@ -82,9 +82,13 @@ export function getExperimentForProject(projectId: string): DatabaseExperimentSe
   return activeExperiments.get(projectId) ?? null;
 }
 
-export function clearGuestDatabaseExperiments(projectId: string): void {
+export function clearGuestDatabaseExperiments(projectId: string, adapter?: DatabaseAdapter | null): void {
   if (!projectId || !isGuestProjectId(projectId)) return;
+  const session = activeExperiments.get(projectId);
   activeExperiments.delete(projectId);
+  if (session?.inTransaction && adapter && adapter.id === session.engineId) {
+    void adapter.execute('ROLLBACK;', { readOnly: false, allowDestructive: false, skipPersist: true }).catch(() => {});
+  }
 }
 
 export function diffTableRows(
@@ -131,7 +135,9 @@ function stripSqlNoise(sql: string): string {
   return (sql || '')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/--[^\r\n]*/g, ' ')
-    .replace(/'(?:''|[^'])*'/g, "''");
+    .replace(/\$([A-Za-z_][A-Za-z0-9_]*)?\$[\s\S]*?\$\1\$/g, "''")
+    .replace(/'(?:''|[^'])*'/g, "''")
+    .replace(/"(?:""|[^"])*"/g, '"id"');
 }
 
 function validateExperimentSql(sql: string): { ok: boolean; error?: string } {
@@ -141,11 +147,12 @@ function validateExperimentSql(sql: string): { ok: boolean; error?: string } {
   if (parts.length > 1) {
     return { ok: false, error: 'Multi-statement SQL is blocked inside isolated Database Lab experiments. Run one statement at a time.' };
   }
-  if (/^\s*(COMMIT|END|ROLLBACK|RELEASE|SAVEPOINT|ATTACH|DETACH|VACUUM)\b/i.test(cleaned)) {
-    return { ok: false, error: 'Transaction-escape / file-attach SQL is blocked inside isolated Database Lab experiments. Use Rollback or End Experiment.' };
-  }
-  if (/\bPRAGMA\s+query_only\b|\bSET\s+default_transaction_read_only\b/i.test(cleaned)) {
-    return { ok: false, error: 'Overriding read-only enforcement is blocked inside isolated Database Lab experiments.' };
+  const stmt = parts[0];
+  if (
+    /^(COMMIT|END|ROLLBACK|RELEASE|SAVEPOINT|BEGIN|START\s+TRANSACTION|ATTACH|DETACH|VACUUM|CHECKPOINT|COPY|EXPORT|IMPORT|LOAD|INSTALL|CALL|DO|EXECUTE|PREPARE|DEALLOCATE|PRAGMA|SET|RESET)\b/i.test(stmt) ||
+    /\b(PRAGMA\s+[A-Za-z_]|SET\s+(?:default_transaction_read_only|search_path|ROLE|SESSION|LOCAL)|ATTACH\s+DATABASE|EXPORT\s+DATABASE|IMPORT\s+DATABASE|COPY\s+\S[\s\S]*\s+TO\b)/i.test(stmt)
+  ) {
+    return { ok: false, error: 'Transaction-escape, file-I/O, pragma, or session-control SQL is blocked inside isolated Database Lab experiments. Use Rollback or End Experiment.' };
   }
   return { ok: true };
 }
@@ -160,6 +167,13 @@ export async function startDatabaseExperiment(params: {
 }): Promise<{ ok: boolean; session?: DatabaseExperimentSession; error?: string }> {
   if (!params.projectId || params.ownerProjectId !== params.projectId) {
     return { ok: false, error: 'Cross-project database experiment denied (project ownership check).' };
+  }
+  const existing = activeExperiments.get(params.projectId);
+  if (existing && existing.status === 'active') {
+    return {
+      ok: false,
+      error: `An experiment on "${existing.tableName}" is already active for this project. Roll it back before starting a new experiment.`,
+    };
   }
   const cap = DATABASE_ENGINE_ISOLATION_MATRIX[params.engineId];
   const dialect = params.adapter.capabilities.dialect;
@@ -201,11 +215,28 @@ export async function runExperimentQuery(params: {
   if (!session || session.status !== 'active' || !session.inTransaction) {
     return { ok: false, error: 'No active isolated database experiment for this project.' };
   }
+  if (params.adapter.id !== session.engineId) {
+    return { ok: false, error: 'Active database adapter does not match the experiment engine.' };
+  }
   const sqlCheck = validateExperimentSql(params.sql);
   if (!sqlCheck.ok) {
     return { ok: false, error: sqlCheck.error };
   }
+  // Use SAVEPOINT on SQLite & PGlite so failed queries never poison the open transaction (PG 25P02).
+  const useSavepoint = session.engineId === 'pglite' || session.engineId === 'sqlite-wasm';
+  const spName = 'gbc_lab_stmt';
+  if (useSavepoint) {
+    await params.adapter.execute(`SAVEPOINT ${spName};`, { readOnly: false, allowDestructive: false, skipPersist: true });
+  }
   const res = await params.adapter.execute(params.sql, { readOnly: false, allowDestructive: false, skipPersist: true });
+  if (useSavepoint) {
+    if (res.ok) {
+      await params.adapter.execute(`RELEASE SAVEPOINT ${spName};`, { readOnly: false, allowDestructive: false, skipPersist: true });
+    } else {
+      await params.adapter.execute(`ROLLBACK TO SAVEPOINT ${spName};`, { readOnly: false, allowDestructive: false, skipPersist: true });
+      await params.adapter.execute(`RELEASE SAVEPOINT ${spName};`, { readOnly: false, allowDestructive: false, skipPersist: true });
+    }
+  }
   session.history.unshift({
     sql: params.sql,
     ok: res.ok,
@@ -229,6 +260,9 @@ export async function rollbackDatabaseExperiment(params: {
 }): Promise<{ ok: boolean; diff?: RowDiffSummary; error?: string }> {
   const session = activeExperiments.get(params.projectId);
   if (!session) return { ok: false, error: 'No experiment found for this project.' };
+  if (params.adapter.id !== session.engineId) {
+    return { ok: false, error: 'Active database adapter does not match the experiment engine.' };
+  }
   if (session.inTransaction) {
     const rb = await params.adapter.execute('ROLLBACK;', { readOnly: false, allowDestructive: false, skipPersist: true });
     if (!rb.ok) {
@@ -237,13 +271,19 @@ export async function rollbackDatabaseExperiment(params: {
     }
     session.inTransaction = false;
   }
-  session.status = 'rolled-back';
   const qTable = quoteSqlIdentifier(session.tableName, params.adapter.capabilities.dialect);
   const verifyRes = await params.adapter.execute(`SELECT * FROM ${qTable} LIMIT 500;`, { readOnly: true, skipPersist: true });
-  if (verifyRes.ok) {
-    session.latestRows = verifyRes.rows;
+  if (!verifyRes.ok) {
+    session.status = 'error';
+    return { ok: false, error: verifyRes.error ?? 'Failed to verify post-rollback records.' };
   }
+  session.latestRows = verifyRes.rows;
   const diff = diffTableRows(session.tableName, session.baselineRows, session.latestRows);
+  if (!diff.identical) {
+    session.status = 'error';
+    return { ok: false, diff, error: 'Post-rollback records differed from baseline.' };
+  }
+  session.status = 'rolled-back';
   activeExperiments.delete(params.projectId);
-  return { ok: diff.identical, diff, error: diff.identical ? undefined : 'Post-rollback records differed from baseline.' };
+  return { ok: true, diff };
 }

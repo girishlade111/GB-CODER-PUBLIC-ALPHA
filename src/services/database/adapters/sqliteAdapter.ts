@@ -103,6 +103,7 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
   private databaseId = '';
   private databaseName = 'default.sqlite';
   private cancelled = false;
+  private execQueue: Promise<void> = Promise.resolve();
   private persistence: DatabasePersistenceStatus = {
     mode: 'memory-volatile',
     persistent: false,
@@ -240,7 +241,16 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
     return this.getPersistenceStatus();
   }
 
-  public async execute(sql: string, options: DatabaseQueryOptions = {}): Promise<DatabaseQueryResult> {
+  private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.execQueue;
+    let release!: () => void;
+    this.execQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return prev.then(fn, fn).finally(() => release());
+  }
+
+  private async executeUnlocked(sql: string, options: DatabaseQueryOptions = {}): Promise<DatabaseQueryResult> {
     const t0 = performance.now();
     if (!this.db) {
       return {
@@ -340,7 +350,23 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
         this.persistence.persistent &&
         /^(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|REPLACE|VACUUM|PRAGMA)$/.test(statementType)
       ) {
-        await this.persist().catch(() => {});
+        try {
+          await this.persist();
+        } catch (persistErr) {
+          const pMsg = persistErr instanceof Error ? persistErr.message : String(persistErr);
+          const isQuota = /quota|storage.*full|QuotaExceededError/i.test(pMsg);
+          return {
+            ok: false,
+            columns: [],
+            rows: [],
+            rowCount: 0,
+            durationMs,
+            truncated: false,
+            statementType,
+            error: `SQLite query executed in memory, but persisting to IndexedDB failed: ${pMsg}`,
+            errorCode: isQuota ? 'DB_QUOTA_EXCEEDED' : 'DB_QUERY_FAILED',
+          };
+        }
       }
 
       return {
@@ -377,20 +403,28 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
     }
   }
 
+  public async execute(sql: string, options: DatabaseQueryOptions = {}): Promise<DatabaseQueryResult> {
+    return this.runSerialized(() => this.executeUnlocked(sql, options));
+  }
+
   public async transaction<T>(
     fn: (exec: (sql: string, params?: unknown[]) => Promise<DatabaseQueryResult>) => Promise<T>,
   ): Promise<T> {
-    if (!this.db) throw new DatabaseError('SQLite database is not open.', 'DB_NOT_OPEN', { engineId: this.id });
-    this.db.exec({ sql: 'BEGIN TRANSACTION;' });
-    try {
-      const result = await fn((sql, params) => this.execute(sql, { params, allowDestructive: true }));
-      this.db.exec({ sql: 'COMMIT;' });
-      if (this.persistence.persistent) await this.persist().catch(() => {});
-      return result;
-    } catch (err) {
-      try { this.db.exec({ sql: 'ROLLBACK;' }); } catch {}
-      throw err;
-    }
+    return this.runSerialized(async () => {
+      if (!this.db) throw new DatabaseError('SQLite database is not open.', 'DB_NOT_OPEN', { engineId: this.id });
+      this.db.exec({ sql: 'BEGIN TRANSACTION;' });
+      try {
+        const result = await fn((sql, params) =>
+          this.executeUnlocked(sql, { params, allowDestructive: true, skipPersist: true }),
+        );
+        this.db.exec({ sql: 'COMMIT;' });
+        if (this.persistence.persistent) await this.persist();
+        return result;
+      } catch (err) {
+        try { this.db.exec({ sql: 'ROLLBACK;' }); } catch {}
+        throw err;
+      }
+    });
   }
 
   public cancel(): void {
@@ -506,11 +540,24 @@ export class SqliteWasmAdapter implements DatabaseAdapter {
   public async importBinary(bytes: Uint8Array): Promise<void> {
     if (!this.sqlite3) await this.loadSqliteModule();
     const nextDb = this.openDbFromBytes(bytes);
+    // Validate & persist BEFORE swapping so quota failures never destroy the live DB.
+    if (this.persistence.persistent && this.sqlite3) {
+      try {
+        const exported = this.sqlite3.capi.sqlite3_js_db_export(nextDb);
+        await defaultDatabasePersistenceStore.saveBinaryBlob(this.databaseId, exported);
+      } catch (err) {
+        try { nextDb.close(); } catch {}
+        throw err;
+      }
+    }
     if (this.db) {
       try { this.db.close(); } catch {}
     }
     this.db = nextDb;
-    if (this.persistence.persistent) await this.persist();
+    if (this.persistence.persistent) {
+      const quota = await estimateStorageQuota();
+      this.persistence = { ...this.persistence, ...quota };
+    }
   }
 
   public async importCsv(tableName: string, csvText: string, options?: { replace?: boolean }): Promise<DatabaseQueryResult> {
