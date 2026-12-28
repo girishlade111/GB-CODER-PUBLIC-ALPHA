@@ -432,6 +432,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   dirtyPathsMirrorRef.current = dirtyPaths;
   const projectFilesMirrorRef = useRef<ProjectFile[]>(project.files);
   projectFilesMirrorRef.current = project.files;
+  // Optimistic baseline snapshot per project so manual Ctrl+S / recovery guard
+  // diff only modified paths and detect cross-tab conflicts instead of overwriting
+  // unrelated files written by another tab.
+  const lastSavedSnapshotRef = useRef<{ projectId: string | null; snapshot: Map<string, string> | null }>({
+    projectId: null,
+    snapshot: null,
+  });
+  if (effectiveProjectId && effectiveProjectId !== 'default-project' && lastSavedSnapshotRef.current.projectId !== effectiveProjectId) {
+    lastSavedSnapshotRef.current = {
+      projectId: effectiveProjectId,
+      snapshot: snapshotOf(project.files),
+    };
+  }
   const onCreateFileRef = useRef(onCreateFile);
   onCreateFileRef.current = onCreateFile;
   const onChangeFileRef = useRef(onChangeFile);
@@ -1521,10 +1534,27 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return false;
     }
 
-    const res = await saveProjectFiles(targetProjectId, filesToSave);
+    const previousSnapshot =
+      lastSavedSnapshotRef.current.projectId === targetProjectId
+        ? lastSavedSnapshotRef.current.snapshot
+        : null;
+    const res = await saveProjectFiles(targetProjectId, filesToSave, previousSnapshot);
     if (!res.persisted) {
-      toast.error('Failed to persist workspace changes to local storage.');
+      if (res.conflicts && res.conflicts.length > 0) {
+        toast.error(
+          `Save conflict: ${res.conflicts.join(', ')} changed in another tab. Your local edits remain unsaved; reload to compare before overwriting.`,
+        );
+      } else if (res.projectMissing) {
+        toast.error(
+          'Save blocked: this project was deleted in another tab. Export a backup before reloading.',
+        );
+      } else {
+        toast.error('Failed to persist workspace changes to local storage.');
+      }
       return false;
+    }
+    if (lastSavedSnapshotRef.current.projectId === targetProjectId) {
+      lastSavedSnapshotRef.current = { projectId: targetProjectId, snapshot: res.snapshot };
     }
 
     // Do not clear dirty state if the user closed/reopened this project mid-save.
@@ -1588,9 +1618,25 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       }
 
       try {
-        const res = await saveProjectFiles(effectiveProjectId, files);
+        const previousSnapshot =
+          lastSavedSnapshotRef.current.projectId === effectiveProjectId
+            ? lastSavedSnapshotRef.current.snapshot
+            : null;
+        const res = await saveProjectFiles(effectiveProjectId, files, previousSnapshot);
         if (!res.persisted) {
+          if (res.conflicts && res.conflicts.length > 0) {
+            return {
+              ok: false,
+              reason: `save conflict on ${res.conflicts.join(', ')} (changed in another tab)`,
+            };
+          }
+          if (res.projectMissing) {
+            return { ok: false, reason: 'project was deleted in another tab' };
+          }
           return { ok: false, reason: 'local storage rejected the save' };
+        }
+        if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
+          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: res.snapshot };
         }
         dirtyPathsMirrorRef.current = new Set();
         setDirtyPaths(dirtyPathsMirrorRef.current);

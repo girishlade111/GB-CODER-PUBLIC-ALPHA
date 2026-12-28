@@ -184,13 +184,23 @@ try {
     assert.ok(p);
     const baseSnap = new Map([['a.js', 'A0'], ['b.js', 'B0']]);
 
-    // Tab 1 saves a.js -> A1
-    const t1 = await projectDb.saveProjectFiles(
-      p.id,
-      [{ path: 'a.js', content: 'A1_TAB1', language: 'javascript' }, { path: 'b.js', content: 'B0', language: 'javascript' }],
-      baseSnap,
-    );
-    assert.equal(t1.persisted, true);
+    // Simulate Tab 1 writing a.js -> A1_TAB1 directly in IndexedDB (separate JS tab/module instance).
+    await new Promise((resolve, reject) => {
+      const openReq = indexedDB.open('gb-coder-projects-db', 1);
+      openReq.onerror = () => reject(openReq.error);
+      openReq.onsuccess = () => {
+        const db = openReq.result;
+        const tx = db.transaction(['projectFiles'], 'readwrite');
+        tx.objectStore('projectFiles').put({
+          projectId: p.id,
+          path: 'a.js',
+          content: 'A1_TAB1',
+          language: 'javascript',
+        });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      };
+    });
 
     // Tab 2 (stale baseSnap) tries to save a.js -> MUST CONFLICT without overwriting A1_TAB1
     const t2Conflict = await projectDb.saveProjectFiles(
@@ -214,10 +224,22 @@ try {
     assert.equal(filesAfterDistinct.find((f) => f.path === 'a.js')?.content, 'A1_TAB1');
     assert.equal(filesAfterDistinct.find((f) => f.path === 'b.js')?.content, 'B1_TAB2');
 
+    // Same-tab subsequent edit to b.js using older baseSnap (e.g. App autosave + VSCodeMode Ctrl+S)
+    // must NOT falsely self-conflict because this tab itself committed B1_TAB2.
+    const sameTabFollowup = await projectDb.saveProjectFiles(
+      p.id,
+      [{ path: 'a.js', content: 'A0', language: 'javascript' }, { path: 'b.js', content: 'B2_SAME_TAB', language: 'javascript' }],
+      baseSnap,
+    );
+    assert.equal(sameTabFollowup.persisted, true);
+    const filesAfterSameTab = await projectDb.readProjectFiles(p.id);
+    assert.equal(filesAfterSameTab.find((f) => f.path === 'b.js')?.content, 'B2_SAME_TAB');
+    assert.equal(filesAfterSameTab.find((f) => f.path === 'a.js')?.content, 'A1_TAB1');
+
     // Deliberate force: true override resolves conflict when user chooses to overwrite
     const t2Forced = await projectDb.saveProjectFiles(
       p.id,
-      [{ path: 'a.js', content: 'A_RESOLVED', language: 'javascript' }, { path: 'b.js', content: 'B1_TAB2', language: 'javascript' }],
+      [{ path: 'a.js', content: 'A_RESOLVED', language: 'javascript' }, { path: 'b.js', content: 'B2_SAME_TAB', language: 'javascript' }],
       baseSnap,
       { force: true },
     );
@@ -235,7 +257,7 @@ try {
     assert.equal(tDeleted.persisted, false);
     assert.equal(tDeleted.projectMissing, true);
     assert.equal((await projectDb.readProjectFiles(p.id)).length, 0);
-    pass('EXTRA02C-04: Multi-tab conflict blocks stale overwrite, allows distinct-file save, supports force & missing guard');
+    pass('EXTRA02C-04: External cross-tab conflict blocked, distinct-file & same-tab saves succeed, force & missing guard hold');
   }
 
   console.log(`\nEXTRA-02C CLOSURE SUMMARY: ${passed} passed, 0 failed`);

@@ -489,6 +489,36 @@ export interface SaveProjectFilesResult {
   projectMissing?: boolean;
 }
 
+/**
+ * Per-tab record of the last content committed by THIS browser tab for each
+ * `[projectId, path]` (`null` denotes a deletion committed by this tab).
+ *
+ * Prevents false self-conflicts when `App.tsx` autosave and `VSCodeMode` manual
+ * Ctrl+S share the same tab while holding slightly different snapshot baselines,
+ * without weakening cross-tab conflict detection (each tab has its own module map).
+ */
+const lastCommittedByThisTab = new Map<string, Map<string, string | null>>();
+
+const getTabCommitted = (projectId: string, path: string): { known: boolean; value: string | null } => {
+  const projMap = lastCommittedByThisTab.get(projectId);
+  if (!projMap || !projMap.has(path)) return { known: false, value: null };
+  return { known: true, value: projMap.get(path) ?? null };
+};
+
+const recordTabCommit = (
+  projectId: string,
+  changed: ProjectFile[],
+  removed: string[],
+): void => {
+  let projMap = lastCommittedByThisTab.get(projectId);
+  if (!projMap) {
+    projMap = new Map<string, string | null>();
+    lastCommittedByThisTab.set(projectId, projMap);
+  }
+  for (const file of changed) projMap.set(file.path, file.content);
+  for (const path of removed) projMap.set(path, null);
+};
+
 export const saveProjectFiles = (
   projectId: string,
   files: ProjectFile[],
@@ -541,11 +571,14 @@ export const saveProjectFiles = (
               fileStore.get([projectId, file.path]) as IDBRequest<StoredFile | undefined>,
             );
             const expected = previous!.get(file.path);
+            const tabLocal = getTabCommitted(projectId, file.path);
+            const existingVal = existing?.content ?? null;
+            const matchesTabLocal = tabLocal.known && tabLocal.value === existingVal;
             if (expected === undefined) {
-              if (existing && existing.content !== file.content) {
+              if (existing && existing.content !== file.content && !matchesTabLocal) {
                 conflicts.push(file.path);
               }
-            } else if (!existing || existing.content !== expected) {
+            } else if ((!existing || existing.content !== expected) && !matchesTabLocal) {
               conflicts.push(file.path);
             }
           }
@@ -554,7 +587,10 @@ export const saveProjectFiles = (
               fileStore.get([projectId, path]) as IDBRequest<StoredFile | undefined>,
             );
             const expected = previous!.get(path);
-            if (existing && existing.content !== expected) {
+            const tabLocal = getTabCommitted(projectId, path);
+            const existingVal = existing?.content ?? null;
+            const matchesTabLocal = tabLocal.known && tabLocal.value === existingVal;
+            if (existing && existing.content !== expected && !matchesTabLocal) {
               conflicts.push(path);
             }
           }
@@ -590,6 +626,7 @@ export const saveProjectFiles = (
     if (res.status === 'conflict') {
       return { snapshot: previous ?? next, persisted: false, conflicts: res.conflicts };
     }
+    recordTabCommit(projectId, changed, removed);
     return { snapshot: next, persisted: true };
   });
 };
@@ -673,6 +710,7 @@ export const deleteProject = (id: string): Promise<boolean> =>
     // withTransaction resolves its work value (true) on commit and null
     // on any failure — never treat failure as a successful deletion.
     if (res !== null) {
+      lastCommittedByThisTab.delete(id);
       if (readActiveProjectId() === id) writeActiveProjectId(null);
       await removeProjectFromAllCollections(id).catch(() => 0);
       notifyProjectsUpdated();

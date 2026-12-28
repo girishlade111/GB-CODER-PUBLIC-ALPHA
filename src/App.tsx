@@ -3500,7 +3500,7 @@ function App() {
     if (activeProjectId) {
       const result = await flushProjectSave();
       if (result && !result.ok) {
-        setStorageWriteError('Could not flush pending project changes.');
+        setStorageWriteError((prev) => prev || 'Could not flush pending project changes.');
         return false;
       }
       setStorageWriteError(null);
