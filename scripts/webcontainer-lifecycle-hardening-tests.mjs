@@ -27,6 +27,7 @@ const {
   devServerManager,
   terminalSessionManager,
   FileSyncCoordinator,
+  createProject,
   saveProjectFiles,
   readProjectFiles,
   runLocalCommand,
@@ -252,11 +253,18 @@ describe('GB Coder Phase 1B — WebContainer Lifecycle & Project Transition Veri
 
   // T09 — Runtime recovery preserves IndexedDB project data
   test('T09: Runtime error recovery preserves IndexedDB project files intact', async () => {
-    const projectId = 'proj-recovery-test';
     const testFiles = [
       { path: 'package.json', content: '{"name": "recovery-app"}' },
       { path: 'src/index.ts', content: 'console.log("data intact");' },
     ];
+    const proj = await createProject({
+      name: 'recovery-test',
+      projectType: 'react',
+      editorStyle: 'vscode',
+      files: [],
+    });
+    assert.ok(proj);
+    const projectId = proj.id;
 
     // Save project files to IndexedDB
     const { snapshot, persisted } = await saveProjectFiles(projectId, testFiles);
