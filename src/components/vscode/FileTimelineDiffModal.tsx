@@ -81,8 +81,13 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
   const [reloadedDbFiles, setReloadedDbFiles] = useState<ProjectFile[] | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Snapshot the target file state at diff-load time to catch concurrent modifications.
+  // Snapshot the target file buffer state for diff UI, and the true IndexedDB
+  // baseline at diff-load time for cross-tab conflict detection.
   const previewSnapshotRef = useRef<{ existed: boolean; content?: string }>({
+    existed: false,
+    content: undefined,
+  });
+  const previewDbBaselineRef = useRef<{ existed: boolean; content?: string }>({
     existed: false,
     content: undefined,
   });
@@ -137,18 +142,26 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
     const load = async () => {
       try {
         let baselineFile = currentFile;
-        if (reloadNonce > 0 && projectId) {
+        let dbFile: ProjectFile | null = currentFile;
+        if (projectId) {
           const latestDbFiles = await readProjectFiles(projectId);
           if (requestIdRef.current !== reqId) return;
-          setReloadedDbFiles(latestDbFiles);
-          baselineFile = latestDbFiles.find((f) => f.path === filePath) ?? null;
-        } else {
-          setReloadedDbFiles(null);
+          dbFile = latestDbFiles.find((f) => f.path === filePath) ?? null;
+          if (reloadNonce > 0) {
+            setReloadedDbFiles(latestDbFiles);
+            baselineFile = dbFile;
+          } else {
+            setReloadedDbFiles(null);
+          }
         }
-        // Capture baseline existence & content when comparison loads.
+        // Capture buffer state for diff UI and true DB state for conflict detection.
         previewSnapshotRef.current = {
           existed: Boolean(baselineFile),
           content: baselineFile?.content,
+        };
+        previewDbBaselineRef.current = {
+          existed: Boolean(dbFile),
+          content: dbFile?.content,
         };
 
         const rev = await checkpointStore.readFileAtCheckpoint(
@@ -294,7 +307,12 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
         recreateIfMissing: effectiveIsDeletedNow,
         createPreRestoreCheckpoint: true,
         signal: controller.signal,
-        applySingleFile: onApplySingleFile,
+        applySingleFile: (restoredFile, meta) =>
+          onApplySingleFile(restoredFile, {
+            ...meta,
+            expectedExisted: previewDbBaselineRef.current.existed,
+            expectedCurrentContent: previewDbBaselineRef.current.content,
+          }),
       });
 
       if (!result.ok) {

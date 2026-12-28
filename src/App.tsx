@@ -1207,13 +1207,14 @@ function App() {
         entry: record.entry,
       };
 
-      savedFilesRef.current = options.seededEmpty ? new Map() : snapshotOf(normalizedFiles);
+      const truePersistedSnapshot = options.seededEmpty ? new Map<string, string>() : snapshotOf(files);
+      savedFilesRef.current = truePersistedSnapshot;
       pendingProjectSaveRef.current = null;
       seededFilesRef.current = options.seededEmpty ? normalizedFiles : null;
       projectBuffersRef.current.set(record.id, {
         record,
         project,
-        savedSnapshot: savedFilesRef.current,
+        savedSnapshot: truePersistedSnapshot,
         pendingSave: null,
         dirtyPaths: [],
       });
@@ -4550,6 +4551,7 @@ function App() {
                 fontSize={settings.editorFontSize}
                 persistSignal={persistSignal}
                 activeProjectId={activeProjectId}
+                initialPersistedSnapshot={activeProjectId ? (projectBuffersRef.current.get(activeProjectId)?.savedSnapshot ?? savedFilesRef.current) : null}
                 initialDirtyPaths={activeProjectId ? (dirtyByProject[activeProjectId] ?? []) : []}
                 onDirtyPathsChange={handleDirtyPathsChange}
                 openProjectTabs={openProjectIds.map((id) => ({

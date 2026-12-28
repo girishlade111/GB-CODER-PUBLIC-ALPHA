@@ -359,10 +359,10 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
           preservedExcludedCount: 0,
         };
       } else {
-        const baselineFiles = options?.reloadFromDb
-          ? await readProjectFiles(projectId)
-          : currentFiles;
-        previewBaselineRef.current = snapshotOf(baselineFiles);
+        const persistedAtPreview = await readProjectFiles(projectId);
+        if (activeRequestIdRef.current !== reqId) return;
+        const baselineFiles = options?.reloadFromDb ? persistedAtPreview : currentFiles;
+        previewBaselineRef.current = snapshotOf(persistedAtPreview);
         previewFilesRef.current = baselineFiles;
         result = await checkpointStore.diffProjectAgainstCheckpoint(
           projectId,

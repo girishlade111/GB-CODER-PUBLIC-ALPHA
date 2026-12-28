@@ -252,6 +252,7 @@ interface VSCodeModeProps {
   onOpenAdditionalProject?: () => void;
   onDirtyPathsChange?: (projectId: string, dirtyPaths: string[]) => void;
   initialDirtyPaths?: string[];
+  initialPersistedSnapshot?: Map<string, string> | null;
   openSearchTargets?: CrossProjectSearchTarget[];
   onNavigateToProjectLocation?: (projectId: string, path: string, line?: number, column?: number) => void;
   onCopiedFileToProject?: (result: CrossProjectCopyResult) => void;
@@ -330,6 +331,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   onOpenAdditionalProject,
   onDirtyPathsChange,
   initialDirtyPaths = [],
+  initialPersistedSnapshot = null,
   openSearchTargets = [],
   onNavigateToProjectLocation,
   onCopiedFileToProject,
@@ -442,7 +444,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   if (effectiveProjectId && effectiveProjectId !== 'default-project' && lastSavedSnapshotRef.current.projectId !== effectiveProjectId) {
     lastSavedSnapshotRef.current = {
       projectId: effectiveProjectId,
-      snapshot: snapshotOf(project.files),
+      snapshot: initialPersistedSnapshot ? new Map(initialPersistedSnapshot) : snapshotOf(project.files),
     };
   }
   const onCreateFileRef = useRef(onCreateFile);
