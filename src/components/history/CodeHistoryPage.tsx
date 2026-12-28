@@ -1,31 +1,63 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { Calendar, Code, Search, Filter, Eye, Edit3, Trash2, Download, X, History, Sparkles, AlertTriangle, Clock, FileCode2, FolderGit2 } from 'lucide-react';
+import {
+  Calendar,
+  Check,
+  Code,
+  Copy,
+  Download,
+  Edit3,
+  Eye,
+  Filter,
+  FolderGit2,
+  FileCode2,
+  History,
+  Pin,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+  AlertTriangle,
+  Clock,
+  X,
+} from 'lucide-react';
 import { HistoryItem } from '../../types';
 import { downloadSingleFile } from '../../utils/downloadUtils';
 import { VscSelect } from '../ui/vscPrimitives';
 import {
+  AI_OPERATION_TYPES,
   AI_OPS_HISTORY_STORAGE_KEY,
   AI_OPERATION_TYPE_LABELS,
   type AiOperationRecord,
   type AiOperationStatus,
+  type AiOperationType,
   type AiOpsHistoryLoadResult,
   clearAllAiOperations,
+  deleteAiOperationsByIds,
   deleteAiOperationsForProject,
   loadAiOperationHistory,
 } from '../../services/ai/aiOperationHistoryStore';
 import {
+  CODE_HISTORY_PINS_KEY,
   CODE_HISTORY_STORAGE_KEY,
+  DEFAULT_HISTORY_MAX_ENTRIES,
+  HISTORY_INLINE_PREVIEW_CHAR_LIMIT,
   type CodeFile,
+  type HistoryDateFilter,
   type HistoryLoadResult,
   clampHistoryPage,
+  formatCodeHistorySize,
   formatHistoryDate,
   getHistoryDownloadFilename,
   getHistoryMimeType,
+  getHistoryPaginationItems,
   getHistoryTimestamp,
   isSupportedHistoryLanguage,
   isValidHistoryItem,
+  matchesHistoryDateFilter,
   parseCodeHistoryRaw,
   removeCodeFileFromRawHistory,
+  removeCodeFilesFromRawHistory,
+  restoreCodeFilesIntoRawHistory,
 } from './codeHistoryUtils';
 
 export type { CodeFile };
@@ -59,6 +91,28 @@ function readCodeHistoryFromStorage(): HistoryLoadResult {
   }
 }
 
+function readPinnedIdsFromStorage(): Set<string> {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return new Set();
+    const raw = window.localStorage.getItem(CODE_HISTORY_PINS_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((v): v is string => typeof v === 'string' && v.trim().length > 0));
+  } catch {
+    return new Set();
+  }
+}
+
+function writePinnedIdsToStorage(pins: Set<string>): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(CODE_HISTORY_PINS_KEY, JSON.stringify(Array.from(pins)));
+  } catch {
+    // Non-fatal: pins remain in memory for this session.
+  }
+}
+
 const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
   onLoadCode,
   selectionHistory = [],
@@ -66,21 +120,41 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
   projects = [],
 }) => {
   const [historyState, setHistoryState] = useState<HistoryLoadResult>(() => readCodeHistoryFromStorage());
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => readPinnedIdsFromStorage());
+  const [onlyPinned, setOnlyPinned] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [undoEntries, setUndoEntries] = useState<CodeFile[] | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showFullPreview, setShowFullPreview] = useState(false);
+  const [dateFilter, setDateFilter] = useState<HistoryDateFilter>('all');
   const [aiScope, setAiScope] = useState<string>(() => activeProjectId || 'all');
   const [aiStatusFilter, setAiStatusFilter] = useState<'all' | AiOperationStatus>('all');
+  const [aiTypeFilter, setAiTypeFilter] = useState<'all' | AiOperationType>('all');
   const [aiOpsState, setAiOpsState] = useState<AiOpsHistoryLoadResult>(() =>
     loadAiOperationHistory(activeProjectId || null),
   );
   const [actionError, setActionError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState<'all' | 'html' | 'css' | 'javascript'>('all');
-  const [sortBy, setSortBy] = useState<'date' | 'title' | 'language'>('date');
+  const [sortBy, setSortBy] = useState<'date' | 'oldest' | 'title' | 'language' | 'size'>('date');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedFile, setSelectedFile] = useState<CodeFile | null>(null);
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<HistoryItem | null>(null);
   const [selectedAiOp, setSelectedAiOp] = useState<AiOperationRecord | null>(null);
   const [activeTab, setActiveTab] = useState<'saved' | 'ai'>('saved');
   const itemsPerPage = 10;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setShowFullPreview(false);
+  }, [selectedFile?.id]);
 
   const projectNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -211,39 +285,63 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
     }
   }, [isAnyModalOpen]);
 
+  // Pre-compute searchable metadata and timestamps once per history load for 1,000+ record speed.
+  const indexedCodeFiles = useMemo(
+    () =>
+      codeFiles.map((file) => ({
+        file,
+        titleLower: file.title.toLowerCase(),
+        contentLower: file.code_content.toLowerCase(),
+        timestampMs: getHistoryTimestamp(file.created_at),
+        size: file.code_content.length,
+      })),
+    [codeFiles],
+  );
+
   // Filter and sort code files
   const filteredAndSortedFiles = useMemo(() => {
-    const normalizedQuery = searchQuery.toLowerCase();
-    const filtered = codeFiles.filter((file) => {
-      const matchesSearch =
-        file.title.toLowerCase().includes(normalizedQuery) ||
-        file.code_content.toLowerCase().includes(normalizedQuery);
-      const matchesLanguage = languageFilter === 'all' || file.language === languageFilter;
-      return matchesSearch && matchesLanguage;
+    const normalizedQuery = debouncedQuery.trim().toLowerCase();
+    const nowMs = Date.now();
+    const filtered = indexedCodeFiles.filter(({ file, titleLower, contentLower, timestampMs }) => {
+      if (onlyPinned && !pinnedIds.has(file.id)) return false;
+      if (languageFilter !== 'all' && file.language !== languageFilter) return false;
+      if (!matchesHistoryDateFilter(timestampMs, dateFilter, nowMs)) return false;
+      if (!normalizedQuery) return true;
+      return titleLower.includes(normalizedQuery) || contentLower.includes(normalizedQuery);
     });
 
-    // Sort files
+    // Pinned entries always float to the top; then apply selected sort order.
     filtered.sort((a, b) => {
+      const aPin = pinnedIds.has(a.file.id) ? 1 : 0;
+      const bPin = pinnedIds.has(b.file.id) ? 1 : 0;
+      if (aPin !== bPin) return bPin - aPin;
       switch (sortBy) {
         case 'date':
-          return getHistoryTimestamp(b.created_at) - getHistoryTimestamp(a.created_at);
+          return b.timestampMs - a.timestampMs;
+        case 'oldest':
+          return a.timestampMs - b.timestampMs;
         case 'title':
-          return a.title.localeCompare(b.title);
+          return a.file.title.localeCompare(b.file.title);
         case 'language':
-          return a.language.localeCompare(b.language);
+          return a.file.language.localeCompare(b.file.language);
+        case 'size':
+          return b.size - a.size;
         default:
           return 0;
       }
     });
 
-    return filtered;
-  }, [codeFiles, searchQuery, languageFilter, sortBy]);
+    return filtered.map((entry) => entry.file);
+  }, [indexedCodeFiles, debouncedQuery, onlyPinned, pinnedIds, languageFilter, dateFilter, sortBy]);
 
   // Filter and sort real AI operations metadata (GB-QA-006)
   const filteredAndSortedAiOps = useMemo(() => {
-    const normalizedQuery = searchQuery.toLowerCase();
+    const normalizedQuery = debouncedQuery.trim().toLowerCase();
+    const nowMs = Date.now();
     const filtered = aiOpsState.records.filter((op) => {
       if (aiStatusFilter !== 'all' && op.status !== aiStatusFilter) return false;
+      if (aiTypeFilter !== 'all' && op.operationType !== aiTypeFilter) return false;
+      if (!matchesHistoryDateFilter(op.startedAt, dateFilter, nowMs)) return false;
       if (!normalizedQuery) return true;
       const label = AI_OPERATION_TYPE_LABELS[op.operationType].toLowerCase();
       const projLabel = (projectNames.get(op.projectId) || op.projectId).toLowerCase();
@@ -259,13 +357,27 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
     });
     filtered.sort((a, b) => b.startedAt - a.startedAt);
     return filtered;
-  }, [aiOpsState.records, aiStatusFilter, searchQuery, projectNames]);
+  }, [aiOpsState.records, aiStatusFilter, aiTypeFilter, dateFilter, debouncedQuery, projectNames]);
+
+  const aiStatusCounts = useMemo(() => {
+    const counts: Record<AiOperationStatus, number> = {
+      completed: 0,
+      failed: 0,
+      cancelled: 0,
+      started: 0,
+    };
+    for (const op of aiOpsState.records) {
+      counts[op.status] += 1;
+    }
+    return counts;
+  }, [aiOpsState.records]);
 
   // Filter and sort legacy AI selection history (kept only when explicitly passed via props)
   const filteredAndSortedHistory = useMemo(() => {
-    const normalizedQuery = searchQuery.toLowerCase();
+    const normalizedQuery = debouncedQuery.trim().toLowerCase();
     const filtered = safeSelectionHistory.filter((item) => {
       const matchesSearch =
+        !normalizedQuery ||
         item.operation.toLowerCase().includes(normalizedQuery) ||
         item.codePreview.toLowerCase().includes(normalizedQuery) ||
         item.result.explanation.toLowerCase().includes(normalizedQuery);
@@ -276,7 +388,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
     filtered.sort((a, b) => getHistoryTimestamp(b.timestamp) - getHistoryTimestamp(a.timestamp));
 
     return filtered;
-  }, [safeSelectionHistory, searchQuery, languageFilter]);
+  }, [safeSelectionHistory, debouncedQuery, languageFilter]);
 
   const usingLegacySelectionHistory = safeSelectionHistory.length > 0 && aiOpsState.records.length === 0;
 
@@ -388,6 +500,35 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
     setActionError(null);
   }, [aiScope, projectNames]);
 
+  const handleTogglePin = useCallback((id: string) => {
+    setPinnedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      writePinnedIdsToStorage(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleCopyContent = useCallback(async (id: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1500);
+    } catch {
+      setActionError('Clipboard access is unavailable in this browser context.');
+    }
+  }, []);
+
   const handleDelete = useCallback((file: CodeFile) => {
     const warningSuffix =
       historyState.invalidEntryCount > 0
@@ -407,12 +548,92 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
       window.localStorage.setItem(CODE_HISTORY_STORAGE_KEY, result.nextRaw);
       window.dispatchEvent(new CustomEvent('local-storage-change', { detail: { key: CODE_HISTORY_STORAGE_KEY } }));
       setHistoryState(parseCodeHistoryRaw(result.nextRaw));
+      setUndoEntries([file]);
+      setSelectedIds((prev) => {
+        if (!prev.has(file.id)) return prev;
+        const next = new Set(prev);
+        next.delete(file.id);
+        return next;
+      });
       setSelectedFile((prev) => (prev?.id === file.id ? null : prev));
       setActionError(null);
     } catch {
       setActionError('Failed to update saved history in browser storage.');
     }
   }, [historyState.invalidEntryCount]);
+
+  const handleBulkDelete = useCallback(() => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    const warningSuffix =
+      historyState.invalidEntryCount > 0
+        ? ' Invalid entries in storage will be left intact.'
+        : '';
+    if (!window.confirm(`Delete ${ids.length} selected history ${ids.length === 1 ? 'entry' : 'entries'}?${warningSuffix}`)) {
+      return;
+    }
+    try {
+      const raw = window.localStorage.getItem(CODE_HISTORY_STORAGE_KEY);
+      const result = removeCodeFilesFromRawHistory(raw, ids);
+      if (!result.ok) {
+        setActionError(result.error);
+        return;
+      }
+      window.localStorage.setItem(CODE_HISTORY_STORAGE_KEY, result.nextRaw);
+      window.dispatchEvent(new CustomEvent('local-storage-change', { detail: { key: CODE_HISTORY_STORAGE_KEY } }));
+      setHistoryState(parseCodeHistoryRaw(result.nextRaw));
+      setUndoEntries(result.removedEntries);
+      setSelectedIds(new Set());
+      setSelectedFile((prev) => (prev && ids.includes(prev.id) ? null : prev));
+      setActionError(null);
+    } catch {
+      setActionError('Failed to update saved history in browser storage.');
+    }
+  }, [selectedIds, historyState.invalidEntryCount]);
+
+  const handleUndoDelete = useCallback(() => {
+    if (!undoEntries || undoEntries.length === 0) return;
+    try {
+      const raw = window.localStorage.getItem(CODE_HISTORY_STORAGE_KEY);
+      const res = restoreCodeFilesIntoRawHistory(raw, undoEntries);
+      if (!res.ok) {
+        setActionError(res.error);
+        return;
+      }
+      window.localStorage.setItem(CODE_HISTORY_STORAGE_KEY, res.nextRaw);
+      window.dispatchEvent(new CustomEvent('local-storage-change', { detail: { key: CODE_HISTORY_STORAGE_KEY } }));
+      setHistoryState(parseCodeHistoryRaw(res.nextRaw));
+      setUndoEntries(null);
+      setActionError(null);
+    } catch {
+      setActionError('Failed to restore deleted entries in browser storage.');
+    }
+  }, [undoEntries]);
+
+  const handleDeleteSingleAiOp = useCallback((op: AiOperationRecord) => {
+    if (!window.confirm(`Remove this "${AI_OPERATION_TYPE_LABELS[op.operationType]}" metadata entry?`)) {
+      return;
+    }
+    const res = deleteAiOperationsByIds(op.projectId, [op.id]);
+    if (!res.ok) {
+      setActionError(res.error || 'Failed to delete AI operation entry.');
+      return;
+    }
+    setAiOpsState(loadAiOperationHistory(aiScope === 'all' ? null : aiScope));
+    setSelectedAiOp((prev) => (prev?.id === op.id ? null : prev));
+    setActionError(null);
+  }, [aiScope]);
+
+  const handleResetFilters = useCallback(() => {
+    setSearchQuery('');
+    setDebouncedQuery('');
+    setLanguageFilter('all');
+    setDateFilter('all');
+    setOnlyPinned(false);
+    setAiStatusFilter('all');
+    setAiTypeFilter('all');
+    setCurrentPage(1);
+  }, []);
 
   const downloadFile = (file: CodeFile) => {
     if (!isSupportedHistoryLanguage(file.language)) {
@@ -477,29 +698,67 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
           </div>
         )}
 
+        {undoEntries && undoEntries.length > 0 && activeTab === 'saved' && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="history-undo-banner"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stroke-dark bg-product-soft p-4 text-sm text-content-on-dark"
+          >
+            <span>
+              Deleted {undoEntries.length} {undoEntries.length === 1 ? 'entry' : 'entries'}. You can undo this removal for this session.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleUndoDelete}
+                data-testid="btn-history-undo-delete"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => setUndoEntries(null)}
+                aria-label="Dismiss undo banner"
+                className="rounded p-1 text-content-on-dark-soft hover:bg-product-active hover:text-content-on-dark"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Tabs */}
-        <div className="flex gap-4 mb-6 border-b border-stroke-dark">
+        <div role="tablist" aria-label="Code History sections" className="flex gap-4 mb-6 border-b border-stroke-dark">
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'saved'}
             onClick={() => { setActiveTab('saved'); setCurrentPage(1); }}
-            className={`pb-3 px-4 text-sm font-medium transition-colors relative ${activeTab === 'saved' ? 'text-accent' : 'text-content-on-dark-soft hover:text-content-on-dark'
+            className={`pb-3 px-4 text-sm font-medium transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${activeTab === 'saved' ? 'text-accent' : 'text-content-on-dark-soft hover:text-content-on-dark'
               }`}
           >
             <div className="flex items-center gap-2">
               <Code className="w-4 h-4" />
-              Saved Files
+              Saved Files ({codeFiles.length})
             </div>
             {activeTab === 'saved' && (
               <div className="absolute bottom-0 left-0 w-full h-0.5 bg-accent rounded-t-full" />
             )}
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'ai'}
             onClick={() => { setActiveTab('ai'); setCurrentPage(1); }}
-            className={`pb-3 px-4 text-sm font-medium transition-colors relative ${activeTab === 'ai' ? 'text-teal' : 'text-content-on-dark-soft hover:text-content-on-dark'
+            className={`pb-3 px-4 text-sm font-medium transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${activeTab === 'ai' ? 'text-teal' : 'text-content-on-dark-soft hover:text-content-on-dark'
               }`}
           >
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4" />
-              AI Operations
+              AI Operations ({usingLegacySelectionHistory ? safeSelectionHistory.length : aiOpsState.records.length})
             </div>
             {activeTab === 'ai' && (
               <div className="absolute bottom-0 left-0 w-full h-0.5 bg-teal rounded-t-full" />
@@ -529,45 +788,75 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
 
             {/* Language Filter (Saved Files) / Scope & Status Filters (AI Operations) */}
             {activeTab === 'saved' ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <Filter className="w-5 h-5 text-content-on-dark-soft shrink-0" aria-hidden="true" />
-                  <VscSelect
-                    value={languageFilter}
-                    onChange={(val) => {
-                      setLanguageFilter(val as 'all' | 'html' | 'css' | 'javascript');
-                      setCurrentPage(1);
-                    }}
-                    ariaLabel="Filter history by language"
-                    testId="history-language-filter"
-                    className="min-w-[140px]"
-                    options={[
-                      { value: 'all', label: 'All Languages' },
-                      { value: 'html', label: 'HTML' },
-                      { value: 'css', label: 'CSS' },
-                      { value: 'javascript', label: 'JavaScript' },
-                    ]}
-                  />
-                </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Filter className="w-5 h-5 text-content-on-dark-soft shrink-0" aria-hidden="true" />
+                <VscSelect
+                  value={languageFilter}
+                  onChange={(val) => {
+                    setLanguageFilter(val as 'all' | 'html' | 'css' | 'javascript');
+                    setCurrentPage(1);
+                  }}
+                  ariaLabel="Filter history by language"
+                  testId="history-language-filter"
+                  className="min-w-[140px]"
+                  options={[
+                    { value: 'all', label: 'All Languages' },
+                    { value: 'html', label: 'HTML' },
+                    { value: 'css', label: 'CSS' },
+                    { value: 'javascript', label: 'JavaScript' },
+                  ]}
+                />
 
-                <div>
-                  <VscSelect
-                    value={sortBy}
-                    onChange={(val) => {
-                      setSortBy(val as 'date' | 'title' | 'language');
-                      setCurrentPage(1);
-                    }}
-                    ariaLabel="Sort saved code files"
-                    testId="history-sort-select"
-                    className="min-w-[152px]"
-                    options={[
-                      { value: 'date', label: 'Sort by Date' },
-                      { value: 'title', label: 'Sort by Title' },
-                      { value: 'language', label: 'Sort by Language' },
-                    ]}
-                  />
-                </div>
-              </>
+                <VscSelect
+                  value={dateFilter}
+                  onChange={(val) => {
+                    setDateFilter(val as HistoryDateFilter);
+                    setCurrentPage(1);
+                  }}
+                  ariaLabel="Filter saved files by date"
+                  testId="history-date-filter"
+                  className="min-w-[132px]"
+                  options={[
+                    { value: 'all', label: 'Any Date' },
+                    { value: 'today', label: 'Last 24h' },
+                    { value: '7d', label: 'Last 7 days' },
+                    { value: '30d', label: 'Last 30 days' },
+                  ]}
+                />
+
+                <VscSelect
+                  value={sortBy}
+                  onChange={(val) => {
+                    setSortBy(val as 'date' | 'oldest' | 'title' | 'language' | 'size');
+                    setCurrentPage(1);
+                  }}
+                  ariaLabel="Sort saved code files"
+                  testId="history-sort-select"
+                  className="min-w-[152px]"
+                  options={[
+                    { value: 'date', label: 'Newest First' },
+                    { value: 'oldest', label: 'Oldest First' },
+                    { value: 'title', label: 'Sort by Title' },
+                    { value: 'language', label: 'Sort by Language' },
+                    { value: 'size', label: 'Sort by Size' },
+                  ]}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => { setOnlyPinned((v) => !v); setCurrentPage(1); }}
+                  aria-pressed={onlyPinned}
+                  data-testid="btn-history-filter-pinned"
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-[4px] border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    onlyPinned
+                      ? 'border-accent bg-accent/15 text-accent'
+                      : 'border-stroke-dark-strong bg-product text-content-on-dark-soft hover:text-content-on-dark'
+                  }`}
+                >
+                  <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                  Pinned ({pinnedIds.size})
+                </button>
+              </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 <Filter className="w-5 h-5 text-content-on-dark-soft shrink-0" aria-hidden="true" />
@@ -581,6 +870,23 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                   testId="ai-ops-scope-select"
                   className="min-w-[168px]"
                   options={aiScopeOptions}
+                />
+                <VscSelect
+                  value={aiTypeFilter}
+                  onChange={(val) => {
+                    setAiTypeFilter(val as 'all' | AiOperationType);
+                    setCurrentPage(1);
+                  }}
+                  ariaLabel="Filter AI operations by type"
+                  testId="ai-ops-type-filter"
+                  className="min-w-[160px]"
+                  options={[
+                    { value: 'all', label: 'All Types' },
+                    ...AI_OPERATION_TYPES.map((t) => ({
+                      value: t,
+                      label: AI_OPERATION_TYPE_LABELS[t],
+                    })),
+                  ]}
                 />
                 <VscSelect
                   value={aiStatusFilter}
@@ -599,6 +905,22 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                     { value: 'started', label: 'In Progress' },
                   ]}
                 />
+                <VscSelect
+                  value={dateFilter}
+                  onChange={(val) => {
+                    setDateFilter(val as HistoryDateFilter);
+                    setCurrentPage(1);
+                  }}
+                  ariaLabel="Filter AI operations by date"
+                  testId="ai-ops-date-filter"
+                  className="min-w-[128px]"
+                  options={[
+                    { value: 'all', label: 'Any Date' },
+                    { value: 'today', label: 'Last 24h' },
+                    { value: '7d', label: 'Last 7 days' },
+                    { value: '30d', label: 'Last 30 days' },
+                  ]}
+                />
                 {aiOpsState.records.length > 0 && (
                   <button
                     type="button"
@@ -615,11 +937,52 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
           </div>
         </div>
 
-        {/* Results Summary */}
-        <div className="mb-4">
-          <p className="text-sm text-content-on-dark-soft">
-            Showing {paginatedItems.length} of {currentItems.length} {activeTab === 'saved' ? 'files' : 'operations'}
-          </p>
+        {/* Results Summary & Bulk Actions */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 text-sm text-content-on-dark-soft">
+            <p>
+              Showing {paginatedItems.length} of {currentItems.length} {activeTab === 'saved' ? 'files' : 'operations'}
+            </p>
+            {activeTab === 'saved' && codeFiles.length > DEFAULT_HISTORY_MAX_ENTRIES && (
+              <span className="rounded border border-amber/40 bg-amber/10 px-2 py-0.5 text-xs text-amber">
+                {codeFiles.length} saved (recommended max: {DEFAULT_HISTORY_MAX_ENTRIES})
+              </span>
+            )}
+            {activeTab === 'ai' && !usingLegacySelectionHistory && aiOpsState.records.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">
+                  {aiStatusCounts.completed} completed
+                </span>
+                <span className="rounded border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-red-300">
+                  {aiStatusCounts.failed} failed
+                </span>
+                <span className="rounded border border-amber/30 bg-amber/10 px-1.5 py-0.5 text-amber">
+                  {aiStatusCounts.cancelled} cancelled
+                </span>
+              </div>
+            )}
+          </div>
+          {activeTab === 'saved' && selectedIds.size > 0 && (
+            <div className="flex items-center gap-2" data-testid="history-bulk-actions">
+              <span className="text-xs text-content-on-dark-soft">{selectedIds.size} selected</span>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="rounded border border-stroke-dark px-2.5 py-1 text-xs text-content-on-dark-soft hover:bg-product-active hover:text-content-on-dark"
+              >
+                Clear Selection
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                data-testid="btn-history-bulk-delete"
+                className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/20"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Delete Selected
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Content List */}
@@ -638,40 +1001,68 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                   : 'No matching AI operations found'}
             </h3>
             <p className="text-content-on-dark-soft max-w-2xl mx-auto">
-              {searchQuery || (activeTab === 'saved' ? languageFilter !== 'all' : aiStatusFilter !== 'all')
+              {searchQuery || dateFilter !== 'all' || onlyPinned || (activeTab === 'saved' ? languageFilter !== 'all' : (aiStatusFilter !== 'all' || aiTypeFilter !== 'all'))
                 ? 'Try adjusting your search or filters'
                 : activeTab === 'saved'
                   ? 'Start coding to see your saved files here'
                   : 'Run an operation in GB Assist (Ask, Code, or Agent mode), apply or reject an edit proposal, execute a tool, or use Vision-to-Code to record local metadata here. Prompts, responses, source code, and API keys are never stored.'
               }
             </p>
+            {(searchQuery || dateFilter !== 'all' || onlyPinned || languageFilter !== 'all' || aiStatusFilter !== 'all' || aiTypeFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="mt-4 rounded-lg border border-stroke-dark bg-product px-3 py-1.5 text-xs font-medium text-content-on-dark hover:bg-product-active"
+              >
+                Reset Filters
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
             {activeTab === 'saved' ? (
               // Saved Files List
-              (paginatedItems as CodeFile[]).map((file) => (
+              (paginatedItems as CodeFile[]).map((file) => {
+                const isPinned = pinnedIds.has(file.id);
+                const isChecked = selectedIds.has(file.id);
+                return (
                 <div
                   key={file.id}
                   className="bg-product-soft rounded-lg shadow-sm border border-stroke-dark p-6 hover:shadow-md transition-shadow"
                 >
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="pt-1 shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => handleToggleSelect(file.id)}
+                        aria-label={`Select ${file.title || 'Untitled snippet'}`}
+                        data-testid="history-select-checkbox"
+                        className="h-4 w-4 accent-accent cursor-pointer"
+                      />
+                    </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-3 mb-2">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
                         <h3 className="text-lg font-medium text-content-on-dark truncate">
                           {file.title}
                         </h3>
                         <span className={`px-2 py-1 text-xs font-medium rounded border ${getLanguageColor(file.language)}`}>
                           {file.language.toUpperCase()}
                         </span>
+                        {isPinned && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded border border-accent/40 bg-accent/15 text-accent">
+                            <Pin className="w-3 h-3" aria-hidden="true" />
+                            Pinned
+                          </span>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-4 text-sm text-content-on-dark-soft mb-3">
+                      <div className="flex flex-wrap items-center gap-4 text-sm text-content-on-dark-soft mb-3">
                         <span className="flex items-center gap-1">
                           <Calendar className="w-4 h-4" />
                           {formatDate(file.created_at)}
                         </span>
-                        <span>{file.code_content.length} characters</span>
+                        <span>{formatCodeHistorySize(file.code_content)}</span>
                       </div>
 
                       <div className="bg-product rounded p-3 max-h-32 overflow-hidden">
@@ -682,20 +1073,44 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 ml-4">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
+                        type="button"
+                        onClick={() => handleTogglePin(file.id)}
+                        className={`p-2 hover:bg-product-active rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                          isPinned ? 'text-accent' : 'text-content-on-dark-soft hover:text-content-on-dark'
+                        }`}
+                        title={isPinned ? 'Unpin entry' : 'Pin entry'}
+                        aria-label={isPinned ? 'Unpin entry' : 'Pin entry'}
+                      >
+                        <Pin className="w-4 h-4" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => setSelectedFile(file)}
-                        className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft hover:text-content-on-dark transition-colors"
+                        className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft hover:text-content-on-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         title="View full content"
                         aria-label="View full content"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyContent(file.id, file.code_content)}
+                        className="p-2 hover:bg-product-active rounded-lg text-content-on-dark-soft hover:text-content-on-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        title="Copy code"
+                        aria-label="Copy code"
+                      >
+                        {copiedId === file.id ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
+                      </button>
+
                       {onLoadCode && isSupportedHistoryLanguage(file.language) && (
                         <button
+                          type="button"
                           onClick={() => onLoadCode(file)}
-                          className="p-2 hover:bg-accent-subtle rounded-lg text-content-on-dark-soft hover:text-accent transition-colors"
+                          className="p-2 hover:bg-accent-subtle rounded-lg text-content-on-dark-soft hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           title="Load into editor"
                           aria-label="Load into editor"
                         >
@@ -704,8 +1119,9 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                       )}
 
                       <button
+                        type="button"
                         onClick={() => downloadFile(file)}
-                        className="p-2 hover:bg-success-subtle rounded-lg text-content-on-dark-soft hover:text-success transition-colors"
+                        className="p-2 hover:bg-success-subtle rounded-lg text-content-on-dark-soft hover:text-success transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         title="Download file"
                         aria-label="Download file"
                       >
@@ -713,8 +1129,9 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => handleDelete(file)}
-                        className="p-2 hover:bg-danger-subtle rounded-lg text-content-on-dark-soft hover:text-red-300 transition-colors"
+                        className="p-2 hover:bg-danger-subtle rounded-lg text-content-on-dark-soft hover:text-red-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         title="Delete file"
                         aria-label="Delete file"
                       >
@@ -723,7 +1140,8 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                     </div>
                   </div>
                 </div>
-              ))
+                );
+              })
             ) : usingLegacySelectionHistory ? (
               // Legacy Selection History List (when explicitly supplied via props)
               (paginatedItems as HistoryItem[]).map((item) => (
@@ -833,7 +1251,7 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => setSelectedAiOp(op)}
@@ -842,6 +1260,15 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
                           aria-label="View operation metadata"
                         >
                           <Eye className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSingleAiOp(op)}
+                          className="p-2 hover:bg-danger-subtle rounded-lg text-content-on-dark-soft hover:text-red-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          title="Delete operation metadata"
+                          aria-label="Delete operation metadata"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -852,10 +1279,11 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
           </div>
         )}
 
-        {/* Pagination */}
+        {/* Pagination (windowed for large collections) */}
         {totalPages > 1 && (
-          <div className="mt-8 flex items-center justify-center gap-2">
+          <nav aria-label="History pagination" className="mt-8 flex flex-wrap items-center justify-center gap-2">
             <button
+              type="button"
               onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
               disabled={safePage === 1}
               className="px-3 py-2 border border-stroke-dark-strong text-content-on-dark rounded-lg hover:bg-product-active disabled:opacity-50 disabled:cursor-not-allowed"
@@ -863,27 +1291,40 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
               Previous
             </button>
 
-            {[...Array(totalPages)].map((_, i) => (
-              <button
-                key={i}
-                onClick={() => setCurrentPage(i + 1)}
-                className={`px-3 py-2 border rounded-lg ${safePage === i + 1
-                  ? 'bg-accent text-accent-fg border-accent'
-                  : 'border-stroke-dark-strong text-content-on-dark hover:bg-product-active'
-                  }`}
-              >
-                {i + 1}
-              </button>
-            ))}
+            {getHistoryPaginationItems(safePage, totalPages).map((item, idx) =>
+              item === 'ellipsis' ? (
+                <span
+                  key={`ellipsis-${idx}`}
+                  className="px-2 py-2 text-content-on-dark-soft select-none"
+                  aria-hidden="true"
+                >
+                  ...
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  aria-current={safePage === item ? 'page' : undefined}
+                  onClick={() => setCurrentPage(item)}
+                  className={`px-3 py-2 border rounded-lg ${safePage === item
+                    ? 'bg-accent text-accent-fg border-accent'
+                    : 'border-stroke-dark-strong text-content-on-dark hover:bg-product-active'
+                    }`}
+                >
+                  {item}
+                </button>
+              ),
+            )}
 
             <button
+              type="button"
               onClick={() => setCurrentPage(Math.min(totalPages, safePage + 1))}
               disabled={safePage === totalPages}
               className="px-3 py-2 border border-stroke-dark-strong text-content-on-dark rounded-lg hover:bg-product-active disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Next
             </button>
-          </div>
+          </nav>
         )}
 
         {/* File Preview Modal */}
@@ -925,12 +1366,40 @@ const CodeHistoryPage: React.FC<CodeHistoryPageProps> = ({
               </div>
 
               <div className="p-6 overflow-auto flex-1">
-                <pre className="bg-product p-4 rounded-lg text-sm text-content-on-dark whitespace-pre-wrap overflow-x-auto font-mono">
-                  {selectedFile.code_content}
-                </pre>
+                {selectedFile.code_content.length > HISTORY_INLINE_PREVIEW_CHAR_LIMIT && !showFullPreview ? (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber/40 bg-amber/10 p-3 text-xs text-content-on-dark">
+                      <span>
+                        Large snippet ({formatCodeHistorySize(selectedFile.code_content)}). Showing first {HISTORY_INLINE_PREVIEW_CHAR_LIMIT.toLocaleString()} characters to keep UI responsive.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowFullPreview(true)}
+                        className="rounded border border-stroke-dark-strong bg-product px-2.5 py-1 text-xs font-medium hover:bg-product-active"
+                      >
+                        Show Full Content
+                      </button>
+                    </div>
+                    <pre className="bg-product p-4 rounded-lg text-sm text-content-on-dark whitespace-pre-wrap overflow-x-auto font-mono">
+                      {selectedFile.code_content.slice(0, HISTORY_INLINE_PREVIEW_CHAR_LIMIT)}
+                    </pre>
+                  </div>
+                ) : (
+                  <pre className="bg-product p-4 rounded-lg text-sm text-content-on-dark whitespace-pre-wrap overflow-x-auto font-mono">
+                    {selectedFile.code_content}
+                  </pre>
+                )}
               </div>
 
               <div className="p-6 border-t border-stroke-dark flex flex-wrap justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyContent(selectedFile.id, selectedFile.code_content)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 border border-stroke-dark-strong bg-product hover:bg-product-active text-content-on-dark rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {copiedId === selectedFile.id ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
+                  {copiedId === selectedFile.id ? 'Copied' : 'Copy'}
+                </button>
                 {onLoadCode && isSupportedHistoryLanguage(selectedFile.language) && (
                   <button
                     type="button"

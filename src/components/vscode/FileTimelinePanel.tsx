@@ -64,6 +64,7 @@ export const FileTimelinePanel: React.FC<FileTimelinePanelProps> = ({
   const [showPathLookup, setShowPathLookup] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [triggerFilter, setTriggerFilter] = useState<'all' | 'manual' | 'auto' | 'protected'>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all');
 
   const [revisions, setRevisions] = useState<FileRevisionSummary[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -151,18 +152,30 @@ export const FileTimelinePanel: React.FC<FileTimelinePanelProps> = ({
       list = deduped;
     }
 
+    const now = Date.now();
+    const minTs =
+      dateFilter === 'today'
+        ? now - 24 * 60 * 60 * 1000
+        : dateFilter === '7d'
+          ? now - 7 * 24 * 60 * 60 * 1000
+          : dateFilter === '30d'
+            ? now - 30 * 24 * 60 * 60 * 1000
+            : 0;
+
     return list.filter((rev) => {
       if (triggerFilter === 'manual' && rev.trigger !== 'manual') return false;
       if (triggerFilter === 'auto' && !rev.trigger.startsWith('auto:')) return false;
       if (triggerFilter === 'protected' && !rev.protected) return false;
+      if (minTs > 0 && rev.createdAt < minTs) return false;
       if (!q) return true;
       return (
         rev.checkpointName.toLowerCase().includes(q) ||
         (rev.description ?? '').toLowerCase().includes(q) ||
+        rev.hash.toLowerCase().includes(q) ||
         (TRIGGER_LABELS[rev.trigger] ?? rev.trigger).toLowerCase().includes(q)
       );
     });
-  }, [revisions, settings.sortOrder, settings.showIdenticalRevisions, triggerFilter, searchQuery]);
+  }, [revisions, settings.sortOrder, settings.showIdenticalRevisions, triggerFilter, dateFilter, searchQuery]);
 
   if (!effectiveRawPath && !showPathLookup) {
     return (
@@ -269,29 +282,51 @@ export const FileTimelinePanel: React.FC<FileTimelinePanelProps> = ({
         )}
 
         {/* Filter Row */}
-        <div className="flex items-center gap-1 flex-wrap">
-          {(['all', 'manual', 'auto', 'protected'] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setTriggerFilter(f)}
-              className={`px-1.5 py-0.5 rounded-[2px] text-[10px] capitalize cursor-pointer ${
-                triggerFilter === f
-                  ? 'bg-[#04395e] text-white'
-                  : 'text-[#858585] hover:bg-[#2a2d2e] hover:text-[#cccccc]'
-              }`}
-            >
-              {f}
-            </button>
-          ))}
+        <div className="flex items-center justify-between gap-1 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap">
+            {(['all', 'manual', 'auto', 'protected'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setTriggerFilter(f)}
+                className={`px-1.5 py-0.5 rounded-[2px] text-[10px] capitalize cursor-pointer ${
+                  triggerFilter === f
+                    ? 'bg-[#04395e] text-white'
+                    : 'text-[#858585] hover:bg-[#2a2d2e] hover:text-[#cccccc]'
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+          {revisions.length > 0 && (
+            <div className="flex items-center gap-0.5">
+              {(['all', 'today', '7d', '30d'] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDateFilter(d)}
+                  data-testid={`timeline-date-${d}`}
+                  className={`px-1 py-0.5 rounded-[2px] text-[9px] uppercase cursor-pointer ${
+                    dateFilter === d
+                      ? 'bg-[#37373d] text-white'
+                      : 'text-[#757575] hover:bg-[#2a2d2e] hover:text-[#cccccc]'
+                  }`}
+                >
+                  {d === 'all' ? 'All' : d === 'today' ? '24h' : d}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {revisions.length > 3 && (
+        {revisions.length > 1 && (
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter by checkpoint name..."
+            placeholder="Filter by checkpoint name or hash..."
+            data-testid="timeline-search-input"
             className="w-full px-2 py-0.5 rounded-[2px] border border-[#3c3c3c] bg-[#252526] text-[10px] text-[#cccccc] placeholder:text-[#707070] outline-none focus:border-accent"
           />
         )}
@@ -388,11 +423,13 @@ export const FileTimelinePanel: React.FC<FileTimelinePanelProps> = ({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 text-[10px] text-[#858585]">
-                <span className="flex items-center gap-1 truncate">
+                <span className="flex items-center gap-1 truncate" title={new Date(rev.createdAt).toISOString()}>
                   <Clock className="w-2.5 h-2.5 shrink-0" />
                   <span className="truncate">{new Date(rev.createdAt).toLocaleString()}</span>
                 </span>
-                <span className="shrink-0 font-mono">{formatBytes(rev.sizeBytes)}</span>
+                <span className="shrink-0 font-mono text-[9px] text-[#757575]">
+                  {rev.hash.slice(0, 7)} | {formatBytes(rev.sizeBytes)}
+                </span>
               </div>
             </button>
           ))

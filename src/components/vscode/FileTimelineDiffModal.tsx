@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  Download,
   History,
   Loader2,
   RotateCcw,
@@ -22,7 +23,9 @@ import {
 } from '../../services/checkpoints/checkpointTypes';
 import type { ProjectFile } from '../../types/files';
 import { editorConflictService } from '../../services/editor/editorConflictService';
+import { readProjectFiles } from '../../services/projects/projectDatabase';
 import { formatBytes } from '../../services/projectArchiveService';
+import { downloadSingleFile } from '../../utils/downloadUtils';
 import { useTheme } from '../../hooks/useTheme';
 import { LocalDiffEditor } from '../LocalMonacoEditor';
 import { VscBadge, VscButton, VscSelect } from '../ui/vscPrimitives';
@@ -43,6 +46,8 @@ export interface FileTimelineDiffModalProps {
       path: string;
       recreated: boolean;
       preRestoreCheckpointId?: string;
+      expectedExisted?: boolean;
+      expectedCurrentContent?: string;
     },
   ) => Promise<void>;
 }
@@ -73,6 +78,7 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
   const [isConfirming, setIsConfirming] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [reloadedDbFiles, setReloadedDbFiles] = useState<ProjectFile[] | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   // Snapshot the target file state at diff-load time to catch concurrent modifications.
@@ -82,6 +88,7 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
   });
   const requestIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const diffEditorRef = useRef<{
     setModel: (m: null) => void;
     getModel: () => { original?: { dispose: () => void }; modified?: { dispose: () => void } } | null;
@@ -112,7 +119,14 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
     if (!isOpen) {
       abortRef.current?.abort();
       disposeDiffModels();
+      if (previousFocusRef.current) {
+        previousFocusRef.current.focus();
+        previousFocusRef.current = null;
+      }
       return;
+    }
+    if (!previousFocusRef.current && document.activeElement instanceof HTMLElement) {
+      previousFocusRef.current = document.activeElement;
     }
     const reqId = ++requestIdRef.current;
     setIsLoading(true);
@@ -120,14 +134,23 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
     setConflictMsg(null);
     setIsConfirming(false);
 
-    // Capture baseline existence & content when comparison loads.
-    previewSnapshotRef.current = {
-      existed: Boolean(currentFile),
-      content: currentFile?.content,
-    };
-
     const load = async () => {
       try {
+        let baselineFile = currentFile;
+        if (reloadNonce > 0 && projectId) {
+          const latestDbFiles = await readProjectFiles(projectId);
+          if (requestIdRef.current !== reqId) return;
+          setReloadedDbFiles(latestDbFiles);
+          baselineFile = latestDbFiles.find((f) => f.path === filePath) ?? null;
+        } else {
+          setReloadedDbFiles(null);
+        }
+        // Capture baseline existence & content when comparison loads.
+        previewSnapshotRef.current = {
+          existed: Boolean(baselineFile),
+          content: baselineFile?.content,
+        };
+
         const rev = await checkpointStore.readFileAtCheckpoint(
           projectId,
           selectedRevision.checkpointId,
@@ -222,10 +245,40 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
     }
   };
 
+  const handleDownloadRevision = () => {
+    if (!revisionContent) return;
+    const baseName = filePath.split('/').pop() || 'revision.txt';
+    const stamp = new Date(selectedRevision.createdAt).toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const downloadName = `${stamp}-${baseName}`;
+    if (revisionContent.encoding === 'base64') {
+      try {
+        const binary = atob(revisionContent.content);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        const blob = new Blob([bytes], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = downloadName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch {
+        toast.error('Could not decode binary revision for download.');
+      }
+      return;
+    }
+    downloadSingleFile(revisionContent.content, downloadName, 'text/plain;charset=utf-8');
+  };
+
   const handleRestoreVersion = async () => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+
+    const effectiveCurrentFiles = reloadedDbFiles ?? currentFiles;
+    const effectiveIsDeletedNow = !effectiveCurrentFiles.some((f) => f.path === filePath);
 
     setIsRestoring(true);
     setError(null);
@@ -235,10 +288,10 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
         projectId,
         checkpointId: selectedRevision.checkpointId,
         filePath,
-        currentFiles,
+        currentFiles: effectiveCurrentFiles,
         expectedExisted: previewSnapshotRef.current.existed,
         expectedCurrentContent: previewSnapshotRef.current.content,
-        recreateIfMissing: isDeletedNow,
+        recreateIfMissing: effectiveIsDeletedNow,
         createPreRestoreCheckpoint: true,
         signal: controller.signal,
         applySingleFile: onApplySingleFile,
@@ -327,6 +380,17 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
                 {copied ? 'Copied' : 'Copy'}
               </VscButton>
             )}
+            {revisionContent && (
+              <VscButton
+                variant="ghost"
+                size="sm"
+                onClick={handleDownloadRevision}
+                data-testid="btn-download-file-revision"
+                icon={<Download className="w-3.5 h-3.5" />}
+              >
+                Download
+              </VscButton>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -361,6 +425,7 @@ const FileTimelineDiffModal: React.FC<FileTimelineDiffModalProps> = ({
                 <VscButton
                   variant="secondary"
                   size="sm"
+                  data-testid="btn-reload-timeline-diff"
                   onClick={() => setReloadNonce((n) => n + 1)}
                 >
                   Reload Diff

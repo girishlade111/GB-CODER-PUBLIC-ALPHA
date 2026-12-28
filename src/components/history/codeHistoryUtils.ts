@@ -1,6 +1,12 @@
 import type { HistoryItem } from '../../types';
 
 export const CODE_HISTORY_STORAGE_KEY = 'gb-coder-history';
+export const CODE_HISTORY_PINS_KEY = 'gb-coder-history-pins';
+export const CODE_HISTORY_SETTINGS_KEY = 'gb-coder-history-settings';
+export const DEFAULT_HISTORY_MAX_ENTRIES = 500;
+export const HISTORY_INLINE_PREVIEW_CHAR_LIMIT = 200_000;
+
+export type HistoryDateFilter = 'all' | 'today' | '7d' | '30d';
 
 export type CodeHistoryLanguage = 'html' | 'css' | 'javascript';
 
@@ -266,4 +272,136 @@ export function getHistoryDownloadFilename(title: string, language: CodeHistoryL
 
 export function getHistoryMimeType(language: CodeHistoryLanguage): string {
   return HISTORY_MIME_BY_LANGUAGE[language];
+}
+
+/**
+ * Removes multiple valid records by id from a raw serialized history array while
+ * keeping any unparsed/invalid sibling records intact for recovery.
+ */
+export function removeCodeFilesFromRawHistory(
+  raw: string | null,
+  idsToDelete: ReadonlyArray<string>,
+): { ok: true; nextRaw: string; removedEntries: CodeFile[] } | { ok: false; error: string } {
+  if (raw === null) {
+    return { ok: false, error: 'Saved history is unavailable.' };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {
+      ok: false,
+      error: 'Cannot delete while saved history JSON is malformed. Original data was preserved.',
+    };
+  }
+  if (!Array.isArray(parsed)) {
+    return {
+      ok: false,
+      error: 'Cannot delete while saved history has an unexpected format. Original data was preserved.',
+    };
+  }
+  const wanted = new Set(idsToDelete);
+  const removedIds = new Set<string>();
+  const removedEntries: CodeFile[] = [];
+  const next = parsed.filter((entry) => {
+    if (isValidCodeFile(entry) && wanted.has(entry.id) && !removedIds.has(entry.id)) {
+      removedIds.add(entry.id);
+      removedEntries.push(entry);
+      return false;
+    }
+    return true;
+  });
+  if (removedEntries.length === 0) {
+    return { ok: false, error: 'None of the selected history entries could be found.' };
+  }
+  return { ok: true, nextRaw: JSON.stringify(next), removedEntries };
+}
+
+/**
+ * Restores previously deleted valid records back into raw history storage without
+ * discarding any malformed sibling records or duplicating existing IDs.
+ */
+export function restoreCodeFilesIntoRawHistory(
+  raw: string | null,
+  entriesToRestore: ReadonlyArray<CodeFile>,
+): { ok: true; nextRaw: string; restoredCount: number } | { ok: false; error: string } {
+  let parsed: unknown[] = [];
+  if (raw !== null) {
+    let candidate: unknown;
+    try {
+      candidate = JSON.parse(raw);
+    } catch {
+      return {
+        ok: false,
+        error: 'Cannot restore while saved history JSON is malformed. Original data was preserved.',
+      };
+    }
+    if (!Array.isArray(candidate)) {
+      return {
+        ok: false,
+        error: 'Cannot restore while saved history has an unexpected format. Original data was preserved.',
+      };
+    }
+    parsed = candidate;
+  }
+  const existingIds = new Set<string>();
+  for (const entry of parsed) {
+    if (isValidCodeFile(entry)) existingIds.add(entry.id);
+  }
+  const toAdd = entriesToRestore.filter((e) => isValidCodeFile(e) && !existingIds.has(e.id));
+  if (toAdd.length === 0) {
+    return { ok: true, nextRaw: JSON.stringify(parsed), restoredCount: 0 };
+  }
+  return { ok: true, nextRaw: JSON.stringify([...toAdd, ...parsed]), restoredCount: toAdd.length };
+}
+
+export function matchesHistoryDateFilter(
+  timestampMs: number,
+  dateFilter: HistoryDateFilter,
+  nowMs: number = Date.now(),
+): boolean {
+  if (dateFilter === 'all') return true;
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0) return false;
+  const windowMs =
+    dateFilter === 'today'
+      ? 24 * 60 * 60 * 1000
+      : dateFilter === '7d'
+        ? 7 * 24 * 60 * 60 * 1000
+        : 30 * 24 * 60 * 60 * 1000;
+  return timestampMs >= nowMs - windowMs;
+}
+
+export function formatCodeHistorySize(content: string): string {
+  const bytes = new TextEncoder().encode(content).byteLength;
+  const lines = content.length === 0 ? 0 : content.split('\n').length;
+  const sizeLabel =
+    bytes < 1024
+      ? `${bytes} B`
+      : bytes < 1024 * 1024
+        ? `${(bytes / 1024).toFixed(1)} KB`
+        : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${sizeLabel} (${lines} line${lines === 1 ? '' : 's'})`;
+}
+
+/**
+ * Computes windowed pagination controls so large collections (e.g. 1,000+ entries)
+ * render a compact page bar instead of 100+ buttons.
+ */
+export function getHistoryPaginationItems(
+  currentPage: number,
+  totalPages: number,
+  siblingCount = 1,
+): Array<number | 'ellipsis'> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const safeCurrent = Math.min(Math.max(1, currentPage), totalPages);
+  const left = Math.max(2, safeCurrent - siblingCount);
+  const right = Math.min(totalPages - 1, safeCurrent + siblingCount);
+  const items: Array<number | 'ellipsis'> = [1];
+  if (left > 2) items.push('ellipsis');
+  for (let p = left; p <= right; p += 1) items.push(p);
+  if (right < totalPages - 1) items.push('ellipsis');
+  items.push(totalPages);
+  return items;
 }

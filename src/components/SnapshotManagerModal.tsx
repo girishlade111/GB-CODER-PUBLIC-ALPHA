@@ -34,9 +34,11 @@ import {
   normalizeProjectFileForCheckpoint,
   type CheckpointDiffResult,
   type CheckpointRecord,
+  type CheckpointSettings,
   type CheckpointStorageStats,
   type RestoreJournalRecord,
 } from '../services/checkpoints/checkpointTypes';
+import { readProjectFiles, snapshotOf } from '../services/projects/projectDatabase';
 import { formatBytes } from '../services/projectArchiveService';
 import { useTheme } from '../hooks/useTheme';
 import { LocalDiffEditor } from './LocalMonacoEditor';
@@ -53,7 +55,11 @@ interface SnapshotManagerModalProps {
   dirtyPaths?: Set<string>;
   onApplyRestoredFiles?: (
     files: ProjectFile[],
-    meta: { projectId: string; preRestoreCheckpointId?: string },
+    meta: {
+      projectId: string;
+      preRestoreCheckpointId?: string;
+      previewBaseline?: Map<string, string>;
+    },
   ) => Promise<void>;
 }
 
@@ -119,6 +125,7 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
   // Diff Preview & Safe Restore state
   const [diffResult, setDiffResult] = useState<CheckpointDiffResult | null>(null);
   const [diffCheckpoint, setDiffCheckpoint] = useState<CheckpointRecord | null>(null);
+  const [compareSourceId, setCompareSourceId] = useState<string>('__current__');
   const [selectedDiffPath, setSelectedDiffPath] = useState<string | null>(null);
   const [showUnchanged, setShowUnchanged] = useState(false);
   const [isDiffLoading, setIsDiffLoading] = useState(false);
@@ -126,9 +133,15 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
   const [isConfirmingRestore, setIsConfirmingRestore] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [cpSettings, setCpSettings] = useState<CheckpointSettings>(() => loadCheckpointSettings());
+  const [pruneCandidateCount, setPruneCandidateCount] = useState(0);
+  const [isPruning, setIsPruning] = useState(false);
 
   const activeRequestIdRef = useRef(0);
   const restoreAbortRef = useRef<AbortController | null>(null);
+  const previewBaselineRef = useRef<Map<string, string> | null>(null);
+  const previewFilesRef = useRef<ProjectFile[] | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const diffEditorRef = useRef<{
     setModel: (m: null) => void;
     getModel: () => { original?: { dispose: () => void }; modified?: { dispose: () => void } } | null;
@@ -155,15 +168,19 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
     const reqId = ++activeRequestIdRef.current;
     setIsLoading(true);
     try {
+      const latestSettings = loadCheckpointSettings();
       await checkpointStore.migrateLegacySnapshots(projectId);
-      const [list, stats, journal] = await Promise.all([
+      const [list, stats, journal, pruneTargets] = await Promise.all([
         checkpointStore.listCheckpoints(projectId),
         checkpointStore.getStorageStats(projectId),
         checkpointStore.getRestoreJournal(projectId),
+        checkpointStore.previewRetentionCleanup(projectId, latestSettings),
       ]);
       if (activeRequestIdRef.current !== reqId) return;
+      setCpSettings(latestSettings);
       setCheckpoints(list);
       setStorageStats(stats);
+      setPruneCandidateCount(pruneTargets.length);
       setRestoreJournal(journal && journal.status !== 'completed' ? journal : null);
     } catch (err) {
       if (activeRequestIdRef.current !== reqId) return;
@@ -177,15 +194,25 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
     if (!isOpen) {
       restoreAbortRef.current?.abort();
       restoreAbortRef.current = null;
+      if (previousFocusRef.current) {
+        previousFocusRef.current.focus();
+        previousFocusRef.current = null;
+      }
       return;
+    }
+    if (!previousFocusRef.current && document.activeElement instanceof HTMLElement) {
+      previousFocusRef.current = document.activeElement;
     }
     setActiveTab(hasProjectMode ? 'checkpoints' : 'legacy');
     setDiffResult(null);
     setDiffCheckpoint(null);
+    setCompareSourceId('__current__');
     setSelectedDiffPath(null);
     setIsConfirmingRestore(false);
     setRestoreError(null);
     setConfirmDeleteId(null);
+    previewBaselineRef.current = null;
+    previewFilesRef.current = null;
     if (projectId) {
       void refreshCheckpoints();
     }
@@ -202,11 +229,15 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isRestoring && !isCreating) {
+        if (document.querySelector('[data-vsc-select-listbox="true"]')) return;
         if (diffResult) {
           setDiffResult(null);
           setDiffCheckpoint(null);
+          setCompareSourceId('__current__');
           setIsConfirmingRestore(false);
           setRestoreError(null);
+          previewBaselineRef.current = null;
+          previewFilesRef.current = null;
         } else {
           onClose();
         }
@@ -299,19 +330,46 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
     }
   };
 
-  const handleOpenDiffPreview = async (cp: CheckpointRecord, openRestoreConfirm = false) => {
+  const handleOpenDiffPreview = async (
+    cp: CheckpointRecord,
+    openRestoreConfirm = false,
+    options?: { sourceId?: string; reloadFromDb?: boolean },
+  ) => {
     if (!projectId) return;
     const reqId = ++activeRequestIdRef.current;
+    const nextSourceId = options?.sourceId ?? '__current__';
     setIsDiffLoading(true);
     setRestoreError(null);
     setDiffCheckpoint(cp);
+    setCompareSourceId(nextSourceId);
     setIsConfirmingRestore(openRestoreConfirm);
     try {
-      const result = await checkpointStore.diffProjectAgainstCheckpoint(
-        projectId,
-        cp.id,
-        currentFiles,
-      );
+      let result: CheckpointDiffResult;
+      if (nextSourceId !== '__current__') {
+        const cmp = await checkpointStore.diffTwoCheckpoints(projectId, nextSourceId, cp.id);
+        result = {
+          checkpointId: cp.id,
+          projectId,
+          checkpointName: cp.name,
+          entries: cmp.entries,
+          addedCount: cmp.addedCount,
+          modifiedCount: cmp.modifiedCount,
+          deletedCount: cmp.deletedCount,
+          unchangedCount: cmp.unchangedCount,
+          preservedExcludedCount: 0,
+        };
+      } else {
+        const baselineFiles = options?.reloadFromDb
+          ? await readProjectFiles(projectId)
+          : currentFiles;
+        previewBaselineRef.current = snapshotOf(baselineFiles);
+        previewFilesRef.current = baselineFiles;
+        result = await checkpointStore.diffProjectAgainstCheckpoint(
+          projectId,
+          cp.id,
+          baselineFiles,
+        );
+      }
       if (activeRequestIdRef.current !== reqId) return;
       setDiffResult(result);
       const firstChanged = result.entries.find((entry) => entry.kind !== 'unchanged');
@@ -325,6 +383,31 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
     }
   };
 
+  const handleRunRetentionCleanup = async () => {
+    if (!projectId || pruneCandidateCount === 0) return;
+    if (
+      !window.confirm(
+        `Clean up ${pruneCandidateCount} older unprotected auto-checkpoint(s)? Protected and active recovery checkpoints are always kept.`,
+      )
+    ) {
+      return;
+    }
+    setIsPruning(true);
+    try {
+      const res = await checkpointStore.applyRetentionCleanup(projectId, cpSettings);
+      if (res.skippedActiveRestore) {
+        toast.error('Retention cleanup paused while a restore is in progress.');
+      } else {
+        toast.success(`Removed ${res.prunedCount} old checkpoint(s) and ${res.gcRemovedBlobs} unused blob(s).`);
+      }
+      await refreshCheckpoints();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Retention cleanup failed.');
+    } finally {
+      setIsPruning(false);
+    }
+  };
+
   const handleExecuteRestore = async (targetCheckpointId?: string) => {
     const idToRestore = targetCheckpointId ?? diffCheckpoint?.id;
     if (!projectId || !idToRestore || !onApplyRestoredFiles) return;
@@ -335,10 +418,17 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
     setIsRestoring(true);
     setRestoreError(null);
     try {
+      const filesForRestore = targetCheckpointId
+        ? currentFiles
+        : (previewFilesRef.current ?? currentFiles);
+      const baselineForRestore = targetCheckpointId
+        ? undefined
+        : (previewBaselineRef.current ?? undefined);
       const result = await checkpointStore.executeSafeRestore({
         projectId,
         checkpointId: idToRestore,
-        currentFiles,
+        currentFiles: filesForRestore,
+        previewBaseline: baselineForRestore,
         createPreRestoreCheckpoint: targetCheckpointId ? false : createPreRestore,
         signal: controller.signal,
         applyProjectFiles: onApplyRestoredFiles,
@@ -354,7 +444,10 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
       );
       setDiffResult(null);
       setDiffCheckpoint(null);
+      setCompareSourceId('__current__');
       setIsConfirmingRestore(false);
+      previewBaselineRef.current = null;
+      previewFilesRef.current = null;
       await refreshCheckpoints();
     } catch (err) {
       setRestoreError(err instanceof Error ? err.message : 'Restore failed.');
@@ -582,13 +675,40 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
                     Back
                   </button>
                   <span className="font-semibold text-content-primary truncate">
-                    Diff: Current vs &quot;{diffCheckpoint.name}&quot;
+                    {compareSourceId === '__current__'
+                      ? `Diff: Current vs "${diffCheckpoint.name}"`
+                      : `Compare: "${checkpoints.find((c) => c.id === compareSourceId)?.name ?? 'Checkpoint'}" vs "${diffCheckpoint.name}"`}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <VscBadge tone="warning">{diffResult.addedCount} added (will remove)</VscBadge>
+                  <div className="w-48">
+                    <VscSelect
+                      value={compareSourceId}
+                      onChange={(val) =>
+                        void handleOpenDiffPreview(diffCheckpoint, isConfirmingRestore, {
+                          sourceId: val,
+                        })
+                      }
+                      ariaLabel="Compare baseline"
+                      testId="checkpoint-compare-source-select"
+                      options={[
+                        { value: '__current__', label: 'Compare: Current' },
+                        ...checkpoints
+                          .filter((c) => c.id !== diffCheckpoint.id)
+                          .map((c) => ({
+                            value: c.id,
+                            label: `vs ${c.name}`,
+                          })),
+                      ]}
+                    />
+                  </div>
+                  <VscBadge tone="warning">
+                    {diffResult.addedCount} {compareSourceId === '__current__' ? 'added (will remove)' : 'added'}
+                  </VscBadge>
                   <VscBadge tone="neutral">{diffResult.modifiedCount} modified</VscBadge>
-                  <VscBadge tone="success">{diffResult.deletedCount} deleted (will restore)</VscBadge>
+                  <VscBadge tone="success">
+                    {diffResult.deletedCount} {compareSourceId === '__current__' ? 'deleted (will restore)' : 'removed'}
+                  </VscBadge>
                   {diffResult.preservedExcludedCount > 0 && (
                     <VscBadge tone="neutral">
                       {diffResult.preservedExcludedCount} excluded (preserved)
@@ -606,9 +726,24 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
               </div>
 
               {restoreError && (
-                <div className="mx-4 mt-2 p-2.5 rounded-[4px] border border-danger/40 bg-danger/10 text-xs text-danger flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
-                  <span>{restoreError}</span>
+                <div className="mx-4 mt-2 p-2.5 rounded-[4px] border border-danger/40 bg-danger/10 text-xs text-danger flex flex-wrap items-center justify-between gap-2" role="alert" data-testid="checkpoint-restore-error">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
+                    <span>{restoreError}</span>
+                  </span>
+                  <VscButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void handleOpenDiffPreview(diffCheckpoint, false, {
+                        sourceId: '__current__',
+                        reloadFromDb: true,
+                      })
+                    }
+                    data-testid="btn-reload-checkpoint-diff"
+                  >
+                    Reload Diff
+                  </VscButton>
                 </div>
               )}
 
@@ -680,7 +815,9 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
                   ) : (
                     <>
                       <div className="px-3 py-1.5 text-[11px] text-content-muted border-b border-stroke-subtle flex items-center justify-between">
-                        <span>Left: Current workspace | Right: Checkpoint &quot;{diffCheckpoint.name}&quot;</span>
+                        <span>
+                          Left: {compareSourceId === '__current__' ? 'Current workspace' : (checkpoints.find((c) => c.id === compareSourceId)?.name ?? 'Checkpoint')} | Right: Checkpoint &quot;{diffCheckpoint.name}&quot;
+                        </span>
                         <span>{activeDiffEntry.kind === 'preserved-excluded' ? 'Excluded sensitive/build file (preserved on restore)' : activeDiffEntry.kind}</span>
                       </div>
                       <div className="flex-1 min-h-[200px]">
@@ -858,6 +995,34 @@ const SnapshotManagerModal: React.FC<SnapshotManagerModalProps> = ({
                     </div>
                   </div>
                 </form>
+              )}
+
+              {/* Storage & Retention Summary Bar */}
+              {storageStats && (
+                <div className="px-3 sm:px-4 py-2 border-b border-stroke-subtle bg-surface-canvas flex flex-wrap items-center justify-between gap-2 text-[11px] text-content-muted">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>
+                      Retention: {storageStats.checkpointCount} / {cpSettings.maxCheckpointsPerProject} max
+                    </span>
+                    <span>
+                      Storage: {formatBytes(storageStats.uniqueBlobBytes)} / {formatBytes(cpSettings.maxStorageBytes)}
+                    </span>
+                    <span>
+                      Protected: {checkpoints.filter((c) => c.protected).length}
+                    </span>
+                  </div>
+                  {pruneCandidateCount > 0 && (
+                    <VscButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={isPruning}
+                      onClick={() => void handleRunRetentionCleanup()}
+                      data-testid="btn-prune-checkpoints"
+                    >
+                      {isPruning ? 'Cleaning...' : `Clean up ${pruneCandidateCount} old`}
+                    </VscButton>
+                  )}
+                </div>
               )}
 
               {/* Search & Filter Toolbar */}
