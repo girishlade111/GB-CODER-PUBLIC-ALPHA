@@ -19,6 +19,11 @@ const SECRET_PATTERNS: Array<{ label: string; pattern: RegExp }> = [
   { label: 'Slack token', pattern: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/ },
   { label: 'Private key block', pattern: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
   { label: 'Bearer token', pattern: /\bBearer\s+[A-Za-z0-9\-._~+/=]{24,}\b/ },
+  { label: 'Authorization header', pattern: /\bAuthorization\s*[:=]\s*(?:(?:Basic|Bearer|Token)\s+)?['"]?[A-Za-z0-9._~+/=-]{12,}['"]?/i },
+  { label: 'Cookie header', pattern: /\b(?:Set-)?Cookie\s*[:=]\s*[^\s;\r\n]{6,}/i },
+  { label: 'API key header', pattern: /\b(?:x-goog-api-key|x-api-key|anthropic-api-key)\s*[:=]\s*['"]?[A-Za-z0-9._-]{8,}['"]?/i },
+  { label: 'JWT token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/ },
+  { label: 'Client secret or password', pattern: /\b(?:client_secret|db_password|auth_secret|api_secret|password)\s*[:=]\s*['"]?(?!example|changeme|placeholder|your[_-]?password|xxxx)[A-Za-z0-9!@#$%^&*._\-+/=]{8,}['"]?/i },
 ];
 
 /**

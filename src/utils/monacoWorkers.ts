@@ -21,6 +21,7 @@ export interface MonacoWorkerStats {
   html: number;
   typescript: number;
   optionalTsWorkerUnavailable: boolean;
+  unavailableWorkers: string[];
 }
 
 const workerStats: MonacoWorkerStats = {
@@ -30,7 +31,47 @@ const workerStats: MonacoWorkerStats = {
   html: 0,
   typescript: 0,
   optionalTsWorkerUnavailable: false,
+  unavailableWorkers: [],
 };
+
+function recordUnavailableWorker(label: string): void {
+  if (!workerStats.unavailableWorkers.includes(label)) {
+    workerStats.unavailableWorkers.push(label);
+  }
+}
+
+/**
+ * Guards Monaco workers against bare script-load failure `Event` objects
+ * during offline transitions (when an uncached lazy worker fetch is aborted
+ * or disconnected) while letting real JS runtime errors (events carrying a
+ * message, filename, lineno, or error object) propagate normally.
+ */
+function attachOfflineWorkerErrorGuard(worker: Worker, label: string): Worker {
+  worker.addEventListener('error', (event) => {
+    const isBareLoadEvent =
+      !event.message &&
+      !event.lineno &&
+      !event.colno &&
+      (event as ErrorEvent).error == null;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const isTs = label === 'typescript' || label === 'javascript';
+
+    // Stop bare load-failure Events when offline or when a lazy worker script failed
+    // to load during an offline/reload transition (e.g. Chromium switching offline).
+    if (isBareLoadEvent && (isOffline || isTs || optionalTsWorkerCached === false || !event.filename)) {
+      if (isTs) {
+        workerStats.optionalTsWorkerUnavailable = true;
+      }
+      recordUnavailableWorker(label);
+      console.warn(
+        `[Monaco] Worker "${label}" failed to load while offline or uncached; basic editing and syntax highlighting remain active.`,
+      );
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  });
+  return worker;
+}
 
 const APP_CHUNKS_CACHE_NAME = 'gbcoder-app-chunks-cache';
 const OFFLINE_EDITOR_MANIFEST_URL = '/app/offline-editor-manifest.json';
@@ -231,38 +272,22 @@ export function setupMonacoEnvironment(): void {
     getWorker(_workerId: string, label: string): Worker {
       if (label === 'json') {
         workerStats.json++;
-        return new jsonWorker();
+        return attachOfflineWorkerErrorGuard(new jsonWorker(), label);
       }
       if (label === 'css' || label === 'scss' || label === 'less') {
         workerStats.css++;
-        return new cssWorker();
+        return attachOfflineWorkerErrorGuard(new cssWorker(), label);
       }
       if (label === 'html' || label === 'handlebars' || label === 'razor') {
         workerStats.html++;
-        return new htmlWorker();
+        return attachOfflineWorkerErrorGuard(new htmlWorker(), label);
       }
       if (label === 'typescript' || label === 'javascript') {
         workerStats.typescript++;
-        const worker = new tsWorker();
-        // ts.worker (~6.9 MB) is an optional offline asset. When offline without it cached,
-        // prevent its fetch-failure Event from bubbling as an unhandled pageerror while
-        // preserving full error reporting whenever online.
-        worker.addEventListener('error', (event) => {
-          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-            workerStats.optionalTsWorkerUnavailable = true;
-            console.warn(
-              '[Monaco] Optional JS/TS language worker unavailable offline; basic editing and syntax highlighting remain active.',
-            );
-            // Stop the raw fetch-failure Event before Monaco's worker.onerror rejects with it
-            // and rethrows `: Event` via onUnexpectedError. Online errors remain untouched.
-            event.preventDefault();
-            event.stopImmediatePropagation();
-          }
-        });
-        return worker;
+        return attachOfflineWorkerErrorGuard(new tsWorker(), label);
       }
       workerStats.editor++;
-      return new editorWorker();
+      return attachOfflineWorkerErrorGuard(new editorWorker(), label || 'editor');
     },
   };
 

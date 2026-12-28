@@ -239,11 +239,13 @@ export async function analyzeBackupArchive(
       const relFilePath = entryPath.slice(filesDir.length);
       const cleanFilePath = validateAndNormalizeArchivePath(relFilePath);
       const content = await entry.async('string');
+      const isBase64 = projMeta.fileEncodings?.[cleanFilePath] === 'base64';
 
       files.push({
         path: cleanFilePath,
         content,
         language: languageForPath(cleanFilePath),
+        ...(isBase64 ? { encoding: 'base64' as const } : {}),
       });
     }
 

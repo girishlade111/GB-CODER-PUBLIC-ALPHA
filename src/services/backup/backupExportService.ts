@@ -119,13 +119,23 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
   let totalFilesCount = 0;
   const projectEntries: Array<{
     meta: BackupProjectMeta;
-    files: Array<{ path: string; content: string; language?: string }>;
+    files: Array<{ path: string; content: string; language?: string; encoding?: 'utf-8' | 'base64' }>;
   }> = [];
 
   for (let i = 0; i < projects.length; i++) {
     const p = projects[i];
     const files = await readProjectFiles(p.id);
     totalFilesCount += files.length;
+    const fileEncodings: Record<string, 'base64'> = {};
+    for (const f of files) {
+      if (f.encoding === 'base64') {
+        try {
+          fileEncodings[validateAndNormalizeArchivePath(f.path)] = 'base64';
+        } catch {
+          // Path validation runs again below during archive write.
+        }
+      }
+    }
     projectEntries.push({
       meta: {
         id: p.id,
@@ -139,6 +149,7 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
         ...(p.externalLibraries && p.externalLibraries.length > 0
           ? { externalLibraries: sanitizeExternalLibraries(p.externalLibraries) }
           : {}),
+        ...(Object.keys(fileEncodings).length > 0 ? { fileEncodings } : {}),
       },
       files,
     });
