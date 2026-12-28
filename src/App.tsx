@@ -1100,7 +1100,7 @@ function App() {
       buffer.pendingSave = null;
     }
 
-    const { snapshot, persisted } = await saveProjectFiles(
+    const { snapshot, persisted, conflicts, projectMissing } = await saveProjectFiles(
       pendingSave.projectId,
       pendingSave.files,
       baselineSnapshot,
@@ -1112,6 +1112,17 @@ function App() {
       }
       if (activeProjectIdRef.current === targetId && !pendingProjectSaveRef.current) {
         pendingProjectSaveRef.current = pendingSave;
+      }
+      if (conflicts && conflicts.length > 0) {
+        const msg = `Save conflict: ${conflicts.join(', ')} changed in another tab. Your local edits remain in memory; export a backup or reload to compare before overwriting.`;
+        if (activeProjectIdRef.current === targetId) {
+          setStorageWriteError(msg);
+        }
+      } else if (projectMissing) {
+        const msg = 'Save blocked: this project was deleted in another tab. Your local edits remain in memory so you can export a backup.';
+        if (activeProjectIdRef.current === targetId) {
+          setStorageWriteError(msg);
+        }
       }
       return { ok: false, projectId: pendingSave.projectId, files: pendingSave.files };
     }

@@ -1136,11 +1136,23 @@ export class DatabaseManager {
     this.sessionGen += 1;
     const closingProjectId = this.state.projectId;
     const closingDatabaseId = this.state.activeDatabaseId;
+    let rollbackError: string | null = null;
     if (this.activeAdapter) {
       // Roll back any active Database Lab experiment BEFORE close() can call persist().
-      await abortActiveExperimentForClose(closingProjectId, closingDatabaseId, this.activeAdapter);
+      // If rollback cannot be guaranteed, dispose() WITHOUT persisting so uncommitted
+      // experimental rows never corrupt IndexedDB.
+      const abortRes = await abortActiveExperimentForClose(
+        closingProjectId,
+        closingDatabaseId,
+        this.activeAdapter,
+      );
       try { this.activeAdapter.cancel(); } catch {}
-      try { await this.activeAdapter.close(); } catch {}
+      if (!abortRes.ok) {
+        rollbackError = abortRes.error ?? 'Experiment rollback failed; closed without persisting.';
+        try { this.activeAdapter.dispose(); } catch {}
+      } else {
+        try { await this.activeAdapter.close(); } catch {}
+      }
       this.activeAdapter = null;
     }
     this.releaseScheduler();
@@ -1151,7 +1163,10 @@ export class DatabaseManager {
       schema: null,
       lastResult: null,
       isBusy: false,
-      statusMessage: 'Disconnected',
+      error: rollbackError,
+      statusMessage: rollbackError
+        ? 'Disconnected without persisting (experiment rollback failed)'
+        : 'Disconnected',
     });
   }
 }

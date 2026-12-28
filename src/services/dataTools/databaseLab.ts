@@ -109,30 +109,60 @@ export function hasActiveDatabaseExperiment(
   return databaseId ? session.databaseId === databaseId : true;
 }
 
+export interface AbortExperimentResult {
+  hadExperiment: boolean;
+  ok: boolean;
+  error?: string;
+}
+
 /**
  * Safely aborts and clears any active Database Lab experiment on a project
  * before closing or switching databases so uncommitted experimental rows can
  * never be flushed to IndexedDB on adapter close().
+ *
+ * Returns `ok: false` if rollback fails or cannot be guaranteed; callers MUST
+ * dispose the adapter WITHOUT calling persist() in that case.
  */
 export async function abortActiveExperimentForClose(
   projectId: string | null | undefined,
   databaseId: string | null | undefined,
   adapter: DatabaseAdapter | null,
-): Promise<boolean> {
+): Promise<AbortExperimentResult> {
   const session = getActiveExperimentForDatabase(projectId, databaseId);
-  if (!session) return false;
+  if (!session) return { hadExperiment: false, ok: true };
+  if (!session.inTransaction) {
+    session.status = 'discarded';
+    activeExperiments.delete(session.projectId);
+    return { hadExperiment: true, ok: true };
+  }
+  if (!adapter || adapter.id !== session.engineId) {
+    session.status = 'error';
+    const error = 'Cannot safely roll back active experiment because the database adapter is missing or mismatched.';
+    return { hadExperiment: true, ok: false, error };
+  }
   try {
-    if (session.inTransaction && adapter && adapter.id === session.engineId) {
-      await adapter.execute('ROLLBACK;', { readOnly: false, allowDestructive: false, skipPersist: true });
+    const rb = await adapter.execute('ROLLBACK;', { readOnly: false, allowDestructive: false, skipPersist: true });
+    if (!rb.ok) {
+      session.status = 'error';
+      return {
+        hadExperiment: true,
+        ok: false,
+        error: rb.error || 'Experiment rollback failed before close; skipped persisting uncommitted state.',
+      };
     }
-  } catch {
-    // Best-effort abort before adapter close
-  } finally {
     session.inTransaction = false;
     session.status = 'discarded';
     activeExperiments.delete(session.projectId);
+    return { hadExperiment: true, ok: true };
+  } catch (err) {
+    session.status = 'error';
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      hadExperiment: true,
+      ok: false,
+      error: `Experiment rollback threw before close (${msg}); skipped persisting uncommitted state.`,
+    };
   }
-  return true;
 }
 
 export function clearGuestDatabaseExperiments(projectId: string, adapter?: DatabaseAdapter | null): void {

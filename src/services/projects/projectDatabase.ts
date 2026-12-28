@@ -480,11 +480,21 @@ export const readProjectFiles = (projectId: string): Promise<ProjectFile[]> =>
  * previous snapshot is returned with `persisted: false` so pending changes stay
  * retryable and no caller can mistake the outcome for a successful save.
  */
+export interface SaveProjectFilesResult {
+  snapshot: FileSnapshot;
+  persisted: boolean;
+  /** Paths modified/created/deleted by another tab since `previous`. */
+  conflicts?: string[];
+  /** True when the owning project record no longer exists (e.g. deleted in another tab). */
+  projectMissing?: boolean;
+}
+
 export const saveProjectFiles = (
   projectId: string,
   files: ProjectFile[],
   previous: FileSnapshot | null = null,
-): Promise<{ snapshot: FileSnapshot; persisted: boolean }> => {
+  options?: { force?: boolean },
+): Promise<SaveProjectFilesResult> => {
   if (isGuestProjectId(projectId)) {
     return Promise.resolve({ snapshot: previous ?? snapshotOf(files), persisted: false });
   }
@@ -503,39 +513,82 @@ export const saveProjectFiles = (
   }
 
   return enqueue(() =>
-    withTransaction<boolean>([PROJECTS_STORE, FILES_STORE], 'readwrite', async (transaction) => {
-      /*
-       * Verify the owning project record still exists BEFORE mutating files.
-       * Prevents a stale tab from resurrecting orphan projectFiles rows after
-       * another tab deleted the project.
-       */
-      const projects = transaction.objectStore(PROJECTS_STORE);
-      const record = await awaitRequest(
-        projects.get(projectId) as IDBRequest<ProjectRecord | undefined>,
-      );
-      if (!record) {
-        return false;
-      }
+    withTransaction<{ status: 'ok' } | { status: 'missing' } | { status: 'conflict'; conflicts: string[] }>(
+      [PROJECTS_STORE, FILES_STORE],
+      'readwrite',
+      async (transaction) => {
+        /*
+         * Verify the owning project record still exists BEFORE mutating files.
+         * Prevents a stale tab from resurrecting orphan projectFiles rows after
+         * another tab deleted the project.
+         */
+        const projects = transaction.objectStore(PROJECTS_STORE);
+        const record = await awaitRequest(
+          projects.get(projectId) as IDBRequest<ProjectRecord | undefined>,
+        );
+        if (!record) {
+          return { status: 'missing' };
+        }
 
-      const fileStore = transaction.objectStore(FILES_STORE);
-      for (const file of changed) {
-        const stored: StoredFile = { ...file, projectId };
-        fileStore.put(stored);
-      }
-      for (const path of removed) {
-        fileStore.delete([projectId, path]);
-      }
+        const fileStore = transaction.objectStore(FILES_STORE);
 
-      if (record.fileCount !== files.length) {
-        projects.put({ ...record, fileCount: files.length });
-      }
-      return true;
-    }),
+        // Optimistic multi-tab conflict detection: refuse to silently overwrite
+        // files that another tab modified, created, or deleted since `previous`.
+        if (isDiff && !options?.force) {
+          const conflicts: string[] = [];
+          for (const file of changed) {
+            const existing = await awaitRequest(
+              fileStore.get([projectId, file.path]) as IDBRequest<StoredFile | undefined>,
+            );
+            const expected = previous!.get(file.path);
+            if (expected === undefined) {
+              if (existing && existing.content !== file.content) {
+                conflicts.push(file.path);
+              }
+            } else if (!existing || existing.content !== expected) {
+              conflicts.push(file.path);
+            }
+          }
+          for (const path of removed) {
+            const existing = await awaitRequest(
+              fileStore.get([projectId, path]) as IDBRequest<StoredFile | undefined>,
+            );
+            const expected = previous!.get(path);
+            if (existing && existing.content !== expected) {
+              conflicts.push(path);
+            }
+          }
+          if (conflicts.length > 0) {
+            return { status: 'conflict', conflicts };
+          }
+        }
+
+        for (const file of changed) {
+          const stored: StoredFile = { ...file, projectId };
+          fileStore.put(stored);
+        }
+        for (const path of removed) {
+          fileStore.delete([projectId, path]);
+        }
+
+        // Compute true persisted count so concurrent distinct-file edits keep fileCount accurate.
+        const countReq = fileStore.index(PROJECT_ID_INDEX).count(projectId);
+        const actualCount = await awaitRequest(countReq as IDBRequest<number>);
+        if (record.fileCount !== actualCount) {
+          projects.put({ ...record, fileCount: actualCount });
+        }
+        return { status: 'ok' };
+      },
+    ),
   ).then((res) => {
-    // If the transaction failed or the project was deleted externally,
-    // preserve the previous snapshot so pending edits remain observable/recoverable.
     if (!res) {
       return { snapshot: previous ?? next, persisted: false };
+    }
+    if (res.status === 'missing') {
+      return { snapshot: previous ?? next, persisted: false, projectMissing: true };
+    }
+    if (res.status === 'conflict') {
+      return { snapshot: previous ?? next, persisted: false, conflicts: res.conflicts };
     }
     return { snapshot: next, persisted: true };
   });
