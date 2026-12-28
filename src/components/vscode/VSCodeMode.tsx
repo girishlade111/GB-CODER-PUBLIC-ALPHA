@@ -841,12 +841,77 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     return () => window.removeEventListener('gb-coder:determinism-changed', onDetChanged);
   }, []);
 
+  // Rehydrate persisted determinism shim for the active project on load / switch
+  useEffect(() => {
+    if (!effectiveProjectId) return;
+    let cancelled = false;
+    void Promise.all([
+      import('../../services/debugLab/debugLabStore'),
+      import('../../services/debugLab/deterministicRunner'),
+    ])
+      .then(async ([storeMod, detMod]) => {
+        const st = await storeMod.hydrateDebugLabProject(effectiveProjectId);
+        if (cancelled) return;
+        const shim = st.determinism.enabled ? detMod.buildDeterminismShimScript(st.determinism) : '';
+        setPreviewDeterminismShims((prev) => {
+          if (shim) {
+            if (prev[effectiveProjectId] === shim) return prev;
+            return { ...prev, [effectiveProjectId]: shim };
+          }
+          if (!(effectiveProjectId in prev)) return prev;
+          const next = { ...prev };
+          delete next[effectiveProjectId];
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveProjectId]);
+
+  // Mirror runtime errors (and clears) into #51 Error Timeline without circular imports
+  useEffect(() => {
+    const onRuntimeErr = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        projectId?: string;
+        error?: { message: string; phase?: string; code?: string } | null;
+      }>).detail;
+      if (!detail?.projectId || detail.projectId !== effectiveProjectId) return;
+      void import('../../services/debugLab/debugLabStore')
+        .then((m) => {
+          if (!detail.error) {
+            m.resolveErrorsBySource(effectiveProjectId, 'runtime');
+          } else {
+            m.recordErrorTimelineEvent({
+              projectId: effectiveProjectId,
+              source: 'runtime',
+              runId: detail.error.phase ? `runtime-${detail.error.phase}` : 'runtime',
+              severity: 'error',
+              message: detail.error.message,
+              code: detail.error.code || detail.error.phase,
+              origin: 'webcontainer',
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('gb-coder:runtime-error', onRuntimeErr);
+    return () => window.removeEventListener('gb-coder:runtime-error', onRuntimeErr);
+  }, [effectiveProjectId]);
+
   // Forward verified sandboxed preview errors strictly via consoleBridge contract -> #51 Error Timeline
+  const previewErrFloodRef = useRef<{ windowStart: number; count: number }>({ windowStart: 0, count: 0 });
   useEffect(() => {
     const onPreviewMessage = (event: MessageEvent) => {
       const msg = parseBridgeMessage(event, previewIframeRef.current?.contentWindow);
       if (!msg || msg.kind !== 'console') return;
       if (msg.level !== 'error' && msg.level !== 'warn') return;
+      const now = Date.now();
+      if (now - previewErrFloodRef.current.windowStart > 1000) {
+        previewErrFloodRef.current = { windowStart: now, count: 0 };
+      }
+      if (++previewErrFloodRef.current.count > 100) return;
       const firstText = msg.args
         .map((a) => {
           if (a.kind === 'error') return `${a.name}: ${a.message}`;
@@ -859,6 +924,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         })
         .join(' ');
       const topFrame = msg.stack[0];
+      const stackText =
+        msg.stack.length > 0
+          ? msg.stack.map((f) => f.raw || `${f.fn ?? '<anonymous>'} (${f.file}:${f.line}:${f.column})`).join('\n')
+          : undefined;
       void import('../../services/debugLab/debugLabStore')
         .then((m) =>
           m.recordErrorTimelineEvent({
@@ -870,6 +939,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             path: topFrame?.file && !/^about:/i.test(topFrame.file) ? topFrame.file : undefined,
             line: topFrame?.line,
             column: topFrame?.column,
+            stack: stackText,
+            origin: msg.origin,
             timestamp: msg.timestamp,
           }),
         )
@@ -3012,6 +3083,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }),
       );
 
+      let markerSyncTimer: ReturnType<typeof setTimeout> | null = null;
       const updateMarkers = () => {
         try {
           const allMarkers = monaco.editor.getModelMarkers({});
@@ -3020,12 +3092,40 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             return isModelOwnedByProject(uriStr, effectiveProjectId);
           });
           diagnosticsService.setEditorMarkers(projectMarkers, effectiveProjectId);
+          if (markerSyncTimer) clearTimeout(markerSyncTimer);
+          markerSyncTimer = setTimeout(() => {
+            markerSyncTimer = null;
+            const currentItems = diagnosticsService.getState().items.filter((it) => it.source === 'editor');
+            void import('../../services/debugLab/debugLabStore')
+              .then((mod) =>
+                mod.syncEditorTimelineMarkers(
+                  effectiveProjectId,
+                  currentItems.map((it) => ({
+                    severity: it.severity,
+                    message: it.message,
+                    path: it.path,
+                    line: it.line,
+                    column: it.column,
+                    code: it.code,
+                  })),
+                ),
+              )
+              .catch(() => {});
+          }, 250);
         } catch (err) {
           console.warn('[VSCodeMode] Marker update warning:', err);
         }
       };
       updateMarkers();
       editorDisposablesRef.current.push(monaco.editor.onDidChangeMarkers(updateMarkers));
+      editorDisposablesRef.current.push({
+        dispose: () => {
+          if (markerSyncTimer) {
+            clearTimeout(markerSyncTimer);
+            markerSyncTimer = null;
+          }
+        },
+      });
 
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
         await persistWorkspaceNow();

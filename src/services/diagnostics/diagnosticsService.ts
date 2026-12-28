@@ -172,6 +172,18 @@ class DiagnosticsService {
       ];
     }
 
+    if (typeof window !== 'undefined' && ownerId) {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('gb-coder:runtime-error', {
+            detail: { projectId: ownerId, error },
+          }),
+        );
+      } catch {
+        // Ignore non-browser dispatch errors
+      }
+    }
+
     this.notify();
   }
 
