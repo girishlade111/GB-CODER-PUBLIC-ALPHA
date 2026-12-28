@@ -1,8 +1,9 @@
 /**
  * Generate & Execute Reusable Tests from Real Runs (Issue #126).
  *
- * Pure assertion evaluator (`evaluateTestAssertions`) is exported for Node unit
- * testing; `executeGeneratedTest()` executes the actual project code inside the
+ * Pure assertion evaluator (`evaluateTestAssertions`) and standalone Node test
+ * generator (`buildStandaloneNodeTestSource`) are exported for Node testing;
+ * `executeGeneratedTest()` executes the actual project code inside the
  * isolated opaque-origin JS sandbox (`runInIsolatedJsSandbox`).
  */
 import type {
@@ -13,10 +14,94 @@ import type {
   TestAssertionOutcome,
 } from './debugLabTypes.ts';
 import { resolveJsonPath } from './outputCompare.ts';
-import { runInIsolatedJsSandbox } from './deterministicRunner.ts';
+import { hashSeedToUint32, runInIsolatedJsSandbox } from './deterministicRunner.ts';
 
 function makeAssertId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Validates and normalizes a generated test filename into a safe `tests/<slug>.test.mjs` path. */
+export function validateTestFilename(name: string): { ok: boolean; filePath: string; slug: string; error?: string } {
+  const raw = String(name ?? '').trim();
+  if (!raw) {
+    return { ok: false, filePath: 'tests/generated.test.mjs', slug: 'generated', error: 'Test name is required.' };
+  }
+  if (raw.includes('..') || raw.includes('\\') || raw.startsWith('/')) {
+    return { ok: false, filePath: 'tests/generated.test.mjs', slug: 'generated', error: 'Test name cannot contain path traversal characters.' };
+  }
+  const slug = raw
+    .toLowerCase()
+    .replace(/\.test\.(?:m?js|ts)$/i, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  if (!slug) {
+    return { ok: false, filePath: 'tests/generated.test.mjs', slug: 'generated', error: 'Test name must include at least one letter or digit.' };
+  }
+  return { ok: true, slug, filePath: `tests/${slug}.test.mjs` };
+}
+
+export interface DetectedTestFramework {
+  id: 'node-test' | 'vitest' | 'jest' | 'pytest' | 'minitest';
+  label: string;
+  runnableInBrowserSandbox: boolean;
+  note: string;
+}
+
+/** Detects project test framework hints statically without running code or installing packages. */
+export function detectProjectTestFrameworks(
+  files: Array<{ path: string; content?: string }>,
+): DetectedTestFramework[] {
+  const found: DetectedTestFramework[] = [];
+  const pkgFile = files.find((f) => /(?:^|\/)package\.json$/i.test(f.path));
+  let deps: Record<string, string> = {};
+  if (pkgFile?.content) {
+    try {
+      const parsed = JSON.parse(pkgFile.content) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+      deps = { ...(parsed.dependencies ?? {}), ...(parsed.devDependencies ?? {}) };
+    } catch {
+      // ignore malformed package.json
+    }
+  }
+  if (deps.vitest) {
+    found.push({
+      id: 'vitest',
+      label: 'Vitest',
+      runnableInBrowserSandbox: false,
+      note: 'Detected in package.json; run via WebContainer/local terminal (`npx vitest`).',
+    });
+  }
+  if (deps.jest) {
+    found.push({
+      id: 'jest',
+      label: 'Jest',
+      runnableInBrowserSandbox: false,
+      note: 'Detected in package.json; run via WebContainer/local terminal (`npx jest`).',
+    });
+  }
+  if (files.some((f) => /(?:^|\/)test_[^/]+\.py$|_test\.py$/i.test(f.path))) {
+    found.push({
+      id: 'pytest',
+      label: 'pytest',
+      runnableInBrowserSandbox: false,
+      note: 'Python tests detected; run via Workflows & Tooling (Pyodide pytest).',
+    });
+  }
+  if (files.some((f) => /_test\.rb$|_spec\.rb$/i.test(f.path))) {
+    found.push({
+      id: 'minitest',
+      label: 'Minitest',
+      runnableInBrowserSandbox: false,
+      note: 'Ruby tests detected; run via Workflows & Tooling (ruby.wasm Minitest).',
+    });
+  }
+  found.push({
+    id: 'node-test',
+    label: 'node:test + Isolated JS Sandbox',
+    runnableInBrowserSandbox: true,
+    note: 'Built-in regression runner executes actual project JS code with zero extra dependencies.',
+  });
+  return found;
 }
 
 export function generateAssertionsFromRun(run: RunRecord): TestAssertion[] {
@@ -39,7 +124,7 @@ export function generateAssertionsFromRun(run: RunRecord): TestAssertion[] {
     try {
       const parsed = JSON.parse(actualOut);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const keys = Object.keys(parsed as Record<string, unknown>).slice(0, 3);
+        const keys = Object.keys(parsed as Record<string, unknown>).slice(0, 6);
         for (const k of keys) {
           assertions.push({
             id: makeAssertId('asrt-jp'),
@@ -100,7 +185,7 @@ export function evaluateTestAssertions(
           expected: a.expected,
           actual: actualOut,
           passed,
-          reason: passed ? undefined : `Output does not contain expected substring.`,
+          reason: passed ? undefined : 'Output does not contain expected substring.',
         };
       }
       case 'json-path-equals': {
@@ -207,28 +292,170 @@ export async function executeGeneratedTest(
   };
 }
 
-/** Generates a standalone runnable Node `.test.mjs` script from a saved test definition. */
-export function buildStandaloneNodeTestSource(test: GeneratedTestRecord): string {
-  const header = `// Generated by GB Coder (#126) from run ${test.sourceRunId}\nimport assert from 'node:assert/strict';\nimport test from 'node:test';\n\n`;
-  const inputLiteral = JSON.stringify(test.inputText);
-  const assertionsLiteral = JSON.stringify(test.assertions, null, 2);
-  const entryPath = test.entryFile || 'main.js';
+function buildTestCaseBlock(test: GeneratedTestRecord): string {
+  const entryPath = (test.entryFile || 'main.js').replace(/\\/g, '/').replace(/^\.?\//, '');
+  const relativeTarget = `../${entryPath}`;
+  const detEnabled = Boolean(test.useDeterminism && test.determinism?.enabled);
+  const fixedMs =
+    detEnabled && test.determinism?.fixedIsoDate && Number.isFinite(Date.parse(test.determinism.fixedIsoDate))
+      ? Date.parse(test.determinism.fixedIsoDate)
+      : null;
+  const seedUint = detEnabled && test.determinism?.seed ? hashSeedToUint32(test.determinism.seed) : null;
 
-  return `${header}test(${JSON.stringify(test.name)}, async () => {\n` +
-    `  const inputRaw = ${inputLiteral};\n` +
+  return (
+    `test(${JSON.stringify(test.name)}, async () => {\n` +
+    `  // Source run: ${test.sourceRunId} | Entry: ${entryPath}\n` +
+    `  const inputRaw = ${JSON.stringify(test.inputText)};\n` +
     `  const input = ${test.inputFormat === 'json' ? 'JSON.parse(inputRaw)' : 'inputRaw'};\n` +
-    `  // Execute project module "${entryPath}" exporting run(input)\n` +
-    `  const mod = await import(${JSON.stringify(`./${entryPath.replace(/^\.?\//, '')}`)});\n` +
-    `  const actual = await mod.run(input);\n` +
-    `  const actualStr = typeof actual === 'string' ? actual : JSON.stringify(actual);\n` +
-    `  const assertions = ${assertionsLiteral};\n` +
+    `  const targetUrl = new URL(${JSON.stringify(relativeTarget)}, import.meta.url);\n` +
+    `  const result = await executeTarget(targetUrl, input, ${JSON.stringify(
+      detEnabled && fixedMs !== null && seedUint !== null ? { fixedMs, seedUint } : null,
+    )});\n` +
+    `  const actualStr = result.output.replace(/\\r\\n/g, '\\n');\n` +
+    `  const assertions = ${JSON.stringify(test.assertions, null, 2)};\n` +
     `  for (const a of assertions) {\n` +
-    `    if (a.kind === 'equals') assert.equal(actualStr, a.expected);\n` +
-    `    if (a.kind === 'contains') assert.ok(actualStr.includes(a.expected));\n` +
+    `    if (a.kind === 'exit-code') assert.equal(String(result.exitCode), a.expected.trim());\n` +
+    `    if (a.kind === 'no-stderr') assert.equal(result.stderr.trim(), '');\n` +
+    `    if (a.kind === 'equals') assert.equal(actualStr, a.expected.replace(/\\r\\n/g, '\\n'));\n` +
+    `    if (a.kind === 'contains') assert.ok(actualStr.includes(a.expected), \`Expected output to contain: \${a.expected}\`);\n` +
     `    if (a.kind === 'json-path-equals') {\n` +
-    `      const val = a.path.split('.').reduce((acc, k) => acc?.[k], JSON.parse(actualStr));\n` +
-    `      assert.equal(JSON.stringify(val), JSON.stringify(JSON.parse(a.expected)));\n` +
+    `      const val = resolveJsonPath(JSON.parse(actualStr), a.path || '');\n` +
+    `      assert.ok(val.found, \`Missing JSON path: \${a.path}\`);\n` +
+    `      let expectedNorm = a.expected.trim();\n` +
+    `      try { expectedNorm = JSON.stringify(JSON.parse(expectedNorm)); } catch {}\n` +
+    `      assert.ok(JSON.stringify(val.value) === expectedNorm || String(val.value) === a.expected.trim(), \`At \${a.path}: expected \${expectedNorm}, got \${JSON.stringify(val.value)}\`);\n` +
     `    }\n` +
     `  }\n` +
-    `});\n`;
+    `});\n`
+  );
+}
+
+/**
+ * Generates a standalone runnable Node `.test.mjs` suite executing the ACTUAL
+ * project source file under test (either ESM `export function run` or classic
+ * global `function run(input)` / `window.__GB_OUTPUT__` via `node:vm`).
+ * Never compares hardcoded expected constants against captured constants.
+ */
+export function buildStandaloneNodeTestSource(
+  testOrList: GeneratedTestRecord | GeneratedTestRecord[],
+): string {
+  const list = Array.isArray(testOrList) ? testOrList : [testOrList];
+  const header = [
+    '// Generated by GB Coder (#126): executes actual project code under test',
+    "import assert from 'node:assert/strict';",
+    "import fs from 'node:fs';",
+    "import test from 'node:test';",
+    "import vm from 'node:vm';",
+    '',
+    'function resolveJsonPath(root, pathExpr) {',
+    "  const cleaned = String(pathExpr || '').trim().replace(/^\\$\\.?/, '');",
+    '  if (!cleaned) return { found: true, value: root };',
+    '  const tokens = [];',
+    '  const re = /([^.[\\]]+)|\\[(\\d+)\\]/g;',
+    '  let m;',
+    '  while ((m = re.exec(cleaned)) !== null) {',
+    '    if (m[1] !== undefined) tokens.push(m[1]);',
+    '    else if (m[2] !== undefined) tokens.push(Number(m[2]));',
+    '  }',
+    '  let cur = root;',
+    '  for (const tok of tokens) {',
+    "    if (cur === null || cur === undefined || typeof cur !== 'object') return { found: false, value: undefined };",
+    "    if (typeof tok === 'number') {",
+    '      if (!Array.isArray(cur) || tok < 0 || tok >= cur.length) return { found: false, value: undefined };',
+    '      cur = cur[tok];',
+    '    } else {',
+    '      if (!(tok in cur)) return { found: false, value: undefined };',
+    '      cur = cur[tok];',
+    '    }',
+    '  }',
+    '  return { found: true, value: cur };',
+    '}',
+    '',
+    'function makeDeterminismOverrides(det) {',
+    '  if (!det) return null;',
+    '  const FIXED_MS = det.fixedMs;',
+    '  let state = det.seedUint >>> 0;',
+    '  const nextRand = () => {',
+    '    state = (state + 0x6D2B79F5) >>> 0;',
+    '    let t = state;',
+    '    t = Math.imul(t ^ (t >>> 15), t | 1);',
+    '    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);',
+    '    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;',
+    '  };',
+    '  const NativeDate = Date;',
+    '  function FixedDate(...args) {',
+    '    if (!(this instanceof FixedDate)) return new NativeDate(FIXED_MS).toString();',
+    '    if (args.length === 0) return new NativeDate(FIXED_MS);',
+    '    return new NativeDate(...args);',
+    '  }',
+    '  FixedDate.prototype = NativeDate.prototype;',
+    '  FixedDate.now = () => FIXED_MS;',
+    '  FixedDate.parse = NativeDate.parse;',
+    '  FixedDate.UTC = NativeDate.UTC;',
+    '  return { FixedDate, nextRand };',
+    '}',
+    '',
+    'async function executeTarget(targetUrl, input, det) {',
+    "  const source = fs.readFileSync(targetUrl, 'utf8');",
+    '  const stdout = [];',
+    '  const stderr = [];',
+    '  const fmt = (a) => (typeof a === "string" ? a : a instanceof Error ? a.name + ": " + a.message : (() => { try { return JSON.stringify(a); } catch { return String(a); } })());',
+    '  const overrides = makeDeterminismOverrides(det);',
+    '  if (/^\\s*export\\s+(?:async\\s+)?function\\s+run\\b|^\\s*export\\s+const\\s+run\\b|^\\s*export\\s*\\{[^}]*\\brun\\b/m.test(source)) {',
+    '    const origDate = globalThis.Date;',
+    '    const origRand = Math.random;',
+    '    const origErr = console.error;',
+    '    const origWarn = console.warn;',
+    '    try {',
+    '      if (overrides) { globalThis.Date = overrides.FixedDate; Math.random = overrides.nextRand; }',
+    '      console.error = (...args) => stderr.push(args.map(fmt).join(" "));',
+    '      console.warn = (...args) => stderr.push("[WARN] " + args.map(fmt).join(" "));',
+    '      const mod = await import(`${targetUrl.href}?t=${Date.now()}`);',
+    '      const value = await mod.run(input);',
+    '      const output = value !== undefined ? (typeof value === "string" ? value : fmt(value)) : stdout.join("\\n");',
+    '      return { exitCode: 0, output, stderr: stderr.join("\\n") };',
+    '    } catch (err) {',
+    '      stderr.push(fmt(err));',
+    '      return { exitCode: 1, output: "", stderr: stderr.join("\\n") };',
+    '    } finally {',
+    '      globalThis.Date = origDate;',
+    '      Math.random = origRand;',
+    '      console.error = origErr;',
+    '      console.warn = origWarn;',
+    '    }',
+    '  }',
+    '  const sandboxConsole = {',
+    '    log: (...args) => stdout.push(args.map(fmt).join(" ")),',
+    '    info: (...args) => stdout.push(args.map(fmt).join(" ")),',
+    '    warn: (...args) => stderr.push("[WARN] " + args.map(fmt).join(" ")),',
+    '    error: (...args) => stderr.push(args.map(fmt).join(" ")),',
+    '  };',
+    '  const sandbox = {',
+    '    console: sandboxConsole,',
+    '    __GB_INPUT__: input,',
+    '    INPUT: input,',
+    '    __GB_OUTPUT__: undefined,',
+    '    Date: overrides ? overrides.FixedDate : Date,',
+    '    Math: overrides ? Object.assign(Object.create(Math), { random: overrides.nextRand }) : Math,',
+    '  };',
+    '  sandbox.window = sandbox;',
+    '  sandbox.globalThis = sandbox;',
+    '  const ctx = vm.createContext(sandbox);',
+    '  try {',
+    '    vm.runInContext(source, ctx, { filename: targetUrl.pathname, timeout: 5000 });',
+    '    let value = sandbox.__GB_OUTPUT__;',
+    '    if (value === undefined && typeof sandbox.run === "function") {',
+    '      value = await sandbox.run(input);',
+    '    }',
+    '    const output = value !== undefined ? (typeof value === "string" ? value : fmt(value)) : stdout.join("\\n");',
+    '    return { exitCode: 0, output, stderr: stderr.join("\\n") };',
+    '  } catch (err) {',
+    '    stderr.push(fmt(err));',
+    '    return { exitCode: 1, output: "", stderr: stderr.join("\\n") };',
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+
+  return `${header}\n${list.map(buildTestCaseBlock).join('\n')}`;
 }

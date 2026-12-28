@@ -36,6 +36,7 @@ export class ToolchainManager {
   private adapters = new Map<ToolchainId, CompilerAdapter>();
   private lastDiagnostics: CompilerDiagnostic[] = [];
   private activeToolchainId: ToolchainId | null = null;
+  private buildSeqByProject = new Map<string, number>();
 
   public getCompatibilityMatrix() {
     return TOOLCHAIN_CAPABILITY_MATRIX;
@@ -102,16 +103,22 @@ export class ToolchainManager {
       };
     }
 
+    const seqKey = request.projectId || '__default__';
+    const buildSeq = (this.buildSeqByProject.get(seqKey) ?? 0) + 1;
+    this.buildSeqByProject.set(seqKey, buildSeq);
     const buildStartedAt = Date.now();
     this.activeToolchainId = toolchainId;
     const adapter = await this.getAdapter(toolchainId);
     const result = await adapter.compileAndRun(request);
     const buildCompletedAt = Date.now();
-    this.lastDiagnostics = result.diagnostics;
-    diagnosticsService.setBuildDiagnostics(
-      mapCompilerDiagnosticsToProblems(result.diagnostics, request.projectId),
-      request.projectId,
-    );
+    const isLatestForProject = this.buildSeqByProject.get(seqKey) === buildSeq;
+    if (isLatestForProject) {
+      this.lastDiagnostics = result.diagnostics;
+      diagnosticsService.setBuildDiagnostics(
+        mapCompilerDiagnosticsToProblems(result.diagnostics, request.projectId),
+        request.projectId,
+      );
+    }
     if (request.projectId) {
       void import('../debugLab/debugLabStore')
         .then((m) =>
@@ -123,6 +130,7 @@ export class ToolchainManager {
             status: result.cancelled ? 'cancelled' : result.ok ? 'succeeded' : 'failed',
             startedAt: buildStartedAt,
             completedAt: buildCompletedAt,
+            durationMs: result.compileMs,
             diagnostics: result.diagnostics.map((d, idx) => ({
               id: `tc-${toolchainId}-${idx}-${buildCompletedAt}`,
               source: 'compiler' as const,
