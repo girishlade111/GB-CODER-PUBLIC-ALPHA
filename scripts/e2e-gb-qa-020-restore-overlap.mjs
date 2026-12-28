@@ -147,13 +147,22 @@ async function main() {
       await page.goto(APP_PROJECTS, { waitUntil: 'domcontentloaded' });
       await page.getByTestId('workspace-restore-prompt').waitFor({ state: 'visible', timeout: 15000 });
 
-      // Ensure prompt uses readable contrast in both themes (not invisible hover text)
+      // Ensure prompt (or its stacking stack container) uses z-index < 50 and readable contrast in both themes
       const promptColors = await page.evaluate(() => {
+        const effectiveZ = (el) => {
+          let cur = el;
+          while (cur && cur !== document.body) {
+            const z = getComputedStyle(cur).zIndex;
+            if (z && z !== 'auto') return Number(z);
+            cur = cur.parentElement;
+          }
+          return 0;
+        };
         const prompt = document.querySelector('[data-testid="workspace-restore-prompt"]');
         const title = prompt?.querySelector('h2');
         const closeBtn = prompt?.querySelector('[data-testid="workspace-restore-dismiss-x"]');
         return {
-          promptZ: Number(getComputedStyle(prompt).zIndex),
+          promptZ: effectiveZ(prompt),
           promptBg: getComputedStyle(prompt).backgroundColor,
           titleColor: title ? getComputedStyle(title).color : null,
           closeColor: closeBtn ? getComputedStyle(closeBtn).color : null,
@@ -169,6 +178,15 @@ async function main() {
         await page.setViewportSize(vp);
         await page.waitForTimeout(80);
         const hit = await page.evaluate(() => {
+          const effectiveZ = (el) => {
+            let cur = el;
+            while (cur && cur !== document.body) {
+              const z = getComputedStyle(cur).zIndex;
+              if (z && z !== 'auto') return Number(z);
+              cur = cur.parentElement;
+            }
+            return 0;
+          };
           const modal = document.querySelector('[data-testid="new-project-modal"]');
           const prompt = document.querySelector('[data-testid="workspace-restore-prompt"]');
           const createBtn = document.querySelector('[data-testid="new-project-create"]');
@@ -177,8 +195,8 @@ async function main() {
           const cy = r.top + r.height / 2;
           const topEl = document.elementFromPoint(cx, cy);
           return {
-            modalZ: Number(getComputedStyle(modal).zIndex),
-            promptZ: Number(getComputedStyle(prompt).zIndex),
+            modalZ: effectiveZ(modal),
+            promptZ: effectiveZ(prompt),
             intercepted: !(createBtn.contains(topEl)),
             topElTestId: topEl?.closest('[data-testid]')?.getAttribute('data-testid') || topEl?.tagName,
             overflow: document.documentElement.scrollWidth - window.innerWidth,
