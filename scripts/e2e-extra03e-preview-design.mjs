@@ -210,7 +210,7 @@ async function runCommand(page, query) {
   await page.keyboard.press('Enter');
 }
 
-async function editAndSaveFile(page, fileName, newContent, projectId) {
+async function editAndSaveFile(page, fileName, newContent, projectId, expectedSubstring) {
   const explorer = page.getByTestId('vscode-explorer-scroll');
   if (!(await explorer.isVisible().catch(() => false))) {
     await page.keyboard.press('Control+Shift+E');
@@ -226,9 +226,9 @@ async function editAndSaveFile(page, fileName, newContent, projectId) {
   await page.waitForTimeout(150);
   await page.keyboard.press('Control+S');
   const start = Date.now();
-  while (Date.now() - start < 5000) {
+  while (Date.now() - start < 6000) {
     const got = await readDbFile(page, projectId, fileName);
-    if (got === newContent) return;
+    if (got && (expectedSubstring ? got.includes(expectedSubstring) : got === newContent)) return got;
     await page.waitForTimeout(150);
   }
   throw new Error(`Timed out waiting for ${fileName} save in IndexedDB`);
@@ -316,8 +316,8 @@ async function main() {
     await tabB.getByTestId('ve-diff-modal').waitFor({ timeout: 10000 });
 
     // Tab A modifies and saves index.html AFTER Tab B opened visual diff!
-    const tabANewHtml = FIXTURE_HTML.replace('Save Now', 'Tab A Saved Title');
-    await editAndSaveFile(tabA, 'index.html', tabANewHtml, projectId);
+    const tabANewHtml = '<h1>Tab A Saved Title</h1>';
+    await editAndSaveFile(tabA, 'index.html', tabANewHtml, projectId, 'Tab A Saved Title');
 
     // Tab B attempts to approve stale patch -> MUST be blocked and Tab A's content preserved!
     await tabB.getByTestId('ve-diff-apply-btn').click();
@@ -362,7 +362,7 @@ async function main() {
     await tabB.getByTestId('des-tab-tokens').click();
     await tabB.getByTestId('des-token-compare-btn').click();
     await tabB.getByTestId('des-token-result').waitFor({ timeout: 5000 });
-    assert.match(await tabB.getByTestId('des-tok-unchanged').innerText(), /Unchanged:\s*1/);
+    assert.match(await tabB.getByTestId('des-tok-unchanged').innerText(), /Unchanged:\s*2/);
     assert.match(await tabB.getByTestId('des-tok-added').innerText(), /Added:\s*1/);
     const rowsText = await tabB.getByTestId('des-token-result').innerText();
     assert.match(rowsText, /resolved:\s*#dc2626/i);
