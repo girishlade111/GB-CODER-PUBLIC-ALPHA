@@ -1,4 +1,8 @@
 import { isGuestProjectId } from '../guest/guestIdentity';
+import {
+  abortActiveExperimentForClose,
+  getActiveExperimentForDatabase,
+} from '../dataTools/databaseLab';
 import { redactNativeOutput } from '../nativeRuntime/security';
 import { defaultRuntimeRegistry } from '../runtime/runtimeCatalog';
 import { resourceScheduler } from '../runtime/runtimeScheduler';
@@ -527,6 +531,20 @@ export class DatabaseManager {
       const ownerEngineId = this.state.activeEngineId;
       const adapter = this.activeAdapter;
 
+      const activeExp = getActiveExperimentForDatabase(ownerProjectId, ownerDatabaseId);
+      if (activeExp) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: 0,
+          truncated: false,
+          error: `A Database Lab experiment on "${activeExp.tableName}" is active for this database. Roll back or end the experiment before running ordinary queries or writes.`,
+          errorCode: 'DB_POLICY_BLOCKED',
+        };
+      }
+
       this.patch({ isBusy: true, error: null, statusMessage: 'Running query...' });
       const res = await adapter.execute(sql, options);
       const safeError = res.error ? redactNativeOutput(res.error) : undefined;
@@ -652,6 +670,12 @@ export class DatabaseManager {
     const ownerDatabaseId = this.state.activeDatabaseId;
     const gen = this.sessionGen;
     const adapter = this.activeAdapter;
+    if (getActiveExperimentForDatabase(ownerProjectId, ownerDatabaseId)) {
+      throw new DatabaseError(
+        'Cannot run migrations while a Database Lab experiment transaction is active.',
+        'DB_POLICY_BLOCKED',
+      );
+    }
     const dbMeta = await this.store.getMeta(ownerDatabaseId);
     if (dbMeta) {
       this.assertProjectOwnership(dbMeta.projectId, ownerProjectId, 'database migration', dbMeta.engineId);
@@ -713,6 +737,12 @@ export class DatabaseManager {
     const ownerEngineId = this.state.activeEngineId;
     const gen = this.sessionGen;
     const adapter = this.activeAdapter;
+    if (getActiveExperimentForDatabase(ownerProjectId, ownerDatabaseId)) {
+      throw new DatabaseError(
+        'Cannot import data while a Database Lab experiment transaction is active.',
+        'DB_POLICY_BLOCKED',
+      );
+    }
     let snap: DatabaseSnapshotRecord;
     if (adapter.exportBinary) {
       const bytes = await adapter.exportBinary();
@@ -771,6 +801,12 @@ export class DatabaseManager {
     const targetEngineId = this.state.activeEngineId;
     const gen = this.sessionGen;
     const adapter = this.activeAdapter;
+    if (getActiveExperimentForDatabase(authorizedProjectId, targetDatabaseId)) {
+      throw new DatabaseError(
+        'Cannot restore a snapshot while a Database Lab experiment transaction is active.',
+        'DB_POLICY_BLOCKED',
+      );
+    }
 
     const targetMeta = await this.store.getMeta(targetDatabaseId);
     if (targetMeta) {
@@ -921,6 +957,12 @@ export class DatabaseManager {
     const ownerEngineId = this.state.activeEngineId;
     const gen = this.sessionGen;
     const adapter = this.activeAdapter;
+    if (getActiveExperimentForDatabase(ownerProjectId, ownerDatabaseId)) {
+      throw new DatabaseError(
+        'Cannot import data while a Database Lab experiment transaction is active.',
+        'DB_POLICY_BLOCKED',
+      );
+    }
     const ownerMeta = await this.store.getMeta(ownerDatabaseId);
     if (ownerMeta) {
       this.assertProjectOwnership(ownerMeta.projectId, ownerProjectId, 'database import', ownerMeta.engineId);
@@ -1092,7 +1134,11 @@ export class DatabaseManager {
 
   public async closeActive(): Promise<void> {
     this.sessionGen += 1;
+    const closingProjectId = this.state.projectId;
+    const closingDatabaseId = this.state.activeDatabaseId;
     if (this.activeAdapter) {
+      // Roll back any active Database Lab experiment BEFORE close() can call persist().
+      await abortActiveExperimentForClose(closingProjectId, closingDatabaseId, this.activeAdapter);
       try { this.activeAdapter.cancel(); } catch {}
       try { await this.activeAdapter.close(); } catch {}
       this.activeAdapter = null;

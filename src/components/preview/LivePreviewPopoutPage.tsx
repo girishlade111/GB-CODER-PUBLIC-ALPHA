@@ -12,6 +12,7 @@ import {
   Tablet,
 } from 'lucide-react';
 import {
+  isPreviewPayloadForProject,
   livePreviewChannel,
   LivePreviewPayload,
 } from '../../services/preview/livePreviewChannel';
@@ -25,12 +26,19 @@ import { PREVIEW_STORAGE_SHIM_SCRIPT } from '../../services/consoleBridge';
 type DeviceWidth = '100%' | '1440px' | '768px' | '375px';
 
 export const LivePreviewPopoutPage: React.FC = () => {
+  const pinnedProjectId = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('projectId');
+    return raw && raw.trim() ? raw.trim() : null;
+  }, []);
+
   // Synchronous initialization: parse query params immediately on first paint
   const [payload, setPayload] = useState<LivePreviewPayload | null>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const urlParam = params.get('url');
       const portParam = params.get('port');
+      const projParam = params.get('projectId')?.trim() || null;
       if (urlParam) {
         try {
           const parsed = new URL(urlParam.trim());
@@ -44,6 +52,7 @@ export const LivePreviewPopoutPage: React.FC = () => {
               url: urlParam.trim(),
               port: portParam ? parseInt(portParam, 10) : 5173,
               label: `Port ${portParam || 5173}`,
+              projectId: projParam ?? undefined,
               timestamp: Date.now(),
             };
           }
@@ -51,6 +60,11 @@ export const LivePreviewPopoutPage: React.FC = () => {
           // Ignore malformed/untrusted query URL
         }
       }
+      const stored = livePreviewChannel.getCurrentState();
+      if (projParam && stored && !isPreviewPayloadForProject(stored, projParam)) {
+        return null;
+      }
+      return stored;
     }
     return livePreviewChannel.getCurrentState();
   });
@@ -61,22 +75,75 @@ export const LivePreviewPopoutPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const latestEpochRef = useRef<{ projectId: string; epoch: number; timestamp: number } | null>(null);
   const [srcDocRevision, setSrcDocRevision] = useState(0);
 
   useEffect(() => {
+    const isAllowedDevUrl = (url: string): boolean => {
+      try {
+        const parsed = new URL(url.trim());
+        const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+        return (
+          isSafePreviewUrl(url, hostOrigin) &&
+          (isKnownWebContainerHost(parsed.hostname) || isLoopbackUrl(parsed))
+        );
+      } catch {
+        return false;
+      }
+    };
+
     const unsubscribe = livePreviewChannel.subscribe((newPayload) => {
+      // Strictly reject broadcasts for other projects when pinned via ?projectId=...
+      if (pinnedProjectId && !isPreviewPayloadForProject(newPayload, pinnedProjectId)) {
+        return;
+      }
+
       if (newPayload.type === 'reload') {
         handleManualReload();
-      } else if (newPayload.type === 'dev_server_offline') {
-        setIsConnected(false);
-      } else {
-        setIsConnected(true);
-        setPayload(newPayload);
+        return;
       }
+
+      if (newPayload.type === 'dev_server_offline') {
+        // Clear stale URL so a stopped/closed project preview is never left rendered.
+        setIsConnected(false);
+        setPayload((prev) => {
+          if (!prev) return null;
+          if (newPayload.projectId && 'projectId' in prev && prev.projectId && prev.projectId !== newPayload.projectId) {
+            return prev;
+          }
+          return null;
+        });
+        return;
+      }
+
+      if (newPayload.type === 'dev_server') {
+        if (!isAllowedDevUrl(newPayload.url)) {
+          return;
+        }
+        if (newPayload.projectId && typeof newPayload.sessionEpoch === 'number') {
+          const prevSeen = latestEpochRef.current;
+          if (
+            prevSeen &&
+            prevSeen.projectId === newPayload.projectId &&
+            (newPayload.sessionEpoch < prevSeen.epoch ||
+              (newPayload.sessionEpoch === prevSeen.epoch && newPayload.timestamp < prevSeen.timestamp))
+          ) {
+            return;
+          }
+          latestEpochRef.current = {
+            projectId: newPayload.projectId,
+            epoch: newPayload.sessionEpoch,
+            timestamp: newPayload.timestamp,
+          };
+        }
+      }
+
+      setIsConnected(true);
+      setPayload(newPayload);
     });
 
     return unsubscribe;
-  }, []);
+  }, [pinnedProjectId]);
 
   const handleManualReload = () => {
     if (iframeRef.current) {
@@ -189,6 +256,15 @@ export const LivePreviewPopoutPage: React.FC = () => {
             <span className="hidden sm:inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-400 border border-emerald-500/20">
               <Radio className="h-3 w-3" />
               Port {devServerPort}
+            </span>
+          )}
+
+          {pinnedProjectId && (
+            <span
+              data-testid="popout-pinned-badge"
+              className="hidden sm:inline-flex items-center rounded bg-sky-500/10 px-1.5 py-0.5 text-[11px] font-medium text-sky-300 border border-sky-500/20"
+            >
+              Pinned
             </span>
           )}
 

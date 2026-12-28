@@ -504,8 +504,20 @@ export const saveProjectFiles = (
 
   return enqueue(() =>
     withTransaction<boolean>([PROJECTS_STORE, FILES_STORE], 'readwrite', async (transaction) => {
-      const fileStore = transaction.objectStore(FILES_STORE);
+      /*
+       * Verify the owning project record still exists BEFORE mutating files.
+       * Prevents a stale tab from resurrecting orphan projectFiles rows after
+       * another tab deleted the project.
+       */
+      const projects = transaction.objectStore(PROJECTS_STORE);
+      const record = await awaitRequest(
+        projects.get(projectId) as IDBRequest<ProjectRecord | undefined>,
+      );
+      if (!record) {
+        return false;
+      }
 
+      const fileStore = transaction.objectStore(FILES_STORE);
       for (const file of changed) {
         const stored: StoredFile = { ...file, projectId };
         fileStore.put(stored);
@@ -514,25 +526,15 @@ export const saveProjectFiles = (
         fileStore.delete([projectId, path]);
       }
 
-      /*
-       * Keep the denormalised count honest. Read-modify-write inside the same
-       * transaction, so a concurrent save cannot interleave and lose one update.
-       */
-      const projects = transaction.objectStore(PROJECTS_STORE);
-      const record = await awaitRequest(
-        projects.get(projectId) as IDBRequest<ProjectRecord | undefined>,
-      );
-      if (record && record.fileCount !== files.length) {
+      if (record.fileCount !== files.length) {
         projects.put({ ...record, fileCount: files.length });
       }
       return true;
     }),
   ).then((res) => {
-    // If the transaction failed (e.g. quota exceeded or database error),
-    // preserve the previous snapshot so that pending unsaved changes are not lost and will be retried.
-    // `persisted: false` keeps the failure observable: no caller may treat it
-    // as a successful save.
-    if (res === null) {
+    // If the transaction failed or the project was deleted externally,
+    // preserve the previous snapshot so pending edits remain observable/recoverable.
+    if (!res) {
       return { snapshot: previous ?? next, persisted: false };
     }
     return { snapshot: next, persisted: true };

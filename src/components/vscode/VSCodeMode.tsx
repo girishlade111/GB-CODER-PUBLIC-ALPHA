@@ -3305,7 +3305,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         sessionEpoch: webcontainer.sessionEpoch,
       });
     } else {
-      livePreviewChannel.broadcastServerOffline();
+      livePreviewChannel.broadcastServerOffline({
+        projectId: effectiveProjectId,
+        sessionEpoch: webcontainer.sessionEpoch,
+      });
     }
   }, [activePreview?.url, activePreview?.port, activePreview?.label, effectiveProjectId, webcontainer.sessionEpoch]);
 
@@ -3324,10 +3327,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     }
 
     try {
-      livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label);
+      livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label, {
+        projectId: effectiveProjectId,
+        sessionEpoch: webcontainer.sessionEpoch,
+      });
       const urlParam = encodeURIComponent(activePreview.url);
       const portParam = encodeURIComponent(String(activePreview.port));
-      const popoutUrl = `/preview-popout?url=${urlParam}&port=${portParam}`;
+      const projectParam = effectiveProjectId ? `&projectId=${encodeURIComponent(effectiveProjectId)}` : '';
+      const popoutUrl = `/preview-popout?url=${urlParam}&port=${portParam}${projectParam}`;
       const newWin = window.open(popoutUrl, '_blank', 'noopener,noreferrer');
       if (!newWin && typeof window !== 'undefined') {
         const directWin = window.open(activePreview.url, '_blank');
@@ -3339,7 +3346,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       console.error('[OpenInNewTab] Failed to open new tab:', err);
       toast.error('Could not open preview in new tab.');
     }
-  }, [activePreview, webcontainer.startupStage]);
+  }, [activePreview, webcontainer.startupStage, effectiveProjectId, webcontainer.sessionEpoch]);
 
   const handleReloadPreview = useCallback(async () => {
     if (!webcontainer.serverUrl || webcontainer.startupStage !== 'ready') {
@@ -3360,7 +3367,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     setPreviewLoadError(null);
 
     try {
-      livePreviewChannel.broadcastReload();
+      livePreviewChannel.broadcastReload({
+        projectId: effectiveProjectId,
+        sessionEpoch: webcontainer.sessionEpoch,
+      });
       const targetIframe = isPreviewFullscreen
         ? fullscreenIframeRef.current
         : previewIframeRef.current;

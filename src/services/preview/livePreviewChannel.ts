@@ -24,14 +24,16 @@ export interface StandaloneCodePreviewState {
   html: string;
   css: string;
   javascript: string;
+  projectId?: string | null;
+  sessionEpoch?: number;
   timestamp: number;
 }
 
 export type LivePreviewPayload =
   | DevServerPreviewState
   | StandaloneCodePreviewState
-  | { type: 'dev_server_offline'; projectId?: string | null; timestamp: number }
-  | { type: 'reload'; projectId?: string | null; timestamp: number };
+  | { type: 'dev_server_offline'; projectId?: string | null; sessionEpoch?: number; timestamp: number }
+  | { type: 'reload'; projectId?: string | null; sessionEpoch?: number; timestamp: number };
 
 /**
  * Checks whether a preview broadcast payload belongs to `activeProjectId`.
@@ -55,6 +57,7 @@ class LivePreviewChannel {
   private storageListener: ((event: StorageEvent) => void) | null = null;
   private listeners = new Set<(payload: LivePreviewPayload) => void>();
   private currentState: LivePreviewPayload | null = null;
+  private latestEpochByProject = new Map<string, { epoch: number; timestamp: number }>();
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -125,6 +128,25 @@ class LivePreviewChannel {
   }
 
   private handleIncoming(payload: LivePreviewPayload) {
+    // Reject stale dev_server / offline broadcasts from older session epochs for the same project.
+    if (
+      (payload.type === 'dev_server' || payload.type === 'dev_server_offline') &&
+      payload.projectId &&
+      typeof payload.sessionEpoch === 'number'
+    ) {
+      const seen = this.latestEpochByProject.get(payload.projectId);
+      if (
+        seen &&
+        (payload.sessionEpoch < seen.epoch ||
+          (payload.sessionEpoch === seen.epoch && payload.timestamp < seen.timestamp))
+      ) {
+        return;
+      }
+      this.latestEpochByProject.set(payload.projectId, {
+        epoch: payload.sessionEpoch,
+        timestamp: payload.timestamp,
+      });
+    }
     if (payload.type !== 'reload') {
       this.currentState = payload;
     }
@@ -189,12 +211,19 @@ class LivePreviewChannel {
   /**
    * Broadcasts compiled standalone code (for standard HTML/CSS/JS preview).
    */
-  public broadcastCode(html: string, css: string, javascript: string): void {
+  public broadcastCode(
+    html: string,
+    css: string,
+    javascript: string,
+    meta?: { projectId?: string | null; sessionEpoch?: number },
+  ): void {
     this.persistAndNotify({
       type: 'standalone_code',
       html,
       css,
       javascript,
+      projectId: meta?.projectId ?? undefined,
+      sessionEpoch: meta?.sessionEpoch,
       timestamp: Date.now(),
     });
   }
@@ -202,9 +231,11 @@ class LivePreviewChannel {
   /**
    * Triggers a hard reload across all preview windows.
    */
-  public broadcastReload(): void {
+  public broadcastReload(meta?: { projectId?: string | null; sessionEpoch?: number }): void {
     this.persistAndNotify({
       type: 'reload',
+      projectId: meta?.projectId ?? undefined,
+      sessionEpoch: meta?.sessionEpoch,
       timestamp: Date.now(),
     });
   }
@@ -212,9 +243,11 @@ class LivePreviewChannel {
   /**
    * Broadcasts that the active development server has stopped or exited.
    */
-  public broadcastServerOffline(): void {
+  public broadcastServerOffline(meta?: { projectId?: string | null; sessionEpoch?: number }): void {
     this.persistAndNotify({
       type: 'dev_server_offline',
+      projectId: meta?.projectId ?? undefined,
+      sessionEpoch: meta?.sessionEpoch,
       timestamp: Date.now(),
     });
   }

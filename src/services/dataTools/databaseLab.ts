@@ -82,6 +82,52 @@ export function getExperimentForProject(projectId: string): DatabaseExperimentSe
   return activeExperiments.get(projectId) ?? null;
 }
 
+export function getActiveExperimentForDatabase(
+  projectId: string | null | undefined,
+  databaseId: string | null | undefined,
+): DatabaseExperimentSession | null {
+  if (!projectId || !databaseId) return null;
+  const session = activeExperiments.get(projectId);
+  if (!session || session.status !== 'active' || session.databaseId !== databaseId) return null;
+  return session;
+}
+
+export function hasActiveDatabaseExperiment(
+  projectId: string | null | undefined,
+  databaseId?: string | null,
+): boolean {
+  if (!projectId) return false;
+  const session = activeExperiments.get(projectId);
+  if (!session || session.status !== 'active') return false;
+  return databaseId ? session.databaseId === databaseId : true;
+}
+
+/**
+ * Safely aborts and clears any active Database Lab experiment on a project
+ * before closing or switching databases so uncommitted experimental rows can
+ * never be flushed to IndexedDB on adapter close().
+ */
+export async function abortActiveExperimentForClose(
+  projectId: string | null | undefined,
+  databaseId: string | null | undefined,
+  adapter: DatabaseAdapter | null,
+): Promise<boolean> {
+  const session = getActiveExperimentForDatabase(projectId, databaseId);
+  if (!session) return false;
+  try {
+    if (session.inTransaction && adapter && adapter.id === session.engineId) {
+      await adapter.execute('ROLLBACK;', { readOnly: false, allowDestructive: false, skipPersist: true });
+    }
+  } catch {
+    // Best-effort abort before adapter close
+  } finally {
+    session.inTransaction = false;
+    session.status = 'discarded';
+    activeExperiments.delete(session.projectId);
+  }
+  return true;
+}
+
 export function clearGuestDatabaseExperiments(projectId: string, adapter?: DatabaseAdapter | null): void {
   if (!projectId || !isGuestProjectId(projectId)) return;
   const session = activeExperiments.get(projectId);
