@@ -264,7 +264,7 @@ async function run() {
 
     // --- SCENARIO 1: Time Machine preview-to-commit conflict ---
     await openTimeMachine(tabB);
-    await tabB.getByTestId('checkpoint-row').filter({ hasText: 'MT-V1' }).getByTestId('btn-checkpoint-diff').click();
+    await tabB.getByTestId('checkpoint-row').filter({ has: tabB.getByText('MT-V1', { exact: true }) }).getByTestId('btn-checkpoint-diff').click();
     await tabB.getByTestId('checkpoint-diff-view').waitFor({ timeout: 8000 });
     await tabB.waitForTimeout(300);
 
@@ -295,7 +295,7 @@ async function run() {
     await tabB.getByText('index.html', { exact: true }).first().click({ button: 'right' });
     await tabB.getByRole('menuitem', { name: 'Open Timeline' }).click();
     await tabB.getByTestId('file-timeline-panel').waitFor({ timeout: 5000 });
-    await tabB.getByTestId('timeline-revision-row').filter({ hasText: 'MT-V1' }).click();
+    await tabB.getByTestId('timeline-revision-row').filter({ has: tabB.getByText('MT-V1', { exact: true }) }).click();
     const diffModal = tabB.getByTestId('file-timeline-diff-modal');
     await diffModal.waitFor({ timeout: 8000 });
     await diffModal.getByTestId('btn-review-file-restore').waitFor({ timeout: 8000 });
@@ -327,7 +327,7 @@ async function run() {
     await openProjectInTab(tabB, projectName);
     await tabB.getByText('index.html', { exact: true }).first().click({ button: 'right' });
     await tabB.getByRole('menuitem', { name: 'Open Timeline' }).click();
-    await tabB.getByTestId('timeline-revision-row').filter({ hasText: 'MT-V1' }).click();
+    await tabB.getByTestId('timeline-revision-row').filter({ has: tabB.getByText('MT-V1', { exact: true }) }).click();
     await diffModal.waitFor({ timeout: 8000 });
 
     // Tab A modifies UNRELATED file style.css!
@@ -367,7 +367,7 @@ async function run() {
 
     // --- SCENARIO 5: Project deletion in Tab A followed by stale restore in Tab B ---
     await openTimeMachine(tabB);
-    await tabB.getByTestId('checkpoint-row').filter({ hasText: 'MT-V1' }).getByTestId('btn-checkpoint-diff').click();
+    await tabB.getByTestId('checkpoint-row').filter({ has: tabB.getByText('MT-V1', { exact: true }) }).getByTestId('btn-checkpoint-diff').click();
     await tabB.getByTestId('checkpoint-diff-view').waitFor({ timeout: 8000 });
 
     await deleteProjectInDb(tabA, projectId);
