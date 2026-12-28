@@ -44,6 +44,41 @@ export function hashSeedToUint32(seed: string): number {
   return h >>> 0;
 }
 
+/** Deterministic FNV-1a hex content hash for detecting source drift on saved runs/variants. */
+export function computeContentHash(content: string): string {
+  const s = String(content ?? '');
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** Validates fixed UTC ISO-8601 date and seed input before applying determinism config. */
+export function validateDeterminismConfig(input: {
+  fixedIsoDate: string;
+  seed: string;
+}): { ok: boolean; normalizedIsoDate?: string; normalizedSeed?: string; error?: string } {
+  const rawDate = String(input.fixedIsoDate ?? '').trim();
+  if (!rawDate) {
+    return { ok: false, error: 'Fixed date/time is required (ISO-8601, e.g. 2025-01-01T00:00:00.000Z).' };
+  }
+  const parsed = Date.parse(rawDate);
+  if (!Number.isFinite(parsed)) {
+    return { ok: false, error: `Invalid ISO-8601 date/time: "${rawDate}".` };
+  }
+  const rawSeed = String(input.seed ?? '').trim();
+  if (!rawSeed) {
+    return { ok: false, error: 'Random seed cannot be empty.' };
+  }
+  return {
+    ok: true,
+    normalizedIsoDate: new Date(parsed).toISOString(),
+    normalizedSeed: rawSeed.slice(0, 80),
+  };
+}
+
 /**
  * Generates an ES5-compatible `<script>` shim that overrides ONLY wall-clock
  * `Date` (zero-arg & `Date.now()`) and `Math.random()` inside an isolated

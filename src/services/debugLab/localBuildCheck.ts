@@ -1,17 +1,17 @@
 /**
- * Pure local static build/syntax checker for plain JS/HTML/CSS projects
+ * Pure local static build/syntax checker and build diff helper
  * (Issue #122 Compiler Error Trail).
  *
  * Uses zero eval/Function in the parent application origin; validates real
  * syntax structure (unclosed brackets/parens/quotes, CSS brace balance, HTML
- * missing local refs & unclosed tags, JSON parse errors) and produces real
- * line/column diagnostics tied to the actual project files.
+ * missing local refs, JSON parse errors with line/column mapping) and produces
+ * real diagnostics tied to the actual project files.
  *
  * For WASM/AssemblyScript/C/C++ projects, `ToolchainManager.build()` runs the
  * real browser-side compiler toolchain and feeds the same BuildTrail store.
  */
 import type { ProjectFile } from '../../types/files';
-import type { RunDiagnostic } from './debugLabTypes.ts';
+import type { BuildDiffSummary, BuildTrailRecord, RunDiagnostic } from './debugLabTypes.ts';
 
 function checkBracketsAndQuotes(file: ProjectFile, source: 'compiler'): RunDiagnostic[] {
   const diags: RunDiagnostic[] = [];
@@ -139,7 +139,7 @@ function checkBracketsAndQuotes(file: ProjectFile, source: 'compiler'): RunDiagn
       id: `bld-${file.path}-${open.line}-${open.col}-${diags.length}`,
       source,
       severity: 'error',
-      message: `Unclosed "${open.ch}" — expected "${pairs[open.ch]}"`,
+      message: `Unclosed "${open.ch}": expected "${pairs[open.ch]}"`,
       path: file.path,
       line: open.line,
       column: open.col,
@@ -149,13 +149,76 @@ function checkBracketsAndQuotes(file: ProjectFile, source: 'compiler'): RunDiagn
   return diags;
 }
 
+function locateJsonError(content: string, errMsg: string): { line: number; column: number } {
+  const lineColMatch = /line\s+(\d+)\s+column\s+(\d+)/i.exec(errMsg);
+  if (lineColMatch) {
+    return {
+      line: Math.max(1, Number(lineColMatch[1])),
+      column: Math.max(1, Number(lineColMatch[2])),
+    };
+  }
+  const posMatch = /position\s+(\d+)/i.exec(errMsg);
+  if (posMatch) {
+    const pos = Math.min(content.length, Math.max(0, Number(posMatch[1])));
+    let line = 1;
+    let col = 1;
+    for (let i = 0; i < pos; i++) {
+      if (content[i] === '\n') {
+        line++;
+        col = 1;
+      } else {
+        col++;
+      }
+    }
+    return { line, column: col };
+  }
+  return { line: 1, column: 1 };
+}
+
+export function diagKey(d: RunDiagnostic): string {
+  return `${d.severity}|${d.path ?? ''}|${d.line ?? 0}|${d.code ?? ''}|${d.message.trim().slice(0, 180)}`;
+}
+
+/** Compares current build diagnostics against the previous build in history. */
+export function diffBuilds(
+  current: Pick<BuildTrailRecord, 'diagnostics'>,
+  previous: Pick<BuildTrailRecord, 'diagnostics'> | null | undefined,
+): BuildDiffSummary {
+  if (!previous) {
+    return {
+      introduced: [...current.diagnostics],
+      persistent: [],
+      resolved: [],
+    };
+  }
+  const prevMap = new Map<string, RunDiagnostic>();
+  for (const d of previous.diagnostics) prevMap.set(diagKey(d), d);
+  const currMap = new Map<string, RunDiagnostic>();
+  for (const d of current.diagnostics) currMap.set(diagKey(d), d);
+
+  const introduced: RunDiagnostic[] = [];
+  const persistent: RunDiagnostic[] = [];
+  const resolved: RunDiagnostic[] = [];
+
+  for (const [k, d] of currMap.entries()) {
+    if (prevMap.has(k)) persistent.push(d);
+    else introduced.push(d);
+  }
+  for (const [k, d] of prevMap.entries()) {
+    if (!currMap.has(k)) resolved.push(d);
+  }
+  return { introduced, persistent, resolved };
+}
+
 export function runLocalStaticBuildCheck(files: ProjectFile[]): {
   ok: boolean;
   diagnostics: RunDiagnostic[];
   errorCount: number;
   warningCount: number;
+  durationMs: number;
   summary: string;
 } {
+  const t0 = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
   const diagnostics: RunDiagnostic[] = [];
   const normalizedPaths = new Set(
     files.map((f) => (f.path || '').replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase()),
@@ -167,7 +230,6 @@ export function runLocalStaticBuildCheck(files: ProjectFile[]): {
 
     if (/\.(?:[cm]?js|ts|tsx|jsx)$/i.test(p)) {
       diagnostics.push(...checkBracketsAndQuotes(file, 'compiler'));
-      // Check obvious explicit compile error markers or invalid syntax tokens
       const lines = content.split(/\r?\n/);
       lines.forEach((ln, idx) => {
         if (/^\s*function\s*\(\s*\)\s*$/.test(ln) || /\bconst\s+\w+\s*=\s*;/.test(ln)) {
@@ -202,14 +264,15 @@ export function runLocalStaticBuildCheck(files: ProjectFile[]): {
         JSON.parse(content);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        const loc = locateJsonError(content, msg);
         diagnostics.push({
           id: `bld-${p}-json-${diagnostics.length}`,
           source: 'compiler',
           severity: 'error',
           message: `Invalid JSON: ${msg}`,
           path: p,
-          line: 1,
-          column: 1,
+          line: loc.line,
+          column: loc.column,
           code: 'JSON_PARSE',
         });
       }
@@ -239,6 +302,8 @@ export function runLocalStaticBuildCheck(files: ProjectFile[]): {
     }
   }
 
+  const t1 = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+  const durationMs = Math.max(0, Math.round(t1 - t0));
   const errorCount = diagnostics.filter((d) => d.severity === 'error').length;
   const warningCount = diagnostics.filter((d) => d.severity === 'warning').length;
   const ok = errorCount === 0;
@@ -247,8 +312,9 @@ export function runLocalStaticBuildCheck(files: ProjectFile[]): {
     diagnostics,
     errorCount,
     warningCount,
+    durationMs,
     summary: ok
-      ? `Local static check passed (${warningCount} warning(s), ${files.length} file(s)).`
-      : `Local static check failed (${errorCount} error(s), ${warningCount} warning(s)).`,
+      ? `Local static check passed (${warningCount} warning(s), ${files.length} file(s), ${durationMs} ms).`
+      : `Local static check failed (${errorCount} error(s), ${warningCount} warning(s), ${durationMs} ms).`,
   };
 }

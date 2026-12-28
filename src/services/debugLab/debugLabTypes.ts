@@ -1,18 +1,21 @@
 /**
  * Shared Run Record, Error Timeline, Build Trail, Output Comparison,
  * Determinism, Input Variants & Generated Test types
- * (Fast-Track Batch 01: Issues #51, #122, #52, #53, #123, #126).
+ * (Issues #51, #122, #52, #53, #123, #126).
  */
 
 export const DEBUG_LAB_DB_NAME = 'gb-coder-debug-lab' as const;
 export const DEBUG_LAB_DB_VERSION = 1 as const;
-export const DEBUG_LAB_MAX_RUNS = 40;
-export const DEBUG_LAB_MAX_BUILDS = 30;
-export const DEBUG_LAB_MAX_ERRORS = 120;
-export const DEBUG_LAB_MAX_VARIANTS = 30;
-export const DEBUG_LAB_MAX_TESTS = 30;
-export const DEBUG_LAB_MAX_COMPARISONS = 30;
+export const DEBUG_LAB_MAX_RUNS = 120;
+export const DEBUG_LAB_MAX_BUILDS = 50;
+export const DEBUG_LAB_MAX_ERRORS = 250;
+export const DEBUG_LAB_MAX_VARIANTS = 40;
+export const DEBUG_LAB_MAX_TESTS = 40;
+export const DEBUG_LAB_MAX_COMPARISONS = 40;
+export const DEBUG_LAB_MAX_DETERMINISM_PRESETS = 10;
 export const DEBUG_LAB_MAX_TEXT_BYTES = 32 * 1024; // 32 KiB per stored output/input
+export const DEBUG_LAB_MAX_COMPARE_CHARS = 512 * 1024; // 512 KiB comparison guard
+export const DEBUG_LAB_MAX_COMPARE_LINES = 20_000;
 
 export type DebugRunStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
 export type DebugRunType = 'js-sandbox' | 'build' | 'preview' | 'native' | 'test';
@@ -34,6 +37,15 @@ export interface RunDiagnostic {
   line?: number;
   column?: number;
   code?: string | number;
+  stack?: string;
+}
+
+export interface DeterminismPreset {
+  id: string;
+  name: string;
+  fixedIsoDate: string;
+  seed: string;
+  createdAt: number;
 }
 
 export interface DeterminismConfig {
@@ -43,6 +55,7 @@ export interface DeterminismConfig {
   /** 32-bit integer or string seed hashed to Mulberry32 PRNG inside isolated runs only. */
   seed: string;
   updatedAt: number;
+  presets?: DeterminismPreset[];
 }
 
 export const DEFAULT_DETERMINISM_CONFIG: Readonly<DeterminismConfig> = {
@@ -50,6 +63,7 @@ export const DEFAULT_DETERMINISM_CONFIG: Readonly<DeterminismConfig> = {
   fixedIsoDate: '2025-01-01T00:00:00.000Z',
   seed: 'gb-coder-seed-1',
   updatedAt: 0,
+  presets: [],
 };
 
 export interface RunRecord {
@@ -59,6 +73,7 @@ export interface RunRecord {
   runType: DebugRunType;
   label: string;
   entryFile?: string;
+  sourceContentHash?: string;
   inputText: string;
   inputFormat: 'json' | 'text';
   stdout: string;
@@ -92,6 +107,10 @@ export interface ErrorTimelineEntry {
   line?: number;
   column?: number;
   code?: string | number;
+  stack?: string;
+  origin?: string;
+  resolved?: boolean;
+  resolvedAt?: number;
   firstSeenAt: number;
   lastSeenAt: number;
   occurrenceCount: number;
@@ -114,13 +133,36 @@ export interface BuildTrailRecord {
   summary: string;
 }
 
+export interface BuildDiffSummary {
+  introduced: RunDiagnostic[];
+  persistent: RunDiagnostic[];
+  resolved: RunDiagnostic[];
+}
+
 export type OutputCompareMode = 'text' | 'json';
 export type OutputCompareStatus =
   | 'match'
   | 'mismatch'
   | 'missing-output'
   | 'invalid-json'
-  | 'run-failed';
+  | 'run-failed'
+  | 'truncated';
+
+export interface CompareOptions {
+  normalizeNewlines?: boolean;
+  ignoreWhitespace?: boolean;
+  ignoreTrailingNewline?: boolean;
+  caseInsensitive?: boolean;
+  numericTolerance?: number | null;
+}
+
+export const DEFAULT_COMPARE_OPTIONS: Readonly<Required<CompareOptions>> = {
+  normalizeNewlines: false,
+  ignoreWhitespace: false,
+  ignoreTrailingNewline: false,
+  caseInsensitive: false,
+  numericTolerance: null,
+};
 
 export interface OutputDiffItem {
   kind: 'match' | 'mismatch' | 'added' | 'removed';
@@ -135,6 +177,8 @@ export interface OutputComparisonRecord {
   runId: string;
   mode: OutputCompareMode;
   status: OutputCompareStatus;
+  options?: CompareOptions;
+  truncated?: boolean;
   expectedText: string;
   actualText: string;
   summary: string;
@@ -149,6 +193,8 @@ export interface ExportedComparisonPayload {
   exportedAt: string;
   mode: OutputCompareMode;
   status: OutputCompareStatus;
+  options?: CompareOptions;
+  truncated?: boolean;
   summary: string;
   expectedText: string;
   actualText: string;
@@ -166,6 +212,8 @@ export interface InputVariantRecord {
   sourceRunId: string;
   name: string;
   entryFile?: string;
+  sourceContentHash?: string;
+  originalInputText?: string;
   inputText: string;
   inputFormat: 'json' | 'text';
   lastRunId?: string;

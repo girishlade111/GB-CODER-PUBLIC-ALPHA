@@ -3,25 +3,70 @@
  * (Issue #52 & #126). Zero DOM dependencies so Node tests execute the exact
  * production algorithm.
  */
-import type {
-  ExportedComparisonPayload,
-  OutputCompareMode,
-  OutputCompareStatus,
-  OutputDiffItem,
+import {
+  DEBUG_LAB_MAX_COMPARE_CHARS,
+  DEBUG_LAB_MAX_COMPARE_LINES,
+  DEFAULT_COMPARE_OPTIONS,
+  type CompareOptions,
+  type ExportedComparisonPayload,
+  type OutputCompareMode,
+  type OutputCompareStatus,
+  type OutputDiffItem,
 } from './debugLabTypes.ts';
 
 export const REDACTED_MARKER = '[REDACTED]';
 
 export function redactCommonSecrets(text: string): string {
-  return text
+  return String(text ?? '')
     .replace(/AIza[0-9A-Za-z-_]{35}/g, '[REDACTED_API_KEY]')
-    .replace(/\b(?:sk-[A-Za-z0-9]{16,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})\b/g, '[REDACTED_TOKEN]')
-    .replace(/(\b(?:x-api-key|api[-_]?key|secret|token|password)\s*[:=]\s*['"]?)[^\s'",}\]]+/gi, '$1[REDACTED]')
-    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/g, 'Bearer [REDACTED_TOKEN]');
+    .replace(
+      /\b(?:sk-[A-Za-z0-9]{16,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,}|AKIA[0-9A-Z]{16})\b/g,
+      '[REDACTED_TOKEN]',
+    )
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_JWT]')
+    .replace(
+      /(\b(?:authorization)\s*[:=]\s*['"]?)(?:(?:Bearer|Basic|Token|Digest)\s+)?[^\s'",;}\]]+/gi,
+      '$1[REDACTED_AUTH]',
+    )
+    .replace(/(\b(?:set-)?cookie\s*[:=]\s*['"]?)[^\r\n]+/gi, '$1[REDACTED_COOKIE]')
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED_TOKEN]')
+    .replace(
+      /(\b(?:x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|client[-_]?secret|session[-_]?id|aws[-_]?secret[-_]?access[-_]?key|private[-_]?key|secret|token|password)\s*[:=]\s*['"]?)[^\s'",}\]]+/gi,
+      '$1[REDACTED]',
+    )
+    .replace(/((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s/]+:)[^@\s/]+@/gi, '$1[REDACTED]@');
 }
 
-function normalizeText(value: string): string {
-  return value.replace(/\r\n/g, '\n');
+function resolveCompareOptions(opts?: CompareOptions): Required<CompareOptions> {
+  return {
+    normalizeNewlines: Boolean(opts?.normalizeNewlines),
+    ignoreWhitespace: Boolean(opts?.ignoreWhitespace),
+    ignoreTrailingNewline: Boolean(opts?.ignoreTrailingNewline),
+    caseInsensitive: Boolean(opts?.caseInsensitive),
+    numericTolerance:
+      typeof opts?.numericTolerance === 'number' && Number.isFinite(opts.numericTolerance) && opts.numericTolerance >= 0
+        ? opts.numericTolerance
+        : DEFAULT_COMPARE_OPTIONS.numericTolerance,
+  };
+}
+
+function applyTextNormalization(value: string, opts: Required<CompareOptions>): string {
+  let out = value;
+  if (opts.normalizeNewlines) {
+    out = out.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  }
+  if (opts.ignoreTrailingNewline) {
+    out = out.replace(/(?:\r\n|\r|\n)+$/, '');
+  }
+  if (opts.caseInsensitive) {
+    out = out.toLowerCase();
+  }
+  return out;
+}
+
+function normalizeLineWhitespace(line: string, ignoreWhitespace: boolean): string {
+  if (!ignoreWhitespace) return line;
+  return line.trim().replace(/[ \t]+/g, ' ');
 }
 
 function stableFormat(value: unknown): string {
@@ -38,8 +83,50 @@ function diffJsonValues(
   actual: unknown,
   path: string,
   diffs: OutputDiffItem[],
+  opts: Required<CompareOptions>,
+  budget: { remaining: number; truncated: boolean },
 ): void {
+  if (budget.remaining <= 0) {
+    budget.truncated = true;
+    return;
+  }
+
+  if (
+    opts.numericTolerance !== null &&
+    typeof expected === 'number' &&
+    typeof actual === 'number' &&
+    Number.isFinite(expected) &&
+    Number.isFinite(actual)
+  ) {
+    if (Math.abs(expected - actual) <= opts.numericTolerance) {
+      budget.remaining--;
+      diffs.push({
+        kind: 'match',
+        location: path || '$',
+        expected: stableFormat(expected),
+        actual: stableFormat(actual),
+      });
+      return;
+    }
+  }
+
+  if (typeof expected === 'string' && typeof actual === 'string') {
+    const eNorm = normalizeLineWhitespace(applyTextNormalization(expected, opts), opts.ignoreWhitespace);
+    const aNorm = normalizeLineWhitespace(applyTextNormalization(actual, opts), opts.ignoreWhitespace);
+    if (eNorm === aNorm) {
+      budget.remaining--;
+      diffs.push({
+        kind: 'match',
+        location: path || '$',
+        expected: stableFormat(expected),
+        actual: stableFormat(actual),
+      });
+      return;
+    }
+  }
+
   if (Object.is(expected, actual)) {
+    budget.remaining--;
     diffs.push({
       kind: 'match',
       location: path || '$',
@@ -54,13 +141,19 @@ function diffJsonValues(
   if (expIsArr && actIsArr) {
     const maxLen = Math.max(expected.length, actual.length);
     for (let i = 0; i < maxLen; i++) {
+      if (budget.remaining <= 0) {
+        budget.truncated = true;
+        return;
+      }
       const childPath = `${path || '$'}[${i}]`;
       if (i >= expected.length) {
+        budget.remaining--;
         diffs.push({ kind: 'added', location: childPath, actual: stableFormat(actual[i]) });
       } else if (i >= actual.length) {
+        budget.remaining--;
         diffs.push({ kind: 'removed', location: childPath, expected: stableFormat(expected[i]) });
       } else {
-        diffJsonValues(expected[i], actual[i], childPath, diffs);
+        diffJsonValues(expected[i], actual[i], childPath, diffs, opts, budget);
       }
     }
     return;
@@ -73,18 +166,25 @@ function diffJsonValues(
     const actRec = actual as Record<string, unknown>;
     const keys = Array.from(new Set([...Object.keys(expRec), ...Object.keys(actRec)])).sort();
     for (const k of keys) {
+      if (budget.remaining <= 0) {
+        budget.truncated = true;
+        return;
+      }
       const childPath = path ? `${path}.${k}` : k;
       if (!(k in expRec)) {
+        budget.remaining--;
         diffs.push({ kind: 'added', location: childPath, actual: stableFormat(actRec[k]) });
       } else if (!(k in actRec)) {
+        budget.remaining--;
         diffs.push({ kind: 'removed', location: childPath, expected: stableFormat(expRec[k]) });
       } else {
-        diffJsonValues(expRec[k], actRec[k], childPath, diffs);
+        diffJsonValues(expRec[k], actRec[k], childPath, diffs, opts, budget);
       }
     }
     return;
   }
 
+  budget.remaining--;
   diffs.push({
     kind: 'mismatch',
     location: path || '$',
@@ -97,11 +197,13 @@ export function compareExpectedVsActual(input: {
   expectedText: string;
   actualText: string | null | undefined;
   mode: OutputCompareMode;
+  options?: CompareOptions;
   runStatus?: 'running' | 'succeeded' | 'failed' | 'cancelled';
 }): {
   status: OutputCompareStatus;
   summary: string;
   diffs: OutputDiffItem[];
+  truncated?: boolean;
 } {
   if (input.runStatus === 'failed' || input.runStatus === 'cancelled') {
     return {
@@ -111,22 +213,54 @@ export function compareExpectedVsActual(input: {
     };
   }
 
-  if (input.actualText === null || input.actualText === undefined || input.actualText === '') {
+  if (input.actualText === null || input.actualText === undefined) {
     return {
       status: 'missing-output',
-      summary: 'Actual run output is empty or missing.',
+      summary: 'Actual run output is missing.',
       diffs: [],
     };
   }
 
-  const expectedNorm = normalizeText(input.expectedText);
-  const actualNorm = normalizeText(input.actualText);
+  const opts = resolveCompareOptions(input.options);
+  const expectedLen = input.expectedText.length;
+  const actualLen = input.actualText.length;
+  if (expectedLen > DEBUG_LAB_MAX_COMPARE_CHARS || actualLen > DEBUG_LAB_MAX_COMPARE_CHARS) {
+    const exactQuickEqual =
+      input.mode === 'text' &&
+      expectedLen === actualLen &&
+      input.expectedText === input.actualText;
+    return {
+      status: exactQuickEqual ? 'match' : 'truncated',
+      truncated: !exactQuickEqual,
+      summary: exactQuickEqual
+        ? `Exact match (oversized output ${actualLen} chars; detailed diff skipped above ${DEBUG_LAB_MAX_COMPARE_CHARS} char cap).`
+        : `Comparison exceeds ${DEBUG_LAB_MAX_COMPARE_CHARS} character diff cap (expected ${expectedLen}, actual ${actualLen}). Detailed diff was not silently passed.`,
+      diffs: exactQuickEqual
+        ? []
+        : [
+            {
+              kind: 'mismatch',
+              location: 'size-cap',
+              expected: `${expectedLen} chars (preview: ${input.expectedText.slice(0, 120)})`,
+              actual: `${actualLen} chars (preview: ${input.actualText.slice(0, 120)})`,
+            },
+          ],
+    };
+  }
+
+  const activeOptTags: string[] = [];
+  if (opts.normalizeNewlines) activeOptTags.push('CRLF=LF');
+  if (opts.ignoreTrailingNewline) activeOptTags.push('trim-trailing-nl');
+  if (opts.ignoreWhitespace) activeOptTags.push('ignore-ws');
+  if (opts.caseInsensitive) activeOptTags.push('case-insensitive');
+  if (opts.numericTolerance !== null) activeOptTags.push(`tol=${opts.numericTolerance}`);
+  const optSuffix = activeOptTags.length > 0 ? ` [${activeOptTags.join(', ')}]` : ' [exact]';
 
   if (input.mode === 'json') {
     let expVal: unknown;
     let actVal: unknown;
     try {
-      expVal = JSON.parse(expectedNorm);
+      expVal = JSON.parse(input.expectedText);
     } catch (err) {
       return {
         status: 'invalid-json',
@@ -135,7 +269,7 @@ export function compareExpectedVsActual(input: {
       };
     }
     try {
-      actVal = JSON.parse(actualNorm);
+      actVal = JSON.parse(input.actualText);
     } catch (err) {
       return {
         status: 'invalid-json',
@@ -145,21 +279,46 @@ export function compareExpectedVsActual(input: {
     }
 
     const diffs: OutputDiffItem[] = [];
-    diffJsonValues(expVal, actVal, '', diffs);
+    const budget = { remaining: 5000, truncated: false };
+    diffJsonValues(expVal, actVal, '', diffs, opts, budget);
     const nonMatch = diffs.filter((d) => d.kind !== 'match').length;
+    if (budget.truncated && nonMatch === 0) {
+      return {
+        status: 'truncated',
+        truncated: true,
+        summary: `JSON diff reached 5000 node inspection cap${optSuffix}. Cannot confirm full match.`,
+        diffs: diffs.slice(0, 200),
+      };
+    }
     return {
       status: nonMatch === 0 ? 'match' : 'mismatch',
+      truncated: budget.truncated || undefined,
       summary:
         nonMatch === 0
-          ? `JSON match (${diffs.length} matching field(s)).`
-          : `JSON mismatch (${nonMatch} differing field(s) out of ${diffs.length}).`,
+          ? `JSON match (${diffs.length} matching field(s))${optSuffix}.`
+          : `JSON mismatch (${nonMatch} differing field(s) out of ${diffs.length}${budget.truncated ? ', truncated' : ''})${optSuffix}.`,
       diffs: diffs.slice(0, 200),
     };
   }
 
+  const expectedNorm = applyTextNormalization(input.expectedText, opts);
+  const actualNorm = applyTextNormalization(input.actualText, opts);
   const expLines = expectedNorm.split('\n');
   const actLines = actualNorm.split('\n');
   const maxLines = Math.max(expLines.length, actLines.length);
+
+  if (maxLines > DEBUG_LAB_MAX_COMPARE_LINES) {
+    const exactEq = expectedNorm === actualNorm;
+    return {
+      status: exactEq ? 'match' : 'truncated',
+      truncated: !exactEq,
+      summary: exactEq
+        ? `Text match (${maxLines} lines; line diff skipped above ${DEBUG_LAB_MAX_COMPARE_LINES} line cap)${optSuffix}.`
+        : `Text exceeds ${DEBUG_LAB_MAX_COMPARE_LINES} line cap (expected ${expLines.length}, actual ${actLines.length}). Cannot confirm full match.`,
+      diffs: [],
+    };
+  }
+
   const diffs: OutputDiffItem[] = [];
   let mismatchCount = 0;
 
@@ -167,26 +326,66 @@ export function compareExpectedVsActual(input: {
     const loc = `line ${i + 1}`;
     if (i >= expLines.length) {
       mismatchCount++;
-      diffs.push({ kind: 'added', location: loc, actual: actLines[i] });
+      if (diffs.length < 250) diffs.push({ kind: 'added', location: loc, actual: actLines[i] });
     } else if (i >= actLines.length) {
       mismatchCount++;
-      diffs.push({ kind: 'removed', location: loc, expected: expLines[i] });
-    } else if (expLines[i] === actLines[i]) {
-      diffs.push({ kind: 'match', location: loc, expected: expLines[i], actual: actLines[i] });
+      if (diffs.length < 250) diffs.push({ kind: 'removed', location: loc, expected: expLines[i] });
     } else {
-      mismatchCount++;
-      diffs.push({ kind: 'mismatch', location: loc, expected: expLines[i], actual: actLines[i] });
+      const eCmp = normalizeLineWhitespace(expLines[i], opts.ignoreWhitespace);
+      const aCmp = normalizeLineWhitespace(actLines[i], opts.ignoreWhitespace);
+      if (eCmp === aCmp) {
+        if (diffs.length < 250) diffs.push({ kind: 'match', location: loc, expected: expLines[i], actual: actLines[i] });
+      } else {
+        mismatchCount++;
+        if (diffs.length < 250) diffs.push({ kind: 'mismatch', location: loc, expected: expLines[i], actual: actLines[i] });
+      }
     }
   }
 
+  const truncated = maxLines > 250;
   return {
     status: mismatchCount === 0 ? 'match' : 'mismatch',
+    truncated: truncated || undefined,
     summary:
       mismatchCount === 0
-        ? `Exact text match (${maxLines} line(s)).`
-        : `Text mismatch (${mismatchCount} differing line(s) out of ${maxLines}).`,
-    diffs: diffs.slice(0, 200),
+        ? `Text match (${maxLines} line(s))${optSuffix}.`
+        : `Text mismatch (${mismatchCount} differing line(s) out of ${maxLines}${truncated ? '; showing first 250' : ''})${optSuffix}.`,
+    diffs,
   };
+}
+
+export function summarizeLineDiff(beforeText: string, afterText: string): {
+  added: number;
+  removed: number;
+  changed: number;
+  unchanged: number;
+  rows: OutputDiffItem[];
+} {
+  const before = (beforeText ?? '').replace(/\r\n/g, '\n').split('\n');
+  const after = (afterText ?? '').replace(/\r\n/g, '\n').split('\n');
+  const max = Math.min(Math.max(before.length, after.length), 200);
+  const rows: OutputDiffItem[] = [];
+  let added = 0;
+  let removed = 0;
+  let changed = 0;
+  let unchanged = 0;
+  for (let i = 0; i < max; i++) {
+    const loc = `line ${i + 1}`;
+    if (i >= before.length) {
+      added++;
+      rows.push({ kind: 'added', location: loc, actual: after[i] });
+    } else if (i >= after.length) {
+      removed++;
+      rows.push({ kind: 'removed', location: loc, expected: before[i] });
+    } else if (before[i] === after[i]) {
+      unchanged++;
+      rows.push({ kind: 'match', location: loc, expected: before[i], actual: after[i] });
+    } else {
+      changed++;
+      rows.push({ kind: 'mismatch', location: loc, expected: before[i], actual: after[i] });
+    }
+  }
+  return { added, removed, changed, unchanged, rows };
 }
 
 function redactJsonFields(value: unknown, fieldSet: Set<string>, path = ''): unknown {
@@ -223,6 +422,8 @@ function applyValueRedaction(text: string, values: string[]): string {
 export function buildRedactedComparisonExport(input: {
   mode: OutputCompareMode;
   status: OutputCompareStatus;
+  options?: CompareOptions;
+  truncated?: boolean;
   summary: string;
   expectedText: string;
   actualText: string;
@@ -251,7 +452,6 @@ export function buildRedactedComparisonExport(input: {
         // Fallback to plain-text line/value redaction below
       }
     } else if (fieldSet.size > 0) {
-      // Redact key=value / key: value lines matching field names
       working = working
         .split('\n')
         .map((line) => {
@@ -301,6 +501,8 @@ export function buildRedactedComparisonExport(input: {
     exportedAt: new Date().toISOString(),
     mode: input.mode,
     status: input.status,
+    ...(input.options ? { options: input.options } : {}),
+    ...(input.truncated ? { truncated: true } : {}),
     summary: applyValueRedaction(input.summary, cleanValues),
     expectedText: redactStructuredOrText(input.expectedText),
     actualText: redactStructuredOrText(input.actualText),
