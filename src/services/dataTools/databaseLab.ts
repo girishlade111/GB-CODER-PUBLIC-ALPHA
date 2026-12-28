@@ -76,7 +76,14 @@ export interface DatabaseExperimentSession {
   history: Array<{ sql: string; ok: boolean; rowCount: number; rowsAffected?: number; error?: string; at: number }>;
 }
 
-const activeExperiments = new Map<string, DatabaseExperimentSession>();
+const GLOBAL_EXPERIMENTS_KEY = '__GBCODER_ACTIVE_DB_EXPERIMENTS__';
+const activeExperiments: Map<string, DatabaseExperimentSession> = (() => {
+  const g = globalThis as unknown as Record<string, Map<string, DatabaseExperimentSession> | undefined>;
+  if (!(g[GLOBAL_EXPERIMENTS_KEY] instanceof Map)) {
+    g[GLOBAL_EXPERIMENTS_KEY] = new Map<string, DatabaseExperimentSession>();
+  }
+  return g[GLOBAL_EXPERIMENTS_KEY]!;
+})();
 
 export function getExperimentForProject(projectId: string): DatabaseExperimentSession | null {
   return activeExperiments.get(projectId) ?? null;

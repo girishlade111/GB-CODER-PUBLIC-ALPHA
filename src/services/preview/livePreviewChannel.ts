@@ -9,6 +9,12 @@
  * - Standard multi-file HTML/CSS/JS compilations
  */
 
+import {
+  isKnownWebContainerHost,
+  isLoopbackUrl,
+  isSafePreviewUrl,
+} from '../webcontainer/previewProvenance';
+
 export interface DevServerPreviewState {
   type: 'dev_server';
   url: string;
@@ -128,6 +134,22 @@ class LivePreviewChannel {
   }
 
   private handleIncoming(payload: LivePreviewPayload) {
+    // Validate dev_server URL BEFORE recording epoch watermark so an untrusted
+    // URL with a spoofed high sessionEpoch can never poison legitimate updates.
+    if (payload.type === 'dev_server') {
+      try {
+        const parsed = new URL(String(payload.url || '').trim());
+        const hostOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+        if (
+          !isSafePreviewUrl(payload.url, hostOrigin) ||
+          (!isKnownWebContainerHost(parsed.hostname) && !isLoopbackUrl(parsed))
+        ) {
+          return;
+        }
+      } catch {
+        return;
+      }
+    }
     // Reject stale dev_server / offline broadcasts from older session epochs for the same project.
     if (
       (payload.type === 'dev_server' || payload.type === 'dev_server_offline') &&

@@ -181,6 +181,11 @@ try {
     const received = [];
     const unsub = livePreviewChannel.subscribe((p) => received.push(p));
 
+    // Untrusted remote URL with spoofed high sessionEpoch must NOT poison epoch watermark
+    livePreviewChannel.broadcastDevServer('https://evil.example.invalid/steal', 443, 'Evil', {
+      projectId: 'proj-a',
+      sessionEpoch: 99,
+    });
     // Newer epoch for proj-a
     livePreviewChannel.broadcastDevServer('https://a-new.local-credentialless.webcontainer-api.io', 5173, 'A New', {
       projectId: 'proj-a',

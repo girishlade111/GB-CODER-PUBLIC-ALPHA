@@ -3388,7 +3388,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setIsReloadingPreview(false);
       }, 400);
     }
-  }, [webcontainer.serverUrl, webcontainer.startupStage, isReloadingPreview, isPreviewFullscreen, activePreview?.url]);
+  }, [webcontainer.serverUrl, webcontainer.startupStage, isReloadingPreview, isPreviewFullscreen, activePreview?.url, effectiveProjectId, webcontainer.sessionEpoch]);
 
   const handleIframeLoad = useCallback(() => {
     webcontainerService.setPreviewStatus('ready');
