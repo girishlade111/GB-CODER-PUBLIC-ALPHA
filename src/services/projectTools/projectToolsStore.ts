@@ -336,9 +336,13 @@ export function updateWalkthroughMeta(
   const st = getProjectToolsState(projectId);
   const wt = st.walkthroughs.find((w) => w.id === walkthroughId);
   if (!wt) return false;
-  if (patch.name !== undefined) wt.name = patch.name.trim() || 'Untitled Walkthrough';
-  if (patch.description !== undefined) wt.description = patch.description.trim();
-  wt.updatedAt = Date.now();
+  const nextWt: ProjectWalkthrough = {
+    ...wt,
+    name: patch.name !== undefined ? patch.name.trim() || 'Untitled Walkthrough' : wt.name,
+    description: patch.description !== undefined ? patch.description.trim() : wt.description,
+    updatedAt: Date.now(),
+  };
+  st.walkthroughs = st.walkthroughs.map((w) => (w.id === walkthroughId ? nextWt : w));
   commit(st);
   return true;
 }
@@ -369,8 +373,12 @@ export function addWalkthroughStep(
     startLine,
     endLine: Math.max(startLine, Math.floor(step.endLine || startLine)),
   };
-  wt.steps = [...wt.steps, created];
-  wt.updatedAt = Date.now();
+  const nextWt: ProjectWalkthrough = {
+    ...wt,
+    steps: [...wt.steps, created],
+    updatedAt: Date.now(),
+  };
+  st.walkthroughs = st.walkthroughs.map((w) => (w.id === walkthroughId ? nextWt : w));
   commit(st);
   return created;
 }
@@ -393,8 +401,8 @@ export function duplicateWalkthroughStep(
   };
   const next = [...wt.steps];
   next.splice(idx + 1, 0, copy);
-  wt.steps = next;
-  wt.updatedAt = Date.now();
+  const nextWt: ProjectWalkthrough = { ...wt, steps: next, updatedAt: Date.now() };
+  st.walkthroughs = st.walkthroughs.map((w) => (w.id === walkthroughId ? nextWt : w));
   commit(st);
   return copy;
 }
@@ -413,7 +421,7 @@ export function updateWalkthroughStep(
   const cur = wt.steps[idx];
   const nextStart = patch.startLine !== undefined ? Math.max(1, Math.floor(patch.startLine)) : cur.startLine;
   const nextEnd = patch.endLine !== undefined ? Math.max(nextStart, Math.floor(patch.endLine)) : Math.max(nextStart, cur.endLine);
-  wt.steps = wt.steps.map((s, i) =>
+  const nextSteps = wt.steps.map((s, i) =>
     i === idx
       ? {
           ...s,
@@ -426,7 +434,8 @@ export function updateWalkthroughStep(
         }
       : s,
   );
-  wt.updatedAt = Date.now();
+  const nextWt: ProjectWalkthrough = { ...wt, steps: nextSteps, updatedAt: Date.now() };
+  st.walkthroughs = st.walkthroughs.map((w) => (w.id === walkthroughId ? nextWt : w));
   commit(st);
   return true;
 }
@@ -452,8 +461,8 @@ export function reorderWalkthroughSteps(
   const next = [...wt.steps];
   const [moved] = next.splice(fromIndex, 1);
   next.splice(toIndex, 0, moved);
-  wt.steps = next;
-  wt.updatedAt = Date.now();
+  const nextWt: ProjectWalkthrough = { ...wt, steps: next, updatedAt: Date.now() };
+  st.walkthroughs = st.walkthroughs.map((w) => (w.id === walkthroughId ? nextWt : w));
   commit(st);
   return true;
 }
@@ -468,10 +477,14 @@ export function removeWalkthroughStep(
   if (!wt) return false;
   const next = wt.steps.filter((s) => s.id !== stepId);
   if (next.length === wt.steps.length) return false;
-  wt.steps = next;
-  wt.completedStepIds = (wt.completedStepIds ?? []).filter((id) => id !== stepId);
-  wt.activeStepIndex = Math.max(0, Math.min(wt.activeStepIndex, Math.max(0, next.length - 1)));
-  wt.updatedAt = Date.now();
+  const nextWt: ProjectWalkthrough = {
+    ...wt,
+    steps: next,
+    completedStepIds: (wt.completedStepIds ?? []).filter((id) => id !== stepId),
+    activeStepIndex: Math.max(0, Math.min(wt.activeStepIndex, Math.max(0, next.length - 1))),
+    updatedAt: Date.now(),
+  };
+  st.walkthroughs = st.walkthroughs.map((w) => (w.id === walkthroughId ? nextWt : w));
   commit(st);
   return true;
 }
@@ -487,8 +500,12 @@ export function toggleWalkthroughStepCompleted(
   const cur = new Set(wt.completedStepIds ?? []);
   if (cur.has(stepId)) cur.delete(stepId);
   else cur.add(stepId);
-  wt.completedStepIds = Array.from(cur);
-  wt.updatedAt = Date.now();
+  const nextWt: ProjectWalkthrough = {
+    ...wt,
+    completedStepIds: Array.from(cur),
+    updatedAt: Date.now(),
+  };
+  st.walkthroughs = st.walkthroughs.map((w) => (w.id === walkthroughId ? nextWt : w));
   commit(st);
   return true;
 }
@@ -501,9 +518,13 @@ export function setWalkthroughActiveStep(
   const st = getProjectToolsState(projectId);
   const wt = st.walkthroughs.find((w) => w.id === walkthroughId);
   if (!wt) return false;
-  wt.activeStepIndex = Math.max(0, Math.min(Math.max(0, wt.steps.length - 1), index));
-  wt.lastVisitedAt = Date.now();
-  wt.updatedAt = Date.now();
+  const nextWt: ProjectWalkthrough = {
+    ...wt,
+    activeStepIndex: Math.max(0, Math.min(Math.max(0, wt.steps.length - 1), index)),
+    lastVisitedAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  st.walkthroughs = st.walkthroughs.map((w) => (w.id === walkthroughId ? nextWt : w));
   commit(st);
   return true;
 }

@@ -472,6 +472,12 @@ try {
     const unsafeVal = store.validateWalkthroughSteps([{ id: 'u', title: 'Bad', description: '', filePath: '../etc/passwd', startLine: 1, endLine: 1 }], []);
     assert.equal(unsafeVal[0].status, 'invalid-path');
 
+    // Immutable update: mutating a step must replace the walkthrough reference for React useMemo
+    const beforeRef = store.getProjectToolsState('wt-e03f-1').walkthroughs[0];
+    store.updateWalkthroughStep('wt-e03f-1', wt.id, s1.id, { filePath: 'renamed-entry.html' });
+    const afterRef = store.getProjectToolsState('wt-e03f-1').walkthroughs[0];
+    assert.notEqual(beforeRef, afterRef, 'updateWalkthroughStep must produce a new walkthrough reference');
+
     // Permanent deletion cleanup
     await store.hydrateProjectToolsState('wt-e03f-1');
     const deleted = await store.deleteProjectToolsState('wt-e03f-1');
