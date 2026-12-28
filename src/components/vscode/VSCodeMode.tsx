@@ -3194,11 +3194,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Do not steal keys while typing in an open dialog modal.
+      // Do not steal keys while typing in an open dialog modal (excluding the Preview-Only Mode backdrop itself).
       if (
         e.key !== 'Escape' &&
         typeof document !== 'undefined' &&
-        document.querySelector('[role="dialog"], [role="alertdialog"]')
+        Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+          (el) => el.getAttribute('aria-label') !== 'Fullscreen Live Preview',
+        )
       ) {
         return;
       }
