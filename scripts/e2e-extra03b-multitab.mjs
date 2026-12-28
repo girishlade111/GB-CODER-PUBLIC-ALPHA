@@ -161,24 +161,56 @@ async function openProjectInTab(page, projectName) {
   await page.waitForTimeout(500);
 }
 
-async function editAndSaveFile(page, fileName, newContent) {
-  await page.getByText(fileName, { exact: true }).first().click();
+async function openFileInExplorer(page, fileName) {
+  const explorer = page.getByTestId('vscode-explorer-scroll');
+  if (!(await explorer.isVisible().catch(() => false))) {
+    await page.keyboard.press('Control+Shift+E');
+    await explorer.waitFor({ timeout: 5000 });
+  }
+  const target = explorer.getByText(fileName, { exact: true }).first();
+  await target.waitFor({ timeout: 10000 });
+  await target.click();
+}
+
+async function editAndSaveFile(page, fileName, newContent, expectedProjectId) {
+  await openFileInExplorer(page, fileName);
   await page.waitForSelector('.monaco-editor .view-lines', { timeout: 15000 });
-  await page.waitForTimeout(250);
-  await page.locator('.monaco-editor .view-lines').first().click();
+  await page.waitForTimeout(350);
+  await page.locator('.monaco-editor .view-lines').first().click({ force: true });
+  await page.waitForTimeout(100);
   await page.keyboard.press('Control+A');
+  await page.keyboard.press('Backspace');
   await page.keyboard.insertText(newContent);
+  await page.waitForTimeout(150);
   await page.keyboard.press('Control+S');
-  await page.waitForTimeout(700);
+  if (expectedProjectId) {
+    const start = Date.now();
+    while (Date.now() - start < 5000) {
+      const snap = await readDbFiles(page, expectedProjectId);
+      const found = snap.files.find((f) => f.path === fileName)?.content;
+      if (found === newContent) return;
+      await page.waitForTimeout(150);
+    }
+    const finalSnap = await readDbFiles(page, expectedProjectId);
+    console.error('editAndSaveFile debug:', {
+      fileName,
+      expected: newContent,
+      actual: finalSnap.files.find((f) => f.path === fileName)?.content,
+      allFiles: finalSnap.files.map((f) => f.path),
+    });
+  } else {
+    await page.waitForTimeout(800);
+  }
 }
 
 async function openTimeMachine(page) {
-  await page.keyboard.press('F1');
-  const palette = page.locator('input[placeholder*="command" i]').first();
-  await palette.waitFor({ timeout: 5000 });
-  await palette.fill('Project Time Machine');
-  await page.waitForTimeout(200);
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Shift+P');
+  const input = page.getByPlaceholder(/Type a command|Search/i).first();
+  await input.waitFor({ timeout: 5000 });
+  await page.waitForTimeout(100);
+  await input.fill('>Project Time Machine');
+  await page.getByText('Project Time Machine: Open Checkpoints').waitFor({ timeout: 5000 });
+  await page.getByText('Project Time Machine: Open Checkpoints').click();
   await page.getByTestId('time-machine-modal').waitFor({ timeout: 10000 });
 }
 
@@ -223,7 +255,7 @@ async function run() {
     // Create Checkpoint v1 via UI in Tab A, then update index.html to Version 2
     await openProjectInTab(tabA, projectName);
     await createCheckpoint(tabA, 'MT-V1');
-    await editAndSaveFile(tabA, 'index.html', '<h1>Version 2</h1>');
+    await editAndSaveFile(tabA, 'index.html', '<h1>Version 2</h1>', projectId);
     let snap = await readDbFiles(tabA, projectId);
     assert.equal(snap.files.find((f) => f.path === 'index.html')?.content, '<h1>Version 2</h1>');
 
@@ -237,7 +269,7 @@ async function run() {
     await tabB.waitForTimeout(300);
 
     // Tab A edits & saves index.html to Version 3 AFTER Tab B opened diff preview!
-    await editAndSaveFile(tabA, 'index.html', '<h1>Tab A Version 3</h1>');
+    await editAndSaveFile(tabA, 'index.html', '<h1>Tab A Version 3</h1>', projectId);
     snap = await readDbFiles(tabA, projectId);
     assert.equal(snap.files.find((f) => f.path === 'index.html')?.content, '<h1>Tab A Version 3</h1>');
 
@@ -269,7 +301,7 @@ async function run() {
     await diffModal.getByTestId('btn-review-file-restore').waitFor({ timeout: 8000 });
 
     // Tab A edits & saves index.html to Version 4 AFTER Tab B opened FileTimelineDiffModal!
-    await editAndSaveFile(tabA, 'index.html', '<h1>Tab A Version 4</h1>');
+    await editAndSaveFile(tabA, 'index.html', '<h1>Tab A Version 4</h1>', projectId);
     snap = await readDbFiles(tabA, projectId);
     assert.equal(snap.files.find((f) => f.path === 'index.html')?.content, '<h1>Tab A Version 4</h1>');
 
@@ -299,7 +331,7 @@ async function run() {
     await diffModal.waitFor({ timeout: 8000 });
 
     // Tab A modifies UNRELATED file style.css!
-    await editAndSaveFile(tabA, 'style.css', 'body { color: teal; }');
+    await editAndSaveFile(tabA, 'style.css', 'body { color: teal; }', projectId);
     snap = await readDbFiles(tabA, projectId);
     assert.equal(snap.files.find((f) => f.path === 'style.css')?.content, 'body { color: teal; }');
 
@@ -323,7 +355,7 @@ async function run() {
     await newFileInput.press('Enter');
     await tabB.waitForTimeout(500);
     await tabA.waitForTimeout(100);
-    await editAndSaveFile(tabA, 'index.html', '<h1>Concurrent Save A</h1>');
+    await editAndSaveFile(tabA, 'index.html', '<h1>Concurrent Save A</h1>', projectId);
     await tabB.waitForTimeout(300);
 
     snap = await readDbFiles(tabA, projectId);
