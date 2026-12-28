@@ -306,6 +306,27 @@ function makeIndexedDB() {
                   }, 0);
                   return req;
                 },
+                count(keyVal) {
+                  const req = { onsuccess: null, onerror: null, result: 0 };
+                  if (transaction) transaction._pending += 1;
+                  setTimeout(() => {
+                    if (transaction) {
+                      transaction._pending -= 1;
+                      transaction._scheduleCheck?.();
+                    }
+                    let total = 0;
+                    if (storeRecord) {
+                      for (const val of storeRecord.data.values()) {
+                        if (keyVal === undefined || val[keyPath] === keyVal) {
+                          total += 1;
+                        }
+                      }
+                    }
+                    req.result = total;
+                    req.onsuccess?.({ target: req });
+                  }, 0);
+                  return req;
+                },
               };
             },
           };
