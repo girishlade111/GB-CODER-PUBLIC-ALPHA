@@ -68,6 +68,8 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
   const [activeKind, setActiveKind] = useState<LabStorageKind>('localStorage');
   const [entries, setEntries] = useState<LabEntry[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [formatFilter, setFormatFilter] = useState<'all' | LabValueFormat>('all');
+  const [sortBy, setSortBy] = useState<'key' | 'size' | 'updated'>('key');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -188,11 +190,19 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(
-      (e) => e.key.toLowerCase().includes(q) || e.value.toLowerCase().includes(q),
-    );
-  }, [entries, searchQuery]);
+    const list = entries.filter((e) => {
+      if (formatFilter !== 'all' && e.format !== formatFilter) return false;
+      if (!q) return true;
+      return e.key.toLowerCase().includes(q) || e.value.toLowerCase().includes(q);
+    });
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (sortBy === 'size') return b.value.length - a.value.length;
+      if (sortBy === 'updated') return b.updatedAt - a.updatedAt;
+      return a.key.localeCompare(b.key);
+    });
+    return sorted;
+  }, [entries, searchQuery, formatFilter, sortBy]);
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, kind: LabStorageKind) => {
     const order = STORAGE_LAB_CAPABILITIES.map((c) => c.kind);
@@ -564,6 +574,42 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-center gap-0.5 rounded border border-stroke-subtle bg-surface-base p-0.5">
+                    {(['all', 'text', 'json'] as const).map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => setFormatFilter(fmt)}
+                        aria-pressed={formatFilter === fmt}
+                        data-testid={`storage-lab-filter-${fmt}`}
+                        className={`rounded px-1.5 py-0.5 text-[10px] uppercase ${
+                          formatFilter === fmt
+                            ? 'bg-accent text-accent-fg font-medium'
+                            : 'text-content-muted hover:text-content-primary'
+                        }`}
+                      >
+                        {fmt}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-0.5 rounded border border-stroke-subtle bg-surface-base p-0.5">
+                    {(['key', 'size', 'updated'] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setSortBy(s)}
+                        aria-pressed={sortBy === s}
+                        data-testid={`storage-lab-sort-${s}`}
+                        className={`rounded px-1.5 py-0.5 text-[10px] capitalize ${
+                          sortBy === s
+                            ? 'bg-surface-overlay text-content-primary font-medium'
+                            : 'text-content-muted hover:text-content-primary'
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
                   <VscButton
                     variant="primary"
                     size="sm"
@@ -858,6 +904,7 @@ export const BrowserStorageLabModal: React.FC<BrowserStorageLabModalProps> = ({
                             <div>{entry.key}</div>
                             <div className="mt-0.5 flex flex-wrap gap-1 font-sans text-[10px] text-content-muted">
                               <span>{entry.format.toUpperCase()}</span>
+                              <span>{new TextEncoder().encode(entry.value).byteLength} B</span>
                               {activeKind === 'cookies' && (
                                 <span>
                                   {entry.cookiePersistent === false ? 'session' : 'persistent'} {entry.cookiePath ?? '/'}
