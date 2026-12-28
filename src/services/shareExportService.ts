@@ -23,6 +23,7 @@ const SECRET_PATTERNS: Array<{ label: string; pattern: RegExp }> = [
   { label: 'Cookie header', pattern: /\b(?:Set-)?Cookie\s*[:=]\s*[^\s;\r\n]{6,}/i },
   { label: 'API key header', pattern: /\b(?:x-goog-api-key|x-api-key|anthropic-api-key)\s*[:=]\s*['"]?[A-Za-z0-9._-]{8,}['"]?/i },
   { label: 'JWT token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/ },
+  { label: 'Database connection credentials', pattern: /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis):\/\/[^:\s/'"]+:[^@\s/'"]{4,}@/i },
   { label: 'Client secret or password', pattern: /\b(?:client_secret|db_password|auth_secret|api_secret|password)\s*[:=]\s*['"]?(?!example|changeme|placeholder|your[_-]?password|xxxx)[A-Za-z0-9!@#$%^&*._\-+/=]{8,}['"]?/i },
 ];
 

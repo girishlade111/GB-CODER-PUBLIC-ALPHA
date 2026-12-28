@@ -687,6 +687,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [pendingPastedImageFile, setPendingPastedImageFile] = useState<File | null>(null);
   const isProjectToolsOpenRef = useRef(false);
   isProjectToolsOpenRef.current = isProjectToolsOpen;
+  useEffect(() => {
+    setPendingPastedImageFile(null);
+  }, [effectiveProjectId]);
   const [projectToolsChunkAttempt, setProjectToolsChunkAttempt] = useState(0);
   const projectToolsFailedUrlRef = useRef<string | null>(null);
   const LazyProjectToolsModal = useMemo(
@@ -5665,6 +5668,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               activeFilePath={activePath}
               latestBuffers={(() => {
                 const buffers: Record<string, string> = {};
+                const allModels = monacoRef.current?.editor?.getModels?.() ?? [];
+                for (const m of allModels) {
+                  const uriStr = m.uri?.toString?.() ?? '';
+                  if (!isModelOwnedByProject(uriStr, effectiveProjectId)) continue;
+                  const parsed = parseProjectModelUriPath(uriStr);
+                  if (parsed) {
+                    buffers[parsed] = m.getValue();
+                  }
+                }
                 const activeVal = editorRef.current?.getModel?.()?.getValue?.();
                 if (activePath && typeof activeVal === 'string') {
                   buffers[activePath] = activeVal;
@@ -5674,10 +5686,121 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onCreateAssetFile={(assetPath: string, content: string) => {
                 if (!onCreateFile) return false;
                 const result = onCreateFile(assetPath, content);
-                return result !== false;
+                if (result !== false) {
+                  void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, assetPath, content);
+                  return true;
+                }
+                return false;
               }}
               onUpdateProjectFile={(filePath: string, content: string) => {
                 onChangeFile(filePath, content);
+                void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, filePath, content);
+              }}
+              onDeleteProjectFile={(filePath: string) => {
+                if (!onDeleteFile) return false;
+                const res = onDeleteFile(filePath);
+                if (res !== false) {
+                  setOpenPaths((prev) => prev.filter((p) => p !== filePath));
+                  setSplitOpenPaths((prev) => prev.filter((p) => p !== filePath));
+                  setActivePath((prev) => (prev === filePath ? null : prev));
+                  setSplitActivePath((prev) => (prev === filePath ? null : prev));
+                  return true;
+                }
+                return false;
+              }}
+              onRenameProjectFile={(oldPath: string, newPath: string) => {
+                if (!onRenameFile) return false;
+                const res = onRenameFile(oldPath, newPath);
+                if (res !== false) {
+                  void defaultIdeRuntimeBridge.syncEditorRename(effectiveProjectId, oldPath, newPath);
+                  const remapList = (paths: string[]) => paths.map((p) => remapPath(p, oldPath, newPath));
+                  setOpenPaths(remapList);
+                  setSplitOpenPaths(remapList);
+                  setActivePath((cur) => (cur === null ? cur : remapPath(cur, oldPath, newPath)));
+                  setSplitActivePath((cur) => (cur === null ? cur : remapPath(cur, oldPath, newPath)));
+                  return true;
+                }
+                return false;
+              }}
+              onApplyAtomicPatch={async (
+                nextFiles: ProjectFile[],
+                baseline: Map<string, string>,
+                meta: { projectId: string },
+              ) => {
+                if (meta.projectId !== effectiveProjectId) {
+                  return { ok: false, error: 'Project changed while patch was being applied.' };
+                }
+                if (effectiveProjectId && effectiveProjectId !== 'default-project' && !isGuestSession) {
+                  const saveRes = await saveProjectFiles(effectiveProjectId, nextFiles, baseline);
+                  if (!saveRes.persisted) {
+                    if (saveRes.conflicts && saveRes.conflicts.length > 0) {
+                      return {
+                        ok: false,
+                        conflicts: saveRes.conflicts,
+                        error: `Conflict detected: ${saveRes.conflicts.join(', ')} changed in another tab since preview. Refresh the patch before retrying.`,
+                      };
+                    }
+                    if (saveRes.projectMissing) {
+                      return {
+                        ok: false,
+                        projectMissing: true,
+                        error: 'Patch blocked: this project was deleted in another tab.',
+                      };
+                    }
+                    return { ok: false, error: 'Failed to persist patched files to IndexedDB.' };
+                  }
+                  if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
+                    lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: saveRes.snapshot };
+                  }
+                }
+                const currentList = projectFilesMirrorRef.current;
+                const currentMap = new Map(currentList.map((f) => [f.path, f]));
+                const nextPaths = new Set(nextFiles.map((f) => f.path));
+                for (const nf of nextFiles) {
+                  const existing = currentMap.get(nf.path);
+                  if (existing) {
+                    if (existing.content !== nf.content) {
+                      onChangeFile(nf.path, nf.content);
+                      void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, nf.path, nf.content);
+                    }
+                  } else {
+                    onCreateFile?.(nf.path, nf.content);
+                    void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, nf.path, nf.content);
+                  }
+                }
+                const removedPaths: string[] = [];
+                for (const cur of currentList) {
+                  if (!nextPaths.has(cur.path)) {
+                    removedPaths.push(cur.path);
+                    onDeleteFile?.(cur.path);
+                  }
+                }
+                if (removedPaths.length > 0) {
+                  const removedSet = new Set(removedPaths);
+                  setOpenPaths((prev) => prev.filter((p) => !removedSet.has(p)));
+                  setSplitOpenPaths((prev) => prev.filter((p) => !removedSet.has(p)));
+                  setActivePath((prev) => (prev && removedSet.has(prev) ? (nextFiles[0]?.path ?? null) : prev));
+                  setSplitActivePath((prev) => (prev && removedSet.has(prev) ? null : prev));
+                }
+                dirtyPathsMirrorRef.current = new Set();
+                setDirtyPaths(new Set());
+                return { ok: true };
+              }}
+              onGetEditorSelection={() => {
+                const ed = editorRef.current;
+                const sel = ed?.getSelection?.();
+                const curPath = activePathMirrorRef.current || activePath;
+                if (!curPath) return null;
+                if (sel) {
+                  return {
+                    filePath: curPath,
+                    startLine: Math.max(1, sel.startLineNumber),
+                    endLine: Math.max(sel.startLineNumber, sel.endLineNumber),
+                  };
+                }
+                const pos = ed?.getPosition?.();
+                const line = pos?.lineNumber ?? 1;
+                return { filePath: curPath, startLine: line, endLine: line };
               }}
               onInsertEditorSnippet={(snippet: string) => {
                 const ed = editorRef.current;

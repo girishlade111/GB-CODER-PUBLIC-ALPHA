@@ -471,7 +471,7 @@ export const createZipBlob = async (
   const files = buildArchiveFiles(project, options);
 
   files.forEach((file, index) => {
-    if (file.encoding === 'base64') {
+    if (file.encoding === 'base64' || /^data:image\/[^;]+;base64,/i.test(file.content)) {
       const cleanBase64 = file.content.replace(/^data:[^;]+;base64,/i, '');
       zip.file(file.path, cleanBase64, { base64: true });
     } else {

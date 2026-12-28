@@ -1,15 +1,21 @@
 /**
  * Patch Studio service (#100).
  *
- * Parses unified diffs safely, validates target paths against project boundaries,
- * checks hunk context against the latest editor buffers (never overwriting
- * unsaved edits with stale disk state), applies only selected clean hunks, and
- * returns an undo snapshot. Never writes to connected local folders silently.
+ * Parses unified diffs safely (including git headers, renames, new/deleted
+ * files, CRLF/LF preservation, and `\ No newline at end of file` markers).
+ * Validates target paths against project boundaries, detects overlapping
+ * selected hunks and context conflicts against latest editor buffers, applies
+ * only selected clean hunks, and returns undo + delete/rename metadata.
+ *
+ * Provides `computePatchBaseline` so callers can pass a preview-time snapshot
+ * to atomic IndexedDB persistence (`saveProjectFiles`) and block silent
+ * cross-tab overwrites.
  */
 
 export interface PatchHunkLine {
   kind: 'context' | 'add' | 'remove';
   text: string;
+  noTrailingNewline?: boolean;
 }
 
 export interface PatchHunk {
@@ -20,6 +26,8 @@ export interface PatchHunk {
   newStart: number;
   newCount: number;
   lines: PatchHunkLine[];
+  additions: number;
+  deletions: number;
 }
 
 export interface ParsedPatchFile {
@@ -29,7 +37,11 @@ export interface ParsedPatchFile {
   targetPath: string;
   isNewFile: boolean;
   isDeleteFile: boolean;
+  isRename: boolean;
+  isBinary?: boolean;
   hunks: PatchHunk[];
+  additions: number;
+  deletions: number;
   validationError?: string;
 }
 
@@ -71,8 +83,51 @@ export function parseUnifiedDiff(patchText: string): ParsePatchResult {
 
   let i = 0;
   let fileSeq = 0;
+  let pendingRenameFrom: string | null = null;
+  let pendingRenameTo: string | null = null;
+
+  const flushRenameOnly = () => {
+    if (pendingRenameFrom && pendingRenameTo) {
+      const oldCheck = isSafePatchTargetPath(pendingRenameFrom);
+      const newCheck = isSafePatchTargetPath(pendingRenameTo);
+      fileSeq++;
+      files.push({
+        id: `patch-file-${fileSeq}`,
+        oldPath: oldCheck.clean,
+        newPath: newCheck.clean,
+        targetPath: newCheck.clean,
+        isNewFile: false,
+        isDeleteFile: false,
+        isRename: true,
+        hunks: [],
+        additions: 0,
+        deletions: 0,
+        validationError: !oldCheck.ok ? oldCheck.error : !newCheck.ok ? newCheck.error : undefined,
+      });
+    }
+    pendingRenameFrom = null;
+    pendingRenameTo = null;
+  };
+
   while (i < lines.length) {
     const line = lines[i];
+
+    if (line.startsWith('diff --git ')) {
+      flushRenameOnly();
+      i++;
+      continue;
+    }
+    if (line.startsWith('rename from ')) {
+      pendingRenameFrom = line.slice('rename from '.length).trim();
+      i++;
+      continue;
+    }
+    if (line.startsWith('rename to ')) {
+      pendingRenameTo = line.slice('rename to '.length).trim();
+      i++;
+      continue;
+    }
+
     if (line.startsWith('--- ')) {
       const oldRaw = line.slice(4).split('\t')[0].trim();
       const nextLine = lines[i + 1] ?? '';
@@ -82,10 +137,13 @@ export function parseUnifiedDiff(patchText: string): ParsePatchResult {
         continue;
       }
       const newRaw = nextLine.slice(4).split('\t')[0].trim();
-      const oldCheck = isSafePatchTargetPath(oldRaw);
-      const newCheck = isSafePatchTargetPath(newRaw);
+      const oldCheck = isSafePatchTargetPath(pendingRenameFrom ?? oldRaw);
+      const newCheck = isSafePatchTargetPath(pendingRenameTo ?? newRaw);
       const isNewFile = oldRaw === '/dev/null';
       const isDeleteFile = newRaw === '/dev/null';
+      const isRename = Boolean(pendingRenameFrom && pendingRenameTo && pendingRenameFrom !== pendingRenameTo);
+      pendingRenameFrom = null;
+      pendingRenameTo = null;
       const chosen = isDeleteFile ? oldCheck : newCheck;
 
       fileSeq++;
@@ -96,7 +154,10 @@ export function parseUnifiedDiff(patchText: string): ParsePatchResult {
         targetPath: chosen.clean,
         isNewFile,
         isDeleteFile,
+        isRename,
         hunks: [],
+        additions: 0,
+        deletions: 0,
         validationError: !oldCheck.ok
           ? oldCheck.error
           : !newCheck.ok
@@ -125,19 +186,28 @@ export function parseUnifiedDiff(patchText: string): ParsePatchResult {
           newStart: Number(m[3]),
           newCount: m[4] === undefined ? 1 : Number(m[4]),
           lines: [],
+          additions: 0,
+          deletions: 0,
         };
         i++;
         while (i < lines.length) {
           const hl = lines[i];
           if (hl.startsWith('@@ ') || hl.startsWith('--- ') || hl.startsWith('diff --git ')) break;
           if (hl.startsWith('\\')) {
+            if (hunk.lines.length > 0 && /no newline/i.test(hl)) {
+              hunk.lines[hunk.lines.length - 1].noTrailingNewline = true;
+            }
             i++;
             continue;
           }
           if (hl.startsWith('+')) {
             hunk.lines.push({ kind: 'add', text: hl.slice(1) });
+            hunk.additions++;
+            pf.additions++;
           } else if (hl.startsWith('-')) {
             hunk.lines.push({ kind: 'remove', text: hl.slice(1) });
+            hunk.deletions++;
+            pf.deletions++;
           } else if (hl.startsWith(' ')) {
             hunk.lines.push({ kind: 'context', text: hl.slice(1) });
           } else if (hl === '' && i === lines.length - 1) {
@@ -150,11 +220,17 @@ export function parseUnifiedDiff(patchText: string): ParsePatchResult {
         }
         pf.hunks.push(hunk);
       }
+
+      if (pf.hunks.length === 0 && !pf.isNewFile && !pf.isDeleteFile && !pf.isRename) {
+        errors.push(`No hunks found for file "${pf.targetPath}".`);
+      }
       files.push(pf);
     } else {
       i++;
     }
   }
+
+  flushRenameOnly();
 
   if (files.length === 0 && errors.length === 0) {
     errors.push('No unified diff hunks found (expected "--- ", "+++ ", and "@@ -a,b +c,d @@").');
@@ -162,10 +238,12 @@ export function parseUnifiedDiff(patchText: string): ParsePatchResult {
   return { ok: files.length > 0 && errors.length === 0, files, errors };
 }
 
+export type HunkCheckStatus = 'clean' | 'conflict' | 'unsupported' | 'unselected';
+
 export interface HunkCheckResult {
   hunkId: string;
   filePath: string;
-  status: 'clean' | 'conflict' | 'unselected';
+  status: HunkCheckStatus;
   reason?: string;
   matchLine?: number;
 }
@@ -174,9 +252,28 @@ export interface PatchApplicationResult {
   ok: boolean;
   hunkChecks: HunkCheckResult[];
   updatedFiles: Record<string, string>;
+  createdFiles: string[];
+  deletedFiles: string[];
+  renamedFiles: Array<{ from: string; to: string }>;
   undoSnapshot: Record<string, string | null>;
   conflicts: HunkCheckResult[];
   appliedCount: number;
+}
+
+function splitContentLines(original: string): { lines: string[]; eol: '\r\n' | '\n'; hadTrailingNewline: boolean } {
+  const eol: '\r\n' | '\n' = original.includes('\r\n') ? '\r\n' : '\n';
+  const normalized = original.replace(/\r\n/g, '\n');
+  if (normalized === '') {
+    return { lines: [], eol, hadTrailingNewline: false };
+  }
+  const hadTrailingNewline = normalized.endsWith('\n');
+  const trimmed = hadTrailingNewline ? normalized.slice(0, -1) : normalized;
+  return { lines: trimmed.split('\n'), eol, hadTrailingNewline };
+}
+
+function joinContentLines(lines: string[], eol: '\r\n' | '\n', trailingNewline: boolean): string {
+  if (lines.length === 0) return '';
+  return lines.join(eol) + (trailingNewline ? eol : '');
 }
 
 function findHunkStart(srcLines: string[], hunk: PatchHunk): { index: number; exact: boolean } | null {
@@ -206,13 +303,14 @@ function findHunkStart(srcLines: string[], hunk: PatchHunk): { index: number; ex
 /**
  * Evaluates and applies selected hunks against `latestBuffers` (falling back
  * to `persistedFiles`). Refuses to modify any file that contains a selected
- * conflicting hunk or validation error.
+ * conflicting/overlapping/unsupported hunk or validation error.
  */
 export function evaluateAndApplyPatch(params: {
   persistedFiles: Array<{ path: string; content: string }>;
   latestBuffers?: Record<string, string>;
   parsedFiles: ParsedPatchFile[];
   selectedHunkIds: Set<string>;
+  selectedFileIds?: Set<string>;
   dryRun?: boolean;
 }): PatchApplicationResult {
   const currentMap = new Map<string, string>();
@@ -228,20 +326,98 @@ export function evaluateAndApplyPatch(params: {
   const hunkChecks: HunkCheckResult[] = [];
   const conflicts: HunkCheckResult[] = [];
   const updatedFiles: Record<string, string> = {};
+  const createdFiles: string[] = [];
+  const deletedFiles: string[] = [];
+  const renamedFiles: Array<{ from: string; to: string }> = [];
   const undoSnapshot: Record<string, string | null> = {};
   let appliedCount = 0;
 
+  // Detect duplicate target sections in one patch
+  const seenTargets = new Map<string, number>();
   for (const pf of params.parsedFiles) {
+    const key = pf.targetPath.toLowerCase();
+    seenTargets.set(key, (seenTargets.get(key) ?? 0) + 1);
+  }
+
+  for (const pf of params.parsedFiles) {
+    const fileExplicitlySelected = params.selectedFileIds ? params.selectedFileIds.has(pf.id) : false;
+
+    // Rename-only patch (no hunks)
+    if (pf.isRename && pf.hunks.length === 0) {
+      if (!fileExplicitlySelected) continue;
+      if (pf.validationError) {
+        const chk: HunkCheckResult = {
+          hunkId: pf.id,
+          filePath: pf.targetPath,
+          status: 'unsupported',
+          reason: pf.validationError,
+        };
+        hunkChecks.push(chk);
+        conflicts.push(chk);
+        continue;
+      }
+      if (!currentMap.has(pf.oldPath)) {
+        const chk: HunkCheckResult = {
+          hunkId: pf.id,
+          filePath: pf.oldPath,
+          status: 'conflict',
+          reason: `Rename source "${pf.oldPath}" does not exist.`,
+        };
+        hunkChecks.push(chk);
+        conflicts.push(chk);
+        continue;
+      }
+      if (currentMap.has(pf.newPath)) {
+        const chk: HunkCheckResult = {
+          hunkId: pf.id,
+          filePath: pf.newPath,
+          status: 'conflict',
+          reason: `Rename destination "${pf.newPath}" already exists.`,
+        };
+        hunkChecks.push(chk);
+        conflicts.push(chk);
+        continue;
+      }
+      if (!params.dryRun) {
+        const content = currentMap.get(pf.oldPath)!;
+        undoSnapshot[pf.oldPath] = content;
+        undoSnapshot[pf.newPath] = null;
+        renamedFiles.push({ from: pf.oldPath, to: pf.newPath });
+        appliedCount++;
+      }
+      continue;
+    }
+
     const selected = pf.hunks.filter((h) => params.selectedHunkIds.has(h.id));
-    if (selected.length === 0) {
+    if (selected.length === 0 && !(pf.isNewFile && pf.hunks.length === 0 && fileExplicitlySelected)) {
       for (const h of pf.hunks) {
         hunkChecks.push({ hunkId: h.id, filePath: pf.targetPath, status: 'unselected' });
       }
       continue;
     }
+
     if (pf.validationError) {
       for (const h of selected) {
-        const chk: HunkCheckResult = { hunkId: h.id, filePath: pf.targetPath, status: 'conflict', reason: pf.validationError };
+        const chk: HunkCheckResult = {
+          hunkId: h.id,
+          filePath: pf.targetPath,
+          status: 'unsupported',
+          reason: pf.validationError,
+        };
+        hunkChecks.push(chk);
+        conflicts.push(chk);
+      }
+      continue;
+    }
+
+    if ((seenTargets.get(pf.targetPath.toLowerCase()) ?? 0) > 1) {
+      for (const h of selected) {
+        const chk: HunkCheckResult = {
+          hunkId: h.id,
+          filePath: pf.targetPath,
+          status: 'conflict',
+          reason: `Multiple patch sections target "${pf.targetPath}". Split them into separate patches to avoid ambiguity.`,
+        };
         hunkChecks.push(chk);
         conflicts.push(chk);
       }
@@ -263,9 +439,37 @@ export function evaluateAndApplyPatch(params: {
       continue;
     }
 
+    if (exists && pf.isNewFile) {
+      for (const h of selected) {
+        const chk: HunkCheckResult = {
+          hunkId: h.id,
+          filePath: pf.targetPath,
+          status: 'conflict',
+          reason: `Target file "${pf.targetPath}" already exists (patch marks it as a new file).`,
+        };
+        hunkChecks.push(chk);
+        conflicts.push(chk);
+      }
+      continue;
+    }
+
+    // Empty new file
+    if (pf.isNewFile && pf.hunks.length === 0) {
+      if (!params.dryRun) {
+        undoSnapshot[pf.targetPath] = null;
+        updatedFiles[pf.targetPath] = '';
+        createdFiles.push(pf.targetPath);
+        appliedCount++;
+      }
+      continue;
+    }
+
     const original = exists ? currentMap.get(pf.targetPath)! : '';
-    const srcLines = original === '' && pf.isNewFile ? [] : original.replace(/\r\n/g, '\n').split('\n');
-    const matched: Array<{ hunk: PatchHunk; index: number; oldLen: number; replacement: string[] }> = [];
+    const parsedContent = exists && !pf.isNewFile
+      ? splitContentLines(original)
+      : { lines: [] as string[], eol: '\n' as const, hadTrailingNewline: true };
+    const srcLines = parsedContent.lines;
+    const matched: Array<{ hunk: PatchHunk; index: number; oldLen: number; replacement: string[]; endsNoNewline: boolean }> = [];
     let fileHasConflict = false;
 
     for (const h of pf.hunks) {
@@ -285,40 +489,145 @@ export function evaluateAndApplyPatch(params: {
         hunkChecks.push(chk);
         conflicts.push(chk);
       } else {
-        hunkChecks.push({
-          hunkId: h.id,
-          filePath: pf.targetPath,
-          status: 'clean',
-          matchLine: found.index + 1,
-        });
+        const oldLen = h.lines.filter((l) => l.kind !== 'add').length;
+        const newLineObjs = h.lines.filter((l) => l.kind !== 'remove');
+        const endsNoNewline = Boolean(
+          newLineObjs.length > 0 && newLineObjs[newLineObjs.length - 1].noTrailingNewline,
+        );
         matched.push({
           hunk: h,
           index: found.index,
-          oldLen: h.lines.filter((l) => l.kind !== 'add').length,
-          replacement: h.lines.filter((l) => l.kind !== 'remove').map((l) => l.text),
+          oldLen,
+          replacement: newLineObjs.map((l) => l.text),
+          endsNoNewline,
+        });
+      }
+    }
+
+    // Check overlapping selected hunks before marking clean or applying
+    const sortedAsc = [...matched].sort((a, b) => a.index - b.index);
+    const overlappingIds = new Set<string>();
+    for (let k = 1; k < sortedAsc.length; k++) {
+      const prev = sortedAsc[k - 1];
+      const cur = sortedAsc[k];
+      const prevEnd = prev.index + Math.max(prev.oldLen, 0);
+      if (cur.index < prevEnd || (prev.oldLen === 0 && cur.oldLen === 0 && cur.index === prev.index)) {
+        overlappingIds.add(prev.hunk.id);
+        overlappingIds.add(cur.hunk.id);
+      }
+    }
+    if (overlappingIds.size > 0) fileHasConflict = true;
+
+    for (const m of matched) {
+      if (overlappingIds.has(m.hunk.id)) {
+        const chk: HunkCheckResult = {
+          hunkId: m.hunk.id,
+          filePath: pf.targetPath,
+          status: 'conflict',
+          reason: `Hunk overlaps another selected hunk in "${pf.targetPath}" near line ${m.index + 1}.`,
+          matchLine: m.index + 1,
+        };
+        hunkChecks.push(chk);
+        conflicts.push(chk);
+      } else {
+        hunkChecks.push({
+          hunkId: m.hunk.id,
+          filePath: pf.targetPath,
+          status: 'clean',
+          matchLine: m.index + 1,
         });
       }
     }
 
     if (fileHasConflict || matched.length === 0 || params.dryRun) continue;
 
+    // Handle full file deletion when all hunks selected and isDeleteFile
+    if (pf.isDeleteFile && selected.length === pf.hunks.length) {
+      const remaining = [...srcLines];
+      matched.sort((a, b) => b.index - a.index);
+      for (const m of matched) {
+        remaining.splice(m.index, m.oldLen, ...m.replacement);
+        appliedCount++;
+      }
+      if (remaining.length === 0) {
+        undoSnapshot[pf.targetPath] = original;
+        deletedFiles.push(pf.targetPath);
+        continue;
+      }
+      undoSnapshot[pf.targetPath] = original;
+      updatedFiles[pf.targetPath] = joinContentLines(remaining, parsedContent.eol, parsedContent.hadTrailingNewline);
+      continue;
+    }
+
     // Apply from bottom to top so earlier line indices remain valid.
     matched.sort((a, b) => b.index - a.index);
     const nextLines = [...srcLines];
+    let trailingNewline = parsedContent.hadTrailingNewline;
+    const totalSrcEnd = srcLines.length;
     for (const m of matched) {
+      const touchesEof = m.index + m.oldLen >= totalSrcEnd;
+      if (touchesEof) {
+        trailingNewline = !m.endsNoNewline;
+      }
       nextLines.splice(m.index, m.oldLen, ...m.replacement);
       appliedCount++;
     }
     undoSnapshot[pf.targetPath] = exists ? original : null;
-    updatedFiles[pf.targetPath] = nextLines.join('\n');
+    if (!exists) createdFiles.push(pf.targetPath);
+    if (pf.isRename && pf.oldPath !== pf.newPath && currentMap.has(pf.oldPath)) {
+      undoSnapshot[pf.oldPath] = currentMap.get(pf.oldPath)!;
+      renamedFiles.push({ from: pf.oldPath, to: pf.newPath });
+    }
+    updatedFiles[pf.targetPath] = joinContentLines(nextLines, parsedContent.eol, trailingNewline);
   }
 
   return {
     ok: conflicts.length === 0,
     hunkChecks,
     updatedFiles,
+    createdFiles,
+    deletedFiles,
+    renamedFiles,
     undoSnapshot,
     conflicts,
     appliedCount,
   };
+}
+
+/**
+ * Computes a preview-time content baseline map covering every file targeted by
+ * `parsedFiles` (plus all persisted files) for atomic optimistic conflict checks.
+ */
+export function computePatchBaseline(
+  persistedFiles: Array<{ path: string; content: string }>,
+): Map<string, string> {
+  const baseline = new Map<string, string>();
+  for (const f of persistedFiles) {
+    baseline.set(f.path.replace(/\\/g, '/'), f.content ?? '');
+  }
+  return baseline;
+}
+
+/**
+ * Reconstructs a clean unified diff containing only the currently selected hunks.
+ */
+export function buildSelectedUnifiedDiff(
+  parsedFiles: ParsedPatchFile[],
+  selectedHunkIds: Set<string>,
+): string {
+  const out: string[] = [];
+  for (const pf of parsedFiles) {
+    const selected = pf.hunks.filter((h) => selectedHunkIds.has(h.id));
+    if (selected.length === 0) continue;
+    out.push(`--- ${pf.isNewFile ? '/dev/null' : `a/${pf.oldPath}`}`);
+    out.push(`+++ ${pf.isDeleteFile ? '/dev/null' : `b/${pf.newPath}`}`);
+    for (const h of selected) {
+      out.push(h.header);
+      for (const l of h.lines) {
+        out.push(`${l.kind === 'add' ? '+' : l.kind === 'remove' ? '-' : ' '}${l.text}`);
+        if (l.noTrailingNewline) out.push('\\ No newline at end of file');
+      }
+    }
+  }
+  return out.join('\n');
 }

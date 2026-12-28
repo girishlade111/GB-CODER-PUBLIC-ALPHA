@@ -3017,6 +3017,12 @@ function App() {
       void import('./services/designLab/designLabStore')
         .then(({ deleteProjectDesignLab }) => deleteProjectDesignLab(record.id))
         .catch(() => {});
+      void import('./services/projectTools/projectToolsStore')
+        .then(({ deleteProjectToolsState }) => deleteProjectToolsState(record.id))
+        .catch(() => {});
+      void import('./services/projectTools/localFolderService')
+        .then(({ disconnectLocalFolder }) => disconnectLocalFolder(record.id))
+        .catch(() => {});
       if (openProjectIdsRef.current.includes(record.id)) {
         const reconciled = removeOpenProject(
           openProjectIdsRef.current,
