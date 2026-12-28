@@ -1009,13 +1009,18 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const handleApplyRestoredFiles = useCallback(
     async (
       nextFiles: ProjectFile[],
-      _meta: { projectId: string; preRestoreCheckpointId?: string },
+      meta: {
+        projectId: string;
+        preRestoreCheckpointId?: string;
+        previewBaseline?: Map<string, string>;
+      },
     ) => {
       if (effectiveProjectId && effectiveProjectId !== 'default-project') {
         const previousSnapshot =
-          lastSavedSnapshotRef.current.projectId === effectiveProjectId
+          meta.previewBaseline ??
+          (lastSavedSnapshotRef.current.projectId === effectiveProjectId
             ? lastSavedSnapshotRef.current.snapshot
-            : null;
+            : null);
         const saveRes = await saveProjectFiles(effectiveProjectId, nextFiles, previousSnapshot);
         if (!saveRes.persisted) {
           if (saveRes.conflicts && saveRes.conflicts.length > 0) {
@@ -1162,10 +1167,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         const nextDbFiles = existedInDb
           ? persistedBefore.map((f) => (f.path === proposal.filePath ? updatedFile : f))
           : [...persistedBefore, updatedFile];
+        const baselineSnapshot = snapshotOf(persistedBefore);
+        // Anchor conflict detection for the target path to the preview baseline rather
+        // than the fresh read so concurrent edits from another tab are never overwritten.
+        baselineSnapshot.set(proposal.filePath, target.content);
         const saveRes = await saveProjectFiles(
           effectiveProjectId,
           nextDbFiles,
-          snapshotOf(persistedBefore),
+          baselineSnapshot,
         );
         if (!saveRes.persisted) {
           if (saveRes.conflicts && saveRes.conflicts.length > 0) {
@@ -1180,7 +1189,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           return { ok: false, error: 'Failed to persist visual edit to IndexedDB.' };
         }
         if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
-          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: saveRes.snapshot };
+          const nextSnap = new Map(lastSavedSnapshotRef.current.snapshot ?? []);
+          nextSnap.set(proposal.filePath, proposal.proposedContent);
+          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: nextSnap };
         }
         const verified = await readProjectFiles(effectiveProjectId);
         const matched = verified.find((f) => f.path === proposal.filePath);
@@ -1214,23 +1225,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         path: string;
         recreated: boolean;
         preRestoreCheckpointId?: string;
+        expectedExisted?: boolean;
+        expectedCurrentContent?: string;
       },
     ) => {
       const currentList = projectFilesMirrorRef.current;
       const targetExists = currentList.some((f) => f.path === restoredFile.path);
 
       // Persist ONLY the restored file against current IndexedDB records so unrelated
-      // unsaved buffers remain untouched both in memory and in persisted storage.
+      // unsaved buffers remain untouched both in memory and in persisted storage, while
+      // anchoring conflict detection for the target path to the user's preview baseline.
       if (effectiveProjectId && effectiveProjectId !== 'default-project') {
         const persistedBefore = await readProjectFiles(effectiveProjectId);
         const existedInDb = persistedBefore.some((f) => f.path === restoredFile.path);
         const nextDbFiles = existedInDb
           ? persistedBefore.map((f) => (f.path === restoredFile.path ? restoredFile : f))
           : [...persistedBefore, restoredFile];
+        const baselineSnapshot = snapshotOf(persistedBefore);
+        if (meta.expectedExisted === true && meta.expectedCurrentContent !== undefined) {
+          baselineSnapshot.set(restoredFile.path, meta.expectedCurrentContent);
+        } else if (meta.expectedExisted === false) {
+          baselineSnapshot.delete(restoredFile.path);
+        }
         const saveRes = await saveProjectFiles(
           effectiveProjectId,
           nextDbFiles,
-          snapshotOf(persistedBefore),
+          baselineSnapshot,
         );
         if (!saveRes.persisted) {
           if (saveRes.conflicts && saveRes.conflicts.length > 0) {
@@ -1244,7 +1264,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           throw new Error('Failed to persist restored file to IndexedDB.');
         }
         if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
-          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: saveRes.snapshot };
+          const nextSnap = new Map(lastSavedSnapshotRef.current.snapshot ?? []);
+          nextSnap.set(restoredFile.path, restoredFile.content);
+          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: nextSnap };
         }
         const verified = await readProjectFiles(effectiveProjectId);
         const matched = verified.find((f) => f.path === restoredFile.path);

@@ -186,6 +186,19 @@ export type SingleFileRestoreResult =
       reason: string;
     };
 
+export interface CheckpointCompareResult {
+  projectId: string;
+  fromCheckpointId: string;
+  fromCheckpointName: string;
+  toCheckpointId: string;
+  toCheckpointName: string;
+  entries: CheckpointDiffEntry[];
+  addedCount: number;
+  modifiedCount: number;
+  deletedCount: number;
+  unchangedCount: number;
+}
+
 export interface CheckpointProjectFileInput {
   path: string;
   content: string;

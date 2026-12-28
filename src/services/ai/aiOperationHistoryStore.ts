@@ -95,8 +95,11 @@ const MAX_ERROR_LEN = 180;
 const FORBIDDEN_SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/Bearer\s+[A-Za-z0-9._~+/=-]{6,}/gi, 'Bearer [REDACTED]'],
   [/Authorization\s*[:=]\s*(?:(?:Basic|Bearer|Token)\s+)?['"]?[^,\s;"']+['"]?/gi, 'Authorization: [REDACTED]'],
-  [/([?&](?:key|api_key|token|access_token|secret)=)[^&\s"'`]+/gi, '$1[REDACTED]'],
-  [/\b(?:api[_-]?key|x-api-key|auth[_-]?token|secret)\s*[:=]\s*['"]?[A-Za-z0-9_.*+-]{4,}['"]?/gi, '[REDACTED_SECRET]'],
+  [/(?:Set-)?Cookie\s*[:=]\s*[^;\r\n]+/gi, 'Cookie: [REDACTED]'],
+  [/(?:x-goog-api-key|x-api-key|anthropic-api-key)\s*[:=]\s*['"]?[A-Za-z0-9_.*+-]{4,}['"]?/gi, '[REDACTED_KEY]'],
+  [/([?&](?:key|api_key|token|access_token|secret|client_secret|password)=)[^&\s"'`]+/gi, '$1[REDACTED]'],
+  [/\b(?:api[_-]?key|auth[_-]?token|client[_-]?secret|password|secret)\s*[:=]\s*['"]?[A-Za-z0-9_.*+-]{4,}['"]?/gi, '[REDACTED_SECRET]'],
+  [/eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[REDACTED_JWT]'],
   [/sk-or-v1-[A-Za-z0-9_.*-]{4,}/gi, '[REDACTED_KEY]'],
   [/sk-[A-Za-z0-9_.*-]{4,}/gi, '[REDACTED_KEY]'],
   [/AIza[0-9A-Za-z_.*-]{8,}/g, '[REDACTED_KEY]'],
@@ -481,6 +484,9 @@ export function completeAiOperation(
   input: CompleteAiOperationInput,
   storageOverride?: Storage | null,
 ): AiOpsWriteResult {
+  if (typeof input?.projectId === 'string' && input.projectId.trim().startsWith('guest-')) {
+    return { ok: true };
+  }
   const id = sanitizeOptionalId(input.id, MAX_ID_LEN);
   if (!id || !isValidProjectId(input.projectId)) {
     return { ok: false, error: 'Invalid AI operation completion scope.' };
@@ -550,7 +556,7 @@ export function loadAiOperationHistory(
   const loaded = readRawMap(storage);
 
   if (projectId !== undefined && projectId !== null) {
-    if (!isValidProjectId(projectId)) {
+    if (!isValidProjectId(projectId) || projectId.trim().startsWith('guest-')) {
       return {
         records: [],
         invalidEntryCount: loaded.invalidEntryCount,
@@ -636,6 +642,9 @@ export function deleteAiOperationsForProject(
 ): AiOpsWriteResult {
   if (!isValidProjectId(projectId)) {
     return { ok: false, error: 'Invalid project id.' };
+  }
+  if (projectId.trim().startsWith('guest-')) {
+    return { ok: true };
   }
   const storage = getStorage(storageOverride);
   const loaded = readRawMap(storage);

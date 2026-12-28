@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AlertCircle, RotateCcw, Trash2, Code2, X, FilePlus2 } from 'lucide-react';
 
 interface SessionRecoveryModalProps {
@@ -22,13 +22,42 @@ const SessionRecoveryModal: React.FC<SessionRecoveryModalProps> = ({
   hasActiveProject = false,
   activeProjectName = null,
 }) => {
+  const modalRef = useRef<HTMLDivElement>(null);
+  const restoreBtnRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
-    if (!onDismiss) return;
+    if (document.activeElement instanceof HTMLElement) {
+      previousFocusRef.current = document.activeElement;
+    }
+    restoreBtnRef.current?.focus();
+    return () => {
+      previousFocusRef.current?.focus();
+    };
+  }, []);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && onDismiss) {
         event.preventDefault();
         event.stopPropagation();
         onDismiss();
+        return;
+      }
+      if (event.key === 'Tab' && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
@@ -59,7 +88,7 @@ const SessionRecoveryModal: React.FC<SessionRecoveryModalProps> = ({
         if (e.target === e.currentTarget) onDismiss?.();
       }}
     >
-      <div className="w-full max-w-md p-6 rounded-lg border border-stroke-dark bg-product">
+      <div ref={modalRef} className="w-full max-w-md p-6 rounded-lg border border-stroke-dark bg-product">
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-md bg-accent/10">
@@ -93,6 +122,7 @@ const SessionRecoveryModal: React.FC<SessionRecoveryModalProps> = ({
 
         <div className="flex flex-col gap-3">
           <button
+            ref={restoreBtnRef}
             type="button"
             data-testid="session-recovery-restore-btn"
             onClick={onRestore}

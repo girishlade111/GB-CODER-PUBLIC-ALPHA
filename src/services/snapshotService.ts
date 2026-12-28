@@ -1,6 +1,7 @@
 import { MultiFileProject } from '../types/files';
 import { ExternalLibrary } from './externalLibraryService';
 import { ProjectSettings } from '../types/project';
+import { isGuestProjectId } from './guest/guestIdentity';
 
 export interface SnapshotProjectState {
   project: MultiFileProject;
@@ -80,7 +81,20 @@ const AUTOSAVE_BACKUP_KEY_PREFIX = 'gbcoder_autosave_backup_';
 const SNAPSHOTS_KEY = 'gbcoder_snapshots';
 const MAX_SNAPSHOTS = 50;
 const MAX_AUTO_SNAPSHOTS = 10;
+const MAX_AUTOSAVE_BACKUPS = 5;
 const MAX_STORAGE_BYTES = 5 * 1024 * 1024; // 5 MB (typical localStorage limit)
+let backupSeq = 0;
+
+function extractBackupSortKey(key: string): { ts: number; seq: number } {
+  const suffix = key.slice(AUTOSAVE_BACKUP_KEY_PREFIX.length);
+  const [tsPart, seqPart] = suffix.split('_');
+  const ts = Number(tsPart);
+  const seq = Number(seqPart);
+  return {
+    ts: Number.isFinite(ts) ? ts : 0,
+    seq: Number.isFinite(seq) ? seq : 0,
+  };
+}
 
 class SnapshotService {
   /**
@@ -88,6 +102,10 @@ class SnapshotService {
    */
 
   public saveAutoSave(state: SnapshotProjectState): { ok: boolean; quotaExceeded: boolean } {
+    const projectId = (state?.project as { id?: unknown } | undefined)?.id;
+    if (typeof projectId === 'string' && isGuestProjectId(projectId)) {
+      return { ok: false, quotaExceeded: false };
+    }
     try {
       const data = JSON.stringify({
         ...state,
@@ -134,11 +152,58 @@ class SnapshotService {
   }
 
   /**
+   * Lists autosave backup keys newest-first.
+   */
+  public getAutoSaveBackupKeys(): string[] {
+    const keys: string[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(AUTOSAVE_BACKUP_KEY_PREFIX)) {
+          keys.push(key);
+        }
+      }
+    } catch {
+      return [];
+    }
+    keys.sort((a, b) => {
+      const ka = extractBackupSortKey(a);
+      const kb = extractBackupSortKey(b);
+      if (kb.ts !== ka.ts) return kb.ts - ka.ts;
+      return kb.seq - ka.seq;
+    });
+    return keys;
+  }
+
+  /**
+   * Keeps only the newest `maxKeep` autosave backup entries without ever
+   * touching the active autosave slot or unrelated localStorage keys.
+   */
+  public pruneAutoSaveBackups(maxKeep: number = MAX_AUTOSAVE_BACKUPS): number {
+    const safeKeep = Math.max(0, Math.floor(maxKeep));
+    const keys = this.getAutoSaveBackupKeys();
+    const toRemove = keys.slice(safeKeep);
+    let removed = 0;
+    for (const key of toRemove) {
+      try {
+        localStorage.removeItem(key);
+        removed += 1;
+      } catch {
+        // Leave intact if storage denies removal.
+      }
+    }
+    return removed;
+  }
+
+  /**
    * Copies the current autosave aside before discarding it.
    *
    * Never clears the live slot before the backup write has succeeded: on any
    * storage failure the original autosave is preserved and `false` is returned
    * so the caller can say so instead of claiming a successful cleanup.
+   *
+   * Enforces bounded backup retention (`MAX_AUTOSAVE_BACKUPS`) after persisting
+   * the new backup so discarded drafts cannot grow localStorage without bound.
    */
   public backupAutoSave(): boolean {
     let data: string | null;
@@ -149,14 +214,52 @@ class SnapshotService {
       return false;
     }
     if (!data) return true; // Nothing to back up.
+
+    // Never persist disposable guest session data into regular recovery backups.
     try {
-      const timestamp = new Date().getTime();
-      localStorage.setItem(`${AUTOSAVE_BACKUP_KEY_PREFIX}${timestamp}`, data);
-    } catch (e) {
-      console.error('Failed to back up auto-save:', e);
-      return false;
+      const parsed = JSON.parse(data) as { project?: { id?: unknown } };
+      const pid = parsed?.project?.id;
+      if (typeof pid === 'string' && isGuestProjectId(pid)) {
+        return this.clearAutoSave();
+      }
+    } catch {
+      // Preserve malformed raw bytes via normal backup write path below.
     }
-    // Backup persisted — only now is clearing safe. A clear failure still
+
+    const writeBackup = () => {
+      backupSeq += 1;
+      const timestamp = Date.now();
+      const backupKey = `${AUTOSAVE_BACKUP_KEY_PREFIX}${timestamp}_${backupSeq}`;
+      localStorage.setItem(backupKey, data as string);
+      return backupKey;
+    };
+
+    try {
+      writeBackup();
+    } catch (e) {
+      // If quota is tight solely from older autosave backups, prune oldest backups
+      // (keeping at least 1 recent backup) and retry once before failing safely.
+      const isQuota =
+        (e as Error)?.name === 'QuotaExceededError' ||
+        /quota/i.test((e as Error)?.message || '');
+      if (isQuota && this.getAutoSaveBackupKeys().length > 1) {
+        this.pruneAutoSaveBackups(Math.max(1, MAX_AUTOSAVE_BACKUPS - 2));
+        try {
+          writeBackup();
+        } catch (retryErr) {
+          console.error('Failed to back up auto-save after pruning older backups:', retryErr);
+          return false;
+        }
+      } else {
+        console.error('Failed to back up auto-save:', e);
+        return false;
+      }
+    }
+
+    // Enforce bounded retention now that the newest backup is safely stored.
+    this.pruneAutoSaveBackups(MAX_AUTOSAVE_BACKUPS);
+
+    // Backup persisted; only now is clearing safe. A clear failure still
     // leaves the backup copy behind, so nothing is lost either way.
     return this.clearAutoSave();
   }

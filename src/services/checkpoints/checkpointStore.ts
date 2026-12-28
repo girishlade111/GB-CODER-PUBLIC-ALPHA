@@ -17,6 +17,7 @@ import {
   TIMELINE_SETTINGS_KEY,
   type CheckpointBlobRecord,
   type CheckpointBundle,
+  type CheckpointCompareResult,
   type CheckpointDiffEntry,
   type CheckpointDiffResult,
   type CheckpointEncoding,
@@ -366,7 +367,10 @@ class CheckpointStore {
     const index = tx.objectStore(CHECKPOINT_RECORDS_STORE).index('by_project');
     const records = (await reqToPromise(index.getAll(projectId))) as CheckpointRecord[];
     await txDone(tx);
-    return records.sort((a, b) => b.createdAt - a.createdAt);
+    return records.sort((a, b) => {
+      if (b.createdAt !== a.createdAt) return b.createdAt - a.createdAt;
+      return b.id.localeCompare(a.id);
+    });
   }
 
   public async listAllCheckpoints(): Promise<CheckpointRecord[]> {
@@ -374,7 +378,10 @@ class CheckpointStore {
     const tx = db.transaction(CHECKPOINT_RECORDS_STORE, 'readonly');
     const records = (await reqToPromise(tx.objectStore(CHECKPOINT_RECORDS_STORE).getAll())) as CheckpointRecord[];
     await txDone(tx);
-    return records.sort((a, b) => b.createdAt - a.createdAt);
+    return records.sort((a, b) => {
+      if (b.createdAt !== a.createdAt) return b.createdAt - a.createdAt;
+      return b.id.localeCompare(a.id);
+    });
   }
 
   public async getCheckpoint(projectId: string, checkpointId: string): Promise<CheckpointRecord | null> {
@@ -450,6 +457,15 @@ class CheckpointStore {
     return out;
   }
 
+  private hasActiveRestoreForProject(projectId: string): boolean {
+    if (this.activeRestores.has(projectId)) return true;
+    const prefix = `${projectId}:`;
+    for (const key of this.activeFileRestores) {
+      if (key.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
   public async deleteCheckpoint(
     projectId: string,
     checkpointId: string,
@@ -457,6 +473,18 @@ class CheckpointStore {
   ): Promise<{ deleted: boolean; gcRemovedBlobs: number }> {
     const existing = await this.getCheckpoint(projectId, checkpointId);
     if (!existing) return { deleted: false, gcRemovedBlobs: 0 };
+    if (this.hasActiveRestoreForProject(projectId)) {
+      throw new Error('Cannot delete checkpoints while a restore is in progress for this project.');
+    }
+    const journal = await this.getRestoreJournal(projectId);
+    if (
+      journal &&
+      journal.status !== 'completed' &&
+      (journal.preRestoreCheckpointId === checkpointId || journal.targetCheckpointId === checkpointId) &&
+      !options.allowProtected
+    ) {
+      throw new Error('This checkpoint is referenced by an incomplete restore journal and is required for recovery.');
+    }
     if (existing.protected && !options.allowProtected) {
       throw new Error('Protected checkpoints cannot be deleted until unprotected.');
     }
@@ -528,21 +556,39 @@ class CheckpointStore {
     };
   }
 
-  /** Dry-run retention cleanup: never deletes protected or manual checkpoints ahead of auto ones. */
+  /**
+   * Dry-run retention cleanup: never deletes protected checkpoints, never deletes
+   * checkpoints referenced by an active/incomplete restore journal, and prunes
+   * automatic non-recovery checkpoints oldest-first ahead of manual ones.
+   */
   public async previewRetentionCleanup(
     projectId: string,
     settings: CheckpointSettings = loadCheckpointSettings(),
   ): Promise<CheckpointRecord[]> {
-    const all = await this.listCheckpoints(projectId); // newest first
+    if (this.hasActiveRestoreForProject(projectId)) {
+      return [];
+    }
+    const [all, journal] = await Promise.all([
+      this.listCheckpoints(projectId), // newest first
+      this.getRestoreJournal(projectId),
+    ]);
+    const pinnedByJournal = new Set<string>();
+    if (journal && journal.status !== 'completed') {
+      if (journal.preRestoreCheckpointId) pinnedByJournal.add(journal.preRestoreCheckpointId);
+      if (journal.targetCheckpointId) pinnedByJournal.add(journal.targetCheckpointId);
+    }
+
     const candidatesToPrune: CheckpointRecord[] = [];
-    const unprotected = all.filter((r) => !r.protected);
+    const unprotected = all.filter((r) => !r.protected && !pinnedByJournal.has(r.id));
 
     if (all.length > settings.maxCheckpointsPerProject) {
       let excess = all.length - settings.maxCheckpointsPerProject;
+      const byOldest = (a: CheckpointRecord, b: CheckpointRecord) =>
+        a.createdAt !== b.createdAt ? a.createdAt - b.createdAt : a.id.localeCompare(b.id);
       // Prune automatic unprotected checkpoints oldest-first before manual ones.
       const autoOldestFirst = unprotected
         .filter((r) => r.trigger.startsWith('auto:') && r.trigger !== 'auto:pre-restore')
-        .sort((a, b) => a.createdAt - b.createdAt);
+        .sort(byOldest);
       for (const rec of autoOldestFirst) {
         if (excess <= 0) break;
         candidatesToPrune.push(rec);
@@ -550,11 +596,21 @@ class CheckpointStore {
       }
       if (excess > 0) {
         const otherOldestFirst = unprotected
-          .filter((r) => !candidatesToPrune.some((c) => c.id === r.id))
-          .sort((a, b) => a.createdAt - b.createdAt);
+          .filter((r) => !candidatesToPrune.some((c) => c.id === r.id) && r.trigger !== 'auto:pre-restore')
+          .sort(byOldest);
         for (const rec of otherOldestFirst) {
           if (excess <= 0) break;
           candidatesToPrune.push(rec);
+          excess -= 1;
+        }
+      }
+      // Keep the most recent pre-restore recovery checkpoint even under pressure.
+      if (excess > 0) {
+        const preRestoreOldest = unprotected
+          .filter((r) => !candidatesToPrune.some((c) => c.id === r.id) && r.trigger === 'auto:pre-restore')
+          .sort(byOldest);
+        for (let i = 0; i < preRestoreOldest.length - 1 && excess > 0; i += 1) {
+          candidatesToPrune.push(preRestoreOldest[i]);
           excess -= 1;
         }
       }
@@ -566,7 +622,10 @@ class CheckpointStore {
   public async applyRetentionCleanup(
     projectId: string,
     settings: CheckpointSettings = loadCheckpointSettings(),
-  ): Promise<{ prunedCount: number; gcRemovedBlobs: number }> {
+  ): Promise<{ prunedCount: number; gcRemovedBlobs: number; skippedActiveRestore?: boolean }> {
+    if (this.hasActiveRestoreForProject(projectId)) {
+      return { prunedCount: 0, gcRemovedBlobs: 0, skippedActiveRestore: true };
+    }
     const targets = await this.previewRetentionCleanup(projectId, settings);
     if (targets.length === 0) return { prunedCount: 0, gcRemovedBlobs: 0 };
 
@@ -745,6 +804,109 @@ class CheckpointStore {
   }
 
   /**
+   * Compares two checkpoints belonging to the same project file-by-file.
+   */
+  public async diffTwoCheckpoints(
+    projectId: string,
+    fromCheckpointId: string,
+    toCheckpointId: string,
+  ): Promise<CheckpointCompareResult> {
+    const [fromCp, toCp] = await Promise.all([
+      this.getCheckpoint(projectId, fromCheckpointId),
+      this.getCheckpoint(projectId, toCheckpointId),
+    ]);
+    if (!fromCp || !toCp) {
+      throw new Error('One or both checkpoints were not found for this project.');
+    }
+    const [fromFiles, toFiles] = await Promise.all([
+      this.readCheckpointFiles(projectId, fromCheckpointId),
+      this.readCheckpointFiles(projectId, toCheckpointId),
+    ]);
+
+    const fromMap = new Map(fromFiles.map((f) => [f.path, normalizeProjectFileForCheckpoint(f)]));
+    const toMap = new Map(toFiles.map((f) => [f.path, normalizeProjectFileForCheckpoint(f)]));
+    const allPaths = Array.from(new Set([...fromMap.keys(), ...toMap.keys()])).sort();
+    const entries: CheckpointDiffEntry[] = [];
+    let addedCount = 0;
+    let modifiedCount = 0;
+    let deletedCount = 0;
+    let unchangedCount = 0;
+
+    for (const path of allPaths) {
+      const a = fromMap.get(path);
+      const b = toMap.get(path);
+      const aEnc: CheckpointEncoding = a?.encoding === 'base64' ? 'base64' : 'utf-8';
+      const bEnc: CheckpointEncoding = b?.encoding === 'base64' ? 'base64' : 'utf-8';
+      const aBytes = a ? byteLengthOf(a.content, aEnc) : 0;
+      const bBytes = b ? byteLengthOf(b.content, bEnc) : 0;
+      const isBinary = Boolean((a && isCheckpointBinaryFile(a)) || (b && isCheckpointBinaryFile(b)));
+      const tooLargeForDiff = !isBinary && (aBytes > MAX_DIFF_TEXT_BYTES || bBytes > MAX_DIFF_TEXT_BYTES);
+
+      if (!a && b) {
+        addedCount += 1;
+        entries.push({
+          path,
+          kind: 'added',
+          isBinary,
+          tooLargeForDiff,
+          currentContent: '',
+          checkpointContent: tooLargeForDiff ? '' : b.content,
+          currentEncoding: 'utf-8',
+          checkpointEncoding: bEnc,
+          currentBytes: 0,
+          checkpointBytes: bBytes,
+          language: b.language,
+        });
+      } else if (a && !b) {
+        deletedCount += 1;
+        entries.push({
+          path,
+          kind: 'deleted',
+          isBinary,
+          tooLargeForDiff,
+          currentContent: tooLargeForDiff ? '' : a.content,
+          checkpointContent: '',
+          currentEncoding: aEnc,
+          checkpointEncoding: 'utf-8',
+          currentBytes: aBytes,
+          checkpointBytes: 0,
+          language: a.language,
+        });
+      } else if (a && b) {
+        const same = a.content === b.content && aEnc === bEnc;
+        if (same) unchangedCount += 1;
+        else modifiedCount += 1;
+        entries.push({
+          path,
+          kind: same ? 'unchanged' : 'modified',
+          isBinary,
+          tooLargeForDiff,
+          currentContent: tooLargeForDiff ? '' : a.content,
+          checkpointContent: tooLargeForDiff ? '' : b.content,
+          currentEncoding: aEnc,
+          checkpointEncoding: bEnc,
+          currentBytes: aBytes,
+          checkpointBytes: bBytes,
+          language: b.language ?? a.language,
+        });
+      }
+    }
+
+    return {
+      projectId,
+      fromCheckpointId,
+      fromCheckpointName: fromCp.name,
+      toCheckpointId,
+      toCheckpointName: toCp.name,
+      entries,
+      addedCount,
+      modifiedCount,
+      deletedCount,
+      unchangedCount,
+    };
+  }
+
+  /**
    * Executes a recoverable, journaled multi-file rollback with strict project
    * isolation, path validation, hash verification, and pre-restore undo checkpoint.
    */
@@ -752,10 +914,18 @@ class CheckpointStore {
     projectId: string;
     checkpointId: string;
     currentFiles: ProjectFile[];
+    previewBaseline?: Map<string, string>;
     createPreRestoreCheckpoint?: boolean;
     excludeSensitive?: boolean;
     signal?: AbortSignal;
-    applyProjectFiles: (nextFiles: ProjectFile[], meta: { projectId: string; preRestoreCheckpointId?: string }) => Promise<void>;
+    applyProjectFiles: (
+      nextFiles: ProjectFile[],
+      meta: {
+        projectId: string;
+        preRestoreCheckpointId?: string;
+        previewBaseline?: Map<string, string>;
+      },
+    ) => Promise<void>;
   }): Promise<{
     ok: true;
     restoredFiles: ProjectFile[];
@@ -840,16 +1010,24 @@ class CheckpointStore {
       await this.writeRestoreJournal(journal);
 
       try {
-        await applyProjectFiles(nextFiles, { projectId, preRestoreCheckpointId });
+        await applyProjectFiles(nextFiles, {
+          projectId,
+          preRestoreCheckpointId,
+          previewBaseline: options.previewBaseline,
+        });
         await this.writeRestoreJournal({ ...journal, status: 'completed' });
         await this.clearRestoreJournal(projectId);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        const isBlockedBeforeWrite = /blocked:|changed in another tab|deleted in another tab/i.test(msg);
         await this.writeRestoreJournal({
           ...journal,
           status: 'failed',
           lastError: msg,
         });
+        if (isBlockedBeforeWrite) {
+          throw new Error(msg);
+        }
         throw new Error(
           `Restore failed midway: ${msg}. ${
             preRestoreCheckpointId
@@ -1084,12 +1262,17 @@ class CheckpointStore {
         path: string;
         recreated: boolean;
         preRestoreCheckpointId?: string;
+        expectedExisted?: boolean;
+        expectedCurrentContent?: string;
       },
     ) => Promise<void>;
   }): Promise<SingleFileRestoreResult> {
     const projectId = String(options.projectId || '').trim();
     if (!projectId) {
       throw new Error('A valid projectId is required for single-file restore.');
+    }
+    if (isGuestProjectId(projectId)) {
+      throw new Error('File Timeline restores are disabled inside disposable guest sessions.');
     }
     const cleanPath = validateCheckpointPath(options.filePath);
     const lockKey = `${projectId}:${cleanPath}`;
@@ -1181,9 +1364,18 @@ class CheckpointStore {
           path: cleanPath,
           recreated: !currentlyExists,
           preRestoreCheckpointId,
+          expectedExisted: options.expectedExisted,
+          expectedCurrentContent: options.expectedCurrentContent,
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        if (/changed in another tab|conflict/i.test(msg)) {
+          return {
+            ok: false,
+            conflict: true,
+            reason: msg,
+          };
+        }
         throw new Error(
           `Could not restore "${cleanPath}": ${msg}.${
             preRestoreCheckpointId
