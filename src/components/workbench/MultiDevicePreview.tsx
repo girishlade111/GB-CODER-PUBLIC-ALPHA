@@ -432,6 +432,28 @@ export const MultiDevicePreview: React.FC<MultiDevicePreviewProps> = ({
 
   const isStaticMode = !safePreviewUrl && Boolean(staticFallbackDoc);
   const effectiveMaxPanels = Math.min(HARD_MAX_PANELS, Math.max(2, maxPanels));
+  const multiRootRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(420);
+
+  useEffect(() => {
+    const el = multiRootRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let rafId = 0;
+    const measure = () => {
+      rafId = 0;
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setContainerWidth(Math.round(w));
+    };
+    measure();
+    const ro = new ResizeObserver(() => {
+      if (!rafId) rafId = window.requestAnimationFrame(measure);
+    });
+    ro.observe(el);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, []);
 
   const persist = useCallback(
     (next: Partial<{
@@ -607,6 +629,7 @@ export const MultiDevicePreview: React.FC<MultiDevicePreviewProps> = ({
 
   return (
     <div
+      ref={multiRootRef}
       className="flex h-full w-full min-h-0 flex-col bg-[#181818] text-xs text-[#cccccc]"
       data-testid="multi-device-preview"
     >
@@ -736,10 +759,10 @@ export const MultiDevicePreview: React.FC<MultiDevicePreviewProps> = ({
         )}
       </div>
 
-      {/* Panels Grid */}
+      {/* Panels Grid — adaptive by actual container width, never browser viewport */}
       <div
         className={`flex-1 min-h-0 overflow-auto p-2 gap-2 ${
-          layout === 'stacked' ? 'flex flex-col' : 'flex flex-col md:flex-row'
+          layout === 'side-by-side' && containerWidth >= 780 ? 'flex flex-row' : 'flex flex-col'
         }`}
       >
         {panels.map((panel) => {

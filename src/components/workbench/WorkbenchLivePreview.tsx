@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import Tooltip from '../ui/Tooltip';
 import Codicon from '../ui/Codicon';
@@ -185,6 +186,100 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
     () => loadResponsiveSettings().defaultMode === 'multi',
   );
 
+  // Measure actual preview container width via ResizeObserver (independent of viewport width).
+  const rootContainerRef = React.useRef<HTMLDivElement>(null);
+  const [panelWidth, setPanelWidth] = React.useState<number>(420);
+  React.useEffect(() => {
+    const el = rootContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let rafId = 0;
+    const measure = () => {
+      rafId = 0;
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setPanelWidth(Math.round(w));
+    };
+    measure();
+    const ro = new ResizeObserver(() => {
+      if (!rafId) rafId = window.requestAnimationFrame(measure);
+    });
+    ro.observe(el);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, []);
+
+  // Accessible portal dropdown menus (never clipped by overflow-hidden ancestors).
+  type ToolbarMenuId = 'devices' | 'tools' | 'more';
+  const [openMenu, setOpenMenu] = React.useState<ToolbarMenuId | null>(null);
+  const [menuPos, setMenuPos] = React.useState<{ top: number; left: number; width: number }>({
+    top: 40,
+    left: 8,
+    width: 220,
+  });
+  const devicesBtnRef = React.useRef<HTMLButtonElement>(null);
+  const toolsBtnRef = React.useRef<HTMLButtonElement>(null);
+  const moreBtnRef = React.useRef<HTMLButtonElement>(null);
+  const menuPortalRef = React.useRef<HTMLDivElement>(null);
+
+  const closeMenu = React.useCallback((restoreFocus = false) => {
+    setOpenMenu((prev) => {
+      if (restoreFocus && prev) {
+        const refMap = { devices: devicesBtnRef, tools: toolsBtnRef, more: moreBtnRef };
+        window.requestAnimationFrame(() => refMap[prev].current?.focus());
+      }
+      return null;
+    });
+  }, []);
+
+  const toggleMenu = React.useCallback(
+    (id: ToolbarMenuId, triggerEl: HTMLButtonElement | null, preferredWidth = 220) => {
+      setOpenMenu((prev) => {
+        if (prev === id) return null;
+        if (triggerEl && typeof window !== 'undefined') {
+          const rect = triggerEl.getBoundingClientRect();
+          const maxLeft = Math.max(8, window.innerWidth - preferredWidth - 8);
+          const left = Math.min(maxLeft, Math.max(8, rect.right - preferredWidth));
+          const top = Math.min(Math.max(8, window.innerHeight - 280), rect.bottom + 4);
+          setMenuPos({ top, left, width: Math.min(preferredWidth, window.innerWidth - 16) });
+        }
+        return id;
+      });
+    },
+    [],
+  );
+
+  React.useEffect(() => {
+    if (!openMenu) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        menuPortalRef.current?.contains(target) ||
+        devicesBtnRef.current?.contains(target) ||
+        toolsBtnRef.current?.contains(target) ||
+        moreBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      closeMenu(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMenu(true);
+      }
+    };
+    const onWindowResize = () => closeMenu(false);
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onWindowResize);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onWindowResize);
+    };
+  }, [openMenu, closeMenu]);
+
   React.useEffect(() => {
     const onToggle = () => setIsMultiDeviceMode((v) => !v);
     window.addEventListener('gb-coder:toggle-multi-preview', onToggle);
@@ -192,41 +287,91 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   }, []);
 
   const canUseMultiDevice = !nativeRuntimeActive && Boolean(safePreviewUrl || staticFallbackDoc);
+  const toolbarTier: 'wide' | 'medium' | 'narrow' | 'ultra' =
+    panelWidth >= 760 ? 'wide' : panelWidth >= 480 ? 'medium' : panelWidth >= 310 ? 'narrow' : 'ultra';
+  const showBackForward = toolbarTier === 'wide';
+  const showAddressBar = toolbarTier === 'wide' || toolbarTier === 'medium';
+  const showDropdownLabels = toolbarTier === 'wide';
+  const showExpandInline = toolbarTier !== 'ultra';
+  const showFullscreenInline = toolbarTier !== 'ultra';
+  const activeToolCount = Number(Boolean(isVisualEditActive));
+  const currentDeviceLabel =
+    isMultiDeviceMode && canUseMultiDevice
+      ? 'Multi'
+      : deviceViewport === 'mobile'
+      ? 'Mobile'
+      : deviceViewport === 'tablet'
+      ? 'Tablet'
+      : 'Fit';
+  const currentDeviceIcon =
+    isMultiDeviceMode && canUseMultiDevice
+      ? 'layout'
+      : deviceViewport === 'mobile'
+      ? 'device-mobile'
+      : deviceViewport === 'tablet'
+      ? 'tablet'
+      : 'device-desktop';
+
+  const copyPreviewUrl = () => {
+    if (!activePreview?.url && !webcontainerState.serverPort) {
+      toast('Development server is offline. No URL to copy.');
+      return;
+    }
+    const url = activePreview?.url || `http://localhost:${webcontainerState.serverPort}/`;
+    void navigator.clipboard?.writeText(url);
+    setCopiedUrl(true);
+    toast.success('URL copied to clipboard!');
+    setTimeout(() => setCopiedUrl(false), 2000);
+  };
 
   return (
-    <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#1f1f1f] select-none">
-      {/* VS Code Simple Browser Header & Controls */}
-      <div className="flex h-[35px] shrink-0 items-center justify-between border-b border-[#2b2b2b] bg-[#181818] px-2 text-xs">
-        {/* Navigation & Refresh */}
-        <div className="flex items-center gap-0.5 shrink-0">
-          <Tooltip label="Browser history navigation is disabled across container sandbox origin" side="bottom">
-            <button
-              type="button"
-              disabled
-              aria-disabled="true"
-              aria-label="Back"
-              className="flex h-6 w-6 items-center justify-center rounded text-[#6e7681] cursor-not-allowed"
-            >
-              <Codicon name="arrow-left" className="text-[14px]" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Browser history navigation is disabled across container sandbox origin" side="bottom">
-            <button
-              type="button"
-              disabled
-              aria-disabled="true"
-              aria-label="Forward"
-              className="flex h-6 w-6 items-center justify-center rounded text-[#6e7681] cursor-not-allowed"
-            >
-              <Codicon name="arrow-right" className="text-[14px]" />
-            </button>
-          </Tooltip>
-          <Tooltip label={!activePreview?.url ? 'Dev server offline' : 'Reload'} side="bottom">
+    <div
+      ref={rootContainerRef}
+      data-testid="preview-panel-root"
+      data-toolbar-tier={toolbarTier}
+      data-panel-width={panelWidth}
+      className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#1f1f1f] select-none"
+    >
+      {/* Container-Width Responsive Preview Toolbar */}
+      <div
+        data-testid="preview-toolbar"
+        className="flex h-[35px] shrink-0 items-center justify-between gap-1 border-b border-[#2b2b2b] bg-[#181818] px-1.5 text-xs overflow-hidden"
+      >
+        {/* Left group: optional Back/Forward + Refresh + flexible Address Bar */}
+        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+          {showBackForward && (
+            <>
+              <Tooltip label="Browser history navigation is disabled across container sandbox origin" side="bottom">
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  aria-label="Back"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#6e7681] cursor-not-allowed"
+                >
+                  <Codicon name="arrow-left" className="text-[14px]" />
+                </button>
+              </Tooltip>
+              <Tooltip label="Browser history navigation is disabled across container sandbox origin" side="bottom">
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  aria-label="Forward"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#6e7681] cursor-not-allowed"
+                >
+                  <Codicon name="arrow-right" className="text-[14px]" />
+                </button>
+              </Tooltip>
+            </>
+          )}
+          <Tooltip label={!activePreview?.url ? 'Dev server offline' : 'Reload Preview'} side="bottom">
             <button
               type="button"
               onClick={() => void onReloadPreview()}
               disabled={isReloadingPreview || !activePreview?.url}
-              className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${
+              aria-label="Reload Preview"
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4] ${
                 !activePreview?.url
                   ? 'text-[#6e7681] cursor-not-allowed'
                   : isReloadingPreview
@@ -241,234 +386,100 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               />
             </button>
           </Tooltip>
-        </div>
 
-        {/* Simple Browser URL Address Bar */}
-        <div
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[2px] border border-[#2b2b2b] bg-[#1f1f1f] px-2.5 h-[22px] text-[11px] text-[#cccccc] font-mono mx-2 group cursor-pointer hover:border-[#0078d4] transition-colors truncate"
-          onClick={() => {
-            if (!activePreview?.url && !webcontainerState.serverPort) {
-              toast('Development server is offline. No URL to copy.');
-              return;
-            }
-            const url = activePreview?.url || `http://localhost:${webcontainerState.serverPort}/`;
-            void navigator.clipboard?.writeText(url);
-            setCopiedUrl(true);
-            toast.success('URL copied to clipboard!');
-            setTimeout(() => setCopiedUrl(false), 2000);
-          }}
-          title={
-            activePreview?.url || webcontainerState.serverPort
-              ? 'Click to copy URL'
-              : 'Development server offline'
-          }
-          role="button"
-          tabIndex={0}
-          aria-label={
-            activePreview?.url || webcontainerState.serverPort
-              ? `Live preview URL: ${activePreview?.url || `localhost:${webcontainerState.serverPort}/`}`
-              : 'Development server offline'
-          }
-        >
-          <Codicon
-            name={activePreview?.url || webcontainerState.serverPort ? 'lock' : 'circle-slash'}
-            className={`text-[11px] shrink-0 ${
-              activePreview?.url || webcontainerState.serverPort ? 'text-[#4ec9b0]' : 'text-[#6e7681]'
-            }`}
-          />
-          <span className="truncate text-[#cccccc] text-[11px]">
-            {activePreview?.url
-              ? activePreview.url.replace(/^https?:\/\//, '')
-              : webcontainerState.serverPort
-              ? `localhost:${webcontainerState.serverPort}/`
-              : 'http://localhost (Offline)'}
-          </span>
-          {(activePreview?.url || webcontainerState.serverPort) && (
-            <span className="ml-auto opacity-0 group-hover:opacity-100 text-[#999999] hover:text-white shrink-0">
-              <Codicon name={copiedUrl ? 'check' : 'copy'} className={`text-[11px] ${copiedUrl ? 'text-[#4ec9b0]' : ''}`} />
-            </span>
-          )}
-        </div>
-
-        {/* Multi-Runtime Preview Router Selector */}
-        {hasMultiRuntimeRoutes && activeProjectId && (
-          <div
-            role="tablist"
-            aria-label="Active runtime previews"
-            data-testid="preview-router-selector"
-            className="flex items-center rounded border border-[#2b2b2b] bg-[#1f1f1f] p-0.5 text-[10px] font-mono shrink-0 mx-1"
-          >
-            {previewRouterRoutes.map((route) => {
-              const isSelected = activeRoutedPreview?.id === route.id;
-              return (
-                <button
-                  key={route.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  data-testid={`preview-route-btn-${route.runtimeId}`}
-                  onClick={() => {
-                    defaultPreviewRouter.selectActive(activeProjectId, route.id);
-                    if (route.kind === 'dev-server' && route.label.startsWith(':')) {
-                      const portNum = Number(route.label.slice(1));
-                      if (Number.isFinite(portNum)) devServerManager.selectPort(portNum);
-                    }
-                  }}
-                  className={`px-1.5 py-0.5 rounded-[2px] transition-colors ${
-                    isSelected
-                      ? 'bg-[#0078d4] text-white font-medium'
-                      : 'text-[#999999] hover:text-[#cccccc] hover:bg-white/5'
-                  }`}
-                  title={`Switch preview to ${route.label} (${route.runtimeId})`}
-                >
-                  {route.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Multi-Port Selector */}
-        {activePorts.length > 1 && (
-          <div
-            role="tablist"
-            aria-label="Active dev server ports"
-            data-testid="preview-port-selector"
-            className="flex items-center rounded border border-[#2b2b2b] bg-[#1f1f1f] p-0.5 text-[10px] font-mono shrink-0 mx-1"
-          >
-            {activePorts.map((p) => {
-              const isSelected =
-                (devServerState.selectedPort ?? devServerState.serverPort ?? activePreview?.port) === p.port;
-              return (
-                <button
-                  key={p.port}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  data-testid={`preview-port-btn-${p.port}`}
-                  onClick={() => devServerManager.selectPort(p.port)}
-                  className={`px-1.5 py-0.5 rounded-[2px] transition-colors ${
-                    isSelected
-                      ? 'bg-[#0078d4] text-white font-medium'
-                      : 'text-[#999999] hover:text-[#cccccc] hover:bg-white/5'
-                  }`}
-                  title={`Switch preview to port ${p.port}`}
-                >
-                  :{p.port}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Right Actions: Viewport, Popout, Maximize, Fullscreen */}
-        <div className="flex items-center gap-0.5 shrink-0">
-          {/* Responsive Device Viewport Toggles */}
-          <div className="hidden sm:flex items-center rounded border border-[#2b2b2b] bg-[#1f1f1f] p-0.5 mr-1">
-            <button
-              type="button"
-              onClick={() => setDeviceViewport('desktop')}
-              title="Desktop (100% Fluid)"
-              className={`flex h-5 w-5 items-center justify-center rounded-[2px] transition-colors ${
-                deviceViewport === 'desktop' ? 'bg-[#0078d4] text-white' : 'text-[#999999] hover:text-white'
-              }`}
-            >
-              <Codicon name="device-desktop" className="text-[12px]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeviceViewport('tablet')}
-              title="Tablet (768px)"
-              className={`flex h-5 w-5 items-center justify-center rounded-[2px] transition-colors ${
-                deviceViewport === 'tablet' ? 'bg-[#0078d4] text-white' : 'text-[#999999] hover:text-white'
-              }`}
-            >
-              <Codicon name="tablet" className="text-[12px]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeviceViewport('mobile')}
-              title="Mobile (375px)"
-              className={`flex h-5 w-5 items-center justify-center rounded-[2px] transition-colors ${
-                !isMultiDeviceMode && deviceViewport === 'mobile' ? 'bg-[#0078d4] text-white' : 'text-[#999999] hover:text-white'
-              }`}
-            >
-              <Codicon name="device-mobile" className="text-[12px]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (nativeRuntimeActive) {
-                  toast('Multi-device preview is unavailable for native runtimes. Use single preview.');
-                  return;
+          {showAddressBar && (
+            <div
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[2px] border border-[#2b2b2b] bg-[#1f1f1f] px-2 h-[22px] text-[11px] text-[#cccccc] font-mono mx-1 group cursor-pointer hover:border-[#0078d4] transition-colors overflow-hidden"
+              onClick={copyPreviewUrl}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  copyPreviewUrl();
                 }
-                setIsMultiDeviceMode((v) => !v);
               }}
               title={
-                nativeRuntimeActive
-                  ? 'Multi-device preview is unavailable for native runtimes'
-                  : 'Toggle Multi-Device Responsive Preview'
+                activePreview?.url || webcontainerState.serverPort
+                  ? 'Click to copy URL'
+                  : 'Development server offline'
               }
-              aria-pressed={isMultiDeviceMode && canUseMultiDevice}
-              data-testid="btn-toggle-multi-preview"
-              className={`px-1.5 h-5 flex items-center justify-center rounded-[2px] text-[10px] font-medium transition-colors ${
-                isMultiDeviceMode && canUseMultiDevice
-                  ? 'bg-[#0078d4] text-white'
-                  : 'text-[#999999] hover:text-white'
+              role="button"
+              tabIndex={0}
+              data-testid="preview-address-bar"
+              aria-label={
+                activePreview?.url || webcontainerState.serverPort
+                  ? `Live preview URL: ${activePreview?.url || `localhost:${webcontainerState.serverPort}/`}`
+                  : 'Development server offline'
+              }
+            >
+              <Codicon
+                name={activePreview?.url || webcontainerState.serverPort ? 'lock' : 'circle-slash'}
+                className={`text-[11px] shrink-0 ${
+                  activePreview?.url || webcontainerState.serverPort ? 'text-[#4ec9b0]' : 'text-[#6e7681]'
+                }`}
+              />
+              <span className="truncate text-[#cccccc] text-[11px]">
+                {activePreview?.url
+                  ? activePreview.url.replace(/^https?:\/\//, '')
+                  : webcontainerState.serverPort
+                  ? `localhost:${webcontainerState.serverPort}/`
+                  : 'localhost (Offline)'}
+              </span>
+              {(activePreview?.url || webcontainerState.serverPort) && (
+                <span className="ml-auto opacity-0 group-hover:opacity-100 text-[#999999] hover:text-white shrink-0">
+                  <Codicon name={copiedUrl ? 'check' : 'copy'} className={`text-[11px] ${copiedUrl ? 'text-[#4ec9b0]' : ''}`} />
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right group: Devices dropdown, Tools dropdown, Open External, Expand, Fullscreen, More */}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {/* Devices Dropdown */}
+          <Tooltip label={`Viewport: ${currentDeviceLabel}`} side="bottom">
+            <button
+              ref={devicesBtnRef}
+              type="button"
+              onClick={() => toggleMenu('devices', devicesBtnRef.current, 230)}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'devices'}
+              aria-label="Devices"
+              data-testid="preview-devices-btn"
+              className={`flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[11px] transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4] ${
+                openMenu === 'devices' || isMultiDeviceMode || deviceViewport !== 'desktop'
+                  ? 'bg-[#0078d4]/20 text-white border border-[#0078d4]/50'
+                  : 'text-[#cccccc] hover:bg-white/10 hover:text-white border border-transparent'
               }`}
             >
-              Multi
+              <Codicon name={currentDeviceIcon} className="text-[13px]" />
+              {showDropdownLabels && <span>{currentDeviceLabel}</span>}
+              <Codicon name="chevron-down" className="text-[10px] opacity-80" />
             </button>
-          </div>
+          </Tooltip>
 
-          {/* Visual Source Editing & Audit */}
-          {onToggleVisualEdit && (
-            <Tooltip label="Visual Source Editing (Inspect & Style)" side="bottom">
-              <button
-                type="button"
-                onClick={onToggleVisualEdit}
-                data-testid="btn-toggle-visual-edit"
-                aria-label="Toggle Visual Source Editing"
-                aria-pressed={isVisualEditActive}
-                className={`flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium transition-colors ${
-                  isVisualEditActive
-                    ? 'bg-[#0078d4] text-white'
-                    : 'text-[#cccccc] hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <Codicon name="inspect" className="text-[12px]" />
-                <span className="hidden lg:inline">Inspect</span>
-              </button>
-            </Tooltip>
-          )}
-          {onOpenWebsiteAudit && (
-            <Tooltip label="Website Quality Auditor (SEO, A11y, Perf, HTML)" side="bottom">
-              <button
-                type="button"
-                onClick={onOpenWebsiteAudit}
-                data-testid="btn-open-website-audit"
-                aria-label="Open Website Quality Auditor"
-                className="flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-[#cccccc] hover:bg-white/10 hover:text-white transition-colors"
-              >
-                <Codicon name="checklist" className="text-[12px]" />
-                <span className="hidden lg:inline">Audit</span>
-              </button>
-            </Tooltip>
-          )}
-          {onOpenVisualRegression && (
-            <Tooltip label="Visual Regression Board (Baseline & Diff Review)" side="bottom">
-              <button
-                type="button"
-                onClick={onOpenVisualRegression}
-                data-testid="btn-open-visual-regression"
-                aria-label="Open Visual Regression Board"
-                className="flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-[#cccccc] hover:bg-white/10 hover:text-white transition-colors"
-              >
-                <Codicon name="diff" className="text-[12px]" />
-                <span className="hidden lg:inline">Visual</span>
-              </button>
-            </Tooltip>
-          )}
+          {/* Tools Dropdown */}
+          <Tooltip label="Preview Tools" side="bottom">
+            <button
+              ref={toolsBtnRef}
+              type="button"
+              onClick={() => toggleMenu('tools', toolsBtnRef.current, 230)}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'tools'}
+              aria-label="Preview Tools"
+              data-testid="preview-tools-btn"
+              className={`flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[11px] transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4] ${
+                openMenu === 'tools' || activeToolCount > 0
+                  ? 'bg-[#0078d4]/20 text-white border border-[#0078d4]/50'
+                  : 'text-[#cccccc] hover:bg-white/10 hover:text-white border border-transparent'
+              }`}
+            >
+              <Codicon name="tools" className="text-[13px]" />
+              {showDropdownLabels && <span>Tools</span>}
+              <Codicon name="chevron-down" className="text-[10px] opacity-80" />
+            </button>
+          </Tooltip>
+
+          {/* Open in New Window (prioritized visible at all widths) */}
           <Tooltip
             label={!activePreview?.url ? 'Preview not ready (server offline)' : 'Open in New Window'}
             side="bottom"
@@ -477,7 +488,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               type="button"
               onClick={onOpenInNewTab}
               disabled={!activePreview?.url}
-              className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${
+              aria-label="Open in New Window"
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4] ${
                 !activePreview?.url
                   ? 'text-[#6e7681] cursor-not-allowed'
                   : 'text-[#cccccc] hover:bg-white/10 hover:text-white'
@@ -488,13 +500,15 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             </button>
           </Tooltip>
 
-          {/* Maximize Width Toggle */}
-          {onMaximizeWidth && (
-            <Tooltip label="Toggle Panel Width" side="bottom">
+          {/* Expand / Restore Panel Width */}
+          {onMaximizeWidth && showExpandInline && (
+            <Tooltip label="Expand or Restore Panel Width" side="bottom">
               <button
                 type="button"
                 onClick={onMaximizeWidth}
-                className="flex h-6 w-6 items-center justify-center rounded text-[#cccccc] hover:bg-white/10 hover:text-white transition-colors"
+                aria-label="Expand or Restore Panel Width"
+                data-testid="preview-expand-width-btn"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#cccccc] hover:bg-white/10 hover:text-white transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
               >
                 <Codicon name="split-horizontal" className="text-[13px]" />
               </button>
@@ -502,19 +516,350 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
           )}
 
           {/* Fullscreen Toggle */}
-          {onFullscreen && (
+          {onFullscreen && showFullscreenInline && (
             <Tooltip label="Fullscreen Preview" side="bottom">
               <button
                 type="button"
                 onClick={onFullscreen}
-                className="flex h-6 w-6 items-center justify-center rounded text-[#cccccc] hover:bg-white/10 hover:text-white transition-colors"
+                aria-label="Fullscreen Preview"
+                data-testid="preview-fullscreen-btn"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#cccccc] hover:bg-white/10 hover:text-white transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
               >
                 <Codicon name="screen-full" className="text-[13px]" />
               </button>
             </Tooltip>
           )}
+
+          {/* More Actions Menu (always visible on narrow/ultra or when extra routes/ports exist) */}
+          {(!showAddressBar || !showBackForward || hasMultiRuntimeRoutes || activePorts.length > 1) && (
+            <Tooltip label="More Preview Actions" side="bottom">
+              <button
+                ref={moreBtnRef}
+                type="button"
+                onClick={() => toggleMenu('more', moreBtnRef.current, 230)}
+                aria-haspopup="menu"
+                aria-expanded={openMenu === 'more'}
+                aria-label="More Preview Actions"
+                data-testid="preview-more-btn"
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4] ${
+                  openMenu === 'more'
+                    ? 'bg-[#0078d4]/20 text-white'
+                    : 'text-[#cccccc] hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Codicon name="ellipsis" className="text-[13px]" />
+              </button>
+            </Tooltip>
+          )}
         </div>
       </div>
+
+      {/* Portal Dropdown Menus (unclipped across overflow-hidden ancestors) */}
+      {openMenu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuPortalRef}
+            role="menu"
+            aria-label={
+              openMenu === 'devices'
+                ? 'Device Viewports'
+                : openMenu === 'tools'
+                ? 'Preview Tools'
+                : 'More Preview Actions'
+            }
+            data-testid={`preview-menu-${openMenu}`}
+            style={{
+              position: 'fixed',
+              top: `${menuPos.top}px`,
+              left: `${menuPos.left}px`,
+              width: `${menuPos.width}px`,
+            }}
+            className="z-[99999] rounded-[6px] border border-[#3c3c3c] bg-[#1f1f1f] p-1 text-xs text-[#cccccc] shadow-2xl select-none"
+          >
+            {openMenu === 'devices' && (
+              <>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={!isMultiDeviceMode && deviceViewport === 'desktop'}
+                  data-testid="device-opt-desktop"
+                  onClick={() => {
+                    setIsMultiDeviceMode(false);
+                    setDeviceViewport('desktop');
+                    closeMenu(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left transition-colors ${
+                    !isMultiDeviceMode && deviceViewport === 'desktop'
+                      ? 'bg-[#04395e] text-white'
+                      : 'hover:bg-white/10'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Codicon name="device-desktop" className="text-[13px]" />
+                    <span>Responsive (Fit Panel)</span>
+                  </span>
+                  <span className="text-[10px] font-mono opacity-70">100%</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={!isMultiDeviceMode && deviceViewport === 'tablet'}
+                  data-testid="device-opt-tablet"
+                  onClick={() => {
+                    setIsMultiDeviceMode(false);
+                    setDeviceViewport('tablet');
+                    closeMenu(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left transition-colors ${
+                    !isMultiDeviceMode && deviceViewport === 'tablet'
+                      ? 'bg-[#04395e] text-white'
+                      : 'hover:bg-white/10'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Codicon name="tablet" className="text-[13px]" />
+                    <span>Tablet</span>
+                  </span>
+                  <span className="text-[10px] font-mono opacity-70">768px</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={!isMultiDeviceMode && deviceViewport === 'mobile'}
+                  data-testid="device-opt-mobile"
+                  onClick={() => {
+                    setIsMultiDeviceMode(false);
+                    setDeviceViewport('mobile');
+                    closeMenu(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left transition-colors ${
+                    !isMultiDeviceMode && deviceViewport === 'mobile'
+                      ? 'bg-[#04395e] text-white'
+                      : 'hover:bg-white/10'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Codicon name="device-mobile" className="text-[13px]" />
+                    <span>Mobile</span>
+                  </span>
+                  <span className="text-[10px] font-mono opacity-70">375px</span>
+                </button>
+                <div className="my-1 border-t border-[#2b2b2b]" />
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={isMultiDeviceMode && canUseMultiDevice}
+                  disabled={!canUseMultiDevice}
+                  data-testid="btn-toggle-multi-preview"
+                  onClick={() => {
+                    if (nativeRuntimeActive) {
+                      toast('Multi-device preview is unavailable for native runtimes. Use single preview.');
+                      return;
+                    }
+                    setIsMultiDeviceMode((v) => !v);
+                    closeMenu(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                    isMultiDeviceMode && canUseMultiDevice
+                      ? 'bg-[#04395e] text-white'
+                      : 'hover:bg-white/10'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Codicon name="layout" className="text-[13px]" />
+                    <span>Multi-Device Preview</span>
+                  </span>
+                  <span className="text-[10px] font-mono opacity-70">
+                    {isMultiDeviceMode && canUseMultiDevice ? 'On' : 'Off'}
+                  </span>
+                </button>
+              </>
+            )}
+
+            {openMenu === 'tools' && (
+              <>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={Boolean(isVisualEditActive)}
+                  disabled={!onToggleVisualEdit}
+                  data-testid="btn-toggle-visual-edit"
+                  onClick={() => {
+                    onToggleVisualEdit?.();
+                    closeMenu(true);
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                    isVisualEditActive ? 'bg-[#04395e] text-white' : 'hover:bg-white/10'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Codicon name="inspect" className="text-[13px]" />
+                    <span>Inspect &amp; Visual Edit</span>
+                  </span>
+                  <span className="text-[10px] font-mono opacity-70">{isVisualEditActive ? 'On' : 'Off'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!onOpenWebsiteAudit}
+                  data-testid="btn-open-website-audit"
+                  onClick={() => {
+                    onOpenWebsiteAudit?.();
+                    closeMenu(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-white/10 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Codicon name="checklist" className="text-[13px]" />
+                  <span>Website Quality Audit</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!onOpenVisualRegression}
+                  data-testid="btn-open-visual-regression"
+                  onClick={() => {
+                    onOpenVisualRegression?.();
+                    closeMenu(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-white/10 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Codicon name="diff" className="text-[13px]" />
+                  <span>Visual Regression Board</span>
+                </button>
+              </>
+            )}
+
+            {openMenu === 'more' && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    copyPreviewUrl();
+                    closeMenu(true);
+                  }}
+                  className="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left hover:bg-white/10 transition-colors"
+                >
+                  <span className="flex items-center gap-2">
+                    <Codicon name={copiedUrl ? 'check' : 'copy'} className="text-[13px]" />
+                    <span>Copy Preview URL</span>
+                  </span>
+                  <span className="truncate max-w-[90px] text-[10px] font-mono opacity-70">
+                    {webcontainerState.serverPort ? `:${webcontainerState.serverPort}` : 'Offline'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled
+                  title="Browser history navigation is disabled across container sandbox origin"
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left opacity-45 cursor-not-allowed"
+                >
+                  <Codicon name="arrow-left" className="text-[13px]" />
+                  <span>Back (Unavailable in Sandbox)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled
+                  title="Browser history navigation is disabled across container sandbox origin"
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left opacity-45 cursor-not-allowed"
+                >
+                  <Codicon name="arrow-right" className="text-[13px]" />
+                  <span>Forward (Unavailable in Sandbox)</span>
+                </button>
+                {onMaximizeWidth && !showExpandInline && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onMaximizeWidth();
+                      closeMenu(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-white/10 transition-colors"
+                  >
+                    <Codicon name="split-horizontal" className="text-[13px]" />
+                    <span>Expand / Restore Width</span>
+                  </button>
+                )}
+                {onFullscreen && !showFullscreenInline && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onFullscreen();
+                      closeMenu(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-white/10 transition-colors"
+                  >
+                    <Codicon name="screen-full" className="text-[13px]" />
+                    <span>Fullscreen Preview</span>
+                  </button>
+                )}
+                {hasMultiRuntimeRoutes && activeProjectId && (
+                  <>
+                    <div className="my-1 border-t border-[#2b2b2b]" />
+                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-[#858585]">Runtimes</div>
+                    {previewRouterRoutes.map((route) => {
+                      const isSelected = activeRoutedPreview?.id === route.id;
+                      return (
+                        <button
+                          key={route.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          onClick={() => {
+                            defaultPreviewRouter.selectActive(activeProjectId, route.id);
+                            if (route.kind === 'dev-server' && route.label.startsWith(':')) {
+                              const portNum = Number(route.label.slice(1));
+                              if (Number.isFinite(portNum)) devServerManager.selectPort(portNum);
+                            }
+                            closeMenu(true);
+                          }}
+                          className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left font-mono text-[11px] ${
+                            isSelected ? 'bg-[#04395e] text-white' : 'hover:bg-white/10'
+                          }`}
+                        >
+                          <span>{route.label}</span>
+                          <span className="opacity-70">{route.runtimeId}</span>
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+                {activePorts.length > 1 && (
+                  <>
+                    <div className="my-1 border-t border-[#2b2b2b]" />
+                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-[#858585]">Ports</div>
+                    {activePorts.map((p) => {
+                      const isSelected =
+                        (devServerState.selectedPort ?? devServerState.serverPort ?? activePreview?.port) === p.port;
+                      return (
+                        <button
+                          key={p.port}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          onClick={() => {
+                            devServerManager.selectPort(p.port);
+                            closeMenu(true);
+                          }}
+                          className={`flex w-full items-center rounded px-2.5 py-1.5 text-left font-mono text-[11px] ${
+                            isSelected ? 'bg-[#04395e] text-white' : 'hover:bg-white/10'
+                          }`}
+                        >
+                          Port :{p.port}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+              </>
+            )}
+          </div>,
+          document.body,
+        )}
 
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-hidden relative bg-[#1f1f1f] flex flex-col">
