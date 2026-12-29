@@ -2990,20 +2990,51 @@ class WebContainerManager {
   }
 
   /**
+   * Returns the current file sync scope token so delayed operations can detect
+   * project switches including A -> B -> A transitions.
+   */
+  public getFileSyncScope(): {
+    projectId: string | null;
+    scopeVersion: number;
+    sessionEpoch: number;
+  } {
+    return {
+      projectId: this.activeProjectId,
+      scopeVersion: this.fileSyncCoordinator.getScopeVersion(),
+      sessionEpoch: this.sessionEpoch,
+    };
+  }
+
+  /**
    * Writes a single file to the WebContainer filesystem.
    * Debounced (200ms) and serialized through FileSyncCoordinator to eliminate write races.
+   * Rejects stale writes whose originating projectId or scopeVersion no longer matches.
    */
   public async syncFile(
     path: string,
     content: string,
     projectId?: string,
+    expectedScopeVersion?: number,
   ): Promise<void> {
-    console.warn(`[webcontainerService] syncFile path=${path} projectId=${projectId} activeProjectId=${this.activeProjectId}`);
+    const activeScopeVersion = this.fileSyncCoordinator.getScopeVersion();
+    if (projectId !== undefined && this.activeProjectId !== null && projectId !== this.activeProjectId) {
+      console.warn(
+        `[webcontainerService] Dropped stale syncFile path=${path} projectId=${projectId} activeProjectId=${this.activeProjectId}`,
+      );
+      return;
+    }
+    if (expectedScopeVersion !== undefined && expectedScopeVersion !== activeScopeVersion) {
+      console.warn(
+        `[webcontainerService] Dropped stale syncFile path=${path} expectedScopeVersion=${expectedScopeVersion} activeScopeVersion=${activeScopeVersion}`,
+      );
+      return;
+    }
     webcontainerWatcher.markInternallySynced(path, content);
     this.fileSyncCoordinator.queueSync(
       path,
       content,
       projectId ?? this.activeProjectId,
+      expectedScopeVersion,
     );
   }
 

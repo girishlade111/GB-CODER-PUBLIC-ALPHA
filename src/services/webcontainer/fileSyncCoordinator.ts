@@ -31,6 +31,7 @@ export interface FlushResult {
 interface PendingItem {
   content: string;
   projectId: string | null;
+  scopeVersion?: number;
   timer: ReturnType<typeof setTimeout> | null;
   timestamp: number;
 }
@@ -49,6 +50,7 @@ export class FileSyncCoordinator {
     { status: 'persisted' | 'failed' | 'canceled'; error?: Error }
   >();
   private activeProjectId: string | null = null;
+  private scopeVersion = 0;
   private renamePaths = new Set<string>();
   private fileOperations = new Set<Promise<void>>();
 
@@ -63,6 +65,7 @@ export class FileSyncCoordinator {
     if (this.activeProjectId !== projectId) {
       const flushResult = await this.flush();
       this.activeProjectId = projectId;
+      this.scopeVersion += 1;
       return flushResult;
     }
     return { ok: true, persisted: [], failed: [], canceled: [] };
@@ -70,9 +73,11 @@ export class FileSyncCoordinator {
 
   public setScope(projectId: string | null): void {
     if (this.activeProjectId !== projectId) {
-      // Discard all pending writes for the former project
+      // Discard all pending writes for the former project and advance scope version
+      // so delayed callbacks from A cannot match again after an A -> B -> A switch.
       this.cancelAll();
       this.activeProjectId = projectId;
+      this.scopeVersion += 1;
     }
   }
 
@@ -80,13 +85,35 @@ export class FileSyncCoordinator {
     return this.activeProjectId;
   }
 
-  public queueSync(path: string, content: string, projectId?: string | null): void {
-    const cleanPath = path.replace(/^\/+/, '');
-    const scopedProject = projectId ?? this.activeProjectId;
+  public getScopeVersion(): number {
+    return this.scopeVersion;
+  }
 
-    // Discard write if it explicitly targets an inactive project
-    if (scopedProject !== null && this.activeProjectId !== null && scopedProject !== this.activeProjectId) {
-      console.warn(`[FileSyncCoordinator] Write discarded: scopedProject=${scopedProject} !== activeProjectId=${this.activeProjectId}`);
+  public queueSync(
+    path: string,
+    content: string,
+    projectId?: string | null,
+    expectedScopeVersion?: number,
+  ): void {
+    const cleanPath = path.replace(/^\/+/, '');
+    const explicitlyNullWithActiveScope = projectId === null && this.activeProjectId !== null;
+    const scopedProject = projectId === undefined ? this.activeProjectId : projectId;
+    const scopedVersion =
+      expectedScopeVersion !== undefined
+        ? expectedScopeVersion
+        : projectId === undefined || projectId === this.activeProjectId
+          ? this.scopeVersion
+          : -1;
+
+    // Discard write if it targets an inactive project or a stale scope generation
+    if (
+      explicitlyNullWithActiveScope ||
+      (scopedProject !== null && this.activeProjectId !== null && scopedProject !== this.activeProjectId) ||
+      (expectedScopeVersion !== undefined && expectedScopeVersion !== this.scopeVersion)
+    ) {
+      console.warn(
+        `[FileSyncCoordinator] Write discarded: scopedProject=${scopedProject} activeProjectId=${this.activeProjectId} scopedVersion=${scopedVersion} activeVersion=${this.scopeVersion}`,
+      );
       this.lastWriteResults.set(cleanPath, { status: 'canceled' });
       return;
     }
@@ -114,6 +141,7 @@ export class FileSyncCoordinator {
     this.pendingWrites.set(cleanPath, {
       content,
       projectId: scopedProject,
+      scopeVersion: scopedVersion,
       timer,
       timestamp: Date.now(),
     });
@@ -146,8 +174,21 @@ export class FileSyncCoordinator {
     if (!item) return;
     if (!duringRename && Array.from(this.renamePaths).some((p) => cleanPath === p || cleanPath.startsWith(`${p}/`))) return;
 
-    // Project scope guard
-    if (item.projectId !== null && this.activeProjectId !== null && item.projectId !== this.activeProjectId) {
+    // Project scope and generation guard
+    const isScopeValid = (candidate: PendingItem): boolean => {
+      if (candidate.scopeVersion !== undefined && candidate.scopeVersion !== this.scopeVersion) {
+        return false;
+      }
+      if (candidate.projectId !== null && this.activeProjectId !== null && candidate.projectId !== this.activeProjectId) {
+        return false;
+      }
+      if (candidate.projectId === null && this.activeProjectId !== null) {
+        return false;
+      }
+      return true;
+    };
+
+    if (!isScopeValid(item)) {
       this.pendingWrites.delete(cleanPath);
       this.lastWriteResults.set(cleanPath, { status: 'canceled' });
       return;
@@ -164,12 +205,8 @@ export class FileSyncCoordinator {
 
     const writePromise = (async () => {
       try {
-        // Re-verify project scope immediately prior to raw write execution
-        if (
-          item.projectId === null ||
-          this.activeProjectId === null ||
-          item.projectId === this.activeProjectId
-        ) {
+        // Re-verify project scope and generation immediately prior to raw write execution
+        if (isScopeValid(item)) {
           await this.rawWrite(cleanPath, item.content);
           this.lastWriteResults.set(cleanPath, { status: 'persisted' });
         } else {
@@ -293,6 +330,7 @@ export class FileSyncCoordinator {
     const newPrefix = `${cleanNew}/`;
 
     const scope = this.activeProjectId;
+    const scopeVersion = this.scopeVersion;
     const affected = (p: string) => p === cleanOld || p.startsWith(oldPrefix) ||
       p === cleanNew || p.startsWith(newPrefix);
     if (Array.from(this.renamePaths).some(affected)) throw new Error('A conflicting rename is already running');
@@ -308,7 +346,7 @@ export class FileSyncCoordinator {
         }
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
-      if (scope !== this.activeProjectId) throw new Error('Project changed during rename');
+      if (scope !== this.activeProjectId || scopeVersion !== this.scopeVersion) throw new Error('Project changed during rename');
       // Newly created files may exist only in the debounce queue. Materialize
       // their latest queued contents before asking the filesystem to move them.
       for (const [key, item] of move ? Array.from(this.pendingWrites.entries()) : []) {
@@ -318,22 +356,22 @@ export class FileSyncCoordinator {
         const result = this.lastWriteResults.get(key);
         if (result?.status !== 'persisted') throw result?.error ?? new Error(`Could not write rename source: ${key}`);
       }
-      if (scope !== this.activeProjectId) throw new Error('Project changed during rename');
+      if (scope !== this.activeProjectId || scopeVersion !== this.scopeVersion) throw new Error('Project changed during rename');
       await move?.();
-      if (scope !== this.activeProjectId) throw new Error('Project changed during rename');
+      if (scope !== this.activeProjectId || scopeVersion !== this.scopeVersion) throw new Error('Project changed during rename');
       for (const [key, item] of Array.from(this.pendingWrites.entries())) {
         if (key !== cleanOld && !key.startsWith(oldPrefix)) continue;
         if (item.timer) clearTimeout(item.timer);
         this.pendingWrites.delete(key);
         const destination = key === cleanOld ? cleanNew : newPrefix + key.slice(oldPrefix.length);
-        this.queueSync(destination, item.content, item.projectId);
+        this.queueSync(destination, item.content, item.projectId, item.scopeVersion);
       }
     } finally {
       this.renamePaths.delete(cleanOld);
       this.renamePaths.delete(cleanNew);
       // On failure restart the original-path timers, retaining the latest content.
       for (const [key, item] of Array.from(this.pendingWrites.entries())) {
-        if (affected(key)) this.queueSync(key, item.content, item.projectId);
+        if (affected(key)) this.queueSync(key, item.content, item.projectId, item.scopeVersion);
       }
     }
   }
@@ -353,6 +391,7 @@ export class FileSyncCoordinator {
     const cleanPath = path.replace(/^\/+/, '');
     const prefix = cleanPath.endsWith('/') ? cleanPath : `${cleanPath}/`;
     const scope = this.activeProjectId;
+    const scopeVersion = this.scopeVersion;
     if (Array.from(this.renamePaths).some((p) => p === cleanPath || p.startsWith(prefix) || cleanPath.startsWith(`${p}/`))) {
       throw new Error('A conflicting file operation is already running');
     }
@@ -386,14 +425,14 @@ export class FileSyncCoordinator {
     ) {
       this.onDependencyInvalidation?.(cleanPath);
     }
-    if (scope !== this.activeProjectId) throw new Error('Project changed during delete');
+    if (scope !== this.activeProjectId || scopeVersion !== this.scopeVersion) throw new Error('Project changed during delete');
     await remove(cleanPath);
-    if (scope !== this.activeProjectId) throw new Error('Project changed during delete');
+    if (scope !== this.activeProjectId || scopeVersion !== this.scopeVersion) throw new Error('Project changed during delete');
     this.cancelPath(cleanPath);
     } finally {
       this.renamePaths.delete(cleanPath);
       for (const [key, item] of Array.from(this.pendingWrites.entries())) {
-        if (key === cleanPath || key.startsWith(prefix)) this.queueSync(key, item.content, item.projectId);
+        if (key === cleanPath || key.startsWith(prefix)) this.queueSync(key, item.content, item.projectId, item.scopeVersion);
       }
     }
   }

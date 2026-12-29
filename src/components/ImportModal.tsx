@@ -219,15 +219,7 @@ const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onFiles, isD
             className="hidden"
             onChange={(event) => {
               const raw = Array.from(event.target.files ?? []);
-              const clean = raw.filter((file) => {
-                const relPath =
-                  (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-                  file.name;
-                return !/(^|[/\\])(node_modules|\.git|dist|build|\.next|\.nuxt|\.cache|coverage|\.turbo|vendor|__pycache__|\.venv|venv)([/\\]|$)/i.test(
-                  relPath,
-                );
-              });
-              void handleFiles(clean);
+              void handleFiles(raw);
               event.target.value = '';
             }}
           />

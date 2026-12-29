@@ -310,8 +310,8 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
     setUploadError(null);
     try {
       const files = Array.from(fileList);
-      onCancel();
       await onImportFiles(files);
+      onCancel();
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Failed to read selected files.');
       setIsUploadingFiles(false);

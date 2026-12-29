@@ -289,10 +289,23 @@ type AppView = 'editor' | 'history' | 'about' | 'documentation' | 'privacy' | 't
 const loadWebContainerService = () =>
   loadChunk(() => import('./services/webcontainer/webcontainerService'), 'WebContainer service');
 
-const syncWebContainerFile = (path: string, content: string): void => {
-  void loadWebContainerService().then(({ webcontainerService }) =>
-    webcontainerService.syncFile(path, content),
-  );
+const syncWebContainerFile = (
+  path: string,
+  content: string,
+  ownerProjectId: string | null,
+  activeProjectIdRef: React.MutableRefObject<string | null>,
+): void => {
+  void loadWebContainerService().then(({ webcontainerService }) => {
+    if (ownerProjectId && activeProjectIdRef.current !== ownerProjectId) return;
+    const scope = webcontainerService.getFileSyncScope();
+    if (ownerProjectId && scope.projectId !== null && scope.projectId !== ownerProjectId) return;
+    void webcontainerService.syncFile(
+      path,
+      content,
+      ownerProjectId ?? undefined,
+      ownerProjectId && scope.projectId === ownerProjectId ? scope.scopeVersion : undefined,
+    );
+  });
 };
 
 /**
@@ -1221,7 +1234,7 @@ function App() {
       options: { navigate: boolean; seededEmpty?: boolean },
     ) => {
       const normalizedFiles =
-        record.projectType === 'plain' && files.length > 0
+        record.editorStyle === 'plain' && record.projectType === 'plain' && files.length > 0
           ? convertLegacyPlainFilesToWorkspace(files, {
               projectName: record.name,
               projectType: record.projectType,
@@ -1385,13 +1398,12 @@ function App() {
       const projectType: ProjectType =
         kind === 'react' ? 'react' : kind === 'vue' ? 'vue' : 'plain';
       const entry = kind === 'fullstack' || projectType !== 'plain' ? plan.result.entry : undefined;
-      const normalizedFiles =
-        projectType === 'plain' && plan.result.files.length > 0
-          ? convertLegacyPlainFilesToWorkspace(plan.result.files, {
-              projectName,
-              projectType,
-            }).files
-          : plan.result.files;
+      const normalizedFiles = plan.result.files;
+      const importSource = {
+        provider: plan.source === 'zip' ? ('archive' as const) : ('local' as const),
+        importKind: plan.source === 'zip' ? ('archive' as const) : ('local' as const),
+        importedAt: Date.now(),
+      };
 
       const record = await createProjectRecord({
         name: projectName,
@@ -1399,6 +1411,7 @@ function App() {
         projectType,
         entry,
         files: normalizedFiles,
+        importSource,
       });
 
       if (!record) {
@@ -1500,19 +1513,32 @@ function App() {
 
       const projectType: ProjectType =
         kind === 'react' ? 'react' : kind === 'vue' ? 'vue' : 'plain';
-      const rawIncoming = importPlan.result.files;
-      const incoming =
-        projectType === 'plain' && rawIncoming.length > 0
-          ? convertLegacyPlainFilesToWorkspace(rawIncoming, {
-              projectName: chosenName,
-              projectType,
-            }).files
-          : rawIncoming;
+      const incoming = importPlan.result.files;
 
       const entry =
         kind === 'fullstack' || projectType !== 'plain'
           ? importPlan.result.entry
           : undefined;
+
+      const prevFullStack = fullStackProjectRef.current;
+      const mergedFiles =
+        kind === 'fullstack' || !prevFullStack
+          ? incoming
+          : (() => {
+              const byPath = new Map(prevFullStack.files.map((file) => [file.path, file]));
+              for (const file of incoming) byPath.set(file.path, file);
+              return Array.from(byPath.values());
+            })();
+      const nextProjectType: ProjectType =
+        kind === 'fullstack' || !prevFullStack
+          ? projectType
+          : prevFullStack.projectType === 'plain'
+            ? projectType
+            : prevFullStack.projectType;
+      const nextEntry =
+        kind === 'fullstack' || !prevFullStack
+          ? entry
+          : prevFullStack.entry ?? entry;
 
       setFullStackProject((current) => {
         if (kind === 'fullstack' || !current) {
@@ -1542,7 +1568,7 @@ function App() {
           entry,
         }).project;
       });
-      setVsCodeReturn({ projectType, entry });
+      setVsCodeReturn({ projectType: nextProjectType, entry: nextEntry });
       setIsVSCodeRoute(true);
       setIsRestoringWorkspace(false);
       if (!activeProjectId) {
@@ -1550,12 +1576,23 @@ function App() {
       }
 
       const mountOwnerProjectId = activeProjectIdRef.current ?? undefined;
+      if (mountOwnerProjectId && activeProject && activeProject.projectType !== nextProjectType) {
+        void updateProjectRecord(mountOwnerProjectId, {
+          projectType: nextProjectType,
+          entry: nextEntry,
+        }).then((updated) => {
+          if (updated && activeProjectIdRef.current === mountOwnerProjectId) {
+            setActiveProject(updated);
+            setProjects((list) => list.map((p) => (p.id === updated.id ? updated : p)));
+          }
+        });
+      }
       void loadWebContainerService().then(async ({ webcontainerService }) => {
         if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
         await webcontainerService.mountProject(
-          incoming,
+          mergedFiles,
           undefined,
-          projectType,
+          nextProjectType,
           mountOwnerProjectId,
         );
         if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
@@ -1579,26 +1616,43 @@ function App() {
     ],
   );
 
-  /** Applies an edit made in VS Code mode. */
-  const handleFullStackFileChange = useCallback((path: string, content: string) => {
-    const ownerId = activeProjectIdRef.current;
-    setFullStackProject((current) => {
-      if (!current) return current;
-      const next = {
-        ...current,
-        files: current.files.map((file) => (file.path === path ? { ...file, content } : file)),
-      };
-      fullStackProjectRef.current = next;
-      if (ownerId) {
-        const buf = projectBuffersRef.current.get(ownerId);
-        if (buf) {
-          buf.project = next;
-          buf.pendingSave = { projectId: ownerId, files: next.files };
+  /** Applies an edit made in VS Code mode, scoped to its originating project. */
+  const handleFullStackFileChange = useCallback(
+    (path: string, content: string, ownerProjectId?: string) => {
+      const activeId = activeProjectIdRef.current;
+      const targetId = ownerProjectId ?? activeId;
+      // Delayed write from a previously active project: route only to its own buffer
+      // and never mutate the currently active project state.
+      if (ownerProjectId && activeId && ownerProjectId !== activeId) {
+        const foreignBuf = projectBuffersRef.current.get(ownerProjectId);
+        if (foreignBuf) {
+          const nextFiles = foreignBuf.project.files.map((file) =>
+            file.path === path ? { ...file, content } : file,
+          );
+          foreignBuf.project = { ...foreignBuf.project, files: nextFiles };
+          foreignBuf.pendingSave = { projectId: ownerProjectId, files: nextFiles };
         }
+        return;
       }
-      return next;
-    });
-  }, []);
+      setFullStackProject((current) => {
+        if (!current) return current;
+        const next = {
+          ...current,
+          files: current.files.map((file) => (file.path === path ? { ...file, content } : file)),
+        };
+        fullStackProjectRef.current = next;
+        if (targetId) {
+          const buf = projectBuffersRef.current.get(targetId);
+          if (buf) {
+            buf.project = next;
+            buf.pendingSave = { projectId: targetId, files: next.files };
+          }
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   /** Creates a new file in VS Code mode and syncs to WebContainer VFS. */
   const handleFullStackCreateFile = useCallback((path: string, content = ''): boolean => {
@@ -1635,7 +1689,8 @@ function App() {
       fullStackProjectRef.current = next;
       return next;
     });
-    syncWebContainerFile(safePath, content);
+    const ownerId = activeProjectIdRef.current;
+    syncWebContainerFile(safePath, content, ownerId, activeProjectIdRef);
     return true;
   }, []);
 
@@ -1741,7 +1796,8 @@ function App() {
         newPath = `${path}.copy`;
       }
 
-      syncWebContainerFile(newPath, original.content);
+      const ownerId = activeProjectIdRef.current;
+      syncWebContainerFile(newPath, original.content, ownerId, activeProjectIdRef);
       const next = {
         ...current,
         files: [
@@ -1750,6 +1806,13 @@ function App() {
         ],
       };
       fullStackProjectRef.current = next;
+      if (ownerId) {
+        const buf = projectBuffersRef.current.get(ownerId);
+        if (buf) {
+          buf.project = next;
+          buf.pendingSave = { projectId: ownerId, files: next.files };
+        }
+      }
       return next;
     });
   }, []);
@@ -1823,7 +1886,7 @@ function App() {
           };
         });
 
-        const existingPaths = new Set(fullStackProject?.files.map((file) => file.path) ?? []);
+        const existingPaths = new Set((fullStackProjectRef.current?.files ?? []).map((file) => file.path));
         const added = incoming.filter((file) => !existingPaths.has(file.path)).length;
         const replaced = incoming.length - added;
 
@@ -3780,6 +3843,10 @@ function App() {
             ? PLAIN_CSS_PATH
             : PLAIN_JS_PATH;
 
+      if (activeProjectIdRef.current && !fullStackProject) {
+        toast.error('Wait for the active project to finish loading before inserting history code.');
+        return;
+      }
       const baseProject = fullStackProject ?? fileProjectRef.current;
       const currentContent = getFileContent(baseProject, targetPath);
       if (currentContent.length > 0 && currentContent !== codeFile.code_content) {
@@ -4911,10 +4978,30 @@ function App() {
               isOpen={showSnapshotManager}
               onClose={() => setShowSnapshotManager(false)}
               onRestore={(snapshot) => {
+                const restoredProject = snapshot.projectState.project;
+                if (
+                  activeProjectIdRef.current &&
+                  fullStackProject &&
+                  fullStackProject.projectType !== 'plain' &&
+                  restoredProject.projectType === 'plain'
+                ) {
+                  const ok = window.confirm(
+                    `This snapshot is a plain HTML/CSS/JS project, while "${activeProject?.name ?? 'this project'}" is a ${fullStackProject.projectType} project. Replace the active project files?`,
+                  );
+                  if (!ok) return;
+                }
                 if (window.confirm('Restore this snapshot? This will overwrite your current work.')) {
-                  const restoredProject = snapshot.projectState.project;
                   setFileProject(restoredProject);
                   setFullStackProject(restoredProject);
+                  fullStackProjectRef.current = restoredProject;
+                  const ownerId = activeProjectIdRef.current;
+                  if (ownerId) {
+                    const buf = projectBuffersRef.current.get(ownerId);
+                    if (buf) {
+                      buf.project = restoredProject;
+                      buf.pendingSave = { projectId: ownerId, files: restoredProject.files };
+                    }
+                  }
                   setShowSnapshotManager(false);
                 }
               }}
@@ -4931,8 +5018,29 @@ function App() {
                   isOpen: true,
                   files: diffFiles,
                   onApplyAll: () => {
-                    setFileProject(snapshot.projectState.project);
-                    setFullStackProject(snapshot.projectState.project);
+                    const restoredProject = snapshot.projectState.project;
+                    if (
+                      activeProjectIdRef.current &&
+                      fullStackProject &&
+                      fullStackProject.projectType !== 'plain' &&
+                      restoredProject.projectType === 'plain'
+                    ) {
+                      const ok = window.confirm(
+                        `This snapshot is a plain HTML/CSS/JS project, while "${activeProject?.name ?? 'this project'}" is a ${fullStackProject.projectType} project. Replace the active project files?`,
+                      );
+                      if (!ok) return;
+                    }
+                    setFileProject(restoredProject);
+                    setFullStackProject(restoredProject);
+                    fullStackProjectRef.current = restoredProject;
+                    const ownerId = activeProjectIdRef.current;
+                    if (ownerId) {
+                      const buf = projectBuffersRef.current.get(ownerId);
+                      if (buf) {
+                        buf.project = restoredProject;
+                        buf.pendingSave = { projectId: ownerId, files: restoredProject.files };
+                      }
+                    }
                     setDiffData(null);
                   },
                   onApplyFile: () => {},
@@ -4949,6 +5057,12 @@ function App() {
               hasActiveProject={Boolean(activeProjectId)}
               activeProjectName={activeProject?.name ?? null}
               onRestore={() => {
+                if (activeProjectId && (isOpeningProject || !fullStackProject)) {
+                  toast.error(
+                    'Wait for the active project to finish loading before restoring an unsaved draft.',
+                  );
+                  return;
+                }
                 const draft = sessionRecoveryData.project;
                 if (
                   activeProjectId &&
@@ -4963,6 +5077,7 @@ function App() {
                 }
                 setFileProject(draft);
                 setFullStackProject(draft);
+                fullStackProjectRef.current = draft;
                 snapshotService.clearAutoSave();
                 setSessionRecoveryData(null);
                 toast.success('Unsaved draft restored');

@@ -185,6 +185,7 @@ const EDITABLE_EXTENSIONS = new Set([
   // Config and docs
   'json', 'jsonc', 'md', 'mdx', 'txt', 'svg', 'yml', 'yaml', 'toml', 'ini',
   'env', 'cfg', 'conf', 'lock', 'gitignore', 'dockerignore', 'editorconfig',
+  'nojekyll', 'gitkeep', 'npmrc', 'nvmrc',
 ]);
 
 /** Files without an extension that still matter for detection. */
@@ -476,6 +477,19 @@ const planFromZip = async (archive: File): Promise<ImportPlan> => {
  * `webkitRelativePath` carries the structure, so folders and multi-file
  * selections take the same path.
  */
+/**
+ * Removes exactly one outer directory segment shared by every selected folder entry.
+ * Preserves intentional nested directories such as a folder that contains only `src/`.
+ */
+export const stripSingleOuterPrefix = (paths: string[]): string[] => {
+  if (paths.length === 0) return paths;
+  const segmentLists = paths.map((p) => p.split('/'));
+  if (segmentLists.some((segments) => segments.length < 2)) return paths;
+  const firstSegment = segmentLists[0][0];
+  if (!segmentLists.every((segments) => segments[0] === firstSegment)) return paths;
+  return segmentLists.map((segments) => segments.slice(1).join('/'));
+};
+
 const planFromFiles = async (
   input: DroppedFile[],
   sourceName: string,
@@ -503,7 +517,10 @@ const planFromFiles = async (
   const sourceBytes = kept.reduce((total, item) => total + item.file.size, 0);
   if (sourceBytes > MAX_ARCHIVE_BYTES) throw new ImportTooLargeError(sourceBytes);
 
-  const stripped = stripCommonPrefix(kept.map((item) => item.path));
+  const stripped =
+    source === 'folder'
+      ? stripSingleOuterPrefix(kept.map((item) => item.path))
+      : stripCommonPrefix(kept.map((item) => item.path));
 
   const files: ProjectFile[] = [];
   const detectionEntries: ManifestEntry[] = [];
@@ -625,8 +642,7 @@ export const buildImportPlan = async (input: DropInput): Promise<ImportPlan> => 
     .map((file) => ({
       path: ((file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name).replace(/\\/g, '/'),
       file,
-    }))
-    .filter((item) => !shouldSkipPath(item.path));
+    }));
 
   /*
    * Deduplicated by path. `collectTransfer` is careful to put a given file in

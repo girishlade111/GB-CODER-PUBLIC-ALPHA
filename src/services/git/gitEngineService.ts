@@ -1004,3 +1004,58 @@ export const computeAheadBehind = async (
   return { ahead: 1, behind: 1 };
 };
 
+/**
+ * Reads all text files stored in a local Git commit tree for read-only recovery comparison.
+ * Does not modify the working tree or HEAD.
+ */
+export const readFilesAtCommit = async (
+  projectId: string,
+  commitSha: string,
+  maxBytesPerFile = 2 * 1024 * 1024,
+): Promise<ProjectFile[]> => {
+  const initialized = await isRepositoryInitialized(projectId);
+  if (!initialized || !commitSha) return [];
+
+  const fs = getFS();
+  const projectDir = getProjectDir(projectId);
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  const results: ProjectFile[] = [];
+
+  try {
+    const filepaths = await git.listFiles({ fs, dir: projectDir, ref: commitSha });
+    for (const filepath of filepaths) {
+      if (!filepath || filepath === '.git' || filepath.startsWith('.git/')) continue;
+      try {
+        const { blob } = await git.readBlob({
+          fs,
+          dir: projectDir,
+          oid: commitSha,
+          filepath,
+        });
+        if (blob.byteLength > maxBytesPerFile) continue;
+        // Skip binary blobs containing NUL bytes
+        let hasNull = false;
+        const sampleLen = Math.min(blob.byteLength, 8192);
+        for (let i = 0; i < sampleLen; i++) {
+          if (blob[i] === 0) {
+            hasNull = true;
+            break;
+          }
+        }
+        if (hasNull) continue;
+        results.push({
+          path: filepath.replace(/\\/g, '/').replace(/^\/+/, ''),
+          content: decoder.decode(blob),
+          language: languageForPath(filepath),
+        });
+      } catch {
+        // Skip individual unreadable blob entries
+      }
+    }
+  } catch {
+    return [];
+  }
+
+  return results;
+};
+
