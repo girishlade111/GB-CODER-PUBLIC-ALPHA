@@ -28,7 +28,18 @@ import TerminalTab from '../Console/TerminalTab';
 import WorkspaceSearchPanel from './WorkspaceSearchPanel';
 import ProblemsPanel from './ProblemsPanel';
 import OutputPanel from './OutputPanel';
-import CommandPalette from '../CommandPalette';
+import CommandPalette, {
+  type CommandPaletteInitialMode,
+  type PaletteSymbolItem,
+} from '../CommandPalette';
+import {
+  WorkbenchActionModal,
+  type WorkbenchModalRequest,
+} from '../workbench/WorkbenchActionModal';
+import {
+  createCommandRegistry,
+  type CommandDefinition,
+} from '../../services/workbench/commandRegistry';
 import type * as monacoEditor from 'monaco-editor';
 import { diagnosticsService } from '../../services/diagnostics/diagnosticsService';
 import { parseBridgeMessage } from '../../services/consoleBridge';
@@ -246,6 +257,8 @@ interface VSCodeModeProps {
   onExit: () => void;
   fontFamily: string;
   fontSize: number;
+  autoSaveEnabled?: boolean;
+  onToggleAutoSave?: () => void;
   persistSignal?: { seq: number; projectId: string; files: ProjectFile[] } | null;
   activeProjectId?: string | null;
   entryReason?: 'detected' | 'manual';
@@ -338,6 +351,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   onExit,
   fontFamily,
   fontSize,
+  autoSaveEnabled = true,
+  onToggleAutoSave,
   persistSignal,
   activeProjectId,
   onAddImport,
@@ -370,7 +385,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   onGuestSaveSnapshot,
   onProjectFilesRecovered,
 }) => {
-  const { isDark } = useTheme();
+  const { isDark, setTheme } = useTheme();
 
   const webcontainer = useSyncExternalStore(
     subscribeWebContainer,

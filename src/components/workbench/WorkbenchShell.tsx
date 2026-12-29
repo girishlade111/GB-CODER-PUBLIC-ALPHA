@@ -22,6 +22,7 @@ import {
   showCodeAssist,
 } from '../../services/workbench/workbenchLayoutStore';
 import type { RuntimeStatusSummary } from '../../services/runtime/ideRuntimeBridge';
+import type { CommandDefinition } from '../../services/workbench/commandRegistry';
 
 interface WorkbenchShellProps {
   projectName: string;
@@ -65,6 +66,8 @@ interface WorkbenchShellProps {
   onStartDevServer?: () => void;
   onStopIdleRuntimes?: () => void;
   onStopAllRuntimes?: () => void;
+  commands?: readonly CommandDefinition[];
+  onExecuteCommand?: (commandId: string) => void | Promise<void>;
 }
 
 export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
@@ -103,6 +106,8 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   onStartDevServer,
   onStopIdleRuntimes,
   onStopAllRuntimes,
+  commands,
+  onExecuteCommand,
 }) => {
   // Viewport width tracking for responsive behavior
   const [viewportWidth, setViewportWidth] = useState<number>(() => {
@@ -349,6 +354,8 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
           onOpenRuntimes={handleOpenRuntimes}
           onStopIdleRuntimes={onStopIdleRuntimes}
           onStopAllRuntimes={onStopAllRuntimes}
+          commands={commands}
+          onExecuteCommand={onExecuteCommand}
         />
       ) : (
         <div
@@ -397,6 +404,8 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               onOpenRuntimes={handleOpenRuntimes}
               onStopIdleRuntimes={onStopIdleRuntimes}
               onStopAllRuntimes={onStopAllRuntimes}
+              commands={commands}
+              onExecuteCommand={onExecuteCommand}
             />
           </div>
         </div>

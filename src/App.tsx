@@ -4674,6 +4674,8 @@ function App() {
                 onOpenProjects={() => void handleReturnToDashboard()}
                 fontFamily={getFontFamilyCSS(settings.editorFontFamily)}
                 fontSize={settings.editorFontSize}
+                autoSaveEnabled={autoSaveEnabled}
+                onToggleAutoSave={() => setAutoSaveEnabled(!autoSaveEnabled)}
                 persistSignal={persistSignal}
                 activeProjectId={activeProjectId}
                 initialPersistedSnapshot={activeProjectId ? (projectBuffersRef.current.get(activeProjectId)?.savedSnapshot ?? savedFilesRef.current) : null}
