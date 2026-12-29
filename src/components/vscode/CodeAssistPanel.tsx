@@ -58,6 +58,11 @@ interface CodeAssistPanelProps {
 const subscribeAssist = (onChange: () => void) => assistAgentService.subscribe(onChange);
 const getAssistSnapshot = () => assistAgentService.getState();
 
+// Preserve unsent composer drafts per project/session across dock moves and panel toggles
+const draftPromptBySession = new Map<string, string>();
+const makeDraftKey = (projectKey?: string | null, sessionKey?: string | null) =>
+  `${projectKey || 'default'}::${sessionKey || 'default'}`;
+
 const AVAILABLE_MODES: Array<{ id: CodeAssistMode; title: string; desc: string }> = [
   {
     id: 'Agent',
@@ -109,7 +114,23 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
 
   const activeSession = assistAgentService.getActiveSession();
 
-  const [inputPrompt, setInputPrompt] = useState('');
+  const effectiveDraftProjectId = state.currentProjectId || projectId || (project as { id?: string })?.id || 'default';
+  const draftKey = makeDraftKey(effectiveDraftProjectId, state.activeSessionId);
+  const [inputPrompt, setInputPromptState] = useState<string>(() => draftPromptBySession.get(draftKey) ?? '');
+  const setInputPrompt = useCallback(
+    (next: string | ((prev: string) => string)) => {
+      setInputPromptState((prev) => {
+        const value = typeof next === 'function' ? next(prev) : next;
+        if (value) {
+          draftPromptBySession.set(draftKey, value);
+        } else {
+          draftPromptBySession.delete(draftKey);
+        }
+        return value;
+      });
+    },
+    [draftKey]
+  );
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
@@ -131,7 +152,9 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
   const [expandedReasoning, setExpandedReasoning] = useState<Record<string, boolean>>({});
   const [showHistoryView, setShowHistoryView] = useState(false);
 
-  useEffect(() => { setInputPrompt(''); }, [state.currentProjectId, state.activeSessionId]);
+  useEffect(() => {
+    setInputPromptState(draftPromptBySession.get(draftKey) ?? '');
+  }, [draftKey]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const currentProject = (): MultiFileProject => ({ ...project, files: project.files.map((file) => ({
@@ -332,17 +355,22 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
             <Codicon name="history" className="text-[13px]" />
           </button>
 
-          {/* Move to Side Bar / Auxiliary Bar Toggle */}
+          {/* Move to Left / Right Sidebar Toggle */}
           {onToggleContainer && (
             <button
               type="button"
               onClick={onToggleContainer}
               data-testid="toggle-assist-dock-btn"
+              aria-label={
+                currentContainer === 'secondary_sidebar'
+                  ? 'Move GB Assist to Left Sidebar'
+                  : 'Move GB Assist to Right Sidebar'
+              }
               className="flex h-6 w-6 items-center justify-center rounded hover:bg-white/10 hover:text-white transition-colors"
               title={
                 currentContainer === 'secondary_sidebar'
-                  ? 'Move to Primary Side Bar (Left)'
-                  : 'Move to Auxiliary Bar (Right)'
+                  ? 'Move GB Assist to Left Sidebar'
+                  : 'Move GB Assist to Right Sidebar'
               }
             >
               <Codicon
@@ -356,8 +384,14 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
             <button
               type="button"
               onClick={onClose}
+              data-testid="close-assist-btn"
+              aria-label="Close GB Assist"
               className="flex h-6 w-6 items-center justify-center rounded hover:bg-white/10 hover:text-white transition-colors"
-              title="Close Chat"
+              title={
+                currentContainer === 'secondary_sidebar'
+                  ? 'Close GB Assist (Show Preview)'
+                  : 'Close GB Assist'
+              }
             >
               <Codicon name="close" className="text-[13px]" />
             </button>
