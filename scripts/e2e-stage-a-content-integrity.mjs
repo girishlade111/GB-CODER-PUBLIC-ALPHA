@@ -400,14 +400,14 @@ async function main() {
     assert.ok(menuTextAfterClick?.includes('Start Menu Open'), 'Interactive Start Menu must open on click');
     console.log(`  PASS: Real Vite preview rendered WebOS shell (src=${iframeSrc}, bg=${rendered.bg}, StartMenu=interactive, starter=ABSENT)`);
 
-    // 5. Edit nested src/shell/DesktopShell.tsx via Quick Open + Monaco -> Ctrl+S -> verify live Vite HMR
-    await page.keyboard.press('Control+p');
+    // 5. Edit nested src/shell/DesktopShell.tsx via Quick Open button (restores focus out of iframe) + Monaco -> Ctrl+S -> verify live Vite HMR
+    await page.locator('[aria-label="Quick Open / Command Search"]').click();
     await page.waitForTimeout(300);
     await page.keyboard.type('DesktopShell.tsx', { delay: 10 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
     await page.keyboard.press('Enter');
     await page.waitForSelector('.monaco-editor', { timeout: 10000 });
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(600);
     const updatedShell = fwFiles.find((f) => f.path === 'src/shell/DesktopShell.tsx').content.replace(
       'Desktop Shell',
       'Desktop Shell HMR-OK'
@@ -417,6 +417,11 @@ async function main() {
     await page.keyboard.press('Backspace');
     await page.keyboard.insertText(updatedShell);
     await page.keyboard.press('Control+s');
+    await page.waitForTimeout(1200);
+    const vfsShellAfter = await page.evaluate(() =>
+      window.__GBCODER_WEBCONTAINER_INSTANCE__.fs.readFile('src/shell/DesktopShell.tsx', 'utf-8').catch((e) => `ERR:${e}`)
+    );
+    console.log(`  INFO: VFS DesktopShell.tsx contains HMR-OK=${vfsShellAfter.includes('HMR-OK')}`);
 
     let hmrTitle = '';
     const deadline = Date.now() + 20000;
