@@ -344,11 +344,23 @@ function App() {
    * now hold an arbitrary number of React/Vue files.
    */
   const [fileProject, setFileProject] = useState<MultiFileProject>(
-    () =>
-      // A shared link must win: initialising here (rather than in an effect)
-      // means useProject seeds itself from the shared code, so its reverse-sync
-      // has nothing to overwrite.
-      readShareLink() ?? createPlainProject(defaultHTML, defaultCSS, defaultJS),
+    () => {
+      const shared = readShareLink();
+      if (shared) return shared;
+      // Never seed unstyled default starter HTML when booting into an explicit project
+      // or VS Code workspace route; authoritative files come from IndexedDB hydration.
+      const route = parseAppRoute();
+      if (
+        route.kind === 'editor' ||
+        route.kind === 'ide' ||
+        route.kind === 'project' ||
+        route.kind === 'legacy-ide' ||
+        isVSCodeModePath()
+      ) {
+        return EMPTY_VSCODE_PROJECT;
+      }
+      return createPlainProject(defaultHTML, defaultCSS, defaultJS);
+    },
   );
   const fileProjectRef = React.useRef(fileProject);
   fileProjectRef.current = fileProject;
@@ -765,17 +777,23 @@ function App() {
   } | null>(null);
 
   const snapshotProjectState = React.useMemo(() => ({
-    project: fileProject,
+    project: fullStackProject ?? fileProject,
     openPaths: workspace.openPaths,
     activePath: workspace.activePath,
     externalLibraries,
     settings: { autoSaveEnabled, theme: settings.theme, editorFontSize: settings.editorFontSize },
-  }), [fileProject, workspace.openPaths, workspace.activePath, externalLibraries, autoSaveEnabled, settings.theme, settings.editorFontSize]);
+  }), [fullStackProject, fileProject, workspace.openPaths, workspace.activePath, externalLibraries, autoSaveEnabled, settings.theme, settings.editorFontSize]);
 
   useAutoSave({
     projectState: snapshotProjectState,
     intervalMs: 2000,
-    enabled: autoSaveEnabled && !guestSession && Boolean(activeProjectId || isVSCodeRoute),
+    enabled:
+      autoSaveEnabled &&
+      !guestSession &&
+      Boolean(
+        (activeProjectId && fullStackProject) ||
+          (isVSCodeRoute && fullStackProject && fullStackProject.files.length > 0),
+      ),
     // Skip writing a localStorage recovery copy when an IndexedDB project has
     // no pending unsaved edits; prevents false-positive recovery prompts on reload.
     shouldSave: () => !guestSession && (!activeProjectId || pendingProjectSaveRef.current !== null),
@@ -1080,10 +1098,13 @@ function App() {
       : (buffer?.pendingSave ?? null);
 
     if (!pendingSave) {
+      // Never fall back to fileProjectRef (which may hold default starter content) when
+      // persisting an active IndexedDB project whose authoritative fullStackProject has not
+      // finished hydrating yet. Doing so previously overwrote root index.html in place.
       const currentFiles = isActiveTarget
-        ? (fullStackProjectRef.current?.files ?? fileProjectRef.current.files)
-        : buffer?.project.files;
-      if (currentFiles && currentFiles.length > 0) {
+        ? (fullStackProjectRef.current?.files ?? buffer?.project.files ?? null)
+        : (buffer?.project.files ?? null);
+      if (currentFiles && currentFiles.length > 0 && (buffer || fullStackProjectRef.current)) {
         pendingSave = { projectId: targetId, files: currentFiles };
       }
     }
@@ -1092,6 +1113,12 @@ function App() {
     const baselineSnapshot = isActiveTarget
       ? (buffer?.savedSnapshot ?? savedFilesRef.current)
       : (buffer?.savedSnapshot ?? null);
+
+    // Refuse non-diff blind puts into an existing project without a hydrated baseline buffer
+    // when no authoritative project snapshot has been loaded yet.
+    if (!baselineSnapshot && !buffer && !fullStackProjectRef.current) {
+      return null;
+    }
 
     if (isActiveTarget && pendingProjectSaveRef.current?.projectId === targetId) {
       pendingProjectSaveRef.current = null;
@@ -1522,8 +1549,16 @@ function App() {
         navigateTo(VSCODE_ROUTE);
       }
 
+      const mountOwnerProjectId = activeProjectIdRef.current ?? undefined;
       void loadWebContainerService().then(async ({ webcontainerService }) => {
-        await webcontainerService.mountProject(incoming, undefined, projectType);
+        if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
+        await webcontainerService.mountProject(
+          incoming,
+          undefined,
+          projectType,
+          mountOwnerProjectId,
+        );
+        if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
         webcontainerService.requestRestart(
           kind === 'fullstack' ? 'Full-stack project detected' : 'Imported files loaded',
         );
@@ -1794,20 +1829,29 @@ function App() {
 
         // Automatically mount clean source files into WebContainer virtual filesystem
         // and trigger automatic dependencies installation & dev server startup!
+        const mountOwnerProjectId = activeProjectIdRef.current ?? undefined;
         void loadChunk(
           () => import('./services/webcontainer/webcontainerService'),
           'WebContainer service',
         ).then(async ({ webcontainerService }) => {
+          if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
+          const baseFiles = fullStackProjectRef.current?.files ?? [];
           const filesToMount = isFolderOrZip
             ? incoming
-            : (fullStackProject?.files ?? [])
+            : baseFiles
                 .map((f) => {
                   const updated = incoming.find((inc) => inc.path === f.path);
                   return updated ?? f;
                 })
-                .concat(incoming.filter((inc) => !(fullStackProject?.files ?? []).some((f) => f.path === inc.path)));
+                .concat(incoming.filter((inc) => !baseFiles.some((f) => f.path === inc.path)));
 
-          await webcontainerService.mountProject(filesToMount, undefined, plan.result.projectType);
+          await webcontainerService.mountProject(
+            filesToMount,
+            undefined,
+            plan.result.projectType,
+            mountOwnerProjectId,
+          );
+          if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
 
           if (isFolderOrZip || hasPackageJson) {
             webcontainerService.requestRestart(
@@ -2046,10 +2090,9 @@ function App() {
       if (route.kind === 'editor' || route.kind === 'ide' || route.kind === 'project') {
         if (activeProjectId === route.projectId) {
           if (!isVSCodeRoute || !fullStackProject) {
-            setVsCodeReturn({ projectType: fileProject.projectType, entry: fileProject.entry });
-            setFullStackProject(fileProject);
-            setIsVSCodeRoute(true);
-            setIsRestoringWorkspace(false);
+            // Re-hydrate from IndexedDB rather than copying fileProject (which may hold starter content).
+            void openUrlProject(route.projectId);
+            return;
           }
           navigateReplace(projectIdeUrl(route.projectId));
           return;
@@ -3414,10 +3457,12 @@ function App() {
    * `fileProject` otherwise, so both editors persist through one path rather than
    * each needing its own.
    */
-  const projectFilesToPersist = fullStackProject?.files ?? fileProject.files;
+  const projectFilesToPersist = fullStackProject?.files ?? null;
 
   useEffect(() => {
-    if (!autoSaveEnabled || !activeProjectId || isOpeningProject) return;
+    if (!autoSaveEnabled || !activeProjectId || isOpeningProject || !fullStackProject || !projectFilesToPersist) return;
+    // Only persist when the active project's authoritative buffer has been hydrated.
+    if (!projectBuffersRef.current.has(activeProjectId)) return;
     // A recovered-empty seed is a draft: never auto-persist the scaffold
     // itself. The first real edit swaps the array identity and persists.
     if (seededFilesRef.current && projectFilesToPersist === seededFilesRef.current) return;
@@ -3457,7 +3502,7 @@ function App() {
     }, PROJECT_SAVE_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timer);
-  }, [autoSaveEnabled, activeProjectId, isOpeningProject, projectFilesToPersist, flushProjectSave, markFlushedSaved]);
+  }, [autoSaveEnabled, activeProjectId, isOpeningProject, fullStackProject, projectFilesToPersist, flushProjectSave, markFlushedSaved]);
 
   /*
    * Flush when the tab stops being visible.
@@ -4904,8 +4949,20 @@ function App() {
               hasActiveProject={Boolean(activeProjectId)}
               activeProjectName={activeProject?.name ?? null}
               onRestore={() => {
-                setFileProject(sessionRecoveryData.project);
-                setFullStackProject(sessionRecoveryData.project);
+                const draft = sessionRecoveryData.project;
+                if (
+                  activeProjectId &&
+                  fullStackProject &&
+                  fullStackProject.projectType !== 'plain' &&
+                  draft.projectType === 'plain'
+                ) {
+                  const ok = window.confirm(
+                    `The recovered draft is a standalone HTML/CSS/JS workspace, while "${activeProject?.name ?? 'this project'}" is a ${fullStackProject.projectType} project. Replace the active project files with the recovered draft?`
+                  );
+                  if (!ok) return;
+                }
+                setFileProject(draft);
+                setFullStackProject(draft);
                 snapshotService.clearAutoSave();
                 setSessionRecoveryData(null);
                 toast.success('Unsaved draft restored');

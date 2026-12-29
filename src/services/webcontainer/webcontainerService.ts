@@ -2493,11 +2493,15 @@ class WebContainerManager {
       this.diagnostics.record(diagnosticAttempt, 'mount', 'started');
 
       // Project isolation: if switching projects, clear old VFS files before mounting new tree
-      if (this.lastMountedProjectId && targetProject && this.lastMountedProjectId !== targetProject) {
+      const resolvedTargetProject = targetProject || this.activeProjectId;
+      if (
+        this.lastMountedProjectId &&
+        (!resolvedTargetProject || this.lastMountedProjectId !== resolvedTargetProject)
+      ) {
         console.log(`[WebContainer] Isolating workspace: clearing stale files from project "${this.lastMountedProjectId}"`);
         await this.clearWorkspace();
       }
-      this.lastMountedProjectId = targetProject || this.activeProjectId;
+      this.lastMountedProjectId = resolvedTargetProject;
 
       await container.mount(tree);
 
