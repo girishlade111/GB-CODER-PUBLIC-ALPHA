@@ -209,8 +209,8 @@ async function main() {
                         id: 'call_bug003_write_1',
                         type: 'function',
                         function: {
-                          name: 'write_file',
-                          arguments: JSON.stringify({ path: 'src/tool-output.txt', content: 'TOOL-ONCE-OK' }),
+                          name: 'run_terminal_command',
+                          arguments: JSON.stringify({ command: 'echo TOOL-ONCE-OK' }),
                         },
                       },
                     ],
