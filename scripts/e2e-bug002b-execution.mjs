@@ -281,7 +281,14 @@ async function main() {
       const trustDialog = page.locator('[data-testid="repository-trust-dialog"]');
       if (await trustDialog.isVisible({ timeout: 5000 }).catch(() => false)) {
         await trustDialog.getByRole('button', { name: /trust & run/i }).click();
-        await preview(page);
+        await waitFor(page, async () =>
+          (await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState().activeServers.length)) > 0,
+        60000);
+        if (await page.locator('[data-testid="review-trust-btn"]').isVisible({ timeout: 1500 }).catch(() => false)) {
+          await page.locator('[data-testid="review-trust-btn"]').click();
+          await trustDialog.getByRole('button', { name: /trust & run/i }).click();
+        }
+        await preview(page, 60000);
         await runBuildTarget();
       }
       let artifact = null;
