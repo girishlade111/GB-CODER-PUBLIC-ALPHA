@@ -7,6 +7,8 @@ interface WorkbenchActivityBarProps {
   orientation?: 'vertical' | 'horizontal';
   activeViewId: ViewId;
   isSidebarOpen: boolean;
+  assistDockLocation?: 'left' | 'right';
+  isSecondaryAssistActive?: boolean;
   onSelectView: (viewId: ViewId) => void;
   onToggleTerminal: () => void;
   isTerminalOpen: boolean;
@@ -25,6 +27,8 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
   orientation = 'vertical',
   activeViewId,
   isSidebarOpen,
+  assistDockLocation = 'left',
+  isSecondaryAssistActive = false,
   onSelectView,
   onToggleTerminal,
   isTerminalOpen,
@@ -151,20 +155,39 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
         </Tooltip>
 
         {/* GB Assist (AI Agent) */}
-        <Tooltip label="GB Assist (AI Coding Agent)" side={tipSide}>
+        <Tooltip
+          label={
+            assistDockLocation === 'right'
+              ? 'GB Assist (Docked Right — click to focus)'
+              : 'GB Assist (AI Coding Agent)'
+          }
+          side={tipSide}
+        >
           <button
             type="button"
             onClick={() => onSelectView('code-assist')}
             aria-label="GB Assist"
-            aria-pressed={isSidebarOpen && activeViewId === 'code-assist'}
+            aria-pressed={
+              assistDockLocation === 'right'
+                ? isSecondaryAssistActive
+                : isSidebarOpen && activeViewId === 'code-assist'
+            }
             data-testid="activity-bar-code-assist"
             className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
-              isSidebarOpen && activeViewId === 'code-assist'
+              (
+                assistDockLocation === 'right'
+                  ? isSecondaryAssistActive
+                  : isSidebarOpen && activeViewId === 'code-assist'
+              )
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
-            {isSidebarOpen && activeViewId === 'code-assist' && (
+            {(
+              assistDockLocation === 'right'
+                ? isSecondaryAssistActive
+                : isSidebarOpen && activeViewId === 'code-assist'
+            ) && (
               <span className={activeBarClass} />
             )}
             <Codicon

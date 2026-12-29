@@ -216,7 +216,11 @@ import {
   loadWorkbenchLayout,
   saveWorkbenchLayout,
   WORKBENCH_PRESETS,
-  createDefaultWorkbenchLayout,
+  moveAssistToContainer,
+  closeCodeAssist,
+  showLivePreview,
+  showCodeAssist,
+  resetPanelLayout,
 } from '../../services/workbench/workbenchLayoutStore';
 import type {
   WorkbenchLayoutState,
@@ -426,6 +430,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   // Phase 2 Workbench Layout State
   const [workbenchLayout, setWorkbenchLayout] = useState<WorkbenchLayoutState>(() => loadWorkbenchLayout());
+  const lastNonAssistLeftViewRef = useRef<ViewId>('explorer');
+
+  useEffect(() => {
+    if (workbenchLayout.primarySidebar.activeViewId !== 'code-assist') {
+      lastNonAssistLeftViewRef.current = workbenchLayout.primarySidebar.activeViewId;
+    }
+  }, [workbenchLayout.primarySidebar.activeViewId]);
 
   useEffect(() => {
     saveWorkbenchLayout(workbenchLayout);
@@ -4547,48 +4558,18 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onApplyFiles={handleApplyCodeAssistFiles}
               currentContainer={containerId === 'secondary_sidebar' ? 'secondary_sidebar' : 'primary_sidebar'}
               onToggleContainer={() => {
-                const targetContainer: ContainerId =
+                const targetContainer: 'primary_sidebar' | 'secondary_sidebar' =
                   containerId === 'secondary_sidebar' ? 'primary_sidebar' : 'secondary_sidebar';
-                setWorkbenchLayout((prev) => {
-                  const nextLocations: Record<ViewId, ContainerId> = {
-                    ...prev.viewLocations,
-                    'code-assist': targetContainer,
-                  };
-                  if (targetContainer === 'secondary_sidebar') {
-                    return {
-                      ...prev,
-                      viewLocations: nextLocations,
-                      secondarySidebar: {
-                        ...prev.secondarySidebar,
-                        visible: true,
-                        activeViewId: 'code-assist',
-                      },
-                    };
-                  } else {
-                    return {
-                      ...prev,
-                      viewLocations: nextLocations,
-                      primarySidebar: {
-                        ...prev.primarySidebar,
-                        visible: true,
-                        activeViewId: 'code-assist',
-                      },
-                    };
-                  }
-                });
+                setWorkbenchLayout((prev) =>
+                  moveAssistToContainer(prev, targetContainer, lastNonAssistLeftViewRef.current)
+                );
               }}
               onClose={() => {
-                if (containerId === 'secondary_sidebar') {
-                  setWorkbenchLayout((prev) => ({
-                    ...prev,
-                    secondarySidebar: { ...prev.secondarySidebar, visible: false },
-                  }));
-                } else {
-                  setWorkbenchLayout((prev) => ({
-                    ...prev,
-                    primarySidebar: { ...prev.primarySidebar, activeViewId: 'explorer' },
-                  }));
-                }
+                const activeContainer: 'primary_sidebar' | 'secondary_sidebar' =
+                  containerId === 'secondary_sidebar' ? 'secondary_sidebar' : 'primary_sidebar';
+                setWorkbenchLayout((prev) =>
+                  closeCodeAssist(prev, activeContainer, lastNonAssistLeftViewRef.current)
+                );
               }}
             />
           );
@@ -5171,7 +5152,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setWorkbenchLayout((prev) => WORKBENCH_PRESETS[preset](prev));
         }}
         onResetLayout={() => {
-          setWorkbenchLayout(createDefaultWorkbenchLayout());
+          setWorkbenchLayout((prev) => resetPanelLayout(prev));
         }}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenProjects={onOpenProjects}
@@ -5501,7 +5482,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }));
         }}
         onResetLayout={() => {
-          setWorkbenchLayout(createDefaultWorkbenchLayout());
+          setWorkbenchLayout((prev) => resetPanelLayout(prev));
         }}
       />
 
@@ -7086,15 +7067,65 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             },
           },
           {
+            id: 'workbench.view.preview',
+            title: 'View: Show Live Preview',
+            section: 'View',
+            icon: <Maximize2 className="w-4 h-4 text-cyan-400" />,
+            perform: () => {
+              setWorkbenchLayout((prev) => showLivePreview(prev));
+            },
+          },
+          {
             id: 'workbench.view.codeAssist',
-            title: 'View: Focus GB Assist',
+            title: 'View: Show GB Assist',
             section: 'View',
             icon: <GBAssistIcon className="w-4 h-4" strokeWidth={1.5} />,
             perform: () => {
+              setWorkbenchLayout((prev) => showCodeAssist(prev));
+            },
+          },
+          {
+            id: 'workbench.action.moveCodeAssistLeft',
+            title: 'View: Move GB Assist to Left Sidebar',
+            section: 'View',
+            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
+            perform: () => {
+              setWorkbenchLayout((prev) =>
+                moveAssistToContainer(prev, 'primary_sidebar', lastNonAssistLeftViewRef.current)
+              );
+            },
+          },
+          {
+            id: 'workbench.action.moveCodeAssistRight',
+            title: 'View: Move GB Assist to Right Sidebar',
+            section: 'View',
+            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
+            perform: () => {
+              setWorkbenchLayout((prev) =>
+                moveAssistToContainer(prev, 'secondary_sidebar', lastNonAssistLeftViewRef.current)
+              );
+            },
+          },
+          {
+            id: 'workbench.action.toggleSecondarySidebar',
+            title: 'View: Toggle Right Sidebar',
+            section: 'View',
+            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
+            perform: () => {
               setWorkbenchLayout((prev) => ({
                 ...prev,
-                primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'code-assist' },
+                secondarySidebar: { ...prev.secondarySidebar, visible: !prev.secondarySidebar.visible },
               }));
+            },
+          },
+          {
+            id: 'workbench.action.resetPanelLayout',
+            title: 'View: Reset Panel Layout',
+            section: 'View',
+            icon: <RefreshCw className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setWorkbenchLayout((prev) => resetPanelLayout(prev));
+              toast.success('Panel layout reset');
             },
           },
           {

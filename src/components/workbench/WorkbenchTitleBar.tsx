@@ -16,6 +16,12 @@ interface WorkbenchTitleBarProps {
   onTogglePrimarySidebar: () => void;
   onToggleSecondarySidebar: () => void;
   onToggleBottomPanel: () => void;
+  onShowLivePreview?: () => void;
+  onShowCodeAssist?: () => void;
+  onMoveAssistLeft?: () => void;
+  onMoveAssistRight?: () => void;
+  onResetLayout?: () => void;
+  assistDockLocation?: 'left' | 'right';
   onApplyPreset: (preset: LayoutPresetId) => void;
   onOpenCustomizeLayout?: () => void;
   onOpenQuickOpen: () => void;
@@ -49,6 +55,12 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
   onTogglePrimarySidebar,
   onToggleSecondarySidebar,
   onToggleBottomPanel,
+  onShowLivePreview,
+  onShowCodeAssist,
+  onMoveAssistLeft,
+  onMoveAssistRight,
+  onResetLayout,
+  assistDockLocation = 'left',
   onApplyPreset,
   onOpenCustomizeLayout,
   onOpenQuickOpen,
@@ -303,25 +315,84 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
                           </button>
                           <button
                             type="button"
+                            data-testid="menu-view-toggle-secondary-sidebar"
                             onClick={() => {
                               closeMenu();
                               onToggleSecondarySidebar();
                             }}
                             className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
                           >
-                            <span>Secondary Side Bar</span>
+                            <span>Toggle Right Sidebar</span>
                           </button>
+                          <div className="my-1 border-t border-[var(--vscode-menu-separatorBackground,#3c3c3c)]" />
+                          {onShowLivePreview && (
+                            <button
+                              type="button"
+                              data-testid="menu-view-show-preview"
+                              onClick={() => {
+                                closeMenu();
+                                onShowLivePreview();
+                              }}
+                              className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                            >
+                              <span>Show Live Preview</span>
+                            </button>
+                          )}
+                          {onShowCodeAssist && (
+                            <button
+                              type="button"
+                              data-testid="menu-view-show-assist"
+                              onClick={() => {
+                                closeMenu();
+                                onShowCodeAssist();
+                              }}
+                              className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                            >
+                              <span>Show GB Assist</span>
+                            </button>
+                          )}
+                          {assistDockLocation === 'right' && onMoveAssistLeft && (
+                            <button
+                              type="button"
+                              data-testid="menu-view-move-assist-left"
+                              onClick={() => {
+                                closeMenu();
+                                onMoveAssistLeft();
+                              }}
+                              className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                            >
+                              <span>Move GB Assist to Left Sidebar</span>
+                            </button>
+                          )}
+                          {assistDockLocation === 'left' && onMoveAssistRight && (
+                            <button
+                              type="button"
+                              data-testid="menu-view-move-assist-right"
+                              onClick={() => {
+                                closeMenu();
+                                onMoveAssistRight();
+                              }}
+                              className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                            >
+                              <span>Move GB Assist to Right Sidebar</span>
+                            </button>
+                          )}
                           <div className="my-1 border-t border-[var(--vscode-menu-separatorBackground,#3c3c3c)]" />
                           <button
                             type="button"
+                            data-testid="menu-view-reset-panel-layout"
                             onClick={() => {
                               closeMenu();
-                              onApplyPreset('DEFAULT');
-                              toast.success('Applied Default layout preset');
+                              if (onResetLayout) {
+                                onResetLayout();
+                              } else {
+                                onApplyPreset('DEFAULT');
+                              }
+                              toast.success('Panel layout reset');
                             }}
                             className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
                           >
-                            <span>Reset to Default Preset</span>
+                            <span>Reset Panel Layout</span>
                           </button>
                         </>
                       )}

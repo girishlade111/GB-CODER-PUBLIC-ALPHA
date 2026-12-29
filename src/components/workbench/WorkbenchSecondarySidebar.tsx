@@ -1,12 +1,14 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ViewId, ContainerId } from '../../services/workbench/workbenchTypes';
 import { WorkbenchViewContainer } from './WorkbenchViewContainer';
+import Codicon from '../ui/Codicon';
 
 interface WorkbenchSecondarySidebarProps {
   width: number;
   visible: boolean;
   activeViewId: ViewId;
   availableViews: ViewId[];
+  isAssistDockedRight?: boolean;
   onSelectView: (viewId: ViewId) => void;
   onMoveView: (viewId: ViewId, targetContainer: ContainerId) => void;
   onClose: () => void;
@@ -20,6 +22,7 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
   visible,
   activeViewId,
   availableViews,
+  isAssistDockedRight = false,
   onSelectView,
   onMoveView,
   onClose,
@@ -28,6 +31,19 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
   extraHeaderActions,
 }) => {
   const isDraggingRef = useRef(false);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const showRightPanelTabs = isAssistDockedRight;
+  const effectiveActiveTab: ViewId =
+    showRightPanelTabs && activeViewId === 'code-assist' ? 'code-assist' : 'preview';
+
+  // Trigger a resize pulse when returning to Preview so responsive layouts re-measure cleanly
+  useEffect(() => {
+    if (!visible || effectiveActiveTab !== 'preview') return;
+    const raf = window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [visible, effectiveActiveTab]);
 
   if (!visible) return null;
 
@@ -86,7 +102,118 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
         onClose={onClose}
         extraHeaderActions={extraHeaderActions}
       >
-        {renderViewContent(activeViewId)}
+        {showRightPanelTabs ? (
+          <div className="flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden">
+            {/* Compact right-panel tab switcher when GB Assist is docked right */}
+            <div
+              className="flex h-8 shrink-0 items-center justify-between gap-1 border-b border-[var(--vscode-panel-border,#2b2b2b)] bg-[var(--vscode-titleBar-activeBackground,#181818)] px-1.5 select-none"
+              data-testid="right-panel-tab-bar"
+            >
+              <div
+                role="tablist"
+                aria-label="Right sidebar panels"
+                className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+                onKeyDown={(e) => {
+                  const tabs: ViewId[] = ['preview', 'code-assist'];
+                  const currentIdx = tabs.indexOf(effectiveActiveTab);
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    const nextIdx = (currentIdx + 1) % tabs.length;
+                    onSelectView(tabs[nextIdx]);
+                    tabRefs.current[nextIdx]?.focus();
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    const nextIdx = (currentIdx - 1 + tabs.length) % tabs.length;
+                    onSelectView(tabs[nextIdx]);
+                    tabRefs.current[nextIdx]?.focus();
+                  } else if (e.key === 'Home') {
+                    e.preventDefault();
+                    onSelectView(tabs[0]);
+                    tabRefs.current[0]?.focus();
+                  } else if (e.key === 'End') {
+                    e.preventDefault();
+                    onSelectView(tabs[tabs.length - 1]);
+                    tabRefs.current[tabs.length - 1]?.focus();
+                  }
+                }}
+              >
+                {([
+                  { id: 'preview' as ViewId, label: 'Preview', icon: 'play-circle', title: 'Show Live Preview' },
+                  { id: 'code-assist' as ViewId, label: 'GB Assist', icon: 'sparkle', title: 'Show GB Assist' },
+                ]).map((tab, idx) => {
+                  const isActive = effectiveActiveTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(el) => {
+                        tabRefs.current[idx] = el;
+                      }}
+                      id={`right-panel-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-controls={`right-panel-tabpanel-${tab.id}`}
+                      tabIndex={isActive ? 0 : -1}
+                      data-testid={`right-panel-tab-${tab.id}`}
+                      title={tab.title}
+                      onClick={() => onSelectView(tab.id)}
+                      className={`relative flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-t px-2.5 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4] ${
+                        isActive
+                          ? 'bg-[var(--vscode-editor-background,#1f1f1f)] text-[var(--vscode-tab-activeForeground,#ffffff)]'
+                          : 'text-[var(--vscode-tab-inactiveForeground,#999999)] hover:bg-white/5 hover:text-[var(--vscode-tab-activeForeground,#ffffff)]'
+                      }`}
+                    >
+                      <Codicon name={tab.icon} className="text-[12px] shrink-0" />
+                      <span className="truncate">{tab.label}</span>
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--vscode-activityBar-activeBorder,#0078d4)]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                data-testid="right-panel-hide-btn"
+                aria-label="Hide Right Sidebar"
+                title="Hide Right Sidebar"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--vscode-tab-inactiveForeground,#999999)] hover:bg-white/10 hover:text-white transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
+              >
+                <Codicon name="close" className="text-[13px]" />
+              </button>
+            </div>
+
+            {/* Keep both Preview and GB Assist mounted to preserve WebContainer iframe, HMR, and AI UI state */}
+            <div
+              id="right-panel-tabpanel-preview"
+              role="tabpanel"
+              aria-labelledby="right-panel-tab-preview"
+              aria-hidden={effectiveActiveTab !== 'preview'}
+              data-testid="right-panel-view-preview"
+              className={effectiveActiveTab === 'preview' ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}
+            >
+              {renderViewContent('preview')}
+            </div>
+
+            <div
+              id="right-panel-tabpanel-code-assist"
+              role="tabpanel"
+              aria-labelledby="right-panel-tab-code-assist"
+              aria-hidden={effectiveActiveTab !== 'code-assist'}
+              data-testid="right-panel-view-code-assist"
+              className={effectiveActiveTab === 'code-assist' ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}
+            >
+              {renderViewContent('code-assist')}
+            </div>
+          </div>
+        ) : (
+          renderViewContent(activeViewId)
+        )}
       </WorkbenchViewContainer>
     </aside>
   );

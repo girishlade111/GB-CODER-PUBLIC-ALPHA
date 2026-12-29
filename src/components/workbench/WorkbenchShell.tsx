@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   WorkbenchLayoutState,
   LayoutPresetId,
@@ -14,7 +14,12 @@ import { WorkbenchBottomPanel } from './WorkbenchBottomPanel';
 import { WorkbenchStatusBar } from './WorkbenchStatusBar';
 import { WorkbenchEditorArea } from './WorkbenchEditorArea';
 import { CustomizeLayoutModal } from './CustomizeLayoutModal';
-import { createDefaultWorkbenchLayout } from '../../services/workbench/workbenchLayoutStore';
+import {
+  getAssistDockLocation,
+  moveAssistToContainer,
+  showLivePreview,
+  showCodeAssist,
+} from '../../services/workbench/workbenchLayoutStore';
 import type { RuntimeStatusSummary } from '../../services/runtime/ideRuntimeBridge';
 
 interface WorkbenchShellProps {
@@ -66,6 +71,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   layout,
   onUpdateLayout,
   onApplyPreset,
+  onResetLayout,
   onOpenSettings,
   onOpenProjects,
   onExit,
@@ -112,12 +118,24 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   const [responsiveSecondaryOverride, setResponsiveSecondaryOverride] = useState<boolean | null>(null);
   const [responsivePrimaryOverride, setResponsivePrimaryOverride] = useState<boolean | null>(null);
   const [isCustomizeLayoutOpen, setIsCustomizeLayoutOpen] = useState(false);
+  const lastNonAssistLeftViewRef = useRef<ViewId>('explorer');
+
+  useEffect(() => {
+    if (layout.primarySidebar.activeViewId !== 'code-assist') {
+      lastNonAssistLeftViewRef.current = layout.primarySidebar.activeViewId;
+    }
+  }, [layout.primarySidebar.activeViewId]);
 
   useEffect(() => {
     const handleOpen = () => setIsCustomizeLayoutOpen(true);
+    const handleReset = () => onResetLayout();
     window.addEventListener('workbench:customize-layout', handleOpen);
-    return () => window.removeEventListener('workbench:customize-layout', handleOpen);
-  }, []);
+    window.addEventListener('workbench:reset-layout', handleReset);
+    return () => {
+      window.removeEventListener('workbench:customize-layout', handleOpen);
+      window.removeEventListener('workbench:reset-layout', handleReset);
+    };
+  }, [onResetLayout]);
 
   useEffect(() => {
     const handleCloseMobile = () => {
@@ -192,6 +210,11 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
 
   // Move view between containers
   const handleMoveView = (viewId: ViewId, targetContainer: ContainerId) => {
+    if (viewId === 'code-assist' && (targetContainer === 'primary_sidebar' || targetContainer === 'secondary_sidebar')) {
+      onUpdateLayout((prev) => moveAssistToContainer(prev, targetContainer, lastNonAssistLeftViewRef.current));
+      return;
+    }
+
     onUpdateLayout((prev) => {
       const nextViewLocations = { ...prev.viewLocations, [viewId]: targetContainer };
 
@@ -224,6 +247,40 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
       return nextState;
     });
   };
+
+  const handleShowLivePreview = () => {
+    if (viewportWidth <= 900) {
+      setResponsiveSecondaryOverride(true);
+    }
+    onUpdateLayout((prev) => showLivePreview(prev));
+  };
+
+  const handleShowCodeAssist = () => {
+    const dock = getAssistDockLocation(layout);
+    if (dock === 'right' && viewportWidth <= 900) {
+      setResponsiveSecondaryOverride(true);
+    } else if (dock === 'left' && isMobile) {
+      setResponsivePrimaryOverride(true);
+    }
+    onUpdateLayout((prev) => showCodeAssist(prev));
+  };
+
+  const handleMoveAssistLeft = () => {
+    if (isMobile) {
+      setResponsivePrimaryOverride(true);
+    }
+    onUpdateLayout((prev) => moveAssistToContainer(prev, 'primary_sidebar', lastNonAssistLeftViewRef.current));
+  };
+
+  const handleMoveAssistRight = () => {
+    if (viewportWidth <= 900) {
+      setResponsiveSecondaryOverride(true);
+    }
+    onUpdateLayout((prev) => moveAssistToContainer(prev, 'secondary_sidebar', lastNonAssistLeftViewRef.current));
+  };
+
+  const assistDockLocation = getAssistDockLocation(layout);
+  const isAssistDockedRight = assistDockLocation === 'right';
 
   const handleOpenRuntimes = () => {
     onUpdateLayout((prev) => ({
@@ -260,6 +317,12 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
           onTogglePrimarySidebar={handleTogglePrimarySidebar}
           onToggleSecondarySidebar={handleToggleSecondarySidebar}
           onToggleBottomPanel={handleToggleBottomPanel}
+          onShowLivePreview={handleShowLivePreview}
+          onShowCodeAssist={handleShowCodeAssist}
+          onMoveAssistLeft={handleMoveAssistLeft}
+          onMoveAssistRight={handleMoveAssistRight}
+          onResetLayout={onResetLayout}
+          assistDockLocation={assistDockLocation}
           onApplyPreset={onApplyPreset}
           onOpenCustomizeLayout={() => setIsCustomizeLayoutOpen(true)}
           onOpenQuickOpen={onOpenQuickOpen}
@@ -301,6 +364,12 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               onTogglePrimarySidebar={handleTogglePrimarySidebar}
               onToggleSecondarySidebar={handleToggleSecondarySidebar}
               onToggleBottomPanel={handleToggleBottomPanel}
+              onShowLivePreview={handleShowLivePreview}
+              onShowCodeAssist={handleShowCodeAssist}
+              onMoveAssistLeft={handleMoveAssistLeft}
+              onMoveAssistRight={handleMoveAssistRight}
+              onResetLayout={onResetLayout}
+              assistDockLocation={assistDockLocation}
               onApplyPreset={onApplyPreset}
               onOpenCustomizeLayout={() => setIsCustomizeLayoutOpen(true)}
               onOpenQuickOpen={onOpenQuickOpen}
@@ -341,7 +410,15 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
             orientation={isCompactMobile ? 'horizontal' : 'vertical'}
             activeViewId={layout.primarySidebar.activeViewId}
             isSidebarOpen={effectivePrimaryVisible}
+            assistDockLocation={assistDockLocation}
+            isSecondaryAssistActive={effectiveSecondaryVisible && layout.secondarySidebar.activeViewId === 'code-assist'}
             onSelectView={(vid) => {
+              // When GB Assist is docked right, clicking its activity-bar icon reveals/focuses the right panel
+              if (vid === 'code-assist' && isAssistDockedRight) {
+                handleShowCodeAssist();
+                return;
+              }
+
               if (isMobile) {
                 if (effectivePrimaryVisible && layout.primarySidebar.activeViewId === vid) {
                   setResponsivePrimaryOverride(false);
@@ -494,6 +571,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
             visible={effectiveSecondaryVisible}
             activeViewId={layout.secondarySidebar.activeViewId}
             availableViews={secondaryViews}
+            isAssistDockedRight={isAssistDockedRight}
             onSelectView={(vid) => {
               onUpdateLayout((prev) => ({
                 ...prev,
@@ -502,7 +580,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
             }}
             onMoveView={handleMoveView}
             onClose={() => {
-              if (viewportWidth < 900) {
+              if (viewportWidth <= 900) {
                 setResponsiveSecondaryOverride(false);
               } else {
                 onUpdateLayout((prev) => ({
@@ -550,9 +628,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
         onClose={() => setIsCustomizeLayoutOpen(false)}
         layoutState={layout}
         onUpdateLayout={onUpdateLayout}
-        onResetLayout={() => {
-          onUpdateLayout(() => createDefaultWorkbenchLayout());
-        }}
+        onResetLayout={onResetLayout}
       />
     </div>
   );
