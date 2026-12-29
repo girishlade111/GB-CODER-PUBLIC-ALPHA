@@ -2107,7 +2107,7 @@ function App() {
       projectId: string,
     ): Promise<void> => {
       const transition = beginTransition();
-      if (template !== 'empty') setIsOpeningProject(true);
+      setIsOpeningProject(true);
       const flushed = await flushProjectSave();
       if (flushed && !flushed.ok) {
         toast.error('Could not save the current project. Staying put so no edits are lost.');
@@ -2828,7 +2828,7 @@ function App() {
       options?: { signal?: AbortSignal; onProgress?: (progress: RemoteLoadProgress) => void },
     ): Promise<boolean | void> => {
       const transition = beginTransition();
-      setIsOpeningProject(true);
+      if (template !== 'empty') setIsOpeningProject(true);
 
       const flushed = await flushProjectSave();
       if (flushed && !flushed.ok) {
