@@ -202,7 +202,9 @@ try {
   assert.match(await page.getByTestId('dt-api-nonbreaking-badge').innerText(), /Non-Breaking:\s*1/i);
   await page.getByTestId('dt-api-filter').fill('/users');
   assert.equal(await page.getByTestId('dt-api-change-row').count(), 1);
-  await page.getByTestId('dt-api-change-row').first().click();
+  await page.getByTestId('dt-api-change-row').first().locator('button').first().click();
+  assert.match(await page.getByTestId('dt-api-change-row').first().innerText(), /schemaRef:/i);
+  await page.getByTestId('dt-api-change-row').first().getByRole('button', { name: /Open .* in editor/i }).click();
   await page.getByTestId('data-tools-modal').waitFor({ state: 'detached', timeout: 5000 });
   assert.equal(errs.length, 0, `Page errors: ${errs.join(' | ')}`);
   pass('B04-E2E-62', 'API Contract Diff detected removed endpoint & response field, filtered /users, navigated to source with 0 pageerrors');
