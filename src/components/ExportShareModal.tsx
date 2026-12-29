@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera, Check, Copy, Download, ExternalLink, FileArchive, FileCode, Globe,
   Image as ImageIcon, Info, Link2, Loader2, RefreshCw, Share2, X,
@@ -37,11 +37,14 @@ interface ExportShareModalProps {
    * own — the id lives on the saved record, so it arrives as its own prop.
    */
   projectId?: string;
-  /** Tab to open on. Lets a shortcut jump straight to Screenshot or Export. */
+  /** Tab to open on. Lets a shortcut jump straight to Screenshot, Export, or Share. */
   initialTab?: TabId;
+  /** Optional focus restoration callback when the modal closes. */
+  onRestoreFocus?: () => void;
 }
 
-const SHARE_TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
+const MODAL_TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
+  { id: 'export', label: 'Export', icon: <Download className="h-4 w-4" /> },
   { id: 'share', label: 'Share', icon: <Share2 className="h-4 w-4" /> },
   { id: 'screenshot', label: 'Screenshot', icon: <Camera className="h-4 w-4" /> },
 ];
@@ -59,10 +62,15 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
   projectName = 'gb-coder-project',
   projectId,
   initialTab = 'export',
+  onRestoreFocus,
 }) => {
   const [tab, setTab] = useState<TabId>(initialTab);
   const [busy, setBusy] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const [sharePreviewStatus, setSharePreviewStatus] = useState<string | null>(null);
+  const [shareLinkError, setShareLinkError] = useState<string | null>(null);
 
   // Screenshot state
   const [format, setFormat] = useState<CaptureFormat>('png');
@@ -107,7 +115,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
   }, [isFrameworkProject, project.files, triple]);
 
   const isEmpty = writtenFiles.length === 0;
-  const isExportModal = initialTab === 'export';
+  const isExportModal = tab === 'export';
 
   const archiveOptions = useMemo(
     () => ({ projectName, externalLibraries, resolvedVersions, includeInjections, projectId }),
@@ -123,7 +131,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
     if (isOpen) setTab(initialTab);
   }, [isOpen, initialTab]);
 
-  // Discard a stale capture when the modal closes so reopening starts fresh.
+  // Discard stale state when closing and restore prior focus.
   useEffect(() => {
     if (!isOpen) {
       setCapture(null);
@@ -131,13 +139,47 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
       setZipPercent(null);
       setBusy(null);
       setFallbackShareLink(null);
+      setSharePreviewStatus(null);
+      setShareLinkError(null);
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && typeof prev.focus === 'function' && document.contains(prev)) {
+        prev.focus();
+      } else if (onRestoreFocus) {
+        onRestoreFocus();
+      }
+    } else {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      requestAnimationFrame(() => {
+        dialogRef.current?.focus();
+      });
     }
-  }, [isOpen]);
+  }, [isOpen, onRestoreFocus]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      } else if (event.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -219,10 +261,12 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
 
   const handleCopyShareLink = async () => {
     setBusy('share-link');
+    setShareLinkError(null);
     try {
       const result = await buildShareLinkAsync(project);
       if (!result.ok) {
         setFallbackShareLink(null);
+        setShareLinkError(result.message);
         if (result.reason === 'too-large') {
           toast.error(`${result.message} Switching to Export options.`, { duration: 6000 });
           setTab('export');
@@ -233,6 +277,9 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
       }
       const modeLabel = result.encoding === 'deflate-raw-base64url' ? 'compressed z1.' : 'uncompressed';
       try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+          throw new Error('Clipboard API unavailable');
+        }
         await navigator.clipboard.writeText(result.url);
         setFallbackShareLink({
           url: result.url,
@@ -252,24 +299,29 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         toast.error('Clipboard access unavailable. Copy the generated link manually below.', { duration: 6000 });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not build share link.');
+      const message = err instanceof Error ? err.message : 'Could not build share link.';
+      setShareLinkError(message);
+      toast.error(message);
     } finally {
       setBusy(null);
     }
   };
 
   const handleSharePreview = async () => {
+    setSharePreviewStatus(null);
     if (isFrameworkProject) {
-      toast.error(
-        'Share URL requires project storage. Export as ZIP or use Sandbox mode for live sharing.',
-        { duration: 6000 },
-      );
+      const msg = 'Share URL requires project storage. Export as ZIP or use Sandbox mode for live sharing.';
+      setSharePreviewStatus(msg);
+      toast.error(msg, { duration: 6000 });
       return;
     }
     setBusy('preview-share');
     try {
       const { url } = await generatePreviewShareURL(triple.html, triple.css, triple.javascript);
       try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+          throw new Error('Clipboard API unavailable');
+        }
         await navigator.clipboard.writeText(url);
         setFallbackShareLink({
           url,
@@ -290,7 +342,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
       }
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      toast.error(
+      const message =
         code === 'TOO_MANY_SHARES'
           ? 'Too many shares this hour. Try again later.'
           : code === 'EMPTY_PROJECT'
@@ -299,9 +351,9 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
               ? 'Hosted short links are unavailable (Redis storage not configured). Use a self-contained link instead.'
               : code.startsWith('SECRET_DETECTED:')
                 ? `Share blocked: detected potential secret (${code.slice('SECRET_DETECTED:'.length)}).`
-                : 'Could not create a hosted link. Copy a self-contained link instead.',
-        { duration: 6000 },
-      );
+                : 'Could not create a hosted link. Copy a self-contained link instead.';
+      setSharePreviewStatus(message);
+      toast.error(message, { duration: 6000 });
     } finally {
       setBusy(null);
     }
@@ -328,7 +380,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
       </div>
       <p className="text-sm font-medium text-content-secondary">Nothing to export yet</p>
       <p className="max-w-sm text-xs text-content-muted">
-        Write some HTML, CSS or JavaScript — or use Build with AI to generate a starting point —
+        Write some HTML, CSS or JavaScript, or use Build with AI to generate a starting point,
         and your export options will appear here.
       </p>
     </div>
@@ -557,6 +609,14 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
             <span className="text-xs text-content-muted">Embeds your active injections (like analytics or fonts) into the exported files</span>
           </label>
         </div>
+
+        <p className="flex gap-2 rounded-md border border-stroke-subtle bg-surface-canvas p-3 text-xs text-content-muted">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            Need a password-encrypted multi-project backup? Open the Projects Dashboard and select
+            <strong className="mx-1 font-medium text-content-secondary">Backup &amp; Restore</strong>.
+          </span>
+        </p>
       </div>
     );
   };
@@ -567,6 +627,7 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         type="button"
         onClick={handleSharePreview}
         disabled={busy === 'preview-share'}
+        data-testid="btn-share-live-preview"
         className={rowClass}
       >
         {busy === 'preview-share' ? (
@@ -580,11 +641,21 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
           <span className="block font-medium text-content-primary">Share Live Preview</span>
           <span className="block text-xs text-content-muted">
             {isFrameworkProject
-              ? 'Requires project storage — export as ZIP or use Sandbox mode.'
+              ? 'Requires project storage: export as ZIP or use Sandbox mode.'
               : 'Hosted short link, best for sending to others.'}
           </span>
         </span>
       </button>
+
+      {sharePreviewStatus && (
+        <p
+          role="status"
+          data-testid="share-preview-status"
+          className="rounded-md border border-stroke-subtle bg-surface-canvas px-3 py-2 text-xs text-content-secondary"
+        >
+          {sharePreviewStatus}
+        </p>
+      )}
 
       <button type="button" onClick={handleCopyShareLink} disabled={busy === 'share-link'} className={rowClass} data-testid="btn-copy-share-link">
         {copied === 'link' ? (
@@ -599,6 +670,16 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
           </span>
         </span>
       </button>
+
+      {shareLinkError && (
+        <p
+          role="alert"
+          data-testid="share-link-error"
+          className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+        >
+          {shareLinkError}
+        </p>
+      )}
 
       {fallbackShareLink && (
         <div
@@ -655,20 +736,28 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex w-full max-w-lg flex-col overflow-hidden rounded-lg border border-stroke-subtle bg-surface-raised shadow-elevated">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-share-modal-title"
+        tabIndex={-1}
+        data-testid="export-share-modal"
+        className="flex w-full max-w-lg flex-col overflow-hidden rounded-lg border border-stroke-subtle bg-surface-raised shadow-elevated focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-4 border-b border-stroke-subtle p-4">
           <div className="flex items-start gap-3">
             <div className="rounded-md bg-accent-subtle p-2 text-accent-hover">
-              {isExportModal ? <Download className="h-5 w-5" /> : <Share2 className="h-5 w-5" />}
+              {isExportModal ? <Download className="h-5 w-5" /> : tab === 'screenshot' ? <Camera className="h-5 w-5" /> : <Share2 className="h-5 w-5" />}
             </div>
             <div>
-              <h2 className="font-sans text-lg font-medium text-content-primary">
-                {isExportModal ? 'Export' : 'Share'}
+              <h2 id="export-share-modal-title" className="font-sans text-lg font-medium text-content-primary">
+                Export &amp; Share
               </h2>
               <p className="mt-0.5 text-xs text-content-muted">
-                {isExportModal
-                  ? (isFrameworkProject ? `${project.projectType === 'react' ? 'React' : 'Vue'} project · ${project.files.length} files` : 'Download your project files')
-                  : (isFrameworkProject ? `${project.projectType === 'react' ? 'React' : 'Vue'} project · ${project.files.length} files` : 'Share live preview or capture snapshot')}
+                {isFrameworkProject
+                  ? `${project.projectType === 'react' ? 'React' : 'Vue'} project · ${project.files.length} files`
+                  : 'Download files, copy share link, or capture preview'}
               </p>
             </div>
           </div>
@@ -676,38 +765,59 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
             type="button"
             onClick={onClose}
             className="rounded-md p-2 text-content-secondary transition-colors hover:bg-white/5 hover:text-content-primary"
-            aria-label={`Close ${isExportModal ? 'export' : 'share'}`}
+            aria-label="Close export and share"
             title="Close"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {!isExportModal && (
-          <div role="tablist" aria-label="Share options" className="flex items-center border-b border-stroke-subtle px-2">
-            {SHARE_TABS.map((entry) => (
-              <button
-                key={entry.id}
-                role="tab"
-                aria-selected={tab === entry.id}
-                onClick={() => setTab(entry.id)}
-                className={`-mb-[1px] flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
-                  tab === entry.id
-                    ? 'border-accent text-content-primary'
-                    : 'border-transparent text-content-muted hover:text-content-primary'
-                }`}
-              >
-                {entry.icon}
-                {entry.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div
+          role="tablist"
+          aria-label="Export and share options"
+          className="flex items-center border-b border-stroke-subtle px-2"
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+            e.preventDefault();
+            const idx = MODAL_TABS.findIndex((t) => t.id === tab);
+            const nextIdx =
+              e.key === 'ArrowRight'
+                ? (idx + 1) % MODAL_TABS.length
+                : (idx - 1 + MODAL_TABS.length) % MODAL_TABS.length;
+            setTab(MODAL_TABS[nextIdx].id);
+          }}
+        >
+          {MODAL_TABS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              id={`export-share-tab-${entry.id}`}
+              role="tab"
+              aria-selected={tab === entry.id}
+              aria-controls={`export-share-panel-${entry.id}`}
+              data-testid={`export-share-tab-${entry.id}`}
+              onClick={() => setTab(entry.id)}
+              className={`-mb-[1px] flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+                tab === entry.id
+                  ? 'border-accent text-content-primary'
+                  : 'border-transparent text-content-muted hover:text-content-primary'
+              }`}
+            >
+              {entry.icon}
+              {entry.label}
+            </button>
+          ))}
+        </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-4">
-          {isEmpty
+        <div
+          id={`export-share-panel-${tab}`}
+          role="tabpanel"
+          aria-labelledby={`export-share-tab-${tab}`}
+          className="max-h-[60vh] overflow-y-auto p-4"
+        >
+          {isEmpty && tab !== 'screenshot'
             ? renderEmptyState()
-            : isExportModal
+            : tab === 'export'
               ? renderExport()
               : tab === 'screenshot'
                 ? renderScreenshot()

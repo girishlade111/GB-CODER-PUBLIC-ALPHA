@@ -217,7 +217,10 @@ class LivePreviewChannel {
     if (payload.type !== 'reload' && payload.type !== 'preview_sync_request') {
       this.currentState = payload;
       try {
-        const json = JSON.stringify(payload);
+        // Never persist privileged originVerified flags to browser storage.
+        const storable =
+          payload.type === 'dev_server' ? { ...payload, originVerified: false } : payload;
+        const json = JSON.stringify(storable);
         sessionStorage.setItem(STORAGE_KEY, json);
         localStorage.setItem(STORAGE_KEY, json);
       } catch {

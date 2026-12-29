@@ -436,7 +436,12 @@ export class DatabaseManager {
         snapshots,
         history,
         isBusy: false,
-        statusMessage: `${meta.name} ready (${persistence.label})`,
+        statusMessage:
+          lease.mechanism === 'unavailable'
+            ? `${meta.name} ready (${persistence.label}; cross-tab lock unavailable)`
+            : lease.mechanism === 'local-storage-lease'
+              ? `${meta.name} ready (${persistence.label}; fallback tab lock active)`
+              : `${meta.name} ready (${persistence.label})`,
       });
       return persistence;
     } catch (err) {

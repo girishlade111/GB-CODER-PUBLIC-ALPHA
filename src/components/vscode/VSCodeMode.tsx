@@ -173,6 +173,11 @@ const loadPerfToolsModule = (
   lastFailedUrl: string | null,
   onErrorUrl: (url: string | null) => void,
 ) => loadIdeFeatureChunk(() => import('../perfTools/PerformanceToolsModal'), attempt, lastFailedUrl, onErrorUrl);
+const loadExportShareModule = (
+  attempt: number,
+  lastFailedUrl: string | null,
+  onErrorUrl: (url: string | null) => void,
+) => loadIdeFeatureChunk(() => import('../ExportShareModal'), attempt, lastFailedUrl, onErrorUrl);
 const SyntaxRewriteModal = React.lazy(() => import('./SyntaxRewriteModal'));
 const CopyToProjectModal = React.lazy(() => import('../workbench/CopyToProjectModal'));
 const WebsiteQualityAuditorModal = React.lazy(
@@ -722,7 +727,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         isProjectToolsOpenRef.current ||
         isDesignLabOpenRef.current ||
         isDebugLabOpenRef.current ||
-        isDataToolsOpenRef.current
+        isDataToolsOpenRef.current ||
+        isExportShareOpenRef.current
       ) return;
       const items = Array.from(ev.clipboardData?.items || []);
       const imgItem = items.find((it) => it.kind === 'file' && it.type.startsWith('image/'));
@@ -791,6 +797,34 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     };
     window.addEventListener('gb-coder:open-perf-tools', onOpenPerfTools);
     return () => window.removeEventListener('gb-coder:open-perf-tools', onOpenPerfTools);
+  }, []);
+  const [isExportShareOpen, setIsExportShareOpen] = useState(false);
+  const [exportShareInitialTab, setExportShareInitialTab] = useState<'export' | 'share' | 'screenshot'>('share');
+  const isExportShareOpenRef = useRef(false);
+  isExportShareOpenRef.current = isExportShareOpen;
+  const [exportShareChunkAttempt, setExportShareChunkAttempt] = useState(0);
+  const exportShareFailedUrlRef = useRef<string | null>(null);
+  const LazyExportShareModal = useMemo(
+    () =>
+      React.lazy(() =>
+        loadExportShareModule(
+          exportShareChunkAttempt,
+          exportShareFailedUrlRef.current,
+          (url) => {
+            exportShareFailedUrlRef.current = url;
+          },
+        ),
+      ),
+    [exportShareChunkAttempt],
+  );
+  useEffect(() => {
+    const onOpenExportShare = (ev: Event) => {
+      const tab = (ev as CustomEvent<{ tab?: typeof exportShareInitialTab }>).detail?.tab;
+      if (tab) setExportShareInitialTab(tab);
+      setIsExportShareOpen(true);
+    };
+    window.addEventListener('gb-coder:open-export-share', onOpenExportShare);
+    return () => window.removeEventListener('gb-coder:open-export-share', onOpenExportShare);
   }, []);
   // Opt-in post-build Route Asset Budget check (#109 / GB-QA-036): default OFF, deduped per buildId.
   useEffect(() => {
@@ -3812,6 +3846,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         isProjectToolsOpenRef.current ||
         isDataToolsOpenRef.current ||
         isPerfToolsOpenRef.current ||
+        isExportShareOpenRef.current ||
         pendingVisualProposal
       ) {
         return;
@@ -5149,6 +5184,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             ? () => setIsShareBadgeModalOpen(true)
             : undefined
         }
+        onOpenExportShare={() => {
+          setExportShareInitialTab('share');
+          setIsExportShareOpen(true);
+        }}
         onOpenQuickOpen={openQuickOpen}
         onOpenCommandPalette={openCommandPalette}
         renderViewContent={renderViewContent}
@@ -5906,6 +5945,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         </LazyChunkBoundary>
       )}
 
+      {isExportShareOpen && (
+        <LazyChunkBoundary
+          label="Export & Share"
+          variant="modal"
+          testId="export-share-chunk-error"
+          onRetry={() => setExportShareChunkAttempt((n) => n + 1)}
+          onClose={() => setIsExportShareOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyExportShareModal
+              key={effectiveProjectId}
+              isOpen={isExportShareOpen}
+              initialTab={exportShareInitialTab}
+              project={project}
+              previewRef={previewIframeRef as React.RefObject<HTMLElement>}
+              projectName={projectName}
+              projectId={effectiveProjectId}
+              onClose={() => setIsExportShareOpen(false)}
+              onRestoreFocus={() => {
+                editorRef.current?.focus();
+              }}
+            />
+          </Suspense>
+        </LazyChunkBoundary>
+      )}
+
       {isExternalLibraryManagerOpen && (
         <LazyChunkBoundary
           label="External Library Manager"
@@ -6270,6 +6335,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               isProjectToolsOpenRef.current ||
               isDataToolsOpenRef.current ||
               isPerfToolsOpenRef.current ||
+              isExportShareOpenRef.current ||
               document.querySelector('[role="dialog"], [role="alertdialog"]')
             ) {
               return;
@@ -6278,6 +6344,39 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }, 20);
         }}
         actions={[
+          {
+            id: 'workbench.action.exportShareProject',
+            title: 'Export & Share Project...',
+            section: 'Share',
+            keywords: ['export', 'share', 'zip', 'html', 'link', 'screenshot', 'backup'],
+            icon: <Sliders className="w-4 h-4 text-accent" />,
+            perform: () => {
+              setExportShareInitialTab('export');
+              setIsExportShareOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.shareProjectLink',
+            title: 'Share: Copy Self-Contained Share Link...',
+            section: 'Share',
+            keywords: ['share', 'link', 'url', 'hash', 'copy', 'compress', 'clipboard'],
+            icon: <Sliders className="w-4 h-4 text-sky-400" />,
+            perform: () => {
+              setExportShareInitialTab('share');
+              setIsExportShareOpen(true);
+            },
+          },
+          {
+            id: 'workbench.action.capturePreviewScreenshot',
+            title: 'Share: Capture Preview Screenshot...',
+            section: 'Share',
+            keywords: ['screenshot', 'capture', 'png', 'jpeg', 'svg', 'preview', 'share'],
+            icon: <Sliders className="w-4 h-4 text-emerald-400" />,
+            perform: () => {
+              setExportShareInitialTab('screenshot');
+              setIsExportShareOpen(true);
+            },
+          },
           ...(importSource?.repoFullName && !importSource?.isPrivate
             ? [
                 {

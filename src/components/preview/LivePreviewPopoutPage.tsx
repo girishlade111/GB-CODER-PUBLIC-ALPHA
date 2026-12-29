@@ -163,9 +163,9 @@ export const LivePreviewPopoutPage: React.FC = () => {
             timestamp: newPayload.timestamp,
           };
         }
-        if (newPayload.originVerified === true) {
+        if (newPayload.originVerified === true && Boolean(newPayload.projectId)) {
           const origin = normalizeOrigin(newPayload.url);
-          // Scope verified origins strictly to the active dev-server origin so switching projects never retains stale privileges.
+          // Scope verified origins strictly to the active dev-server origin and projectId so switching projects or unscoped messages never grant stale privileges.
           setVerifiedOrigins(origin ? [origin] : []);
         } else {
           setVerifiedOrigins([]);

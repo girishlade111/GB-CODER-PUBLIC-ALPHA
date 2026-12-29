@@ -33,6 +33,7 @@ interface WorkbenchTitleBarProps {
   isCloudSyncing?: boolean;
   cloudRevision?: number | null;
   onOpenShareBadge?: () => void;
+  onOpenExportShare?: () => void;
   onStartDevServer?: () => void;
   onOpenRuntimes?: () => void;
   onStopIdleRuntimes?: () => void;
@@ -59,6 +60,7 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
   isCloudSyncing,
   cloudRevision,
   onOpenShareBadge,
+  onOpenExportShare,
   onStartDevServer,
   onOpenRuntimes,
   onStopIdleRuntimes,
@@ -168,6 +170,18 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
                             <span className="text-[10px] opacity-60 font-mono">Ctrl+S</span>
                           </button>
                           <div className="my-1 border-t border-[var(--vscode-menu-separatorBackground,#3c3c3c)]" />
+                          {onOpenExportShare && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                closeMenu();
+                                onOpenExportShare();
+                              }}
+                              className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                            >
+                              <span>Export &amp; Share...</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -579,6 +593,22 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
               ) : (
                 <Cloud className="h-3.5 w-3.5" />
               )}
+            </button>
+          </Tooltip>
+        )}
+
+        {/* Export & Share Project Action */}
+        {onOpenExportShare && (
+          <Tooltip label="Export & Share Project" side="bottom">
+            <button
+              type="button"
+              onClick={onOpenExportShare}
+              aria-label="Export and Share Project"
+              data-testid="workbench-export-share-btn"
+              className="flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-[var(--vscode-commandCenter-border,rgba(255,255,255,0.12))] bg-white/[0.04] text-[11px] text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:bg-white/10 hover:text-white transition-colors shrink-0"
+            >
+              <Codicon name="share" className="text-[12px]" />
+              <span className="hidden lg:inline">Share</span>
             </button>
           </Tooltip>
         )}
