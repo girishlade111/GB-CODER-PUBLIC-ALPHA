@@ -179,9 +179,11 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     [allSessions, effectiveProjectId],
   );
   const selectedSessionId = terminalSessionManager.getActiveSessionId();
-  const activeSessionId = sessions.some((session) => session.id === selectedSessionId)
-    ? selectedSessionId : sessions[0]?.id ?? null;
   const selectedSplitId = terminalSessionManager.getSplitSessionId();
+  const activeSessionId = selectedSessionId === selectedSplitId
+    ? sessions.find((session) => session.id !== selectedSplitId)?.id ?? null
+    : sessions.some((session) => session.id === selectedSessionId)
+      ? selectedSessionId : sessions.find((session) => session.id !== selectedSplitId)?.id ?? null;
   const splitSessionId = selectedSplitId !== activeSessionId &&
     sessions.some((session) => session.id === selectedSplitId) ? selectedSplitId : null;
 
@@ -830,7 +832,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       fitAddonRef.current = null;
       setTermReady(false);
     };
-  }, [isActive]);
+  }, [isActive, effectiveProjectId]);
 
   // Connect active non-WebContainer routed session to primary xterm
   useEffect(() => {
@@ -1439,6 +1441,9 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       <div className="flex-1 min-h-0 flex overflow-hidden bg-[#181818]">
         <div
           ref={hostRef}
+          onFocusCapture={() => {
+            if (activeSessionId) terminalSessionManager.setActiveSessionId(activeSessionId);
+          }}
           className={`h-full min-h-0 overflow-hidden px-2 py-1 bg-[#181818] ${
             splitSessionId ? 'w-1/2 border-r border-[#2b2b2b]' : 'w-full'
           }`}
@@ -1448,6 +1453,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
         {splitSessionId && (
           <div
             ref={splitHostRef}
+            onFocusCapture={() => terminalSessionManager.setActiveSessionId(splitSessionId)}
             className="w-1/2 h-full min-h-0 overflow-hidden px-2 py-1 bg-[#181818]"
             data-testid="terminal-split-viewport"
           />

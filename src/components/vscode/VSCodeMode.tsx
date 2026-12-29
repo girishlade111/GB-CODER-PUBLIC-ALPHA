@@ -5677,7 +5677,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   const pendingScriptTasksRef = useRef(new Set<string>());
   const handleRunScriptTask = useCallback(async (scriptName: string) => {
-    if (!Object.hasOwn(detectedPackageScripts, scriptName)) {
+    if (!Object.prototype.hasOwnProperty.call(detectedPackageScripts, scriptName)) {
       toast.error(`No "${scriptName}" script found in package.json.`);
       return;
     }
@@ -5819,7 +5819,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         activeTerminalCount: activeTerminalSessions.length,
         activeTerminalId: effectiveTerminalId,
         detectedScripts: detectedPackageScripts,
-        hasDevServerRunning: Boolean(webcontainer.serverUrl || devServerManager.isRunning(effectiveProjectId)),
+        hasDevServerRunning: devServerManager.isRunning(effectiveProjectId),
         openProjectTabs,
         canOpenEnvCredentials: Boolean(onOpenEnvCredentials && !isGuestSession),
         canCloseAllProjects: Boolean(onCloseAllProjects),
@@ -6153,57 +6153,64 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           });
         },
         onRunActiveTarget: async () => {
-          const targets = runtimeSnapshot.resolution?.targets ?? [];
-          if (targets.length > 0 && targets[0].kind !== 'dev-server') {
-            await handleRunRuntimeTarget(targets[0].targetId);
-            return;
+          const targets = (runtimeSnapshot.resolution?.targets ?? []).filter(
+            (target) => target.status !== 'unsupported' && target.status !== 'planned-only' &&
+              Boolean(target.selectedEngineId),
+          );
+          const runTarget = (target: typeof targets[number]) => {
+            if (target.kind === 'dev-server' && target.selectedEngineId === 'webcontainer') {
+              void handleStartDevServer();
+            } else {
+              void handleRunRuntimeTarget(target.targetId, { engineId: target.selectedEngineId! });
+            }
+          };
+          if (targets.length === 1) {
+            runTarget(targets[0]);
+          } else if (targets.length > 1) {
+            setActionModalRequest({
+              kind: 'input',
+              title: 'Run Active Target',
+              label: `Target (${targets.map((t) => `${t.targetId}: ${t.targetName} [${t.selectedEngineId}]`).join(', ')})`,
+              initialValue: targets.find((t) => t.kind === 'dev-server')?.targetId ?? targets[0].targetId,
+              confirmLabel: 'Run Target',
+              validate: (id) => targets.some((t) => t.targetId === id) ? null : 'Choose one of the listed target IDs.',
+              onConfirm: (id) => runTarget(targets.find((t) => t.targetId === id)!),
+            });
+          } else if (webcontainerService.hasNpmManifest(project.files, project.dependencies, project.projectType)) {
+            const commands = webcontainerService.detectCommands(project.files);
+            if (commands.devCommand && commands.executionKind !== 'unsupported') await handleStartDevServer();
+            else toast.error('No compatible runnable target. Choose a supported script with Run Task.');
+          } else if (project.files.some((file) => file.path === 'index.html')) {
+            await handleStartDevServer();
+          } else {
+            toast.error('No compatible runnable target found for this project.');
           }
-          await handleStartDevServer();
         },
         onStartDevServer: () => handleStartDevServer(),
         onRestartDevServer: () => handleRestartDevServer(),
         onStopDevServer: async () => {
-          await devServerManager.stop();
-          webcontainerService.setStartupStage('idle');
-          toast('Development server stopped.');
+          if (!devServerManager.isRunning(effectiveProjectId) && !devServerManager.isStarting(effectiveProjectId)) return;
+          if (await devServerManager.stop()) {
+            webcontainerService.setStartupStage('idle');
+            toast('Development server stopped.');
+          } else {
+            toast.error(devServerManager.getState().error || 'Could not confirm server termination.');
+          }
         },
         onInstallDependencies: () => handleInstallDependencies(),
-        onRunScriptTask: (scriptName) => {
-          const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
-          if (!trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
-            setIsTrustDialogOpen(true);
-            return;
-          }
-          const cmdInfo = webcontainerService.detectCommands(project.files);
-          const pm = cmdInfo.packageManager || 'npm';
-          const cmd = scriptName === 'test' ? `${pm} test` : `${pm} run ${scriptName}`;
-          openTerminal();
-          void (async () => {
-            try {
-              const container = await webcontainerService.boot();
-              if (!webcontainerService.isProjectMounted(effectiveProjectId)) {
-                await webcontainerService.mountProject(
-                  project.files,
-                  project.dependencies,
-                  project.projectType,
-                  effectiveProjectId,
-                );
-                mountedProjectIdRef.current = effectiveProjectId;
-              }
-              const session =
-                (effectiveTerminalId ? terminalSessionManager.getSession(effectiveTerminalId) : undefined) ??
-                (await terminalSessionManager.getOrCreateSession(container, {
-                  projectId: effectiveProjectId,
-                  epoch: webcontainerService.getSessionEpoch(),
-                }));
-              terminalSessionManager.setActiveSessionId(session.id);
-              setActiveTerminalSessionId(session.id);
-              terminalSessionManager.writeToSession(session.id, `${cmd}\r`);
-              toast.success(`Running "${cmd}" in terminal.`);
-            } catch (err) {
-              toast.error(`Failed to run "${cmd}": ${err instanceof Error ? err.message : String(err)}`);
-            }
-          })();
+        onRunScriptTask: (scriptName) => void handleRunScriptTask(scriptName),
+        onChooseScriptTask: () => {
+          const names = Object.keys(detectedPackageScripts);
+          if (!names.length) return;
+          setActionModalRequest({
+            kind: 'input',
+            title: 'Run Task',
+            label: `Project script (${names.join(', ')})`,
+            initialValue: names.includes('build') ? 'build' : names[0],
+            confirmLabel: 'Run Task',
+            validate: (value) => names.includes(value) ? null : 'Choose a script listed in package.json.',
+            onConfirm: (value) => handleRunScriptTask(value),
+          });
         },
         onOpenRuntimes: handleOpenRuntimesPanel,
         onScanRuntimes: () => {
@@ -6242,6 +6249,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             terminalSessionManager.setActiveSessionId(next.id);
             setActiveTerminalSessionId(next.id);
           }
+          requestAnimationFrame(() => window.dispatchEvent(new Event('gb-coder:focus-terminal')));
         },
         onRenameTerminal: () => {
           if (!effectiveTerminalId) return;
@@ -6252,7 +6260,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             label: 'Terminal name',
             initialValue: existing?.title ?? 'Terminal',
             confirmLabel: 'Rename',
-            validate: (val) => (val ? null : 'Enter a terminal name.'),
+            // eslint-disable-next-line no-control-regex
+            validate: (val) => val && val.length <= 80 && !/[\x00-\x1f\x7f]/.test(val)
+              ? null : 'Enter a name of 1–80 printable characters.',
             onConfirm: (val) => {
               terminalSessionManager.renameSession(effectiveTerminalId, val);
               toast.success(`Terminal renamed to "${val}".`);
@@ -6266,8 +6276,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         },
         onKillTerminal: () => {
           if (!effectiveTerminalId) return;
+          defaultTerminalRouter.unregisterSession(effectiveTerminalId);
           terminalSessionManager.closeSession(effectiveTerminalId);
-          setActiveTerminalSessionId(terminalSessionManager.getActiveSessionId());
+          setActiveTerminalSessionId(terminalSessionManager.listSessions(effectiveProjectId)[0]?.id ?? null);
           toast('Terminal session terminated.');
         },
         onCloseTerminalPanel: () =>
@@ -6397,6 +6408,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       hasLastEdit,
       effectiveTerminalId,
       detectedPackageScripts,
+      handleRunScriptTask,
       webcontainer.serverUrl,
       webcontainer.isSupported,
       webcontainer.startupStage,
@@ -6412,6 +6424,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       getActiveMonacoEditor,
       project.projectType,
       project.files,
+      project.dependencies,
       handleCreateFile,
       handleCreateFolder,
       handleRenameFile,
