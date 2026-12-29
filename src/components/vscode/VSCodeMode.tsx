@@ -1205,6 +1205,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   );
 
   const getActiveMonacoEditor = useCallback((): monacoEditor.editor.IStandaloneCodeEditor | null => {
+    if (splitEditorRef.current?.hasWidgetFocus?.()) {
+      return splitEditorRef.current;
+    }
+    if (editorRef.current?.hasWidgetFocus?.()) {
+      return editorRef.current;
+    }
     if (lastFocusedEditorRef.current === 'split' && splitEditorRef.current) {
       return splitEditorRef.current;
     }
@@ -3337,7 +3343,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       (window as unknown as { monaco?: unknown; currentEditor?: unknown }).currentEditor = editor;
 
       editorDisposablesRef.current.push(
-        editor.onDidFocusEditorText(() => {
+        editor.onDidFocusEditorWidget(() => {
           lastFocusedEditorRef.current = 'primary';
           (window as unknown as { currentEditor?: unknown }).currentEditor = editor;
         }),
@@ -3436,7 +3442,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     splitEditorDisposablesRef.current = [];
     splitEditorRef.current = editor;
     splitEditorDisposablesRef.current.push(
-      editor.onDidFocusEditorText(() => {
+      editor.onDidFocusEditorWidget(() => {
         lastFocusedEditorRef.current = 'split';
         (window as unknown as { currentEditor?: unknown }).currentEditor = editor;
       }),
