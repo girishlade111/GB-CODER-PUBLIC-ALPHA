@@ -359,9 +359,13 @@ try {
     // Compile generated TypeScript with real tsc
     const tsFile = path.join(dir, 'gen_check.ts');
     fs.writeFileSync(tsFile, out.typescript);
-    execFileSync(process.execPath, [path.resolve('node_modules/typescript/bin/tsc'), '--noEmit', '--strict', tsFile], {
-      stdio: 'pipe',
-    });
+    try {
+      execFileSync(process.execPath, [path.resolve('node_modules/typescript/bin/tsc'), '--noEmit', '--strict', tsFile], {
+        stdio: 'pipe',
+      });
+    } catch (tscErr) {
+      throw new Error(`tsc failed:\n${tscErr.stdout?.toString() || ''}\n${tscErr.stderr?.toString() || ''}\nGenerated TS:\n${out.typescript}`);
+    }
 
     // Parse generated Python with real Python ast.parse
     const pyFile = path.join(dir, 'gen_check.py');
