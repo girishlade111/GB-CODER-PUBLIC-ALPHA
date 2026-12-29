@@ -29,9 +29,8 @@ const files = {
   'index.html': '<!doctype html><html><body><h1>BUG002B_APP_V1</h1></body></html>',
   'server.mjs': "import http from 'node:http'; import fs from 'node:fs'; http.createServer((req,res)=>{res.setHeader('content-type','text/html'); res.end(fs.readFileSync('index.html','utf8'))}).listen(3000,()=>console.log('BUG002B_SERVER_READY'));\n",
   'build.mjs': "import fs from 'node:fs'; fs.mkdirSync('dist',{recursive:true}); fs.writeFileSync('dist/bug002b.txt','BUG002B_ARTIFACT'); console.log('BUG002B_BUILD_OK');\n",
-  'test.mjs': "import fs from 'node:fs'; if(fs.existsSync('fail.flag')){console.error('BUG002B_TEST_FAIL');process.exit(7)} console.log('BUG002B_TEST_OK');\n",
+  'test.mjs': "console.error('BUG002B_TEST_FAIL'); process.exit(7);\n",
   'long.mjs': "console.log('BUG002B_LONG_STARTED'); setInterval(()=>{},1000);\n",
-  'fail.flag': 'intentional test failure',
 };
 for (const [file, content] of Object.entries(files)) {
   fs.writeFileSync(path.join(projectDir, file), content);
@@ -70,6 +69,7 @@ const sessionByTitle = async (page, title) => (await summaries(page)).find((sess
 async function task(page, group, id, name, code, marker) {
   await menu(page, group, id);
   await waitFor(page, async () => (await sessionByTitle(page, `Task: ${name}`))?.taskExitCode === code, 90000);
+  await waitFor(page, async () => (await terminalText(page)).includes(`[Task] ${name} exited with code ${code}`), 10000);
   const text = await terminalText(page);
   assert.match(text, new RegExp(marker));
   assert.match(text, new RegExp(`\\[Task\\] ${name} exited with code ${code}`));
