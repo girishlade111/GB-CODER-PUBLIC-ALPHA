@@ -16,6 +16,12 @@ export interface CrossTabDbLease {
   lockName: string;
   mechanism: 'web-locks' | 'local-storage-lease' | 'unavailable';
   release: () => void;
+  /**
+   * Re-checks that this lease still owns the database before a persistent write.
+   * Returns `{ ok: false, reason }` if a fallback lease expired/was reclaimed or
+   * if exclusive cross-tab coordination is unavailable.
+   */
+  verifyOwnership: () => { ok: boolean; reason?: string };
   reason?: string;
 }
 
@@ -75,13 +81,15 @@ function parseLease(raw: string | null): StoredLeaseRecord | null {
 function acquireLocalStorageLease(lockName: string): CrossTabDbLease {
   const storage = getSafeLocalStorage();
   if (!storage) {
+    const unavailableReason =
+      'Cross-tab single-writer locking is unavailable in this browser (no Web Locks or localStorage). Persistent writes are restricted to prevent silent cross-tab overwrites; use an in-memory database or a browser supporting Web Locks.';
     return {
       acquired: true,
       lockName,
       mechanism: 'unavailable',
       release: () => {},
-      reason:
-        'Cross-tab single-writer locking is unavailable in this browser (no Web Locks or localStorage). Avoid opening this database in multiple tabs simultaneously.',
+      verifyOwnership: () => ({ ok: false, reason: unavailableReason }),
+      reason: unavailableReason,
     };
   }
 
@@ -97,6 +105,7 @@ function acquireLocalStorageLease(lockName: string): CrossTabDbLease {
         lockName,
         mechanism: 'local-storage-lease',
         release: () => {},
+        verifyOwnership: () => ({ ok: false, reason: 'Lease not acquired.' }),
         reason:
           'This database is currently open in another browser tab (localStorage fallback lease). Close it in the other tab before opening or deleting it here to prevent data loss.',
       };
@@ -117,24 +126,28 @@ function acquireLocalStorageLease(lockName: string): CrossTabDbLease {
         lockName,
         mechanism: 'local-storage-lease',
         release: () => {},
+        verifyOwnership: () => ({ ok: false, reason: 'Lease not acquired.' }),
         reason:
           'Another browser tab acquired this database lock simultaneously (localStorage fallback lease). Close it in the other tab and retry.',
       };
     }
   } catch {
+    const unavailableReason =
+      'Cross-tab single-writer locking is unavailable because browser storage refused the lease write. Persistent writes are restricted to prevent silent cross-tab overwrites.';
     return {
       acquired: true,
       lockName,
       mechanism: 'unavailable',
       release: () => {},
-      reason:
-        'Cross-tab single-writer locking is unavailable because browser storage refused the lease write. Avoid opening this database in multiple tabs simultaneously.',
+      verifyOwnership: () => ({ ok: false, reason: unavailableReason }),
+      reason: unavailableReason,
     };
   }
 
   let released = false;
+  let lost = false;
   const heartbeat = setInterval(() => {
-    if (released) return;
+    if (released || lost) return;
     try {
       const current = parseLease(storage.getItem(key));
       if (!current || current.holderId === holderId) {
@@ -146,9 +159,12 @@ function acquireLocalStorageLease(lockName: string): CrossTabDbLease {
             expiresAt: Date.now() + LEASE_TTL_MS,
           } satisfies StoredLeaseRecord),
         );
+      } else {
+        lost = true;
+        clearInterval(heartbeat);
       }
     } catch {
-      // Ignore transient quota/storage errors during heartbeat.
+      // Ignore transient quota/storage errors during heartbeat; verifyOwnership will fail closed if expired.
     }
   }, LEASE_HEARTBEAT_MS);
   if (typeof (heartbeat as { unref?: () => void }).unref === 'function') {
@@ -172,6 +188,45 @@ function acquireLocalStorageLease(lockName: string): CrossTabDbLease {
     }
   };
 
+  const verifyOwnership = (): { ok: boolean; reason?: string } => {
+    if (released) {
+      return { ok: false, reason: 'Cross-tab database lease was already released. Reopen the database before writing.' };
+    }
+    if (lost) {
+      return {
+        ok: false,
+        reason: 'Cross-tab database lease was reclaimed by another browser tab. Write blocked to protect newer data. Reopen the database first.',
+      };
+    }
+    try {
+      const current = parseLease(storage.getItem(key));
+      if (!current || current.holderId !== holderId || current.expiresAt <= Date.now()) {
+        lost = true;
+        clearInterval(heartbeat);
+        return {
+          ok: false,
+          reason:
+            'Cross-tab database lease expired or changed ownership. Write blocked to protect newer data. Reopen the database to refresh.',
+        };
+      }
+      // Refresh TTL synchronously on verified write ownership.
+      storage.setItem(
+        key,
+        JSON.stringify({
+          holderId,
+          acquiredAt: current.acquiredAt,
+          expiresAt: Date.now() + LEASE_TTL_MS,
+        } satisfies StoredLeaseRecord),
+      );
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        reason: 'Could not verify cross-tab database lease ownership. Write blocked to prevent silent overwrites.',
+      };
+    }
+  };
+
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('beforeunload', release);
   }
@@ -181,6 +236,7 @@ function acquireLocalStorageLease(lockName: string): CrossTabDbLease {
     lockName,
     mechanism: 'local-storage-lease',
     release,
+    verifyOwnership,
   };
 }
 
@@ -219,6 +275,7 @@ export async function acquireDatabaseCrossTabLock(
               lockName,
               mechanism: 'web-locks',
               release: () => {},
+              verifyOwnership: () => ({ ok: false, reason: 'Lock not acquired.' }),
               reason:
                 'This database is currently open in another browser tab (single-writer lock). Close it in the other tab before opening or deleting it here to prevent data loss.',
             });
@@ -232,6 +289,7 @@ export async function acquireDatabaseCrossTabLock(
             lockName,
             mechanism: 'web-locks',
             release,
+            verifyOwnership: () => ({ ok: true }),
           });
         }
         await heldPromise;

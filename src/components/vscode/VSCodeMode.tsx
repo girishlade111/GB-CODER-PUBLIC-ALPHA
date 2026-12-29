@@ -5188,6 +5188,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setExportShareInitialTab('share');
           setIsExportShareOpen(true);
         }}
+        onSave={() => {
+          void persistWorkspaceNow();
+        }}
         onOpenQuickOpen={openQuickOpen}
         onOpenCommandPalette={openCommandPalette}
         renderViewContent={renderViewContent}

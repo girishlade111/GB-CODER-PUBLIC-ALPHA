@@ -34,6 +34,7 @@ interface WorkbenchTitleBarProps {
   cloudRevision?: number | null;
   onOpenShareBadge?: () => void;
   onOpenExportShare?: () => void;
+  onSave?: () => void;
   onStartDevServer?: () => void;
   onOpenRuntimes?: () => void;
   onStopIdleRuntimes?: () => void;
@@ -61,6 +62,7 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
   cloudRevision,
   onOpenShareBadge,
   onOpenExportShare,
+  onSave,
   onStartDevServer,
   onOpenRuntimes,
   onStopIdleRuntimes,
@@ -160,17 +162,22 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
                           </button>
                           <button
                             type="button"
+                            data-testid="menu-file-save"
                             onClick={() => {
                               closeMenu();
-                              window.dispatchEvent(
-                                new KeyboardEvent('keydown', {
-                                  key: 's',
-                                  code: 'KeyS',
-                                  ctrlKey: true,
-                                  bubbles: true,
-                                  cancelable: true,
-                                }),
-                              );
+                              if (onSave) {
+                                onSave();
+                              } else {
+                                window.dispatchEvent(
+                                  new KeyboardEvent('keydown', {
+                                    key: 's',
+                                    code: 'KeyS',
+                                    ctrlKey: true,
+                                    bubbles: true,
+                                    cancelable: true,
+                                  }),
+                                );
+                              }
                             }}
                             className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
                           >

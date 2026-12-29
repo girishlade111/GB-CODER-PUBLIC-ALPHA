@@ -53,6 +53,7 @@ interface WorkbenchShellProps {
   cloudRevision?: number | null;
   onOpenShareBadge?: () => void;
   onOpenExportShare?: () => void;
+  onSave?: () => void;
   runtimeSummary?: RuntimeStatusSummary;
   onStartDevServer?: () => void;
   onStopIdleRuntimes?: () => void;
@@ -88,6 +89,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   cloudRevision,
   onOpenShareBadge,
   onOpenExportShare,
+  onSave,
   runtimeSummary,
   onStartDevServer,
   onStopIdleRuntimes,
@@ -271,6 +273,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
           cloudRevision={cloudRevision}
           onOpenShareBadge={onOpenShareBadge}
           onOpenExportShare={onOpenExportShare}
+          onSave={onSave}
           onStartDevServer={onStartDevServer}
           onOpenRuntimes={handleOpenRuntimes}
           onStopIdleRuntimes={onStopIdleRuntimes}
@@ -311,6 +314,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               cloudRevision={cloudRevision}
               onOpenShareBadge={onOpenShareBadge}
               onOpenExportShare={onOpenExportShare}
+              onSave={onSave}
               onStartDevServer={onStartDevServer}
               onOpenRuntimes={handleOpenRuntimes}
               onStopIdleRuntimes={onStopIdleRuntimes}

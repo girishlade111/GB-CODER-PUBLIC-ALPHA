@@ -195,6 +195,20 @@ export class DatabaseManager {
     }
   }
 
+  private assertCrossTabWriteOwnership(engineId?: DatabaseEngineId): void {
+    if (!this.state.persistence?.persistent) return;
+    const lease = this.activeCrossTabLease;
+    if (!lease) return;
+    const check = lease.verifyOwnership();
+    if (!check.ok) {
+      throw new DatabaseError(
+        check.reason || 'Cross-tab database lock ownership could not be verified. Write blocked to protect data.',
+        'DB_POLICY_BLOCKED',
+        { engineId },
+      );
+    }
+  }
+
   private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.opQueue;
     let release!: () => void;
@@ -602,6 +616,13 @@ export class DatabaseManager {
         };
       }
 
+      const isLikelyReadOnly =
+        options?.readOnly === true ||
+        /^\s*(SELECT|WITH|EXPLAIN|SHOW|DESCRIBE|VALUES)\b/i.test(sql);
+      if (!isLikelyReadOnly) {
+        this.assertCrossTabWriteOwnership(ownerEngineId);
+      }
+
       this.patch({ isBusy: true, error: null, statusMessage: 'Running query...' });
       const res = await adapter.execute(sql, options);
       const safeError = res.error ? redactNativeOutput(res.error) : undefined;
@@ -651,6 +672,7 @@ export class DatabaseManager {
         /^(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|RENAME|REPLACE|TRUNCATE|IMPORT_CSV|IMPORT_JSON)$/.test(finalRes.statementType)
       ) {
         try {
+          this.assertCrossTabWriteOwnership(ownerEngineId);
           await adapter.persist();
         } catch (persistErr) {
           const pMsg = redactNativeOutput(persistErr instanceof Error ? persistErr.message : String(persistErr));
@@ -737,6 +759,7 @@ export class DatabaseManager {
     if (dbMeta) {
       this.assertProjectOwnership(dbMeta.projectId, ownerProjectId, 'database migration', dbMeta.engineId);
     }
+    this.assertCrossTabWriteOwnership(dbMeta?.engineId ?? this.state.activeEngineId ?? undefined);
     const existing = await this.store.listMigrations(ownerDatabaseId);
     const doneSet = new Set(existing.map((e) => e.migrationId));
     const applied: string[] = [];
@@ -779,6 +802,7 @@ export class DatabaseManager {
       }
     }
     if (gen === this.sessionGen && this.state.projectId === ownerProjectId && this.state.activeDatabaseId === ownerDatabaseId) {
+      this.assertCrossTabWriteOwnership(dbMeta?.engineId ?? this.state.activeEngineId ?? undefined);
       if (adapter.persist) await adapter.persist();
       await this.refreshSchema();
     }
@@ -896,6 +920,7 @@ export class DatabaseManager {
       if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId || this.state.activeDatabaseId !== targetDatabaseId) {
         throw new DatabaseError('Snapshot restore cancelled because the active project or database changed.', 'DB_POLICY_BLOCKED');
       }
+      this.assertCrossTabWriteOwnership(targetEngineId);
       await adapter.importBinary(bytes);
     } else if (snap.format === 'sql-dump' && snap.payloadText) {
       const bytes = new TextEncoder().encode(snap.payloadText);
@@ -906,6 +931,7 @@ export class DatabaseManager {
       if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId || this.state.activeDatabaseId !== targetDatabaseId) {
         throw new DatabaseError('Snapshot restore cancelled because the active project or database changed.', 'DB_POLICY_BLOCKED');
       }
+      this.assertCrossTabWriteOwnership(targetEngineId);
       await adapter.execute(snap.payloadText, { allowDestructive: true });
     } else {
       throw new DatabaseError('Unsupported snapshot format for active engine.', 'DB_UNSUPPORTED_OPERATION');
@@ -1040,6 +1066,7 @@ export class DatabaseManager {
     if (ownerMeta) {
       this.assertProjectOwnership(ownerMeta.projectId, ownerProjectId, 'database import', ownerMeta.engineId);
     }
+    this.assertCrossTabWriteOwnership(ownerEngineId);
     const size = options.bytes?.byteLength ?? options.text?.length ?? 0;
     if (size > MAX_IMPORT_FILE_BYTES) {
       throw new DatabaseError(`Import exceeds ${MAX_IMPORT_FILE_BYTES / (1024 * 1024)} MB safety limit.`, 'DB_QUOTA_EXCEEDED');
