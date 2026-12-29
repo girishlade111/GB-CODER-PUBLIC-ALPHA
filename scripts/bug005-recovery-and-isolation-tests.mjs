@@ -50,7 +50,21 @@ await build({
   target: 'node20',
   outfile,
   logLevel: 'error',
-  external: ['jszip', 'isomorphic-git', '@isomorphic-git/lightning-fs'],
+  plugins: [
+    {
+      name: 'stub-browser-deps',
+      setup(b) {
+        b.onResolve({ filter: /^(jszip|isomorphic-git|@isomorphic-git\/lightning-fs)$/ }, (args) => ({
+          path: args.path,
+          namespace: 'stub-dep',
+        }));
+        b.onLoad({ filter: /.*/, namespace: 'stub-dep' }, () => ({
+          contents: 'export default function Stub() {}; export const log = async () => []; export const listFiles = async () => []; export const readBlob = async () => ({ blob: new Uint8Array() });',
+          loader: 'js',
+        }));
+      },
+    },
+  ],
 });
 
 const mod = await import(pathToFileURL(outfile).href);
