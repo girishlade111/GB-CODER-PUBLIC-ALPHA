@@ -399,9 +399,13 @@ try {
   // =========================================================================
   // 3. SPLIT EDITOR TARGETING (Secondary editor isolated from primary!)
   // =========================================================================
+  await openFile(page, 'src/app.ts');
   await openFile(page, 'src/math.ts');
   await clickMenuItem(page, 'View', 'menu-view-workbench-action-splitEditor');
   await page.waitForTimeout(350);
+  const splitUris = await page.evaluate(() =>
+    window.monaco.editor.getEditors().map((e) => e.getModel()?.uri?.toString() || ''),
+  );
   const primaryBeforeSplit = await page.evaluate(() => window.monaco.editor.getEditors()[0].getModel().getValue());
   // Focus secondary editor explicitly
   await page.locator('.monaco-editor').nth(1).click({ position: { x: 40, y: 20 } });
@@ -412,16 +416,19 @@ try {
     const eds = window.monaco.editor.getEditors();
     return {
       count: eds.length,
+      primaryUri: eds[0].getModel()?.uri?.toString() || '',
+      secondaryUri: eds[1].getModel()?.uri?.toString() || '',
       primaryVal: eds[0].getModel().getValue(),
       secondaryLine1: eds[1].getModel().getLineContent(1),
     };
   });
   assert.ok(splitCheck.count >= 2);
+  assert.notEqual(splitCheck.primaryUri, splitCheck.secondaryUri, `Split editors share same model URI: ${splitUris.join(', ')}`);
   assert.equal(splitCheck.primaryVal, primaryBeforeSplit, 'Primary editor mutated when secondary was focused!');
   assert.ok(splitCheck.secondaryLine1.trimStart().startsWith('//'), `Secondary editor not commented: ${splitCheck.secondaryLine1}`);
   await clickMenuItem(page, 'Edit', 'menu-edit-editor-action-undo');
   await clickMenuItem(page, 'View', 'menu-view-workbench-action-splitEditor');
-  record('SplitEditor', 'Secondary editor targeted cleanly; primary model untouched & undo isolated', 'PASS');
+  record('SplitEditor', 'Secondary editor targeted cleanly; primary model untouched & undo isolated', 'PASS', `${splitCheck.primaryUri.split('/').pop()} | ${splitCheck.secondaryUri.split('/').pop()}`);
 
   // =========================================================================
   // 4. FILE (Rename invalid/collision/valid, Duplicate, Auto Save, Close Editor/All/Workspace dirty cancel)
