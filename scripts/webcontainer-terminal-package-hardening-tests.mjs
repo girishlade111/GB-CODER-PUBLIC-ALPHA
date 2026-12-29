@@ -35,6 +35,8 @@ const {
   webcontainerService,
   terminalSessionManager,
   detectProjectCommands,
+  createProject,
+  getProject,
   saveProjectFiles,
   readProjectFiles,
 } = services;
@@ -500,15 +502,29 @@ describe('GB Coder Phase 1C — Terminal & Package Manager Hardening (T01-T20)',
 
   // T20 — IndexedDB project persistence regression check
   test('T20: Project files in IndexedDB survive terminal resets and teardowns', async () => {
-    const projectId = 'proj-t20-persistence';
     const testFiles = [
       { path: 'package.json', content: '{"name":"p20-test","scripts":{"dev":"vite"}}' },
       { path: 'src/index.js', content: 'console.log("persistent data");' },
       { path: 'package-lock.json', content: '{"name":"p20-test"}' },
     ];
 
-    // Persist to IndexedDB
-    await saveProjectFiles(projectId, testFiles);
+    // Initialize owning project record per the persistence contract
+    const project = await createProject({
+      name: 'proj-t20-persistence',
+      editorStyle: 'vscode',
+      projectType: 'plain',
+      files: [],
+    });
+    assert.ok(project?.id, 'Expected owning project record to be created');
+    const projectId = project.id;
+
+    // Persist to IndexedDB and verify write committed
+    const saveResult = await saveProjectFiles(projectId, testFiles);
+    assert.equal(saveResult.persisted, true);
+    assert.equal(saveResult.projectMissing, undefined);
+
+    const beforeTeardown = await readProjectFiles(projectId);
+    assert.equal(beforeTeardown.length, 3);
 
     // Perform terminal creation, process kill, and complete teardown
     terminalSessionManager.teardownAll();
@@ -517,12 +533,16 @@ describe('GB Coder Phase 1C — Terminal & Package Manager Hardening (T01-T20)',
     terminalSessionManager.closeSession(session.id);
     terminalSessionManager.teardownForProject(projectId);
 
-    // Verify IndexedDB files remain 100% intact
+    // Verify IndexedDB project metadata and files remain 100% intact
+    const projectAfter = await getProject(projectId);
+    assert.equal(projectAfter?.id, projectId);
+    assert.equal(projectAfter?.fileCount, 3);
+
     const restored = await readProjectFiles(projectId);
     assert.equal(restored.length, 3);
-    const pkg = restored.find((f) => f.path === 'package.json');
-    assert.ok(pkg?.content?.includes('p20-test'));
-    const lock = restored.find((f) => f.path === 'package-lock.json');
-    assert.ok(lock?.content?.includes('p20-test'));
+    for (const expected of testFiles) {
+      const actual = restored.find((f) => f.path === expected.path);
+      assert.equal(actual?.content, expected.content);
+    }
   });
 });
