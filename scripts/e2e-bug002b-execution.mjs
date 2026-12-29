@@ -270,13 +270,10 @@ async function main() {
       }
       await preview(page);
     } else if (scenario === 'active-build') {
-      // Explicitly grant trust through the IDE before invoking the runtime bridge.
-      await menu(page, 'Run', 'workbench.action.startDevServer');
-      const trustDialog = page.locator('[data-testid="repository-trust-dialog"]');
-      if (await trustDialog.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await trustDialog.getByRole('button', { name: /trust & run/i }).click();
-      }
-      await preview(page);
+      await chooseTask(page, 'long');
+      await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
+      await menu(page, 'Terminal', 'workbench.action.terminal.kill');
+      await waitFor(page, async () => !(await sessionByTitle(page, 'Task: long')), 30000);
       await menu(page, 'Run', 'workbench.action.runActiveTarget');
       const select = page.getByRole('dialog');
       await waitFor(page, () => select.getByRole('textbox').evaluate((element) => document.activeElement === element), 5000);
