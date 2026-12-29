@@ -282,6 +282,8 @@ async function main() {
       await waitFor(page, () => select.getByRole('textbox').evaluate((element) => document.activeElement === element), 5000);
       await select.getByRole('textbox').fill('target:sub:root:script:build');
       await select.getByRole('button', { name: /run target/i }).click();
+      await page.waitForTimeout(1500);
+      console.log(`ACTIVE_BUILD_EARLY=${JSON.stringify((await page.locator('body').innerText()).slice(-950))}`);
       let artifact = null;
       try {
         await waitFor(page, async () => {
