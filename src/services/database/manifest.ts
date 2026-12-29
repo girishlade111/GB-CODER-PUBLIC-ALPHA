@@ -573,7 +573,28 @@ export function getSqlAutocompleteSuggestions(
 // CSV Parsing & Serialization
 // ---------------------------------------------------------------------------
 
-export function parseCsvText(csvText: string): { columns: string[]; rows: Array<Record<string, string>> } {
+export interface CsvParseOptions {
+  delimiter?: string;
+  hasHeader?: boolean;
+}
+
+export interface CsvParseResult {
+  columns: string[];
+  rows: Array<Record<string, string>>;
+  rejectedRows: number;
+  duplicateHeadersRenamed: string[];
+}
+
+export function neutralizeCsvCell(value: string): string {
+  if (/^[=+\-@\t\r]/.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+}
+
+export function parseCsvText(csvText: string, options: CsvParseOptions = {}): CsvParseResult {
+  const delimiter = options.delimiter && options.delimiter.length === 1 ? options.delimiter : ',';
+  const hasHeader = options.hasHeader !== false;
   const lines: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -590,9 +611,9 @@ export function parseCsvText(csvText: string): { columns: string[]; rows: Array<
       } else {
         field += ch;
       }
-    } else if (ch === '"') {
+    } else if (ch === '"' && field.length === 0) {
       inQuotes = true;
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       row.push(field);
       field = '';
     } else if (ch === '\n') {
@@ -606,22 +627,49 @@ export function parseCsvText(csvText: string): { columns: string[]; rows: Array<
   }
   row.push(field);
   if (row.some((v) => v.length > 0)) lines.push(row);
-  if (lines.length === 0) return { columns: [], rows: [] };
-  const columns = lines[0].map((c, idx) => c.trim() || `col_${idx + 1}`);
-  const rows = lines.slice(1).map((vals) => {
+  if (lines.length === 0) return { columns: [], rows: [], rejectedRows: inQuotes ? 1 : 0, duplicateHeadersRenamed: [] };
+
+  const duplicateHeadersRenamed: string[] = [];
+  const rawHeader = hasHeader
+    ? lines[0]
+    : lines[0].map((_, idx) => `col_${idx + 1}`);
+  const seen = new Map<string, number>();
+  const columns = rawHeader.map((c, idx) => {
+    const base = c.trim() || `col_${idx + 1}`;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    if (count === 0) return base;
+    const renamed = `${base}_${count + 1}`;
+    duplicateHeadersRenamed.push(`${base} -> ${renamed}`);
+    return renamed;
+  });
+
+  const dataLines = hasHeader ? lines.slice(1) : lines;
+  let rejectedRows = inQuotes ? 1 : 0;
+  const rows: Array<Record<string, string>> = [];
+  for (const vals of dataLines) {
+    if (vals.length > columns.length) {
+      rejectedRows += 1;
+    }
     const obj: Record<string, string> = {};
     columns.forEach((col, idx) => {
       obj[col] = vals[idx] ?? '';
     });
-    return obj;
-  });
-  return { columns, rows };
+    rows.push(obj);
+  }
+  return { columns, rows, rejectedRows, duplicateHeadersRenamed };
 }
 
-export function serializeRowsToCsv(columns: string[], rows: Array<Record<string, unknown>>): string {
+export function serializeRowsToCsv(
+  columns: string[],
+  rows: Array<Record<string, unknown>>,
+  options?: { formulaSafe?: boolean },
+): string {
+  const formulaSafe = Boolean(options?.formulaSafe);
   const esc = (v: unknown) => {
     if (v === null || v === undefined) return '';
-    const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    if (formulaSafe) s = neutralizeCsvCell(s);
     if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   };

@@ -293,6 +293,12 @@ export class DatabaseManager {
         engineId: options.engineId,
       });
     }
+    const existingList = await this.store.listMetaByProject(targetProjectId);
+    if (existingList.some((m) => m.name.toLowerCase() === cleanName.toLowerCase())) {
+      throw new DatabaseError(`A database named "${cleanName}" already exists in this project.`, 'DB_POLICY_BLOCKED', {
+        engineId: options.engineId,
+      });
+    }
     const now = Date.now();
     const meta: DatabaseRecordMeta = {
       id: makeId('db'),
@@ -420,6 +426,12 @@ export class DatabaseManager {
     const meta = await this.store.getMeta(databaseId);
     if (!meta) throw new DatabaseError(`Database "${databaseId}" not found.`, 'DB_NOT_OPEN');
     this.assertProjectOwnership(meta.projectId, authorizedProjectId, 'database rename', meta.engineId);
+    const siblings = await this.store.listMetaByProject(authorizedProjectId);
+    if (siblings.some((m) => m.id !== databaseId && m.name.toLowerCase() === clean.toLowerCase())) {
+      throw new DatabaseError(`A database named "${clean}" already exists in this project.`, 'DB_POLICY_BLOCKED', {
+        engineId: meta.engineId,
+      });
+    }
     if (gen !== this.sessionGen || this.state.projectId !== authorizedProjectId) {
       throw new DatabaseError(
         'Database rename cancelled because the active project changed.',
@@ -882,7 +894,23 @@ export class DatabaseManager {
     }
   }
 
-  public async exportDatabase(format: 'sql-dump' | 'sqlite-binary' | 'csv' | 'json', tableName?: string): Promise<DatabaseExportResult> {
+  public async listAppliedMigrations(databaseId?: string): Promise<Array<{ migrationId: string; checksum?: string; appliedAt: number }>> {
+    const authorizedProjectId = this.assertAuthorizedProjectScope();
+    const targetId = databaseId || this.state.activeDatabaseId;
+    if (!targetId) return [];
+    const meta = await this.store.getMeta(targetId);
+    if (meta) {
+      this.assertProjectOwnership(meta.projectId, authorizedProjectId, 'migration list', meta.engineId);
+    }
+    const recs = await this.store.listMigrations(targetId);
+    return recs.map((r) => ({ migrationId: r.migrationId, checksum: r.checksum, appliedAt: r.appliedAt }));
+  }
+
+  public async exportDatabase(
+    format: 'sql-dump' | 'sqlite-binary' | 'csv' | 'json',
+    tableName?: string,
+    options?: { formulaSafe?: boolean },
+  ): Promise<DatabaseExportResult> {
     if (!this.activeAdapter) throw new DatabaseError('No active database is open.', 'DB_NOT_OPEN');
     if (format === 'sqlite-binary') {
       if (!this.activeAdapter.exportBinary) {
@@ -918,7 +946,7 @@ export class DatabaseManager {
     const res = await this.activeAdapter.execute(`SELECT * FROM ${q};`, { readOnly: true, skipPersist: true });
     if (!res.ok) throw new DatabaseError(res.error || 'Export query failed.', 'DB_QUERY_FAILED');
     if (format === 'csv') {
-      const text = serializeRowsToCsv(res.columns, res.rows);
+      const text = serializeRowsToCsv(res.columns, res.rows, { formulaSafe: options?.formulaSafe });
       const bytes = new TextEncoder().encode(text);
       return {
         format,
@@ -1126,8 +1154,21 @@ export class DatabaseManager {
       res = await adapter.execute(options.text || '', { allowDestructive: Boolean(options.replace) });
     }
     if (gen === this.sessionGen && this.state.projectId === ownerProjectId && this.state.activeDatabaseId === ownerDatabaseId) {
+      if (res.ok && adapter.persist && (options.kind === 'parquet' || options.kind === 'csv' || options.kind === 'json' || options.kind === 'sql')) {
+        try {
+          await adapter.persist();
+        } catch (persistErr) {
+          const pMsg = redactNativeOutput(persistErr instanceof Error ? persistErr.message : String(persistErr));
+          res = {
+            ...res,
+            ok: false,
+            error: `Import succeeded in memory, but persisting to IndexedDB failed: ${pMsg}`,
+            errorCode: /quota|storage.*full|QuotaExceededError/i.test(pMsg) ? 'DB_QUOTA_EXCEEDED' : 'DB_QUERY_FAILED',
+          };
+        }
+      }
       await this.refreshSchema();
-      this.patch({ lastResult: res });
+      this.patch({ lastResult: res, persistence: adapter.getPersistenceStatus() });
     }
     return res;
   }

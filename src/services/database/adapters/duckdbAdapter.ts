@@ -124,11 +124,21 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
   private wasmBlobUrl: string | null = null;
   private databaseId = '';
   private databaseName = 'analytics.duckdb';
+  private execQueue: Promise<void> = Promise.resolve();
   private persistence: DatabasePersistenceStatus = {
     mode: 'memory-volatile',
     persistent: false,
     label: 'Closed',
   };
+
+  private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.execQueue;
+    let release!: () => void;
+    this.execQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return prev.then(fn, fn).finally(() => release());
+  }
 
   public async open(options: DatabaseOpenOptions): Promise<DatabasePersistenceStatus> {
     this.databaseId = options.databaseId;
@@ -307,35 +317,9 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
   }
 
   public async execute(sql: string, options: DatabaseQueryOptions = {}): Promise<DatabaseQueryResult> {
-    const t0 = performance.now();
-    if (!this.conn) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: 0,
-        truncated: false,
-        error: 'DuckDB database is not open.',
-        errorCode: 'DB_NOT_OPEN',
-      };
-    }
-    if (!options.allowDestructive && isDestructiveSql(sql)) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: 0,
-        truncated: false,
-        error: 'Destructive SQL blocked (DROP/TRUNCATE/unbounded DELETE/ALTER DROP). Confirm explicitly to proceed.',
-        errorCode: 'DB_DESTRUCTIVE_BLOCKED',
-      };
-    }
-    const statementType = classifySqlStatement(sql);
-    if (options.readOnly) {
-      const check = validateReadOnlySql(sql, 'duckdb');
-      if (!check.allowed) {
+    return this.runSerialized(async () => {
+      const t0 = performance.now();
+      if (!this.conn) {
         return {
           ok: false,
           columns: [],
@@ -343,59 +327,87 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
           rowCount: 0,
           durationMs: 0,
           truncated: false,
-          error: check.reason || `Read-only mode blocks ${statementType} statements.`,
-          errorCode: 'DB_POLICY_BLOCKED',
+          error: 'DuckDB database is not open.',
+          errorCode: 'DB_NOT_OPEN',
         };
       }
-    }
-    const maxRows = Math.min(options.maxRows ?? MAX_QUERY_ROWS, MAX_QUERY_ROWS);
-    try {
-      let table;
-      if (options.params && options.params.length > 0) {
-        const stmt = await this.conn.prepare(sql);
-        try {
-          table = await stmt.query(...options.params);
-        } finally {
-          await stmt.close().catch(() => {});
-        }
-      } else {
-        table = await this.conn.query(sql);
+      if (!options.allowDestructive && isDestructiveSql(sql)) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: 0,
+          truncated: false,
+          error: 'Destructive SQL blocked (DROP/TRUNCATE/unbounded DELETE/ALTER DROP). Confirm explicitly to proceed.',
+          errorCode: 'DB_DESTRUCTIVE_BLOCKED',
+        };
       }
-      const columns = table.schema.fields.map((f) => f.name);
-      const rawArr = table.toArray();
-      const totalRows = rawArr.length;
-      const offset = Math.max(0, options.offset ?? 0);
-      const sliced = rawArr.slice(offset, offset + maxRows).map((r) => {
-        const plain = typeof r.toJSON === 'function' ? r.toJSON() : r;
-        const out: Record<string, unknown> = {};
-        for (const c of columns) {
-          out[c] = normalizeDuckValue(plain[c]);
+      const statementType = classifySqlStatement(sql);
+      if (options.readOnly) {
+        const check = validateReadOnlySql(sql, 'duckdb');
+        if (!check.allowed) {
+          return {
+            ok: false,
+            columns: [],
+            rows: [],
+            rowCount: 0,
+            durationMs: 0,
+            truncated: false,
+            error: check.reason || `Read-only mode blocks ${statementType} statements.`,
+            errorCode: 'DB_POLICY_BLOCKED',
+          };
         }
-        return out;
-      });
-      return {
-        ok: true,
-        columns,
-        rows: sliced,
-        rowCount: sliced.length,
-        totalRows,
-        durationMs: Math.round(performance.now() - t0),
-        truncated: totalRows > offset + maxRows,
-        statementType,
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        durationMs: Math.round(performance.now() - t0),
-        truncated: false,
-        statementType,
-        error: err instanceof Error ? err.message : String(err),
-        errorCode: 'DB_QUERY_FAILED',
-      };
-    }
+      }
+      const maxRows = Math.min(options.maxRows ?? MAX_QUERY_ROWS, MAX_QUERY_ROWS);
+      try {
+        let table;
+        if (options.params && options.params.length > 0) {
+          const stmt = await this.conn.prepare(sql);
+          try {
+            table = await stmt.query(...options.params);
+          } finally {
+            await stmt.close().catch(() => {});
+          }
+        } else {
+          table = await this.conn.query(sql);
+        }
+        const columns = table.schema.fields.map((f) => f.name);
+        const rawArr = table.toArray();
+        const totalRows = rawArr.length;
+        const offset = Math.max(0, options.offset ?? 0);
+        const sliced = rawArr.slice(offset, offset + maxRows).map((r) => {
+          const plain = typeof r.toJSON === 'function' ? r.toJSON() : r;
+          const out: Record<string, unknown> = {};
+          for (const c of columns) {
+            out[c] = normalizeDuckValue(plain[c]);
+          }
+          return out;
+        });
+        return {
+          ok: true,
+          columns,
+          rows: sliced,
+          rowCount: sliced.length,
+          totalRows,
+          durationMs: Math.round(performance.now() - t0),
+          truncated: totalRows > offset + maxRows,
+          statementType,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          durationMs: Math.round(performance.now() - t0),
+          truncated: false,
+          statementType,
+          error: err instanceof Error ? err.message : String(err),
+          errorCode: 'DB_QUERY_FAILED',
+        };
+      }
+    });
   }
 
   public async transaction<T>(
@@ -602,8 +614,8 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
     return this.importJson(tableName, parsed.rows, { replace: true });
   }
 
-  public async close(): Promise<void> {
-    if (this.isOpen() && this.persistence.persistent) {
+  private async closeInternal(shouldPersist: boolean): Promise<void> {
+    if (shouldPersist && this.isOpen() && this.persistence.persistent) {
       try {
         await this.persist();
       } catch {
@@ -632,7 +644,12 @@ export class DuckDbWasmAdapter implements DatabaseAdapter {
     }
   }
 
+  public async close(): Promise<void> {
+    await this.closeInternal(true);
+  }
+
   public dispose(): void {
-    void this.close();
+    // Never flush uncommitted state to IndexedDB during forced disposal (e.g. failed lab rollback).
+    void this.closeInternal(false);
   }
 }
