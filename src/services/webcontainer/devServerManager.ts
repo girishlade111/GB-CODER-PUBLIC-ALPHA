@@ -205,6 +205,7 @@ export class DevServerManager {
     }
 
     const container = await webcontainerService.boot();
+    if (webcontainerService.getActiveProjectId() !== requestedProject) return false;
     if (!container) {
       this.updateState({
         status: 'error',
@@ -224,33 +225,17 @@ export class DevServerManager {
       }
     }
     if (!sessionId) {
-      // Find or create a terminal session for the dev server (reuse active Terminal 1)
+      // A server owns its shell: never send a command into an arbitrary foreground task.
       let session = this.devSessionId ? terminalSessionManager.getSession(this.devSessionId) : undefined;
       if (session && session.projectId && boundProject && session.projectId !== boundProject) {
         session = undefined;
       }
       if (!session) {
-        const activeId = terminalSessionManager.getActiveSessionId();
-        if (activeId) {
-          const activeSess = terminalSessionManager.getSession(activeId);
-          if (activeSess && (!activeSess.projectId || !boundProject || activeSess.projectId === boundProject)) {
-            session = activeSess;
-          }
-        }
-      }
-      if (!session && boundProject) {
-        const projectSessions = terminalSessionManager.getSessionsForProject(boundProject);
-        if (projectSessions.length > 0) {
-          session = projectSessions[0];
-        }
-      }
-      if (!session) {
-        session = await terminalSessionManager.getOrCreateSession(container, {
-          title: 'Terminal 1',
+        session = await terminalSessionManager.createSession(container, {
+          title: 'Dev Server',
           projectId: boundProject,
           epoch: boundEpoch,
         });
-        terminalSessionManager.setActiveSessionId(session.id);
       }
       sessionId = session.id;
     }
@@ -405,6 +390,7 @@ export class DevServerManager {
 
       // Await actual port closure confirmation within bounded timeout
       let portClosed = false;
+      let removePortListener = () => {};
       const portPromise = new Promise<void>((resolve) => {
         const handler = (closedPort: number) => {
           if (closedPort === targetPort) {
@@ -414,6 +400,7 @@ export class DevServerManager {
           }
         };
         this.portCloseListeners.add(handler);
+        removePortListener = () => this.portCloseListeners.delete(handler);
       });
 
       const timeoutPromise = new Promise<void>((resolve) => {
@@ -421,6 +408,7 @@ export class DevServerManager {
       });
 
       await Promise.race([portPromise, timeoutPromise]);
+      removePortListener();
 
       if (portClosed || this.state.serverPort === null) {
         const markedPorts = this.state.ports.map((p) => ({ ...p, active: false }));
@@ -481,6 +469,7 @@ export class DevServerManager {
     eventProjectId?: string | null,
     eventEpoch?: number,
   ): void {
+    if (this.state.status !== 'starting' && this.state.status !== 'running') return;
     // Stale event guards:
     const activeProject = this.state.projectId ?? webcontainerService.getActiveProjectId();
     if (
@@ -615,14 +604,6 @@ export class DevServerManager {
     eventProjectId?: string | null,
     eventEpoch?: number,
   ): void {
-    this.portCloseListeners.forEach((l) => {
-      try {
-        l(port);
-      } catch {
-        // Ignored
-      }
-    });
-
     // Guard against late port close clearing a different project's preview
     if (
       eventProjectId !== undefined &&
@@ -647,6 +628,14 @@ export class DevServerManager {
       );
       return;
     }
+
+    this.portCloseListeners.forEach((l) => {
+      try {
+        l(port);
+      } catch {
+        // Ignored
+      }
+    });
 
     // Mark the closing port as inactive in ports array
     const updatedPorts = this.state.ports.map((p) =>

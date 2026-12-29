@@ -1701,13 +1701,6 @@ class WebContainerManager {
   }
 
   public stopDevServer(): void {
-    if (this.shellWriter) {
-      try {
-        this.shellWriter.write('\x03\r');
-      } catch {
-        // Ignored
-      }
-    }
     const now = Date.now();
     for (const server of this.state.activeServers) {
       this.drainingPorts.set(server.port, {

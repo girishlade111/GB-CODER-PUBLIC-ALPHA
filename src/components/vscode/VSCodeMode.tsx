@@ -2094,7 +2094,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       sessionId?: string;
     }): Promise<void> => {
       const {
-        container,
         files,
         dependencies,
         projectType,
@@ -2117,13 +2116,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      const session =
-        (options.sessionId ? terminalSessionManager.getSession(options.sessionId) : undefined) ??
-        (await terminalSessionManager.getOrCreateSession(container, {
-          title: 'Terminal 1',
-          projectId: targetProjectId,
-          epoch: webcontainerService.getSessionEpoch(),
-        }));
       if (isCancelled()) return;
 
       const hasPackageJson = webcontainerService.hasNpmManifest(
@@ -2143,7 +2135,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             webcontainerService.setStartupStage('starting_server');
             void devServerManager.start(
               getStaticServerCommand(),
-              session.id,
+              undefined,
               targetProjectId,
               webcontainerService.getSessionEpoch(),
             );
@@ -2245,7 +2237,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         webcontainerService.setStartupStage('starting_server');
         void devServerManager.start(
           cmdInfo.devCommand,
-          session.id,
+          undefined,
           targetProjectId,
           webcontainerService.getSessionEpoch(),
         );
@@ -6403,13 +6395,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       onAddImport,
       diagnostics.items.length,
       activeTerminalSessions.length,
-      terminalSessionsSnapshot,
       navHistoryRevision,
       hasLastEdit,
       effectiveTerminalId,
       detectedPackageScripts,
       handleRunScriptTask,
-      webcontainer.serverUrl,
       webcontainer.isSupported,
       webcontainer.startupStage,
       openProjectTabs,
@@ -6454,7 +6444,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       handleStartDevServer,
       handleRestartDevServer,
       handleInstallDependencies,
-      evaluateProjectTrust,
       openTerminal,
       handleOpenRuntimesPanel,
       handleScanWorkspaceRuntimes,

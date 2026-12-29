@@ -72,6 +72,8 @@ async function main() {
     page.on('console', (message) => {
       if (/WASI.*ExperimentalWarning/.test(message.text())) warnings.push(message.text());
       if (message.type() === 'error') console.log(`BROWSER_ERROR=${message.text().slice(0, 260)}`);
+      if (/WebContainer|Task|npm|Runtime|runtime/i.test(message.text()) && message.type() !== 'error')
+        console.log(`BROWSER_${message.type()}=${message.text().slice(0, 220)}`);
     });
     page.on('pageerror', (error) => console.log(`PAGE_ERROR=${error.message.slice(0, 260)}`));
     await page.addInitScript(() => localStorage.setItem('gbcoder_onboarded', 'true'));
@@ -108,12 +110,27 @@ async function main() {
       await menu(page, 'Run', 'workbench.action.runBuildTask');
       await page.waitForTimeout(3000);
       console.log(`TASK_SESSIONS=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__?.listTerminalSessions()))}`);
-      await page.waitForFunction(async () => {
-        const wc = window.__GBCODER_WEBCONTAINER_INSTANCE__;
-        if (!wc) return false;
-        try { return (await wc.fs.readFile('dist/bug002b.txt', 'utf8')) === 'BUG002B_ARTIFACT'; } catch { return false; }
-      }, null, { timeout: 120000 });
+      console.log(`TASK_STATE=${JSON.stringify(await page.evaluate(() => {
+        const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+        return { project: svc?.getActiveProjectId(), stage: svc?.getState().startupStage, sessions: svc?.listTerminalSessions(), artifact: Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__) };
+      }))}`);
+      const started = Date.now();
+      let artifact = null;
+      while (Date.now() - started < 90000 && artifact !== 'BUG002B_ARTIFACT') {
+        artifact = await page.evaluate(async () => {
+          const wc = window.__GBCODER_WEBCONTAINER_INSTANCE__;
+          if (!wc) return null;
+          try { return await wc.fs.readFile('dist/bug002b.txt', 'utf8'); } catch { return null; }
+        });
+        if (artifact !== 'BUG002B_ARTIFACT') await page.waitForTimeout(500);
+      }
+      assert.equal(artifact, 'BUG002B_ARTIFACT', 'Build must create a real artifact in the project VFS');
+      console.log(`TASK_WAIT_MS=${Date.now()-started}`);
       console.log(`TASK_TEXT=${JSON.stringify((await terminalText(page)).slice(-500))}`);
+      console.log(`TASK_FINAL=${JSON.stringify(await page.evaluate(async () => {
+        const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+        return { sessions: svc?.listTerminalSessions(), artifact: await window.__GBCODER_WEBCONTAINER_INSTANCE__.fs.readFile('dist/bug002b.txt','utf8') };
+      }))}`);
     } else if (scenario === 'server') {
       await menu(page, 'Run', 'workbench.action.startDevServer');
       await page.locator('[data-testid="preview-iframe"]').waitFor({ state: 'visible', timeout: 180000 });
