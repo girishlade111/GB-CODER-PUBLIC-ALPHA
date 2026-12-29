@@ -13,6 +13,7 @@ export interface TerminalSessionSummary {
   exitCode: number | null;
   taskExitCode?: number | null;
   cwd?: string;
+  outputEpoch?: number;
 }
 
 export interface TerminalSession {
@@ -33,6 +34,7 @@ export interface TerminalSession {
   taskExitCode: number | null;
   taskAbortController: AbortController | null;
   cwd: string;
+  outputEpoch: number;
   isDisposed: boolean;
 }
 
@@ -303,6 +305,7 @@ export class TerminalSessionManager {
       taskExitCode: null,
       taskAbortController: null,
       cwd,
+      outputEpoch: 0,
       isDisposed: false,
     };
 
@@ -415,6 +418,7 @@ export class TerminalSessionManager {
     session.exitCode = null;
     session.taskExitCode = null;
     session.isPromptReady = false;
+    session.outputEpoch += 1;
     session.isDisposed = false;
 
     const restartBanner = '\r\n\x1b[36m[Session restarted]\x1b[0m\r\n';
@@ -530,7 +534,9 @@ export class TerminalSessionManager {
     const session = this.sessions.get(id);
     if (!session) return;
     session.outputBuffer = [];
+    session.outputEpoch += 1;
     session.dataListeners.forEach((listener) => listener('\x1b[2J\x1b[H'));
+    this.notify();
   }
 
   public subscribeSession(
@@ -625,6 +631,7 @@ export class TerminalSessionManager {
       exitCode: s.exitCode,
       taskExitCode: s.taskExitCode,
       cwd: s.cwd,
+      outputEpoch: s.outputEpoch,
     }));
   }
 

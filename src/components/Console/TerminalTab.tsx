@@ -17,6 +17,10 @@ import {
 import {
   terminalSessionManager,
 } from '../../services/webcontainer/terminalSessionManager';
+import {
+  WasiWarningDeduplicator,
+  type WasiWarningStats,
+} from '../../services/webcontainer/wasiWarningDeduplicator';
 import { runtimeTrustRegistry } from '../../services/webcontainer/runtimeTrust';
 import { defaultRuntimeSupervisor } from '../../services/runtime/runtimeSupervisor';
 import {
@@ -186,6 +190,17 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       ? selectedSessionId : sessions.find((session) => session.id !== selectedSplitId)?.id ?? null;
   const splitSessionId = selectedSplitId !== activeSessionId &&
     sessions.some((session) => session.id === selectedSplitId) ? selectedSplitId : null;
+  const activeOutputEpoch =
+    sessions.find((session) => session.id === activeSessionId)?.outputEpoch ?? 0;
+  const splitOutputEpoch =
+    sessions.find((session) => session.id === splitSessionId)?.outputEpoch ?? 0;
+
+  const [showRawWasiWarnings, setShowRawWasiWarnings] = useState(false);
+  const [wasiStats, setWasiStats] = useState<WasiWarningStats>({
+    total: 0,
+    collapsed: 0,
+    byPid: {},
+  });
 
   /** Current input line, cursor offset, and history recall state. */
   const lineRef = useRef('');
@@ -801,15 +816,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       onDataHandlerRef.current?.(data);
     });
 
-    const activeId = terminalSessionManager.listSessions(effectiveProjectId).some((s) => s.id === terminalSessionManager.getActiveSessionId())
-      ? terminalSessionManager.getActiveSessionId() : terminalSessionManager.listSessions(effectiveProjectId)[0]?.id;
-    if (activeId) {
-      const session = terminalSessionManager.getSession(activeId);
-      if (session && session.outputBuffer.length > 0) {
-        term.write(session.outputBuffer.join(''));
-      }
-    }
-
     const hostEl = hostRef.current;
     const resizeObserver =
       typeof ResizeObserver !== 'undefined' && hostEl
@@ -878,12 +884,23 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   // Connect active WebContainer session to primary term
   useEffect(() => {
     const term = termRef.current;
-    if (!term || activeRoutedSessionId || mode !== 'webcontainer' || !activeSessionId || !isActive) return;
+    if (!term || activeRoutedSessionId || mode !== 'webcontainer' || !activeSessionId || !isActive) {
+      setWasiStats({ total: 0, collapsed: 0, byPid: {} });
+      return;
+    }
+
+    const dedup = new WasiWarningDeduplicator({
+      enabled: !showRawWasiWarnings,
+      onStatsChange: (stats) => setWasiStats(stats),
+    });
 
     term.clear();
     const session = terminalSessionManager.getSession(activeSessionId);
     if (session && session.outputBuffer.length > 0) {
-      term.write(session.outputBuffer.join(''));
+      const initialOutput = dedup.push(session.outputBuffer.join(''));
+      if (initialOutput.length > 0) {
+        term.write(initialOutput);
+      }
     }
     let writeQueue: string[] = [];
     let rafId: number | null = null;
@@ -895,16 +912,22 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       }
       rafId = null;
     };
-    const unsub = terminalSessionManager.subscribeSession(activeSessionId, (chunk) => {
-      if (chunk.length <= 2 && writeQueue.length === 0) {
-        term.write(chunk);
-        return;
-      }
-      writeQueue.push(chunk);
-      if (!rafId) {
-        rafId = requestAnimationFrame(flushQueue);
-      }
-    });
+    const unsub = terminalSessionManager.subscribeSession(
+      activeSessionId,
+      (chunk) => {
+        const formatted = dedup.push(chunk);
+        if (formatted.length === 0) return;
+        if (formatted.length <= 2 && writeQueue.length === 0) {
+          term.write(formatted);
+          return;
+        }
+        writeQueue.push(formatted);
+        if (!rafId) {
+          rafId = requestAnimationFrame(flushQueue);
+        }
+      },
+      false,
+    );
 
     if (fitAddonRef.current) {
       requestAnimationFrame(() => {
@@ -921,12 +944,17 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      const trailing = dedup.flush();
+      if (trailing.length > 0) {
+        writeQueue.push(trailing);
+      }
       if (writeQueue.length > 0) {
         try { term.write(writeQueue.join('')); } catch {}
       }
+      dedup.reset();
       unsub();
     };
-  }, [mode, activeSessionId, activeRoutedSessionId, isActive]);
+  }, [mode, activeSessionId, activeRoutedSessionId, isActive, activeOutputEpoch, showRawWasiWarnings]);
 
   // Split XTerm setup when splitSessionId is set and panel is active
   useEffect(() => {
@@ -960,9 +988,16 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       return;
     }
 
+    const splitDedup = new WasiWarningDeduplicator({
+      enabled: !showRawWasiWarnings,
+    });
+
     const session = terminalSessionManager.getSession(splitSessionId);
     if (session && session.outputBuffer.length > 0) {
-      term.write(session.outputBuffer.join(''));
+      const initialSplit = splitDedup.push(session.outputBuffer.join(''));
+      if (initialSplit.length > 0) {
+        term.write(initialSplit);
+      }
     }
 
     let splitWriteQueue: string[] = [];
@@ -975,16 +1010,22 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       }
       splitRafId = null;
     };
-    const unsubData = terminalSessionManager.subscribeSession(splitSessionId, (chunk) => {
-      if (chunk.length <= 2 && splitWriteQueue.length === 0) {
-        term.write(chunk);
-        return;
-      }
-      splitWriteQueue.push(chunk);
-      if (!splitRafId) {
-        splitRafId = requestAnimationFrame(flushSplitQueue);
-      }
-    });
+    const unsubData = terminalSessionManager.subscribeSession(
+      splitSessionId,
+      (chunk) => {
+        const formatted = splitDedup.push(chunk);
+        if (formatted.length === 0) return;
+        if (formatted.length <= 2 && splitWriteQueue.length === 0) {
+          term.write(formatted);
+          return;
+        }
+        splitWriteQueue.push(formatted);
+        if (!splitRafId) {
+          splitRafId = requestAnimationFrame(flushSplitQueue);
+        }
+      },
+      false,
+    );
 
     const disposable = term.onData((data) => {
       if (data === '\x03') terminalSessionManager.interruptSession(splitSessionId);
@@ -1004,16 +1045,21 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
     return () => {
       if (splitRafId) cancelAnimationFrame(splitRafId);
+      const trailing = splitDedup.flush();
+      if (trailing.length > 0) {
+        splitWriteQueue.push(trailing);
+      }
       if (splitWriteQueue.length > 0) {
         try { term.write(splitWriteQueue.join('')); } catch {}
       }
+      splitDedup.reset();
       unsubData();
       disposable.dispose();
       safeDisposeTerminal(term);
       splitTermRef.current = null;
       splitFitAddonRef.current = null;
     };
-  }, [splitSessionId, isActive]);
+  }, [splitSessionId, isActive, splitOutputEpoch, showRawWasiWarnings]);
 
   // Mode change effect: NEVER eagerly boot WebContainer on IDE/terminal open.
   // Only boot automatically when autoStartProject=true is explicitly passed.
@@ -1348,6 +1394,33 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
                 ? 'Shell Idle'
                 : 'Shell Active'}
             </span>
+          )}
+          {mode === 'webcontainer' && !activeRoutedSessionId && wasiStats.total > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowRawWasiWarnings((prev) => !prev)}
+              aria-pressed={showRawWasiWarnings}
+              aria-label={
+                showRawWasiWarnings
+                  ? `Showing raw WASI experimental warnings (${wasiStats.total} total). Click to collapse duplicates.`
+                  : `WASI experimental warnings: ${wasiStats.total} total, ${wasiStats.collapsed} collapsed. Click to show raw output.`
+              }
+              title={
+                `ExperimentalWarning: WASI (${wasiStats.total} total, ${wasiStats.collapsed} collapsed; PIDs: ${Object.entries(wasiStats.byPid).map(([p, c]) => `${p}:${c}`).join(', ')}). Click to ${showRawWasiWarnings ? 'collapse repeats' : 'show raw warnings'}.`
+              }
+              data-testid="terminal-wasi-toggle-btn"
+              className={`rounded border px-1.5 py-0.5 text-[10px] font-sans shrink-0 transition-colors ${
+                showRawWasiWarnings
+                  ? 'border-[#cca700]/60 bg-[#cca700]/15 text-[#cca700] hover:bg-[#cca700]/25'
+                  : 'border-[#3c3c3c] bg-[#252526] text-[#999999] hover:text-[#cccccc] hover:bg-white/5'
+              }`}
+            >
+              {showRawWasiWarnings
+                ? `WASI raw (${wasiStats.total})`
+                : wasiStats.collapsed > 0
+                  ? `WASI x${wasiStats.total} (${wasiStats.collapsed} collapsed)`
+                  : `WASI x${wasiStats.total}`}
+            </button>
           )}
           {mode === 'webcontainer' && sessions.length === 0 && (
             <button
