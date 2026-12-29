@@ -130,12 +130,6 @@ async function main() {
     await waitFor(page, () => page.evaluate(() => Boolean(window.__GBCODER_WEBCONTAINER_SERVICE__)));
     const projectId = page.url().match(/\/app\/projects\/([^/]+)\/ide/)[1];
     console.log(`PROJECT=${projectId} SCENARIO=${scenario}`);
-    if (scenario === 'active-build') {
-      console.log(`TRUST_STATE_INITIAL=${JSON.stringify(await page.evaluate((id) => ({
-        trust: JSON.parse(localStorage.getItem('gb-coder-runtime-trust-v1') || '{}')[id],
-        reviewVisible: !!document.querySelector('[data-testid="review-trust-btn"]'),
-      }), projectId))}`);
-    }
     const dialog = page.locator('[role="dialog"]').first();
     if (await dialog.isVisible({ timeout: 1000 }).catch(() => false)) {
       console.log(`DIALOG=${(await dialog.innerText()).slice(0, 400)}`);
@@ -276,21 +270,20 @@ async function main() {
       }
       await preview(page);
     } else if (scenario === 'active-build') {
-      await chooseTask(page, 'long');
-      await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
-      await menu(page, 'Terminal', 'workbench.action.terminal.kill');
-      await waitFor(page, async () => !(await sessionByTitle(page, 'Task: long')), 30000);
-      console.log(`TRUST_STATE_LATER=${JSON.stringify(await page.evaluate((id) => ({
-        trust: JSON.parse(localStorage.getItem('gb-coder-runtime-trust-v1') || '{}')[id],
-        reviewVisible: !!document.querySelector('[data-testid="review-trust-btn"]'),
-      }), projectId))}`);
-      await menu(page, 'Run', 'workbench.action.runActiveTarget');
-      const select = page.getByRole('dialog');
-      await waitFor(page, () => select.getByRole('textbox').evaluate((element) => document.activeElement === element), 5000);
-      await select.getByRole('textbox').fill('target:sub:root:script:build');
-      await select.getByRole('button', { name: /run target/i }).click();
-      await page.waitForTimeout(1500);
-      console.log(`ACTIVE_BUILD_EARLY=${JSON.stringify((await page.locator('body').innerText()).slice(-950))}`);
+      const runBuildTarget = async () => {
+        await menu(page, 'Run', 'workbench.action.runActiveTarget');
+        const select = page.getByRole('dialog');
+        await waitFor(page, () => select.getByRole('textbox').evaluate((element) => document.activeElement === element), 5000);
+        await select.getByRole('textbox').fill('target:sub:root:script:build');
+        await select.getByRole('button', { name: /run target/i }).click();
+      };
+      await runBuildTarget();
+      const trustDialog = page.locator('[data-testid="repository-trust-dialog"]');
+      if (await trustDialog.isVisible({ timeout: 5000 }).catch(() => false)) {
+        await trustDialog.getByRole('button', { name: /trust & run/i }).click();
+        await preview(page);
+        await runBuildTarget();
+      }
       let artifact = null;
       try {
         await waitFor(page, async () => {
@@ -302,10 +295,6 @@ async function main() {
         }, 30000);
       } catch (error) {
         console.log(`ACTIVE_BUILD_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState()))}`);
-        console.log(`ACTIVE_BUILD_TRUST=${JSON.stringify(await page.evaluate((id) => ({
-          trust: JSON.parse(localStorage.getItem('gb-coder-runtime-trust-v1') || '{}')[id],
-          reviewVisible: !!document.querySelector('[data-testid="review-trust-btn"]'),
-        }), projectId))}`);
         console.log(`ACTIVE_BUILD_BODY=${JSON.stringify((await page.locator('body').innerText()).slice(-1500))}`);
         throw error;
       }
