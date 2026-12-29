@@ -178,6 +178,19 @@ async function main() {
       await page.waitForTimeout(1600);
       assert.equal(await heartbeat(), afterKill, 'Killing the terminal must stop the real child process');
       console.log('LONG_TASK_KILLED=true');
+      await menu(page, 'Run', 'workbench.action.runTask');
+      await page.getByRole('dialog').getByRole('textbox').fill('long');
+      await page.getByRole('dialog').getByRole('button', { name: /run task/i }).click();
+      await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
+      await waitFor(page, async () => Number(await heartbeat()) > Number(afterKill) + 1, 15000);
+      await page.locator('[data-testid="terminal-primary-viewport"] .xterm').click();
+      await page.keyboard.press('Control+c');
+      await waitFor(page, async () => (await sessionByTitle(page, 'Task: long'))?.taskExitCode === -1, 30000);
+      await waitFor(page, async () => (await terminalText(page)).includes('[Task] long cancelled'), 10000);
+      const afterInterrupt = await heartbeat();
+      await page.waitForTimeout(1600);
+      assert.equal(await heartbeat(), afterInterrupt, 'Ctrl+C must stop the real task process');
+      console.log('LONG_TASK_INTERRUPTED=true');
       await menu(page, 'Terminal', 'workbench.action.terminal.new');
       await waitFor(page, async () => (await summaries(page)).some((s) => s.title.startsWith('Terminal')), 60000);
       await shell(page, 'node long.mjs');
@@ -217,6 +230,17 @@ async function main() {
         throw error;
       }
       console.log(`SERVER_SESSION=${JSON.stringify((await summaries(page)).find((s) => s.id === serverSession.id))}`);
+      await menu(page, 'Run', 'workbench.action.stopAllRuntimes');
+      const confirmation = page.getByRole('dialog');
+      if (await confirmation.isVisible({ timeout: 1000 }).catch(() => false)) {
+        await confirmation.getByRole('button', { name: /stop all/i }).click();
+      }
+      await waitFor(page, async () =>
+        (await summaries(page)).length === 0 &&
+        !(await page.locator('[data-testid="preview-iframe"]').isVisible()) &&
+        (await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState().activeServers.length)) === 0,
+      30000);
+      console.log('STOP_ALL_TERMINATED_SERVER_AND_SESSIONS=true');
     } else if (scenario === 'active') {
       await menu(page, 'Run', 'workbench.action.runActiveTarget');
       const select = page.getByRole('dialog');

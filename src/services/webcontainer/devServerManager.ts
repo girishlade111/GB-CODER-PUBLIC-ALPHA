@@ -218,6 +218,7 @@ export class DevServerManager {
     const boundEpoch = targetEpoch !== undefined ? targetEpoch : webcontainerService.getSessionEpoch();
 
     let sessionId = customSessionId;
+    let createdSessionId: string | null = null;
     if (sessionId) {
       const customSess = terminalSessionManager.getSession(sessionId);
       if (customSess && customSess.projectId && boundProject && customSess.projectId !== boundProject) {
@@ -236,8 +237,15 @@ export class DevServerManager {
           projectId: boundProject,
           epoch: boundEpoch,
         });
+        createdSessionId = session.id;
       }
       sessionId = session.id;
+    }
+
+    if (webcontainerService.getActiveProjectId() !== boundProject ||
+        webcontainerService.getSessionEpoch() !== boundEpoch) {
+      if (createdSessionId) terminalSessionManager.closeSession(createdSessionId);
+      return false;
     }
 
     this.devSessionId = sessionId;
