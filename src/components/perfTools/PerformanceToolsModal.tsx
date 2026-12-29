@@ -992,7 +992,7 @@ export const PerformanceToolsModal: React.FC<PerformanceToolsModalProps> = ({
 
               {tabMemEstimate?.supported && (
                 <div className="rounded border border-stroke-dark bg-card/40 px-3 py-2 text-[11px] text-content-secondary">
-                  <strong>Shared Browser-Tab JS Heap:</strong> {formatBytesCompact(tabMemEstimate.usedJSHeapSize)} / {formatBytesCompact(tabMemEstimate.totalJSHeapSize)} — {tabMemEstimate.note}
+                  <strong>Shared Browser-Tab JS Heap:</strong> {formatBytesCompact(tabMemEstimate.usedJSHeapSize)} / {formatBytesCompact(tabMemEstimate.totalJSHeapSize)} ({tabMemEstimate.note})
                 </div>
               )}
 
