@@ -234,7 +234,7 @@ interface VSCodeModeProps {
   projectName?: string;
   importSource?: ProjectImportSource;
   trustLevel?: ProjectTrustLevel;
-  onChangeFile: (path: string, content: string) => void;
+  onChangeFile: (path: string, content: string, ownerProjectId?: string) => void;
   onCreateFile?: (path: string, content?: string) => boolean | void;
   onRenameFile?: (oldPath: string, newPath: string) => boolean | void;
   onDeleteFile?: (path: string) => boolean | void;
@@ -1095,21 +1095,51 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     () => codeAssistService.getState(),
   );
 
+  const captureSyncTarget = useCallback((projectIdOverride?: string) => {
+    const pid = projectIdOverride || effectiveProjectIdRef.current;
+    const gen = workspaceSessionRegistry.getGeneration(pid);
+    const scope = webcontainerService.getFileSyncScope();
+    const scopeVersion = scope.projectId === pid ? scope.scopeVersion : undefined;
+    return { pid, gen, scopeVersion };
+  }, []);
+
+  const isSyncTargetCurrent = useCallback((target: { pid: string; gen: number }) => {
+    return (
+      Boolean(target.pid) &&
+      effectiveProjectIdRef.current === target.pid &&
+      workspaceSessionRegistry.isCurrentGeneration(target.pid, target.gen)
+    );
+  }, []);
+
+  const syncScopedFile = useCallback(
+    (
+      path: string,
+      content: string,
+      target: { pid: string; gen: number; scopeVersion?: number },
+    ) => {
+      if (!isSyncTargetCurrent(target)) return;
+      void webcontainerService.syncFile(path, content, target.pid, target.scopeVersion);
+    },
+    [isSyncTargetCurrent],
+  );
+
   const handleApplyCodeAssistFiles = useCallback(
     (files: Array<{ path: string; content: string }>) => {
+      const target = captureSyncTarget();
+      const snapshotFiles = projectFilesMirrorRef.current;
       void (async () => {
         try {
           const { checkpointStore, loadCheckpointSettings } = await import(
             '../../services/checkpoints/checkpointStore'
           );
           const cpSettings = loadCheckpointSettings();
-          if (!isGuestSession && cpSettings.autoEnabled && effectiveProjectId) {
+          if (!isGuestSession && cpSettings.autoEnabled && target.pid) {
             await checkpointStore.createCheckpoint({
-              projectId: effectiveProjectId,
+              projectId: target.pid,
               name: `Before AI edit (${files.length} file${files.length === 1 ? '' : 's'})`,
               trigger: 'auto:ai-edit',
               skipIfUnchanged: true,
-              files: projectFilesMirrorRef.current.map((f) => ({
+              files: snapshotFiles.map((f) => ({
                 path: f.path,
                 content: f.content,
                 encoding: f.encoding === 'base64' ? 'base64' : 'utf-8',
@@ -1121,17 +1151,18 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           // Non-blocking safety checkpoint best-effort
         }
       })();
+      if (!isSyncTargetCurrent(target)) return;
       for (const file of files) {
-        if (project.files.some((f) => f.path === file.path)) {
-          onChangeFile(file.path, file.content);
+        if (projectFilesMirrorRef.current.some((f) => f.path === file.path)) {
+          onChangeFile(file.path, file.content, target.pid);
         } else {
           onCreateFile?.(file.path, file.content);
         }
-        void webcontainerService.syncFile(file.path, file.content);
+        syncScopedFile(file.path, file.content, target);
       }
       toast.success(`${files.length} file(s) updated in workspace`);
     },
-    [project.files, onChangeFile, onCreateFile, effectiveProjectId, isGuestSession],
+    [onChangeFile, onCreateFile, isGuestSession, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   // Sync restored files from the Project Time Machine (updates, creations, and deletions).
@@ -1144,13 +1175,17 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         previewBaseline?: Map<string, string>;
       },
     ) => {
-      if (effectiveProjectId && effectiveProjectId !== 'default-project') {
+      const target = captureSyncTarget(meta.projectId || effectiveProjectIdRef.current);
+      if (!isSyncTargetCurrent(target)) {
+        throw new Error('Active project changed before checkpoint restore completed.');
+      }
+      if (target.pid && target.pid !== 'default-project') {
         const previousSnapshot =
           meta.previewBaseline ??
-          (lastSavedSnapshotRef.current.projectId === effectiveProjectId
+          (lastSavedSnapshotRef.current.projectId === target.pid
             ? lastSavedSnapshotRef.current.snapshot
             : null);
-        const saveRes = await saveProjectFiles(effectiveProjectId, nextFiles, previousSnapshot);
+        const saveRes = await saveProjectFiles(target.pid, nextFiles, previousSnapshot);
         if (!saveRes.persisted) {
           if (saveRes.conflicts && saveRes.conflicts.length > 0) {
             throw new Error(
@@ -1162,10 +1197,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }
           throw new Error('Failed to persist restored project files to IndexedDB.');
         }
-        if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
-          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: saveRes.snapshot };
+        if (lastSavedSnapshotRef.current.projectId === target.pid) {
+          lastSavedSnapshotRef.current = { projectId: target.pid, snapshot: saveRes.snapshot };
         }
       }
+
+      if (!isSyncTargetCurrent(target)) return;
 
       const currentList = projectFilesMirrorRef.current;
       const currentMap = new Map(currentList.map((f) => [f.path, f]));
@@ -1175,13 +1212,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         const existing = currentMap.get(nf.path);
         if (existing) {
           if (existing.content !== nf.content) {
-            onChangeFile(nf.path, nf.content);
+            onChangeFile(nf.path, nf.content, target.pid);
           }
         } else {
           onCreateFile?.(nf.path, nf.content);
-          onChangeFile(nf.path, nf.content);
+          onChangeFile(nf.path, nf.content, target.pid);
         }
-        void webcontainerService.syncFile(nf.path, nf.content);
+        syncScopedFile(nf.path, nf.content, target);
       }
 
       const removedPaths: string[] = [];
@@ -1202,7 +1239,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setSplitActivePath((prev) => (prev && removedSet.has(prev) ? null : prev));
       }
     },
-    [effectiveProjectId, onChangeFile, onCreateFile, onDeleteFile],
+    [onChangeFile, onCreateFile, onDeleteFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   // Opt-in interval auto-checkpointing (disabled by default in Settings > Project Checkpoints > Advanced).
@@ -1252,7 +1289,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   // and preserves every unrelated file, dirty buffer, and open tab.
   const handleApplyVisualPatch = useCallback(
     async (proposal: VisualSourcePatchProposal): Promise<{ ok: boolean; error?: string }> => {
-      if (proposal.projectId !== effectiveProjectId) {
+      const targetScope = captureSyncTarget(proposal.projectId);
+      if (!isSyncTargetCurrent(targetScope)) {
         return { ok: false, error: 'Active project changed since this patch was generated.' };
       }
       const currentList = projectFilesMirrorRef.current;
@@ -1268,7 +1306,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       try {
         const { checkpointStore } = await import('../../services/checkpoints/checkpointStore');
         await checkpointStore.createCheckpoint({
-          projectId: effectiveProjectId,
+          projectId: targetScope.pid,
           name: `Before visual edit (${proposal.filePath})`,
           trigger: 'auto:visual-edit',
           skipIfUnchanged: false,
@@ -1285,9 +1323,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         };
       }
 
+      if (!isSyncTargetCurrent(targetScope)) {
+        return { ok: false, error: 'Active project changed while creating checkpoint.' };
+      }
+
       // Persist ONLY the target file against current IndexedDB state so unrelated dirty buffers stay untouched.
-      if (effectiveProjectId && effectiveProjectId !== 'default-project') {
-        const persistedBefore = await readProjectFiles(effectiveProjectId);
+      if (targetScope.pid && targetScope.pid !== 'default-project') {
+        const persistedBefore = await readProjectFiles(targetScope.pid);
+        if (!isSyncTargetCurrent(targetScope)) {
+          return { ok: false, error: 'Active project changed while reading stored files.' };
+        }
         const existedInDb = persistedBefore.some((f) => f.path === proposal.filePath);
         const updatedFile: ProjectFile = {
           ...target,
@@ -1301,7 +1346,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         // than the fresh read so concurrent edits from another tab are never overwritten.
         baselineSnapshot.set(proposal.filePath, target.content);
         const saveRes = await saveProjectFiles(
-          effectiveProjectId,
+          targetScope.pid,
           nextDbFiles,
           baselineSnapshot,
         );
@@ -1317,20 +1362,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }
           return { ok: false, error: 'Failed to persist visual edit to IndexedDB.' };
         }
-        if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
+        if (lastSavedSnapshotRef.current.projectId === targetScope.pid) {
           const nextSnap = new Map(lastSavedSnapshotRef.current.snapshot ?? []);
           nextSnap.set(proposal.filePath, proposal.proposedContent);
-          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: nextSnap };
+          lastSavedSnapshotRef.current = { projectId: targetScope.pid, snapshot: nextSnap };
         }
-        const verified = await readProjectFiles(effectiveProjectId);
+        const verified = await readProjectFiles(targetScope.pid);
         const matched = verified.find((f) => f.path === proposal.filePath);
         if (!matched || matched.content !== proposal.proposedContent) {
           return { ok: false, error: 'Persisted file readback mismatch after visual edit.' };
         }
       }
 
-      onChangeFile(proposal.filePath, proposal.proposedContent);
-      void webcontainerService.syncFile(proposal.filePath, proposal.proposedContent);
+      if (!isSyncTargetCurrent(targetScope)) {
+        return { ok: false, error: 'Active project changed after visual edit saved.' };
+      }
+
+      onChangeFile(proposal.filePath, proposal.proposedContent, targetScope.pid);
+      syncScopedFile(proposal.filePath, proposal.proposedContent, targetScope);
       if (dirtyPathsMirrorRef.current.has(proposal.filePath)) {
         const nextDirty = new Set(dirtyPathsMirrorRef.current);
         nextDirty.delete(proposal.filePath);
@@ -1343,7 +1392,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       toast.success(`Applied visual edit to ${proposal.filePath} (checkpoint saved).`);
       return { ok: true };
     },
-    [effectiveProjectId, onChangeFile],
+    [onChangeFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   const handleApplySingleFileRestore = useCallback(
@@ -1358,14 +1407,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         expectedCurrentContent?: string;
       },
     ) => {
+      const targetScope = captureSyncTarget(meta.projectId || effectiveProjectIdRef.current);
+      if (!isSyncTargetCurrent(targetScope)) {
+        throw new Error('Active project changed before file restore completed.');
+      }
       const currentList = projectFilesMirrorRef.current;
       const targetExists = currentList.some((f) => f.path === restoredFile.path);
 
       // Persist ONLY the restored file against current IndexedDB records so unrelated
       // unsaved buffers remain untouched both in memory and in persisted storage, while
       // anchoring conflict detection for the target path to the user's preview baseline.
-      if (effectiveProjectId && effectiveProjectId !== 'default-project') {
-        const persistedBefore = await readProjectFiles(effectiveProjectId);
+      if (targetScope.pid && targetScope.pid !== 'default-project') {
+        const persistedBefore = await readProjectFiles(targetScope.pid);
+        if (!isSyncTargetCurrent(targetScope)) return;
         const existedInDb = persistedBefore.some((f) => f.path === restoredFile.path);
         const nextDbFiles = existedInDb
           ? persistedBefore.map((f) => (f.path === restoredFile.path ? restoredFile : f))
@@ -1377,7 +1431,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           baselineSnapshot.delete(restoredFile.path);
         }
         const saveRes = await saveProjectFiles(
-          effectiveProjectId,
+          targetScope.pid,
           nextDbFiles,
           baselineSnapshot,
         );
@@ -1392,25 +1446,27 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }
           throw new Error('Failed to persist restored file to IndexedDB.');
         }
-        if (lastSavedSnapshotRef.current.projectId === effectiveProjectId) {
+        if (lastSavedSnapshotRef.current.projectId === targetScope.pid) {
           const nextSnap = new Map(lastSavedSnapshotRef.current.snapshot ?? []);
           nextSnap.set(restoredFile.path, restoredFile.content);
-          lastSavedSnapshotRef.current = { projectId: effectiveProjectId, snapshot: nextSnap };
+          lastSavedSnapshotRef.current = { projectId: targetScope.pid, snapshot: nextSnap };
         }
-        const verified = await readProjectFiles(effectiveProjectId);
+        const verified = await readProjectFiles(targetScope.pid);
         const matched = verified.find((f) => f.path === restoredFile.path);
         if (!matched || matched.content !== restoredFile.content) {
           throw new Error('Restored file verification mismatch after persistence.');
         }
       }
 
+      if (!isSyncTargetCurrent(targetScope)) return;
+
       if (targetExists) {
-        onChangeFile(restoredFile.path, restoredFile.content);
+        onChangeFile(restoredFile.path, restoredFile.content, targetScope.pid);
       } else {
         onCreateFile?.(restoredFile.path, restoredFile.content);
-        onChangeFile(restoredFile.path, restoredFile.content);
+        onChangeFile(restoredFile.path, restoredFile.content, targetScope.pid);
       }
-      void webcontainerService.syncFile(restoredFile.path, restoredFile.content);
+      syncScopedFile(restoredFile.path, restoredFile.content, targetScope);
 
       // Clear dirty flag ONLY for the restored file; keep all other dirty buffers intact.
       if (dirtyPathsMirrorRef.current.has(restoredFile.path)) {
@@ -1427,7 +1483,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setActivePath(restoredFile.path);
       }
     },
-    [effectiveProjectId, onChangeFile, onCreateFile],
+    [onChangeFile, onCreateFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   // Selective persistence for AST Syntax Rewrite (#107): writes ONLY modified files
@@ -1437,17 +1493,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       updates: Array<{ path: string; content: string }>,
       meta: { projectId: string; preRewriteCheckpointId: string },
     ) => {
-      const targetProjectId = meta?.projectId || effectiveProjectId;
+      const targetScope = captureSyncTarget(meta?.projectId || effectiveProjectIdRef.current);
       // Reject stale syntax rewrite results if the user switched projects mid-operation.
-      if (targetProjectId !== effectiveProjectId) {
+      if (!isSyncTargetCurrent(targetScope)) {
         toast('Ignored stale syntax rewrite result from a previously active project.');
         return;
       }
-      const capturedGeneration = workspaceSessionRegistry.getGeneration(targetProjectId);
 
-      if (targetProjectId && targetProjectId !== 'default-project') {
-        const persistedBefore = await readProjectFiles(targetProjectId);
-        if (!workspaceSessionRegistry.isCurrentGeneration(targetProjectId, capturedGeneration)) {
+      if (targetScope.pid && targetScope.pid !== 'default-project') {
+        const persistedBefore = await readProjectFiles(targetScope.pid);
+        if (!isSyncTargetCurrent(targetScope)) {
           return;
         }
         const updateMap = new Map(updates.map((u) => [u.path, u.content]));
@@ -1455,7 +1510,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           updateMap.has(f.path) ? { ...f, content: updateMap.get(f.path)! } : f,
         );
         const saveRes = await saveProjectFiles(
-          targetProjectId,
+          targetScope.pid,
           nextDbFiles,
           snapshotOf(persistedBefore),
         );
@@ -1470,25 +1525,25 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }
           throw new Error('Failed to persist syntax rewrite changes to IndexedDB.');
         }
-        if (lastSavedSnapshotRef.current.projectId === targetProjectId) {
-          lastSavedSnapshotRef.current = { projectId: targetProjectId, snapshot: saveRes.snapshot };
+        if (lastSavedSnapshotRef.current.projectId === targetScope.pid) {
+          lastSavedSnapshotRef.current = { projectId: targetScope.pid, snapshot: saveRes.snapshot };
         }
-        const verified = await readProjectFiles(targetProjectId);
+        const verified = await readProjectFiles(targetScope.pid);
         for (const u of updates) {
           const matched = verified.find((f) => f.path === u.path);
           if (!matched || matched.content !== u.content) {
             throw new Error(`Persistence verification mismatch for "${u.path}".`);
           }
         }
-        if (!workspaceSessionRegistry.isCurrentGeneration(targetProjectId, capturedGeneration)) {
+        if (!isSyncTargetCurrent(targetScope)) {
           return;
         }
       }
 
       const rewrittenSet = new Set<string>();
       for (const u of updates) {
-        onChangeFile(u.path, u.content);
-        void webcontainerService.syncFile(u.path, u.content);
+        onChangeFile(u.path, u.content, targetScope.pid);
+        syncScopedFile(u.path, u.content, targetScope);
         rewrittenSet.add(u.path);
       }
 
@@ -1504,7 +1559,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       }
     },
-    [effectiveProjectId, onChangeFile],
+    [onChangeFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   const handleOpenTimelineForPath = useCallback((filePath?: string | null) => {
@@ -1587,32 +1642,37 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   const handleRestoreSnapshot = useCallback(
     (snapshot: Snapshot) => {
+      const target = captureSyncTarget();
       const snapFiles = snapshot.projectState?.project?.files;
-      if (snapFiles && snapFiles.length > 0) {
+      if (snapFiles && snapFiles.length > 0 && isSyncTargetCurrent(target)) {
+        const currentFiles = projectFilesMirrorRef.current;
         for (const sf of snapFiles) {
-          if (project.files.some((f) => f.path === sf.path)) {
-            onChangeFile(sf.path, sf.content);
+          if (currentFiles.some((f) => f.path === sf.path)) {
+            onChangeFile(sf.path, sf.content, target.pid);
           } else {
             onCreateFile?.(sf.path, sf.content);
           }
-          void webcontainerService.syncFile(sf.path, sf.content);
+          syncScopedFile(sf.path, sf.content, target);
         }
         toast.success(`Restored snapshot: ${snapshot.name}`);
       }
     },
-    [project.files, onChangeFile, onCreateFile],
+    [onChangeFile, onCreateFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   const handleGitFilesChanged = useCallback(
     (newFiles: ProjectFile[]) => {
+      const target = captureSyncTarget();
+      if (!isSyncTargetCurrent(target)) return;
+      const currentFiles = projectFilesMirrorRef.current;
       for (const file of newFiles) {
-        if (project.files.some((f) => f.path === file.path)) {
-          onChangeFile(file.path, file.content);
+        if (currentFiles.some((f) => f.path === file.path)) {
+          onChangeFile(file.path, file.content, target.pid);
         } else {
           onCreateFile?.(file.path, file.content);
-          onChangeFile(file.path, file.content);
+          onChangeFile(file.path, file.content, target.pid);
         }
-        void webcontainerService.syncFile(file.path, file.content);
+        syncScopedFile(file.path, file.content, target);
         if (dirtyPathsMirrorRef.current.has(file.path)) {
           const next = new Set(dirtyPathsMirrorRef.current);
           next.delete(file.path);
@@ -1620,27 +1680,37 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setDirtyPaths(next);
         }
       }
-      for (const existing of project.files) {
+      for (const existing of currentFiles) {
         if (!newFiles.some((f) => f.path === existing.path)) {
           onDeleteFile?.(existing.path);
         }
       }
     },
-    [project.files, onChangeFile, onCreateFile, onDeleteFile],
+    [onChangeFile, onCreateFile, onDeleteFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   const handleFlushEditor = useCallback(async () => {
-    if (activePath && editorRef.current) {
+    const target = captureSyncTarget();
+    const curPath = activePathMirrorRef.current;
+    if (curPath && editorRef.current && isSyncTargetCurrent(target)) {
       const currentModel = editorRef.current.getModel();
-      if (currentModel) {
-        const currentText = currentModel.getValue();
-        onChangeFile(activePath, currentText);
-        void webcontainerService.syncFile(activePath, currentText);
-        if (dirtyPathsMirrorRef.current.has(activePath)) {
-          const next = new Set(dirtyPathsMirrorRef.current);
-          next.delete(activePath);
-          dirtyPathsMirrorRef.current = next;
-          setDirtyPaths(next);
+      if (currentModel && !currentModel.isDisposed()) {
+        const modelUriStr = currentModel.uri?.toString?.() ?? currentModel.uri?.path ?? '';
+        const parsed = parseProjectModelUriPath(modelUriStr);
+        if (
+          isModelOwnedByProject(modelUriStr, target.pid) &&
+          parsed &&
+          normalizeModelRelativePath(parsed.path) === normalizeModelRelativePath(curPath)
+        ) {
+          const currentText = currentModel.getValue();
+          onChangeFile(curPath, currentText, target.pid);
+          syncScopedFile(curPath, currentText, target);
+          if (dirtyPathsMirrorRef.current.has(curPath)) {
+            const next = new Set(dirtyPathsMirrorRef.current);
+            next.delete(curPath);
+            dirtyPathsMirrorRef.current = next;
+            setDirtyPaths(next);
+          }
         }
       }
     }
@@ -1652,7 +1722,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     } catch {
       // Non-blocking flush
     }
-  }, [activePath, onChangeFile]);
+  }, [onChangeFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile]);
 
   const openTerminal = useCallback(() => {
     setWorkbenchLayout((prev) => ({
@@ -2765,13 +2835,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const handleChange = useCallback(
     (path: string, text: string) => {
       if (isExternalUpdateRef.current) return;
+      const target = captureSyncTarget();
+      if (!isSyncTargetCurrent(target)) return;
       projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
         f.path === path ? { ...f, content: text } : f,
       );
-      onChangeFile(path, text);
-      if (!isGuestSession && !editorConflictService.hasConflict(effectiveProjectId, path)) {
-        void webcontainerService.syncFile(path, text, activeProjectId ?? undefined);
-        void defaultIdeRuntimeBridge.syncEditorWrite(effectiveProjectId, path, text);
+      onChangeFile(path, text, target.pid);
+      if (!isGuestSession && !editorConflictService.hasConflict(target.pid, path)) {
+        syncScopedFile(path, text, target);
+        void defaultIdeRuntimeBridge.syncEditorWrite(target.pid, path, text);
       }
       ataService.acquireTypes(text);
       if (!dirtyPathsMirrorRef.current.has(path)) {
@@ -2781,7 +2853,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setDirtyPaths(next);
       }
     },
-    [onChangeFile, activeProjectId, effectiveProjectId, isGuestSession],
+    [onChangeFile, isGuestSession, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   const handleResolveKeepMine = useCallback(
@@ -4012,7 +4084,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   useEffect(() => {
     defaultIdeRuntimeBridge.attachPersistenceHooks({
       onPersistFile: async (pid, entry) => {
-        if (!pid || pid !== effectiveProjectId) return;
+        if (!pid || pid !== effectiveProjectIdRef.current) return;
+        const target = captureSyncTarget(pid);
         // Editor-origin writes already flow through App's snapshot-diffing autosave
         // (saveProjectFiles with savedFilesRef). Bypassing savedFilesRef here leaves
         // orphaned records in IndexedDB when a file is renamed or deleted before debounce settles.
@@ -4022,19 +4095,22 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           ? currentFiles.map((f) => (f.path === entry.path ? { ...f, content: entry.content } : f))
           : [...currentFiles, { path: entry.path, content: entry.content, language: 'javascript' }];
         await saveProjectFiles(pid, nextFiles, snapshotOf(currentFiles)).catch(() => {});
-        onChangeFile(entry.path, entry.content);
+        if (!isSyncTargetCurrent(target)) return;
+        onChangeFile(entry.path, entry.content, target.pid);
       },
       onDeleteFile: async (pid, path) => {
-        if (!pid || pid !== effectiveProjectId) return;
+        if (!pid || pid !== effectiveProjectIdRef.current) return;
+        const target = captureSyncTarget(pid);
         const currentFiles = projectFilesMirrorRef.current;
         const nextFiles = currentFiles.filter((f) => f.path !== path);
         await saveProjectFiles(pid, nextFiles, snapshotOf(currentFiles)).catch(() => {});
+        if (!isSyncTargetCurrent(target)) return;
       },
     });
     defaultIdeRuntimeBridge.registerDirtyBufferFlusher(effectiveProjectId, async () => {
       handleFlushEditor?.();
     });
-  }, [effectiveProjectId, onChangeFile, handleFlushEditor]);
+  }, [effectiveProjectId, onChangeFile, handleFlushEditor, captureSyncTarget, isSyncTargetCurrent]);
 
   useEffect(() => {
     defaultIdeRuntimeBridge.hydrateWorkspace(effectiveProjectId, project.files);
@@ -4825,8 +4901,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                   }));
                 }}
                 onChangeFile={(path, content) => {
-                  onChangeFile(path, content);
-                  void webcontainerService.syncFile(path, content);
+                  const target = captureSyncTarget();
+                  if (!isSyncTargetCurrent(target)) return;
+                  onChangeFile(path, content, target.pid);
+                  syncScopedFile(path, content, target);
                 }}
               />
             </div>

@@ -1577,7 +1577,7 @@ function App() {
 
       const mountOwnerProjectId = activeProjectIdRef.current ?? undefined;
       if (mountOwnerProjectId && activeProject && activeProject.projectType !== nextProjectType) {
-        void updateProjectRecord(mountOwnerProjectId, {
+        void updateProject(mountOwnerProjectId, {
           projectType: nextProjectType,
           entry: nextEntry,
         }).then((updated) => {
@@ -1613,6 +1613,7 @@ function App() {
       importShouldCreateProject,
       createProjectFromImport,
       activeProjectId,
+      activeProject,
     ],
   );
 
