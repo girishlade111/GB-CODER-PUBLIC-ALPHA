@@ -222,12 +222,11 @@ async function dismissRecoveryIfPresent(page) {
 }
 
 async function selectAskOrCodeMode(page, modeName) {
-  // Click mode dropdown button inside CodeAssistPanel footer if not already in requested mode
-  const currentBtn = page.locator('[data-testid="code-assist-panel"] button').filter({ hasText: /^(Agent|Code|Ask|Debug|Plan)$/ }).first();
-  const curText = (await currentBtn.textContent().catch(() => ''))?.trim();
-  if (curText === modeName) return;
-  await currentBtn.click();
-  await page.locator('[data-testid="code-assist-panel"] button').filter({ hasText: new RegExp(`^${modeName}`) }).first().click();
+  const pill = page.locator('[data-testid="ai-mode-selector-pill"]').first();
+  const curText = (await pill.textContent().catch(() => ''))?.trim();
+  if (curText?.includes(modeName)) return;
+  await pill.click();
+  await page.locator(`[data-testid="mode-option-${modeName}"]`).click();
 }
 
 async function main() {
