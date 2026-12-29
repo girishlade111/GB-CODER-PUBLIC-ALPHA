@@ -176,7 +176,7 @@ try {
   await test('1. Streaming task survives UI unsubscribe/resubscribe (move/close/reopen) with exactly 1 request and 1 final message', async () => {
     ctrl.reset();
     assistAgentService.setProject('bug003-proj-a');
-    assistAgentService.setProviderAndModel('mock', 'mock-coder-fast');
+    assistAgentService.setProvider('mock', 'mock-coder-fast');
     assistAgentService.setMode('Ask');
 
     let uiUpdates = 0;
@@ -220,7 +220,7 @@ try {
   await test('2. Explicit cancelGeneration stops active task after simulated relocation exactly once', async () => {
     ctrl.reset();
     assistAgentService.setProject('bug003-proj-b');
-    assistAgentService.setProviderAndModel('mock', 'mock-coder-fast');
+    assistAgentService.setProvider('mock', 'mock-coder-fast');
     assistAgentService.setMode('Ask');
 
     const submitPromise = assistAgentService.submitPrompt('Long task', dummyProject('bug003-proj-b'), 'src/App.tsx');
@@ -247,7 +247,7 @@ try {
   await test('3. Project switching aborts previous project stream and isolates sessions', async () => {
     ctrl.reset();
     assistAgentService.setProject('bug003-proj-c');
-    assistAgentService.setProviderAndModel('mock', 'mock-coder-fast');
+    assistAgentService.setProvider('mock', 'mock-coder-fast');
     assistAgentService.setMode('Ask');
 
     const submitPromise = assistAgentService.submitPrompt('Secret C prompt', dummyProject('bug003-proj-c'), 'src/App.tsx');

@@ -500,7 +500,6 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               }));
             }}
             onMoveView={handleMoveView}
-            onRemoveAssistFromRight={handleRemoveAssistFromRight}
             onClose={() => {
               if (isMobile) {
                 setResponsivePrimaryOverride(false);
