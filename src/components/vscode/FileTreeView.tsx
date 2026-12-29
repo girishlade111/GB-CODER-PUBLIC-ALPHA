@@ -663,15 +663,28 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
         )}
 
         {files.length === 0 && !draft ? (
-          <div className="px-3 py-6 text-center text-xs text-[#858585]">
+          <div className="px-3 py-6 text-center text-xs text-[#858585]" data-testid="explorer-empty-state">
             <p>No files in this project.</p>
-            <button
-              onClick={() => setDraft({ type: 'file', targetFolder: '' })}
-              className="mt-2 text-[#3794ff] hover:underline inline-flex items-center gap-1 font-normal cursor-pointer"
-            >
-              <Codicon name="new-file" className="text-[13px]" />
-              Create new file
-            </button>
+            <div className="mt-3 flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="explorer-empty-new-file"
+                onClick={() => setDraft({ type: 'file', targetFolder: '' })}
+                className="text-[#3794ff] hover:underline inline-flex items-center gap-1 font-normal cursor-pointer"
+              >
+                <Codicon name="new-file" className="text-[13px]" />
+                New File
+              </button>
+              <button
+                type="button"
+                data-testid="explorer-empty-new-folder"
+                onClick={() => setDraft({ type: 'folder', targetFolder: '' })}
+                className="text-[#9cdcfe] hover:underline inline-flex items-center gap-1 font-normal cursor-pointer"
+              >
+                <Codicon name="new-folder" className="text-[13px]" />
+                New Folder
+              </button>
+            </div>
           </div>
         ) : (
           tree.map((node) => (

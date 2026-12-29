@@ -2531,7 +2531,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         // MR-06: Opening/importing/editing projects remains passive unless previously authorized auto-start applies.
         const trustPolicy = evaluateProjectTrustRef.current(effectiveProjectId, currentFiles);
         const trustState = runtimeTrustRegistry.getTrust(effectiveProjectId);
-        if (!trustState.userConsented || !trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
+        if (currentFiles.length === 0 || !trustState.userConsented || !trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
           webcontainerService.setStartupStage('idle');
           return;
         }
@@ -6142,6 +6142,17 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             onOpenProjects();
           } else {
             toast('Open the Projects Dashboard to create a new project.');
+          }
+        },
+        onNewEmptyProject: () => {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('gb-coder:open-new-empty-project'));
+            return;
+          }
+          if (onOpenAdditionalProject) {
+            onOpenAdditionalProject();
+          } else if (onOpenProjects) {
+            onOpenProjects();
           }
         },
         onOpenQuickOpen: openQuickOpen,

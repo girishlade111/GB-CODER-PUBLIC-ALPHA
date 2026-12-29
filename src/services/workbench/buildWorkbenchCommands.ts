@@ -67,6 +67,7 @@ export interface BuildWorkbenchCommandsInput {
   onNewFile: () => void;
   onNewFolder: () => void;
   onNewProject: () => void;
+  onNewEmptyProject?: () => void;
   onOpenQuickOpen: () => void;
   onOpenLocalFiles: () => void;
   onOpenLocalFolder: () => void;
@@ -286,6 +287,21 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
       menus: [{ menu: 'File', group: 'new', order: 30 }],
       perform: input.onNewProject,
     },
+    ...(input.onNewEmptyProject
+      ? [
+          {
+            id: 'workbench.action.files.newEmptyProject',
+            title: 'File: New Empty Project',
+            label: 'New Empty Project',
+            category: 'File',
+            aliases: ['empty project', 'blank workspace', 'start from scratch'],
+            keywords: ['empty', 'blank', 'scratch', 'new project', 'zero files'],
+            iconName: 'new-file',
+            menus: [{ menu: 'File' as const, group: 'new', order: 35 }],
+            perform: input.onNewEmptyProject,
+          },
+        ]
+      : []),
     {
       id: 'workbench.action.quickOpen',
       title: 'File: Quick Open...',

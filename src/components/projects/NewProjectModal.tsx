@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   FileArchive,
+  FilePlus2,
   FolderGit2,
   FolderOpen,
   Github,
@@ -68,7 +69,7 @@ export interface NewProjectSubmitPayload {
   };
 }
 
-export type NewProjectCreationTab = 'templates' | 'github' | 'upload';
+export type NewProjectCreationTab = 'templates' | 'empty' | 'github' | 'upload';
 type CreationTab = NewProjectCreationTab;
 
 interface NewProjectModalProps {
@@ -120,11 +121,14 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const [name, setName] = useState(suggestedName);
   const [nameTouched, setNameTouched] = useState(false);
 
-  const initialStarterMode: NewProjectTemplate = initialTemplate
-    ? 'template'
-    : initialStarter?.unifiedTemplateId
-      ? 'unified'
-      : initialStarter?.builtinTemplate ?? 'starter';
+  const initialStarterMode: NewProjectTemplate =
+    initialTab === 'empty'
+      ? 'empty'
+      : initialTemplate
+        ? 'template'
+        : initialStarter?.unifiedTemplateId
+          ? 'unified'
+          : initialStarter?.builtinTemplate ?? 'starter';
 
   const [template, setTemplate] = useState<NewProjectTemplate>(initialStarterMode);
   const [selectedUnifiedId, setSelectedUnifiedId] = useState<string | undefined>(
@@ -187,7 +191,8 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
   }, [initialWebsiteTemplateId]);
 
   useEffect(() => {
-    if (activeTab === 'templates') {
+    if (activeTab === 'templates' || activeTab === 'empty') {
+      inputRef.current?.focus();
       inputRef.current?.select();
     }
   }, [activeTab]);
@@ -339,7 +344,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
         testId="new-project-modal"
         maxWidthClass="max-w-3xl"
         footer={
-          activeTab === 'templates' ? (
+          activeTab === 'templates' || activeTab === 'empty' ? (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-content-muted">
                 All projects open in the VS Code IDE and save locally.
@@ -394,7 +399,11 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
               type="button"
               role="tab"
               aria-selected={activeTab === 'templates'}
-              onClick={() => setActiveTab('templates')}
+              onClick={() => {
+                setActiveTab('templates');
+                if (template === 'empty') setTemplate('starter');
+                setSubmitError(null);
+              }}
               data-testid="new-project-tab-templates"
               className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-medium transition-colors ${
                 activeTab === 'templates'
@@ -404,6 +413,27 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
             >
               <Layers className="h-3.5 w-3.5" aria-hidden />
               <span>Templates</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'empty'}
+              onClick={() => {
+                setActiveTab('empty');
+                setTemplate('empty');
+                setSelectedGalleryTemplate(null);
+                setSelectedUnifiedId(undefined);
+                setSubmitError(null);
+              }}
+              data-testid="new-project-tab-empty"
+              className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+                activeTab === 'empty'
+                  ? 'border-accent bg-accent-subtle text-accent'
+                  : 'border-stroke-subtle bg-surface-base text-content-secondary hover:bg-surface-hover hover:text-content-primary'
+              }`}
+            >
+              <FilePlus2 className="h-3.5 w-3.5" aria-hidden />
+              <span>Empty Project</span>
             </button>
             <button
               type="button"
@@ -752,6 +782,64 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   </div>
                 </>
               )}
+            </form>
+          )}
+
+          {/* TAB: EMPTY PROJECT */}
+          {activeTab === 'empty' && (
+            <form className="space-y-5" onSubmit={handleSubmit} data-testid="new-project-empty-panel">
+              {submitError && (
+                <div
+                  className="flex items-start gap-2 rounded-[4px] border border-danger/30 bg-danger-subtle p-3 text-xs text-danger"
+                  data-testid="new-project-error"
+                  role="alert"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
+              <div className="flex items-start gap-3 rounded-[6px] border border-stroke-subtle bg-surface-base p-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-stroke-subtle bg-accent-subtle text-accent">
+                  <FilePlus2 className="h-5 w-5" aria-hidden />
+                </span>
+                <div className="min-w-0 space-y-1">
+                  <h3 className="text-sm font-semibold text-content-primary">
+                    Empty Project
+                  </h3>
+                  <p className="text-xs leading-relaxed text-content-secondary">
+                    Start from scratch with no files or dependencies.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <VscInput
+                  ref={inputRef}
+                  id="new-project-name"
+                  label="Project name"
+                  value={name}
+                  disabled={isSubmitting}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    setNameTouched(true);
+                    setSubmitError(null);
+                  }}
+                  data-testid="new-project-name"
+                  autoComplete="off"
+                  placeholder="e.g. my-empty-project"
+                  error={nameTouched && !nameValidation.valid ? nameValidation.error : undefined}
+                  hint={
+                    nameTouched && nameValidation.isDuplicate && nameValidation.valid
+                      ? 'A project with this name already exists.'
+                      : undefined
+                  }
+                />
+              </div>
+
+              <div className="rounded-[6px] border border-stroke-subtle bg-surface-base px-4 py-3 text-[11px] leading-relaxed text-content-secondary">
+                No starter files, folders, dependencies, or runtime servers will be generated. Create your first file or folder once the workspace opens.
+              </div>
             </form>
           )}
 

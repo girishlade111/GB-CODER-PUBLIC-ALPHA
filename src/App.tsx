@@ -58,6 +58,7 @@ import {
   removeOpenProject,
   saveMultiProjectWorkspace,
   workspaceSessionRegistry,
+  writeProjectTabViewState,
   type MultiProjectWorkspaceSettings,
 } from './services/workspace/multiProjectWorkspaceStore';
 import type { ResourceSnapshot } from './services/runtime/runtimeScheduler';
@@ -646,6 +647,15 @@ function App() {
   } | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [isProjectListLoading, setIsProjectListLoading] = useState<boolean>(true);
+  useEffect(() => {
+    const onOpenEmpty = () => {
+      setNewProjectInitialTab('empty');
+      setShowNewProject(true);
+    };
+    window.addEventListener('gb-coder:open-new-empty-project', onOpenEmpty);
+    return () => window.removeEventListener('gb-coder:open-new-empty-project', onOpenEmpty);
+  }, []);
+
   const [showNewProject, setShowNewProject] = useState<boolean>(
     () => parseAppRoute().kind === 'new',
   );
@@ -2445,7 +2455,7 @@ function App() {
 
         const recoveredEmpty = files.length === 0;
         const restored = files;
-        if (recoveredEmpty) {
+        if (recoveredEmpty && opened.fileCount > 0) {
           toast(`"${opened.name}" has no stored files — opened an empty workspace.`);
         }
 
@@ -2928,6 +2938,7 @@ function App() {
         entry = scaffold.entry;
         files = scaffold.files;
       } else if (template === 'empty') {
+        entry = undefined;
         files = [];
       } else if (template === 'blank') {
         files = createPlainProject('', '', '').files;
@@ -2978,7 +2989,16 @@ function App() {
         return true;
       }
 
+      if (template === 'empty' && files.length === 0) {
+        writeProjectTabViewState(record.id, {
+          openPaths: [],
+          activePath: null,
+          splitOpenPaths: [],
+          splitActivePath: null,
+        });
+      }
       setShowNewProject(false);
+      setNewProjectInitialTab('templates');
       setRestorePromptProjects([]);
       setPendingStarter(null);
       setPendingWebsiteTemplate(null);
@@ -2988,7 +3008,10 @@ function App() {
       writeActiveProjectId(record.id);
       setActiveProjectId(record.id);
       setActiveProject(record);
-      applyProjectToEditor(record, files, { navigate: true });
+      applyProjectToEditor(record, files, {
+        navigate: true,
+        seededEmpty: template === 'empty' && files.length === 0,
+      });
       setIsOpeningProject(false);
       toast.success(`Created "${record.name}".`);
       return true;

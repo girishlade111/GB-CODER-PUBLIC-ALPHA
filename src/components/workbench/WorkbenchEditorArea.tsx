@@ -792,6 +792,12 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
                           label: 'New File',
                           icon: 'new-file',
                         },
+                        {
+                          id: 'workbench.action.files.newFolder',
+                          testId: 'empty-editor-action-new-folder',
+                          label: 'New Folder',
+                          icon: 'new-folder',
+                        },
                         ...(canOpenFolder
                           ? [
                               {
