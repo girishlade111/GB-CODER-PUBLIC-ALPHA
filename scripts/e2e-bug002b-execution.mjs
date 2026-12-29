@@ -130,6 +130,12 @@ async function main() {
     await waitFor(page, () => page.evaluate(() => Boolean(window.__GBCODER_WEBCONTAINER_SERVICE__)));
     const projectId = page.url().match(/\/app\/projects\/([^/]+)\/ide/)[1];
     console.log(`PROJECT=${projectId} SCENARIO=${scenario}`);
+    if (scenario === 'active-build') {
+      console.log(`TRUST_STATE_INITIAL=${JSON.stringify(await page.evaluate((id) => ({
+        trust: JSON.parse(localStorage.getItem('gb-coder-runtime-trust-v1') || '{}')[id],
+        reviewVisible: !!document.querySelector('[data-testid="review-trust-btn"]'),
+      }), projectId))}`);
+    }
     const dialog = page.locator('[role="dialog"]').first();
     if (await dialog.isVisible({ timeout: 1000 }).catch(() => false)) {
       console.log(`DIALOG=${(await dialog.innerText()).slice(0, 400)}`);
@@ -180,10 +186,6 @@ async function main() {
       await waitFor(page, async () => Number(await heartbeat()) >= 2, 15000);
       await menu(page, 'Terminal', 'workbench.action.terminal.kill');
       await waitFor(page, async () => !(await sessionByTitle(page, 'Task: long')), 30000);
-      console.log(`ACTIVE_BUILD_TRUST_BUTTON=${JSON.stringify({
-        count: await page.locator('[data-testid="review-trust-btn"]').count(),
-        visible: await page.locator('[data-testid="review-trust-btn"]').isVisible(),
-      })}`);
       const afterKill = await heartbeat();
       await page.waitForTimeout(1600);
       assert.equal(await heartbeat(), afterKill, 'Killing the terminal must stop the real child process');
@@ -278,6 +280,10 @@ async function main() {
       await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
       await menu(page, 'Terminal', 'workbench.action.terminal.kill');
       await waitFor(page, async () => !(await sessionByTitle(page, 'Task: long')), 30000);
+      console.log(`TRUST_STATE_LATER=${JSON.stringify(await page.evaluate((id) => ({
+        trust: JSON.parse(localStorage.getItem('gb-coder-runtime-trust-v1') || '{}')[id],
+        reviewVisible: !!document.querySelector('[data-testid="review-trust-btn"]'),
+      }), projectId))}`);
       await menu(page, 'Run', 'workbench.action.runActiveTarget');
       const select = page.getByRole('dialog');
       await waitFor(page, () => select.getByRole('textbox').evaluate((element) => document.activeElement === element), 5000);
