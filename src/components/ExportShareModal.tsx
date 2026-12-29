@@ -69,6 +69,10 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
   const [copied, setCopied] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onRestoreFocusRef = useRef(onRestoreFocus);
+  onRestoreFocusRef.current = onRestoreFocus;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [sharePreviewStatus, setSharePreviewStatus] = useState<string | null>(null);
   const [shareLinkError, setShareLinkError] = useState<string | null>(null);
 
@@ -145,8 +149,8 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
       previousFocusRef.current = null;
       if (prev && typeof prev.focus === 'function' && document.contains(prev)) {
         prev.focus();
-      } else if (onRestoreFocus) {
-        onRestoreFocus();
+      } else if (onRestoreFocusRef.current) {
+        onRestoreFocusRef.current();
       }
     } else {
       previousFocusRef.current =
@@ -155,14 +159,14 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
         dialogRef.current?.focus();
       });
     }
-  }, [isOpen, onRestoreFocus]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
       } else if (event.key === 'Tab' && dialogRef.current) {
         const focusables = Array.from(
           dialogRef.current.querySelectorAll<HTMLElement>(
