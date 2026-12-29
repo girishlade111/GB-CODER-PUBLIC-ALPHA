@@ -30,6 +30,11 @@ import {
   serializeRowsToCsv,
 } from './manifest';
 import {
+  acquireDatabaseCrossTabLock,
+  isDatabaseLockedByAnotherTab,
+  type CrossTabDbLease,
+} from './crossTabLock';
+import {
   DatabasePersistenceStore,
   defaultDatabasePersistenceStore,
 } from './storage';
@@ -127,6 +132,7 @@ async function createDatabaseAdapter(engineId: DatabaseEngineId): Promise<Databa
 export class DatabaseManager {
   private readonly store: DatabasePersistenceStore;
   private activeAdapter: DatabaseAdapter | null = null;
+  private activeCrossTabLease: CrossTabDbLease | null = null;
   private activeSchedulerSessionId: string | null = null;
   private sessionGen = 0;
   private queryGen = 0;
@@ -179,6 +185,13 @@ export class DatabaseManager {
     if (this.activeSchedulerSessionId) {
       resourceScheduler.release(this.activeSchedulerSessionId);
       this.activeSchedulerSessionId = null;
+    }
+  }
+
+  private releaseCrossTabLease(): void {
+    if (this.activeCrossTabLease) {
+      try { this.activeCrossTabLease.release(); } catch {}
+      this.activeCrossTabLease = null;
     }
   }
 
@@ -343,6 +356,24 @@ export class DatabaseManager {
     const gen = ++this.sessionGen;
     this.patch({ isBusy: true, error: null, statusMessage: `Opening ${meta.name} (${meta.engineId})...` });
 
+    const lease = await acquireDatabaseCrossTabLock(meta.projectId, meta.id);
+    if (!lease.acquired) {
+      if (gen === this.sessionGen) {
+        const msg = lease.reason || 'Database is currently open in another browser tab.';
+        this.patch({ isBusy: false, error: msg, statusMessage: 'Locked by another tab' });
+      }
+      throw new DatabaseError(
+        lease.reason || 'Database is currently open in another browser tab.',
+        'DB_POLICY_BLOCKED',
+        { engineId: meta.engineId },
+      );
+    }
+    if (gen !== this.sessionGen) {
+      lease.release();
+      return { mode: 'memory-volatile', persistent: false, label: 'Cancelled' };
+    }
+    this.activeCrossTabLease = lease;
+
     const descriptor = defaultRuntimeRegistry.get(meta.engineId);
     const schedId = `db-${meta.id}`;
     if (descriptor) {
@@ -358,6 +389,7 @@ export class DatabaseManager {
       const adapter = await createDatabaseAdapter(meta.engineId);
       if (gen !== this.sessionGen) {
         try { adapter.dispose(); } catch {}
+        this.releaseCrossTabLease();
         this.releaseScheduler();
         return { mode: 'memory-volatile', persistent: false, label: 'Cancelled' };
       }
@@ -374,6 +406,7 @@ export class DatabaseManager {
       });
       if (gen !== this.sessionGen) {
         try { await adapter.close(); } catch {}
+        this.releaseCrossTabLease();
         this.releaseScheduler();
         return persistence;
       }
@@ -408,6 +441,7 @@ export class DatabaseManager {
       return persistence;
     } catch (err) {
       if (gen === this.sessionGen) {
+        this.releaseCrossTabLease();
         this.releaseScheduler();
         const msg = redactNativeOutput(err instanceof Error ? err.message : String(err));
         this.patch({ isBusy: false, error: msg, statusMessage: 'Database open failed' });
@@ -506,6 +540,12 @@ export class DatabaseManager {
     }
     if (this.state.activeDatabaseId === databaseId) {
       await this.closeActive();
+    } else if (await isDatabaseLockedByAnotherTab(authorizedProjectId, databaseId)) {
+      throw new DatabaseError(
+        'Cannot delete this database while it is open in another browser tab. Close it there first.',
+        'DB_POLICY_BLOCKED',
+        { engineId: meta.engineId },
+      );
     }
     await this.store.deleteDatabaseArtifacts(databaseId);
     const databases = await this.store.listMetaByProject(authorizedProjectId);
@@ -1196,6 +1236,7 @@ export class DatabaseManager {
       }
       this.activeAdapter = null;
     }
+    this.releaseCrossTabLease();
     this.releaseScheduler();
     this.patch({
       activeDatabaseId: null,

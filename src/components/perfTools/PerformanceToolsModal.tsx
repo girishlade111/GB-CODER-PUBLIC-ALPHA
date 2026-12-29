@@ -22,7 +22,12 @@ import type { ProjectFile } from '../../types/files';
 import { isGuestProjectId } from '../../services/guest/guestIdentity';
 import { VscBadge, VscButton, VscSelect } from '../ui/vscPrimitives';
 import {
+  buildFolderBreakdown,
   buildStaticOutputRecord,
+  diffBuildOutputs,
+  exportSanitizedBuildReportJson,
+  formatBytesCompact,
+  getLargeAssetRecommendations,
   importBuildManifestJson,
   measureRealGzipBytes,
   type ArtifactCategory,
@@ -31,17 +36,25 @@ import {
 import {
   DEFAULT_ROUTE_BUDGET,
   evaluateRouteAssetBudgets,
+  exportSanitizedRouteBudgetReportJson,
+  ROUTE_BUDGET_PRESETS,
+  validateRouteBudgetConfig,
 } from '../../services/perfTools/routeAssetBudgets';
 import {
+  getTabMemoryEstimate,
   RuntimeBudgetMonitor,
   UNSUPPORTED_RUNTIME_METRICS,
+  type RuntimeEnforcementMode,
   type RuntimeMonitorSnapshot,
 } from '../../services/perfTools/runtimeBudget';
 import {
+  deleteRouteBudgetConfig,
   getPerfToolsState,
   hydratePerfToolsState,
+  resetRouteBudgets,
   saveBuildOutputRecord,
   saveRouteBudgetConfig,
+  saveRuntimeRunSummary,
   saveRuntimeThresholds,
   setAutoCheckAfterBuild,
   type ProjectPerfState,

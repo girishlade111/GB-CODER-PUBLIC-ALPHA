@@ -12,11 +12,15 @@
  * and stops sampling immediately on run exit, stop, project switch, or cleanup.
  */
 
+export type RuntimeEnforcementMode = 'warn-only' | 'stop-on-limit';
+
 export interface RuntimeBudgetThresholds {
   maxDurationMs: number;
   maxOutputBytes: number;
   maxMessageCount: number;
   maxErrorCount: number;
+  warningThresholdPct?: number;
+  enforcementMode?: RuntimeEnforcementMode;
 }
 
 export const DEFAULT_RUNTIME_THRESHOLDS: RuntimeBudgetThresholds = {
@@ -24,7 +28,34 @@ export const DEFAULT_RUNTIME_THRESHOLDS: RuntimeBudgetThresholds = {
   maxOutputBytes: 64 * 1024,
   maxMessageCount: 100,
   maxErrorCount: 3,
+  warningThresholdPct: 80,
+  enforcementMode: 'warn-only',
 };
+
+export interface TabMemoryEstimate {
+  supported: boolean;
+  usedJSHeapSize: number | null;
+  totalJSHeapSize: number | null;
+  note: string;
+}
+
+export function getTabMemoryEstimate(): TabMemoryEstimate {
+  const perfMem = (typeof performance !== 'undefined' ? (performance as unknown as { memory?: { usedJSHeapSize?: number; totalJSHeapSize?: number } }).memory : undefined);
+  if (perfMem && typeof perfMem.usedJSHeapSize === 'number') {
+    return {
+      supported: true,
+      usedJSHeapSize: perfMem.usedJSHeapSize,
+      totalJSHeapSize: typeof perfMem.totalJSHeapSize === 'number' ? perfMem.totalJSHeapSize : null,
+      note: 'Shared browser-tab JS heap estimate (includes IDE UI; NOT attributable to a single project run).',
+    };
+  }
+  return {
+    supported: false,
+    usedJSHeapSize: null,
+    totalJSHeapSize: null,
+    note: 'Browser does not expose performance.memory JS heap estimates.',
+  };
+}
 
 export const UNSUPPORTED_RUNTIME_METRICS = [
   { metric: 'CPU %', reason: 'Not exposed per sandboxed runtime in standard browsers.' },
@@ -47,7 +78,8 @@ export interface RuntimeWarningEvent {
   id: string;
   projectId: string;
   runId: string;
-  metric: keyof RuntimeBudgetThresholds;
+  severity: 'warning' | 'exceeded';
+  metric: keyof Pick<RuntimeBudgetThresholds, 'maxDurationMs' | 'maxOutputBytes' | 'maxMessageCount' | 'maxErrorCount'>;
   actual: number;
   threshold: number;
   message: string;
@@ -67,8 +99,12 @@ export interface RuntimeMonitorSnapshot {
   };
   warnings: RuntimeWarningEvent[];
   sampleCount: number;
+  limitExceeded: boolean;
+  stoppedByBudget: boolean;
+  stopReason: string | null;
 }
 
+const MAX_WARNING_HISTORY = 50;
 const enc = new TextEncoder();
 
 export class RuntimeBudgetMonitor {
@@ -83,9 +119,13 @@ export class RuntimeBudgetMonitor {
   private sampleCount = 0;
   private peaks = { elapsedMs: 0, outputBytes: 0, messageCount: 0, errorCount: 0 };
   private warnings: RuntimeWarningEvent[] = [];
-  private firedMetrics = new Set<string>();
+  private firedKeys = new Set<string>();
+  private limitExceeded = false;
+  private stoppedByBudget = false;
+  private stopReason: string | null = null;
   private thresholds: RuntimeBudgetThresholds = { ...DEFAULT_RUNTIME_THRESHOLDS };
   private listener: ((snap: RuntimeMonitorSnapshot) => void) | null = null;
+  private onLimitExceeded: ((ev: RuntimeWarningEvent) => void) | null = null;
 
   public start(params: {
     projectId: string;
@@ -93,13 +133,18 @@ export class RuntimeBudgetMonitor {
     thresholds: RuntimeBudgetThresholds;
     intervalMs?: number;
     onUpdate?: (snap: RuntimeMonitorSnapshot) => void;
+    onLimitExceeded?: (ev: RuntimeWarningEvent) => void;
   }): void {
     this.stop(); // Guarantees zero duplicate intervals
     this.active = true;
     this.projectId = params.projectId;
     this.runId = params.runId;
-    this.thresholds = { ...params.thresholds };
+    this.thresholds = {
+      ...DEFAULT_RUNTIME_THRESHOLDS,
+      ...params.thresholds,
+    };
     this.listener = params.onUpdate ?? null;
+    this.onLimitExceeded = params.onLimitExceeded ?? null;
     this.startedAt = Date.now();
     this.outputBytes = 0;
     this.messageCount = 0;
@@ -107,7 +152,10 @@ export class RuntimeBudgetMonitor {
     this.sampleCount = 0;
     this.peaks = { elapsedMs: 0, outputBytes: 0, messageCount: 0, errorCount: 0 };
     this.warnings = [];
-    this.firedMetrics.clear();
+    this.firedKeys.clear();
+    this.limitExceeded = false;
+    this.stoppedByBudget = false;
+    this.stopReason = null;
 
     const intervalMs = Math.max(100, Math.min(2000, params.intervalMs ?? 250));
     this.recordTick();
@@ -116,7 +164,8 @@ export class RuntimeBudgetMonitor {
 
   public recordOutput(projectId: string, runId: string, text: string, isError = false): boolean {
     if (!this.active || projectId !== this.projectId || runId !== this.runId) return false;
-    this.outputBytes += enc.encode(text || '').byteLength;
+    // Always measure real emitted UTF-8 bytes; never trust external metadata.
+    this.outputBytes += enc.encode(typeof text === 'string' ? text : String(text ?? '')).byteLength;
     this.messageCount += 1;
     if (isError) this.errorCount += 1;
     this.recordTick();
@@ -143,36 +192,79 @@ export class RuntimeBudgetMonitor {
       errorCount: Math.max(this.peaks.errorCount, this.errorCount),
     };
 
-    const check = (metric: keyof RuntimeBudgetThresholds, actual: number, threshold: number, label: string) => {
-      if (threshold > 0 && actual > threshold && !this.firedMetrics.has(metric)) {
-        this.firedMetrics.add(metric);
-        this.warnings.unshift({
-          id: `rbw-${metric}-${sample.sampledAt}`,
+    const warnPct = Math.max(1, Math.min(100, this.thresholds.warningThresholdPct ?? 80));
+    const check = (
+      metric: 'maxDurationMs' | 'maxOutputBytes' | 'maxMessageCount' | 'maxErrorCount',
+      actual: number,
+      threshold: number,
+      label: string,
+    ) => {
+      if (!threshold || threshold <= 0) return;
+      if (actual > threshold && !this.firedKeys.has(`exc:${metric}`)) {
+        this.firedKeys.add(`exc:${metric}`);
+        this.limitExceeded = true;
+        const ev: RuntimeWarningEvent = {
+          id: `rbw-exc-${metric}-${sample.sampledAt}`,
           projectId: sample.projectId,
           runId: sample.runId,
+          severity: 'exceeded',
           metric,
           actual,
           threshold,
           message: `${label} exceeded limit: ${actual} > ${threshold}.`,
           at: sample.sampledAt,
+        };
+        this.warnings.unshift(ev);
+        if (this.warnings.length > MAX_WARNING_HISTORY) this.warnings.length = MAX_WARNING_HISTORY;
+        if (this.thresholds.enforcementMode === 'stop-on-limit' && !this.stoppedByBudget) {
+          this.stoppedByBudget = true;
+          this.stopReason = ev.message;
+          const cb = this.onLimitExceeded;
+          this.stop();
+          cb?.(ev);
+        }
+      } else if (
+        actual <= threshold &&
+        actual >= (threshold * warnPct) / 100 &&
+        warnPct < 100 &&
+        !this.firedKeys.has(`warn:${metric}`) &&
+        !this.firedKeys.has(`exc:${metric}`)
+      ) {
+        this.firedKeys.add(`warn:${metric}`);
+        this.warnings.unshift({
+          id: `rbw-warn-${metric}-${sample.sampledAt}`,
+          projectId: sample.projectId,
+          runId: sample.runId,
+          severity: 'warning',
+          metric,
+          actual,
+          threshold,
+          message: `${label} reached warning threshold (${warnPct}%): ${actual} / ${threshold}.`,
+          at: sample.sampledAt,
         });
+        if (this.warnings.length > MAX_WARNING_HISTORY) this.warnings.length = MAX_WARNING_HISTORY;
       }
     };
+
     check('maxDurationMs', elapsedMs, this.thresholds.maxDurationMs, 'Elapsed duration (ms)');
+    if (!this.active) return sample;
     check('maxOutputBytes', this.outputBytes, this.thresholds.maxOutputBytes, 'Output size (bytes)');
+    if (!this.active) return sample;
     check('maxMessageCount', this.messageCount, this.thresholds.maxMessageCount, 'Console messages');
+    if (!this.active) return sample;
     check('maxErrorCount', this.errorCount, this.thresholds.maxErrorCount, 'Error count');
 
-    this.listener?.(this.getSnapshot(sample));
+    if (this.active) this.listener?.(this.getSnapshot(sample));
     return sample;
   }
 
-  public stop(): RuntimeMonitorSnapshot {
+  public stop(reason?: string): RuntimeMonitorSnapshot {
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
     }
     this.active = false;
+    if (reason && !this.stopReason) this.stopReason = reason;
     const snap = this.getSnapshot(null);
     this.listener?.(snap);
     return snap;
@@ -187,6 +279,9 @@ export class RuntimeBudgetMonitor {
       peaks: { ...this.peaks },
       warnings: [...this.warnings],
       sampleCount: this.sampleCount,
+      limitExceeded: this.limitExceeded,
+      stoppedByBudget: this.stoppedByBudget,
+      stopReason: this.stopReason,
     };
   }
 }

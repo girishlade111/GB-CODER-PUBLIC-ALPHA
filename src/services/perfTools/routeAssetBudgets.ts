@@ -39,6 +39,43 @@ export interface AttributedRouteAsset {
 
 export type RouteBudgetStatus = 'ok' | 'warning' | 'exceeded' | 'partial';
 
+export const MAX_BUDGET_BYTES = 100 * 1024 * 1024; // 100 MB sanity bound
+
+export const ROUTE_BUDGET_PRESETS: Record<
+  'light' | 'standard' | 'media-rich',
+  { label: string; maxTotalBytes: number; maxJsBytes: number; maxCssBytes: number; maxAssetBytes: number; warningThresholdPct: number }
+> = {
+  light: { label: 'Light (100 KB)', maxTotalBytes: 100 * 1024, maxJsBytes: 50 * 1024, maxCssBytes: 20 * 1024, maxAssetBytes: 40 * 1024, warningThresholdPct: 80 },
+  standard: { label: 'Standard (250 KB)', maxTotalBytes: 250 * 1024, maxJsBytes: 150 * 1024, maxCssBytes: 50 * 1024, maxAssetBytes: 150 * 1024, warningThresholdPct: 80 },
+  'media-rich': { label: 'Media-Rich (600 KB)', maxTotalBytes: 600 * 1024, maxJsBytes: 200 * 1024, maxCssBytes: 80 * 1024, maxAssetBytes: 400 * 1024, warningThresholdPct: 85 },
+};
+
+export function validateRouteBudgetConfig(cfg: Partial<RouteBudgetConfig>): { ok: boolean; error?: string } {
+  const fields: Array<[string, number | undefined]> = [
+    ['maxTotalBytes', cfg.maxTotalBytes],
+    ['maxJsBytes', cfg.maxJsBytes],
+    ['maxCssBytes', cfg.maxCssBytes],
+    ['maxAssetBytes', cfg.maxAssetBytes],
+  ];
+  for (const [name, val] of fields) {
+    if (val === undefined) continue;
+    if (typeof val !== 'number' || !Number.isFinite(val) || val < 1 || val > MAX_BUDGET_BYTES) {
+      return { ok: false, error: `${name} must be a finite number between 1 and ${MAX_BUDGET_BYTES} bytes.` };
+    }
+  }
+  if (cfg.warningThresholdPct !== undefined) {
+    if (
+      typeof cfg.warningThresholdPct !== 'number' ||
+      !Number.isFinite(cfg.warningThresholdPct) ||
+      cfg.warningThresholdPct < 1 ||
+      cfg.warningThresholdPct > 100
+    ) {
+      return { ok: false, error: 'warningThresholdPct must be between 1 and 100.' };
+    }
+  }
+  return { ok: true };
+}
+
 export interface RouteBudgetCheck {
   routeId: string;
   assets: AttributedRouteAsset[];
@@ -48,6 +85,11 @@ export interface RouteBudgetCheck {
   cssBytes: number;
   assetBytes: number;
   sharedBytes: number;
+  maxTotalBytes: number;
+  remainingBytes: number;
+  excessBytes: number;
+  utilizationPct: number;
+  largestAsset: AttributedRouteAsset | null;
   partialAttribution: boolean;
   status: RouteBudgetStatus;
   messages: string[];
@@ -167,6 +209,15 @@ export function evaluateRouteAssetBudgets(
           ? 'partial'
           : 'ok';
 
+    const largestAsset = assets.reduce<AttributedRouteAsset | null>(
+      (max, cur) => (!max || cur.bytes > max.bytes ? cur : max),
+      null,
+    );
+    const maxTotalBytes = Math.max(0, cfg.maxTotalBytes);
+    const remainingBytes = Math.max(0, maxTotalBytes - totalBytes);
+    const excessBytes = Math.max(0, totalBytes - maxTotalBytes);
+    const utilizationPct = maxTotalBytes > 0 ? Math.round((totalBytes / maxTotalBytes) * 1000) / 10 : 0;
+
     return {
       routeId: route,
       assets,
@@ -176,9 +227,42 @@ export function evaluateRouteAssetBudgets(
       cssBytes,
       assetBytes,
       sharedBytes,
+      maxTotalBytes,
+      remainingBytes,
+      excessBytes,
+      utilizationPct,
+      largestAsset,
       partialAttribution,
       status,
       messages,
     };
   });
+}
+
+export function exportSanitizedRouteBudgetReportJson(checks: RouteBudgetCheck[]): string {
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      attributionNote: 'Measured from local project file graph; shared assets deduplicated per route.',
+      routes: checks.map((c) => ({
+        routeId: c.routeId,
+        status: c.status,
+        totalBytes: c.totalBytes,
+        maxTotalBytes: c.maxTotalBytes,
+        utilizationPct: c.utilizationPct,
+        remainingBytes: c.remainingBytes,
+        excessBytes: c.excessBytes,
+        jsBytes: c.jsBytes,
+        cssBytes: c.cssBytes,
+        assetBytes: c.assetBytes,
+        sharedBytes: c.sharedBytes,
+        partialAttribution: c.partialAttribution,
+        unresolvedRefCount: c.unresolvedRefs.length,
+        largestAsset: c.largestAsset?.path ?? null,
+        messages: c.messages,
+      })),
+    },
+    null,
+    2,
+  );
 }

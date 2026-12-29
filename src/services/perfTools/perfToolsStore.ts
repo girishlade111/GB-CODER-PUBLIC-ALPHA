@@ -21,13 +21,27 @@ export interface AutoRouteBudgetSummary {
   warningCount: number;
 }
 
+export interface RuntimeRunSummary {
+  runId: string;
+  at: number;
+  elapsedMs: number;
+  outputBytes: number;
+  messageCount: number;
+  errorCount: number;
+  warningCount: number;
+  stoppedByBudget: boolean;
+  stopReason: string | null;
+}
+
 export interface ProjectPerfState {
   projectId: string;
   builds: BuildOutputRecord[];
   routeBudgets: Record<string, RouteBudgetConfig>;
   autoCheckAfterBuild: boolean;
   lastAutoRouteBudgetCheck: AutoRouteBudgetSummary | null;
+  autoRouteBudgetHistory?: AutoRouteBudgetSummary[];
   runtimeThresholds: RuntimeBudgetThresholds;
+  runtimeHistory?: RuntimeRunSummary[];
   updatedAt: number;
 }
 
@@ -35,6 +49,8 @@ const DB_NAME = 'gb-coder-perf-tools';
 const DB_VERSION = 1;
 const STORE_NAME = 'projectPerfStates';
 const MAX_BUILDS = 20;
+const MAX_AUTO_HISTORY = 20;
+const MAX_RUNTIME_HISTORY = 20;
 
 const cache = new Map<string, ProjectPerfState>();
 let dbPromise: Promise<IDBDatabase | null> | null = null;
@@ -46,7 +62,9 @@ function emptyState(projectId: string): ProjectPerfState {
     routeBudgets: {},
     autoCheckAfterBuild: false,
     lastAutoRouteBudgetCheck: null,
+    autoRouteBudgetHistory: [],
     runtimeThresholds: { ...DEFAULT_RUNTIME_THRESHOLDS },
+    runtimeHistory: [],
     updatedAt: Date.now(),
   };
 }
@@ -123,7 +141,14 @@ export async function hydratePerfToolsState(projectId: string): Promise<ProjectP
       resolve(null);
     }
   });
-  const state = loaded ?? cache.get(projectId) ?? emptyState(projectId);
+  const base = loaded ?? cache.get(projectId) ?? emptyState(projectId);
+  const state: ProjectPerfState = {
+    ...emptyState(projectId),
+    ...base,
+    runtimeThresholds: { ...DEFAULT_RUNTIME_THRESHOLDS, ...(base.runtimeThresholds ?? {}) },
+    autoRouteBudgetHistory: Array.isArray(base.autoRouteBudgetHistory) ? base.autoRouteBudgetHistory : [],
+    runtimeHistory: Array.isArray(base.runtimeHistory) ? base.runtimeHistory : [],
+  };
   cache.set(projectId, state);
   return state;
 }
@@ -144,34 +169,57 @@ export function clearGuestPerfTools(projectId: string): void {
 }
 
 function commit(state: ProjectPerfState): ProjectPerfState {
-  state.updatedAt = Date.now();
-  cache.set(state.projectId, { ...state });
-  void persist(state);
-  return cache.get(state.projectId)!;
+  const next: ProjectPerfState = { ...state, updatedAt: Date.now() };
+  cache.set(next.projectId, next);
+  void persist(next);
+  return next;
 }
 
 export function saveBuildOutputRecord(projectId: string, record: BuildOutputRecord): ProjectPerfState {
   const st = getPerfToolsState(projectId);
-  st.builds = [record, ...st.builds.filter((b) => b.buildId !== record.buildId)].slice(0, MAX_BUILDS);
-  return commit(st);
+  return commit({
+    ...st,
+    builds: [record, ...st.builds.filter((b) => b.buildId !== record.buildId)].slice(0, MAX_BUILDS),
+  });
 }
 
 export function saveRouteBudgetConfig(projectId: string, config: RouteBudgetConfig): ProjectPerfState {
   const st = getPerfToolsState(projectId);
-  st.routeBudgets = { ...st.routeBudgets, [config.routeId]: config };
-  return commit(st);
+  return commit({
+    ...st,
+    routeBudgets: { ...st.routeBudgets, [config.routeId]: config },
+  });
+}
+
+export function deleteRouteBudgetConfig(projectId: string, routeId: string): ProjectPerfState {
+  const st = getPerfToolsState(projectId);
+  const nextBudgets = { ...st.routeBudgets };
+  delete nextBudgets[routeId];
+  return commit({ ...st, routeBudgets: nextBudgets });
+}
+
+export function resetRouteBudgets(projectId: string): ProjectPerfState {
+  const st = getPerfToolsState(projectId);
+  return commit({ ...st, routeBudgets: {}, lastAutoRouteBudgetCheck: null, autoRouteBudgetHistory: [] });
 }
 
 export function setAutoCheckAfterBuild(projectId: string, enabled: boolean): ProjectPerfState {
   const st = getPerfToolsState(projectId);
-  st.autoCheckAfterBuild = enabled;
-  return commit(st);
+  return commit({ ...st, autoCheckAfterBuild: enabled });
 }
 
 export function saveRuntimeThresholds(projectId: string, thresholds: RuntimeBudgetThresholds): ProjectPerfState {
   const st = getPerfToolsState(projectId);
-  st.runtimeThresholds = { ...thresholds };
-  return commit(st);
+  return commit({ ...st, runtimeThresholds: { ...DEFAULT_RUNTIME_THRESHOLDS, ...thresholds } });
+}
+
+export function saveRuntimeRunSummary(projectId: string, summary: RuntimeRunSummary): ProjectPerfState {
+  const st = getPerfToolsState(projectId);
+  const prev = Array.isArray(st.runtimeHistory) ? st.runtimeHistory : [];
+  return commit({
+    ...st,
+    runtimeHistory: [summary, ...prev.filter((r) => r.runId !== summary.runId)].slice(0, MAX_RUNTIME_HISTORY),
+  });
 }
 
 /**
@@ -198,7 +246,11 @@ export function runPostBuildRouteBudgetCheck(
     exceededCount: results.filter((r) => r.status === 'exceeded').length,
     warningCount: results.filter((r) => r.status === 'warning').length,
   };
-  st.lastAutoRouteBudgetCheck = summary;
-  commit(st);
+  const prevHist = Array.isArray(st.autoRouteBudgetHistory) ? st.autoRouteBudgetHistory : [];
+  commit({
+    ...st,
+    lastAutoRouteBudgetCheck: summary,
+    autoRouteBudgetHistory: [summary, ...prevHist.filter((h) => h.buildId !== buildId)].slice(0, MAX_AUTO_HISTORY),
+  });
   return summary;
 }

@@ -272,3 +272,155 @@ export function importBuildManifestJson(
     }),
   };
 }
+
+export function formatBytesCompact(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return 'Unknown';
+  const sign = bytes < 0 ? '-' : '';
+  const abs = Math.abs(bytes);
+  if (abs < 1024) return `${sign}${Math.round(abs)} B`;
+  if (abs < 1024 * 1024) return `${sign}${(abs / 1024).toFixed(1)} KB`;
+  return `${sign}${(abs / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export interface FolderBreakdownEntry {
+  folder: string;
+  fileCount: number;
+  totalBytes: number;
+  gzipMeasuredBytes: number | null;
+  sharePct: number;
+}
+
+export function buildFolderBreakdown(record: BuildOutputRecord): FolderBreakdownEntry[] {
+  const map = new Map<string, { fileCount: number; totalBytes: number; gzipSum: number; hasGzip: boolean }>();
+  for (const a of record.artifacts) {
+    const norm = a.path.replace(/\\/g, '/');
+    const slash = norm.lastIndexOf('/');
+    const folder = slash > 0 ? norm.slice(0, slash) : '(root)';
+    const cur = map.get(folder) ?? { fileCount: 0, totalBytes: 0, gzipSum: 0, hasGzip: false };
+    cur.fileCount += 1;
+    cur.totalBytes += a.bytes ?? 0;
+    if (a.gzipBytes !== null) {
+      cur.gzipSum += a.gzipBytes;
+      cur.hasGzip = true;
+    }
+    map.set(folder, cur);
+  }
+  return Array.from(map.entries())
+    .map(([folder, v]) => ({
+      folder,
+      fileCount: v.fileCount,
+      totalBytes: v.totalBytes,
+      gzipMeasuredBytes: v.hasGzip ? v.gzipSum : null,
+      sharePct: record.totalKnownBytes > 0 ? Math.round((v.totalBytes / record.totalKnownBytes) * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.totalBytes - a.totalBytes);
+}
+
+export interface BuildArtifactDelta {
+  path: string;
+  beforeBytes: number | null;
+  afterBytes: number | null;
+  deltaBytes: number | null;
+}
+
+export interface BuildOutputDiff {
+  previousBuildId: string;
+  currentBuildId: string;
+  deltaTotalBytes: number;
+  added: BuildArtifactDelta[];
+  removed: BuildArtifactDelta[];
+  increased: BuildArtifactDelta[];
+  decreased: BuildArtifactDelta[];
+  unchangedCount: number;
+}
+
+export function diffBuildOutputs(previous: BuildOutputRecord, current: BuildOutputRecord): BuildOutputDiff {
+  const prevMap = new Map(previous.artifacts.map((a) => [a.path, a]));
+  const currMap = new Map(current.artifacts.map((a) => [a.path, a]));
+  const added: BuildArtifactDelta[] = [];
+  const removed: BuildArtifactDelta[] = [];
+  const increased: BuildArtifactDelta[] = [];
+  const decreased: BuildArtifactDelta[] = [];
+  let unchangedCount = 0;
+
+  for (const [p, c] of currMap.entries()) {
+    const prev = prevMap.get(p);
+    if (!prev) {
+      added.push({ path: p, beforeBytes: null, afterBytes: c.bytes, deltaBytes: c.bytes });
+      continue;
+    }
+    if (prev.bytes !== null && c.bytes !== null) {
+      const diff = c.bytes - prev.bytes;
+      if (diff > 0) increased.push({ path: p, beforeBytes: prev.bytes, afterBytes: c.bytes, deltaBytes: diff });
+      else if (diff < 0) decreased.push({ path: p, beforeBytes: prev.bytes, afterBytes: c.bytes, deltaBytes: diff });
+      else unchangedCount += 1;
+    } else if (prev.bytes === c.bytes) {
+      unchangedCount += 1;
+    }
+  }
+  for (const [p, prev] of prevMap.entries()) {
+    if (!currMap.has(p)) {
+      removed.push({ path: p, beforeBytes: prev.bytes, afterBytes: null, deltaBytes: prev.bytes !== null ? -prev.bytes : null });
+    }
+  }
+  return {
+    previousBuildId: previous.buildId,
+    currentBuildId: current.buildId,
+    deltaTotalBytes: current.totalKnownBytes - previous.totalKnownBytes,
+    added: added.sort((a, b) => (b.afterBytes ?? -1) - (a.afterBytes ?? -1)),
+    removed: removed.sort((a, b) => (b.beforeBytes ?? -1) - (a.beforeBytes ?? -1)),
+    increased: increased.sort((a, b) => (b.deltaBytes ?? 0) - (a.deltaBytes ?? 0)),
+    decreased: decreased.sort((a, b) => (a.deltaBytes ?? 0) - (b.deltaBytes ?? 0)),
+    unchangedCount,
+  };
+}
+
+export function getLargeAssetRecommendations(
+  record: BuildOutputRecord,
+  thresholdBytes = 50 * 1024,
+): Array<{ path: string; bytes: number; recommendation: string }> {
+  const safeThreshold = Math.max(1, Number.isFinite(thresholdBytes) ? thresholdBytes : 50 * 1024);
+  const recs: Array<{ path: string; bytes: number; recommendation: string }> = [];
+  for (const a of record.artifacts) {
+    if (a.bytes === null || a.bytes <= safeThreshold) continue;
+    let recommendation = 'Review whether this asset is required on initial load or can be compressed/cached.';
+    if (a.category === 'js') {
+      recommendation = 'Consider lazy-loading via dynamic import(), removing unused code, or splitting vendor chunks.';
+    } else if (a.category === 'css') {
+      recommendation = 'Review unused CSS rules, minify output, and defer non-critical route styles.';
+    } else if (a.category === 'image') {
+      recommendation = 'Resize to display dimensions and prefer modern formats (WebP/AVIF) or lazy loading.';
+    } else if (a.category === 'wasm') {
+      recommendation = 'Keep WebAssembly modules lazy-loaded on demand and verify compression headers.';
+    }
+    recs.push({ path: a.path, bytes: a.bytes, recommendation });
+  }
+  return recs.slice(0, 10);
+}
+
+export function exportSanitizedBuildReportJson(record: BuildOutputRecord): string {
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      buildId: record.buildId,
+      label: record.label,
+      source: record.source,
+      status: record.status,
+      totalKnownBytes: record.totalKnownBytes,
+      unknownSizeCount: record.unknownSizeCount,
+      byCategory: record.byCategory,
+      warnings: record.warnings,
+      artifacts: record.artifacts.map((a) => ({
+        path: a.path,
+        category: a.category,
+        bytes: a.bytes,
+        gzipBytes: a.gzipBytes,
+        gzipProvenance: a.gzipProvenance,
+        sharePct: a.sharePct,
+        moduleAttribution: a.moduleAttribution ?? 'unknown',
+      })),
+    },
+    null,
+    2,
+  );
+}
