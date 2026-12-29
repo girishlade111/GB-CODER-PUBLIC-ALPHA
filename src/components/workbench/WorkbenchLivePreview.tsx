@@ -251,6 +251,15 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
 
   React.useEffect(() => {
     if (!openMenu) return;
+    const focusFirstItem = () => {
+      const container = menuPortalRef.current;
+      if (!container) return;
+      const items = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)'),
+      );
+      if (items.length > 0) items[0].focus();
+    };
+    const raf = window.requestAnimationFrame(focusFirstItem);
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -267,6 +276,27 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         closeMenu(true);
+        return;
+      }
+      const container = menuPortalRef.current;
+      if (!container) return;
+      const items = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)'),
+      );
+      if (items.length === 0) return;
+      const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(currentIdx + 1 + items.length) % items.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(currentIdx - 1 + items.length) % items.length].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus();
       }
     };
     const onWindowResize = () => closeMenu(false);
@@ -274,6 +304,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', onWindowResize);
     return () => {
+      window.cancelAnimationFrame(raf);
       document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onWindowResize);
@@ -312,16 +343,46 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
       ? 'tablet'
       : 'device-desktop';
 
-  const copyPreviewUrl = () => {
-    if (!activePreview?.url && !webcontainerState.serverPort) {
-      toast('Development server is offline. No URL to copy.');
+  const copiedResetTimerRef = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    return () => {
+      if (copiedResetTimerRef.current !== null) {
+        window.clearTimeout(copiedResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const copyPreviewUrl = async () => {
+    if (activePreview?.url && !safePreviewUrl) {
+      toast.error(
+        previewProvenance?.reason || 'Preview URL rejected by provenance check. Copy blocked.',
+      );
       return;
     }
-    const url = activePreview?.url || `http://localhost:${webcontainerState.serverPort}/`;
-    void navigator.clipboard?.writeText(url);
-    setCopiedUrl(true);
-    toast.success('URL copied to clipboard!');
-    setTimeout(() => setCopiedUrl(false), 2000);
+    if (!safePreviewUrl) {
+      toast('Development server is offline or preview URL is unavailable.');
+      return;
+    }
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      setCopiedUrl(false);
+      toast.error('Clipboard is unavailable in this browser context. Copy the URL manually.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(safePreviewUrl);
+      setCopiedUrl(true);
+      toast.success('URL copied to clipboard!');
+      if (copiedResetTimerRef.current !== null) {
+        window.clearTimeout(copiedResetTimerRef.current);
+      }
+      copiedResetTimerRef.current = window.setTimeout(() => {
+        copiedResetTimerRef.current = null;
+        setCopiedUrl(false);
+      }, 2000);
+    } catch {
+      setCopiedUrl(false);
+      toast.error('Clipboard permission denied. Copy the preview URL manually.');
+    }
   };
 
   return (
@@ -390,11 +451,11 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
           {showAddressBar && (
             <div
               className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[2px] border border-[#2b2b2b] bg-[#1f1f1f] px-2 h-[22px] text-[11px] text-[#cccccc] font-mono mx-1 group cursor-pointer hover:border-[#0078d4] transition-colors overflow-hidden"
-              onClick={copyPreviewUrl}
+              onClick={() => void copyPreviewUrl()}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  copyPreviewUrl();
+                  void copyPreviewUrl();
                 }
               }}
               title={
@@ -685,6 +746,11 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                   aria-checked={Boolean(isVisualEditActive)}
                   disabled={!onToggleVisualEdit}
                   data-testid="btn-toggle-visual-edit"
+                  title={
+                    safePreviewUrl
+                      ? 'Cross-origin WebContainer preview: opens inspector with sandbox restriction notice'
+                      : 'Inspect and visually edit elements in static preview'
+                  }
                   onClick={() => {
                     onToggleVisualEdit?.();
                     closeMenu(true);
@@ -697,7 +763,9 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                     <Codicon name="inspect" className="text-[13px]" />
                     <span>Inspect &amp; Visual Edit</span>
                   </span>
-                  <span className="text-[10px] font-mono opacity-70">{isVisualEditActive ? 'On' : 'Off'}</span>
+                  <span className="text-[10px] font-mono opacity-70">
+                    {isVisualEditActive ? 'On' : safePreviewUrl ? 'Static only' : 'Off'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -736,9 +804,10 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    copyPreviewUrl();
+                    void copyPreviewUrl();
                     closeMenu(true);
                   }}
+                  data-testid="more-opt-copy-url"
                   className="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left hover:bg-white/10 transition-colors"
                 >
                   <span className="flex items-center gap-2">
@@ -746,7 +815,11 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                     <span>Copy Preview URL</span>
                   </span>
                   <span className="truncate max-w-[90px] text-[10px] font-mono opacity-70">
-                    {webcontainerState.serverPort ? `:${webcontainerState.serverPort}` : 'Offline'}
+                    {safePreviewUrl
+                      ? `:${activePreview?.port ?? webcontainerState.serverPort ?? ''}`
+                      : activePreview?.url
+                      ? 'Blocked'
+                      : 'Offline'}
                   </span>
                 </button>
                 <button
@@ -917,7 +990,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
           />
         ) : safePreviewUrl ? (
           <div
-            className={`h-full w-full flex items-center justify-center ${
+            className={`h-full w-full flex overflow-auto ${
               deviceViewport === 'mobile'
                 ? 'p-4 bg-[#181818]'
                 : deviceViewport === 'tablet'
@@ -926,6 +999,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             }`}
           >
             <div
+              data-testid="preview-viewport-frame"
+              data-device-viewport={deviceViewport}
               style={{
                 width:
                   deviceViewport === 'mobile'
@@ -935,7 +1010,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                     : '100%',
                 height: '100%',
               }}
-              className={`flex flex-col bg-white overflow-hidden transition-all duration-200 ${
+              className={`flex shrink-0 mx-auto flex-col bg-white overflow-hidden transition-all duration-200 ${
                 deviceViewport !== 'desktop'
                   ? 'rounded border border-[#2b2b2b] shadow-xl'
                   : ''
@@ -987,7 +1062,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
           </div>
         ) : staticFallbackDoc ? (
           <div
-            className={`h-full w-full flex items-center justify-center ${
+            className={`h-full w-full flex overflow-auto ${
               deviceViewport === 'mobile'
                 ? 'p-4 bg-[#181818]'
                 : deviceViewport === 'tablet'
@@ -996,6 +1071,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             }`}
           >
             <div
+              data-testid="preview-viewport-frame"
+              data-device-viewport={deviceViewport}
               style={{
                 width:
                   deviceViewport === 'mobile'
@@ -1005,7 +1082,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
                     : '100%',
                 height: '100%',
               }}
-              className={`flex flex-col bg-white overflow-hidden transition-all duration-200 ${
+              className={`flex shrink-0 mx-auto flex-col bg-white overflow-hidden transition-all duration-200 ${
                 deviceViewport !== 'desktop'
                   ? 'rounded border border-[#2b2b2b] shadow-xl'
                   : ''

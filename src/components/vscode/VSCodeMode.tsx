@@ -3792,6 +3792,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         webcontainerService.getVerifiedPreviewOrigins(),
         hostOrigin,
       );
+      if (!provenance.allowed) {
+        toast.error(provenance.reason || 'Preview URL rejected by provenance check.');
+        return;
+      }
       livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label, {
         projectId: effectiveProjectId,
         sessionEpoch: webcontainer.sessionEpoch,
@@ -3831,6 +3835,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         webcontainerService.getVerifiedPreviewOrigins(),
         hostOrigin,
       );
+      if (!provenance.allowed) {
+        toast.error(provenance.reason || 'Preview URL rejected by provenance check.');
+        return;
+      }
       livePreviewChannel.broadcastDevServer(activePreview.url, activePreview.port, activePreview.label, {
         projectId: effectiveProjectId,
         sessionEpoch: webcontainer.sessionEpoch,
