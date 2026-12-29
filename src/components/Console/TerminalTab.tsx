@@ -166,15 +166,24 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   const lastTerminalErrorTsRef = useRef<number | null>(null);
   const [routerVersion, setRouterVersion] = useState(0);
   const [activeRoutedSessionId, setActiveRoutedSessionId] = useState<string | null>(null);
+  const effectiveProjectId = projectId || (project as unknown as { id?: string }).id;
 
-  const sessions = useSyncExternalStore(
+  const allSessions = useSyncExternalStore(
     (cb) => terminalSessionManager.subscribe(cb),
     () => terminalSessionManager.listSessions(),
     () => terminalSessionManager.listSessions(),
   );
 
-  const activeSessionId = terminalSessionManager.getActiveSessionId();
-  const splitSessionId = terminalSessionManager.getSplitSessionId();
+  const sessions = useMemo(
+    () => allSessions.filter((session) => session.projectId === effectiveProjectId),
+    [allSessions, effectiveProjectId],
+  );
+  const selectedSessionId = terminalSessionManager.getActiveSessionId();
+  const activeSessionId = sessions.some((session) => session.id === selectedSessionId)
+    ? selectedSessionId : sessions[0]?.id ?? null;
+  const selectedSplitId = terminalSessionManager.getSplitSessionId();
+  const splitSessionId = selectedSplitId !== activeSessionId &&
+    sessions.some((session) => session.id === selectedSplitId) ? selectedSplitId : null;
 
   /** Current input line, cursor offset, and history recall state. */
   const lineRef = useRef('');
@@ -191,8 +200,6 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   const idleNoticeShownRef = useRef(false);
   const supervisorSessionIdRef = useRef<string | null>(null);
   const isWebContainerSupported = webcontainerService.isSupported();
-
-  const effectiveProjectId = projectId || (project as unknown as { id?: string }).id;
 
   // Subscribe to TerminalRouter updates for non-WebContainer runtime sessions
   useEffect(() => {
@@ -415,7 +422,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           terminalSessionManager.writeToSession(session.id, input);
         },
         interrupt: () => {
-          terminalSessionManager.writeToSession(session.id, '\x03');
+          terminalSessionManager.interruptSession(session.id);
         },
       });
       defaultTerminalRouter.selectSession(session.id);
@@ -556,7 +563,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           const routed = defaultTerminalRouter.listSessions().some((s) => s.sessionId === activeId);
           if (routed) {
             if (data === '\u0003') {
-              void defaultTerminalRouter.interrupt(activeId, 'Ctrl+C');
+               terminalSessionManager.interruptSession(activeId);
             } else {
               void defaultTerminalRouter.sendInput(activeId, data);
             }
@@ -790,7 +797,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       onDataHandlerRef.current?.(data);
     });
 
-    const activeId = terminalSessionManager.getActiveSessionId();
+    const activeId = terminalSessionManager.listSessions(effectiveProjectId).some((s) => s.id === terminalSessionManager.getActiveSessionId())
+      ? terminalSessionManager.getActiveSessionId() : terminalSessionManager.listSessions(effectiveProjectId)[0]?.id;
     if (activeId) {
       const session = terminalSessionManager.getSession(activeId);
       if (session && session.outputBuffer.length > 0) {

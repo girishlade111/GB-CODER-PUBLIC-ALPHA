@@ -11,6 +11,7 @@ export interface TerminalSessionSummary {
   epoch?: number;
   status: TerminalSessionStatus;
   exitCode: number | null;
+  taskExitCode?: number | null;
   cwd?: string;
 }
 
@@ -29,6 +30,8 @@ export interface TerminalSession {
   epoch?: number;
   status: TerminalSessionStatus;
   exitCode: number | null;
+  taskExitCode: number | null;
+  taskAbortController: AbortController | null;
   cwd: string;
   isDisposed: boolean;
 }
@@ -297,6 +300,8 @@ export class TerminalSessionManager {
       epoch,
       status: 'running',
       exitCode: null,
+      taskExitCode: null,
+      taskAbortController: null,
       cwd,
       isDisposed: false,
     };
@@ -321,6 +326,7 @@ export class TerminalSessionManager {
       .pipeTo(
         new WritableStream({
           write: (chunk: string) => {
+            if (session.isDisposed || session.process !== process) return;
             session.outputBuffer.push(chunk);
             if (session.outputBuffer.length > MAX_OUTPUT_BUFFER_CHUNKS) {
               session.outputBuffer.splice(
@@ -349,6 +355,7 @@ export class TerminalSessionManager {
     // Handle process exit
     void process.exit
       .then((exitCode) => {
+        if (session.isDisposed || session.process !== process) return;
         session.status = 'exited';
         session.exitCode = exitCode;
         this.notify();
@@ -364,6 +371,7 @@ export class TerminalSessionManager {
         });
       })
       .catch(() => {
+        if (session.isDisposed || session.process !== process) return;
         session.status = 'exited';
         session.exitCode = 1;
         this.notify();
@@ -405,6 +413,7 @@ export class TerminalSessionManager {
     session.rows = rows;
     session.status = 'running';
     session.exitCode = null;
+    session.taskExitCode = null;
     session.isPromptReady = false;
     session.isDisposed = false;
 
@@ -438,6 +447,33 @@ export class TerminalSessionManager {
     }
   }
 
+  public attachTask(id: string, controller: AbortController): boolean {
+    const session = this.sessions.get(id);
+    if (!session || session.isDisposed || session.taskAbortController) return false;
+    session.taskAbortController = controller;
+    session.taskExitCode = null;
+    this.notify();
+    return true;
+  }
+
+  public finishTask(id: string, controller: AbortController, exitCode: number): void {
+    const session = this.sessions.get(id);
+    if (!session || session.taskAbortController !== controller || session.isDisposed) return;
+    session.taskAbortController = null;
+    session.taskExitCode = exitCode;
+    this.notify();
+  }
+
+  public interruptSession(id: string): boolean {
+    const session = this.sessions.get(id);
+    if (!session || session.isDisposed) return false;
+    if (session.taskAbortController) {
+      session.taskAbortController.abort();
+      return true;
+    }
+    return this.writeToSession(id, '\x03');
+  }
+
   public resizeSession(id: string, cols: number, rows: number): void {
     const session = this.sessions.get(id);
     if (!session || session.status !== 'running' || session.isDisposed) {
@@ -458,6 +494,8 @@ export class TerminalSessionManager {
 
     session.status = 'terminated';
     session.isDisposed = true;
+    session.taskAbortController?.abort();
+    session.taskAbortController = null;
 
     try {
       session.writer.releaseLock();
@@ -474,8 +512,8 @@ export class TerminalSessionManager {
     }
 
     if (this.activeSessionId === id) {
-      const remaining = Array.from(this.sessions.keys());
-      this.activeSessionId = remaining.length > 0 ? remaining[0] : null;
+      const remaining = Array.from(this.sessions.values()).find((s) => s.projectId === session.projectId);
+      this.activeSessionId = remaining?.id ?? null;
     }
 
     this.notify();
@@ -492,13 +530,7 @@ export class TerminalSessionManager {
     const session = this.sessions.get(id);
     if (!session) return;
     session.outputBuffer = [];
-    if (session.status === 'running' && !session.isDisposed) {
-      try {
-        void session.writer.write('clear\r');
-      } catch {
-        // Ignored
-      }
-    }
+    session.dataListeners.forEach((listener) => listener('\x1b[2J\x1b[H'));
   }
 
   public subscribeSession(
@@ -533,6 +565,8 @@ export class TerminalSessionManager {
       if (session.projectId === projectId) {
         session.status = 'terminated';
         session.isDisposed = true;
+        session.taskAbortController?.abort();
+        session.taskAbortController = null;
         try {
           session.writer.releaseLock();
           session.process.kill();
@@ -557,6 +591,8 @@ export class TerminalSessionManager {
     for (const session of this.sessions.values()) {
       session.status = 'terminated';
       session.isDisposed = true;
+      session.taskAbortController?.abort();
+      session.taskAbortController = null;
       try {
         session.writer.releaseLock();
         session.process.kill();
@@ -587,6 +623,7 @@ export class TerminalSessionManager {
       epoch: s.epoch,
       status: s.status,
       exitCode: s.exitCode,
+      taskExitCode: s.taskExitCode,
       cwd: s.cwd,
     }));
   }
