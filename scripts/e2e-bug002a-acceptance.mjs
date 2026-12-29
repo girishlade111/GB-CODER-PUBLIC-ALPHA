@@ -403,13 +403,14 @@ try {
   await openFile(page, 'src/math.ts');
   await clickMenuItem(page, 'View', 'menu-view-workbench-action-splitEditor');
   await page.waitForTimeout(350);
+  await page.waitForFunction(() => window.monaco.editor.getEditors().length >= 2, { timeout: 5000 });
   const splitUris = await page.evaluate(() =>
     window.monaco.editor.getEditors().map((e) => e.getModel()?.uri?.toString() || ''),
   );
   const primaryBeforeSplit = await page.evaluate(() => window.monaco.editor.getEditors()[0].getModel().getValue());
-  // Focus secondary editor explicitly
-  await page.locator('.monaco-editor').nth(1).click({ position: { x: 40, y: 20 } });
-  await page.waitForTimeout(150);
+  // Focus secondary editor explicitly via its text view-lines area
+  await page.locator('.monaco-editor').nth(1).locator('.view-lines').click({ position: { x: 40, y: 10 } });
+  await page.waitForTimeout(200);
   await clickMenuItem(page, 'Edit', 'menu-edit-editor-action-commentLine');
   await page.waitForTimeout(150);
   const splitCheck = await page.evaluate(() => {
