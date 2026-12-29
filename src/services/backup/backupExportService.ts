@@ -250,6 +250,13 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
     zip.file(metaPath, metaJson);
     checksums[metaPath] = await computeSha256(metaJson);
 
+    if (Array.isArray(entry.meta.folders)) {
+      for (const dir of entry.meta.folders) {
+        const cleanDir = validateAndNormalizeArchivePath(dir);
+        zip.folder(`${projDir}/files/${cleanDir}`);
+      }
+    }
+
     for (const f of entry.files) {
       const cleanPath = validateAndNormalizeArchivePath(f.path);
       const archiveFilePath = `${projDir}/files/${cleanPath}`;

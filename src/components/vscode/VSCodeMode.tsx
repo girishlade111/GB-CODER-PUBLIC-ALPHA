@@ -240,6 +240,7 @@ interface VSCodeModeProps {
   trustLevel?: ProjectTrustLevel;
   onChangeFile: (path: string, content: string, ownerProjectId?: string) => void;
   onCreateFile?: (path: string, content?: string) => boolean | void;
+  onCreateFolder?: (folderPath: string) => boolean | void;
   onRenameFile?: (oldPath: string, newPath: string) => boolean | void;
   onDeleteFile?: (path: string) => boolean | void;
   onDuplicateFile?: (path: string) => void;
@@ -334,6 +335,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   trustLevel,
   onChangeFile,
   onCreateFile,
+  onCreateFolder,
   onRenameFile,
   onDeleteFile,
   onDuplicateFile,
@@ -3042,10 +3044,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   const handleCreateFolder = useCallback(
     (folderPath: string) => {
-      const keepPath = `${folderPath.replace(/\/+$/, '')}/.gitkeep`;
-      return onCreateFile?.(keepPath, '') ?? true;
+      const existingPaths = [
+        ...project.files.map((f) => f.path),
+        ...(project.folders ?? []),
+      ];
+      const checked = validateWorkspaceFolder(folderPath, existingPaths);
+      if (!checked.valid) {
+        toast.error(checked.error ?? 'Invalid folder name.');
+        return false;
+      }
+      if (onCreateFolder) {
+        const ok = onCreateFolder(checked.path);
+        if (ok === false) return false;
+      } else {
+        const keepPath = `${checked.path}/.gitkeep`;
+        if (onCreateFile?.(keepPath, '') === false) return false;
+      }
+      // Sync directory into WebContainer only if already booted (never boot an inactive runtime).
+      const wcInstance = (window as unknown as {
+        __GBCODER_WEBCONTAINER_INSTANCE__?: { fs?: { mkdir?: (p: string, opts?: { recursive?: boolean }) => Promise<void> } };
+      }).__GBCODER_WEBCONTAINER_INSTANCE__;
+      if (wcInstance?.fs?.mkdir && webcontainerService.getState().startupStage !== 'idle') {
+        void wcInstance.fs.mkdir(checked.path, { recursive: true }).catch(() => {});
+      }
+      return true;
     },
-    [onCreateFile],
+    [onCreateFolder, onCreateFile, project.files, project.folders],
   );
 
   const handleRenameFile = useCallback(
@@ -3125,23 +3149,23 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       void defaultIdeRuntimeBridge.syncEditorDelete(effectiveProjectId, path);
 
       const isTarget = (p: string) => p === path || p.startsWith(path + '/');
-      setOpenPaths((paths) => {
-        const remaining = paths.filter((p) => !isTarget(p));
-        if (activePath && isTarget(activePath)) {
-          setActivePath(remaining[0] || null);
-        }
-        return remaining;
-      });
-      setSplitOpenPaths((paths) => {
-        const remaining = paths.filter((p) => !isTarget(p));
-        if (splitActivePath && isTarget(splitActivePath)) {
-          setSplitActivePath(remaining[0] || null);
-        }
-        return remaining;
-      });
+      const nextPrimary = openPathsRef.current.filter((p) => !isTarget(p));
+      const nextSplit = splitOpenPathsRef.current.filter((p) => !isTarget(p));
+      setOpenPaths(nextPrimary);
+      setSplitOpenPaths(nextSplit);
+      if (activePath && isTarget(activePath)) {
+        const fallback = nextPrimary[0] ?? null;
+        setActivePath(fallback);
+        if (!fallback) clearGroupEditorRef('group-1');
+      }
+      if (splitActivePath && isTarget(splitActivePath)) {
+        const fallback = nextSplit[0] ?? null;
+        setSplitActivePath(fallback);
+        if (!fallback) clearGroupEditorRef('group-2');
+      }
       return true;
     },
-    [onDeleteFile, activePath, splitActivePath, activeProjectId, effectiveProjectId],
+    [onDeleteFile, activePath, splitActivePath, activeProjectId, effectiveProjectId, clearGroupEditorRef],
   );
 
   const handleDuplicateFile = useCallback(
@@ -5192,6 +5216,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                     <FileTreeView
                       ref={treeRef}
                       files={project.files}
+                      folders={project.folders}
                       activePath={activePath}
                       dirtyPaths={dirtyPaths}
                       onOpen={openFile}

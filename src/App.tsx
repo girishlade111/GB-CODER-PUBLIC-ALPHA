@@ -79,7 +79,9 @@ import {
   listProjects,
   readActiveProjectId,
   readProjectFiles,
+  sanitizeFolderPaths,
   saveProjectFiles,
+  saveProjectFolders,
   snapshotOf,
   suggestProjectName,
   touchProject,
@@ -1254,6 +1256,7 @@ function App() {
       const project: MultiFileProject = {
         projectType: record.projectType,
         files: normalizedFiles,
+        ...(record.folders && record.folders.length > 0 ? { folders: sanitizeFolderPaths(record.folders) } : {}),
         entry: record.entry,
       };
 
@@ -1666,6 +1669,41 @@ function App() {
   );
 
   /** Creates a new file in VS Code mode and syncs to WebContainer VFS. */
+  const syncFoldersForActiveProject = useCallback((nextFolders: string[]) => {
+    const clean = sanitizeFolderPaths(nextFolders);
+    const pid = activeProjectIdRef.current;
+    if (pid && !isGuestProjectId(pid)) {
+      void saveProjectFolders(pid, clean);
+      setActiveProject((prev) => (prev && prev.id === pid ? { ...prev, folders: clean } : prev));
+      setProjects((prev) => prev.map((p) => (p.id === pid ? { ...p, folders: clean } : p)));
+      const buf = projectBuffersRef.current.get(pid);
+      if (buf) {
+        buf.record = { ...buf.record, folders: clean };
+        buf.project = { ...buf.project, folders: clean };
+      }
+    }
+    return clean;
+  }, []);
+
+  const handleFullStackCreateFolder = useCallback((folderPath: string): boolean => {
+    const current = fullStackProjectRef.current;
+    if (!current) return false;
+    const existing = [
+      ...current.files.map((f) => f.path),
+      ...(current.folders ?? []),
+    ];
+    const checked = validateWorkspaceFolder(folderPath, existing);
+    if (!checked.valid) {
+      toast.error(checked.error ?? 'Invalid folder name.');
+      return false;
+    }
+    const nextFolders = syncFoldersForActiveProject([...(current.folders ?? []), checked.path]);
+    const nextProject = { ...current, folders: nextFolders };
+    fullStackProjectRef.current = nextProject;
+    setFullStackProject(nextProject);
+    return true;
+  }, [syncFoldersForActiveProject]);
+
   const handleFullStackCreateFile = useCallback((path: string, content = ''): boolean => {
     const current = fullStackProjectRef.current;
     if (!current) return false;
@@ -1738,15 +1776,25 @@ function App() {
         fullStackProjectRef.current = next;
         return next;
       }
-      // Folder rename: prefix match
-      const oldPrefix = oldPath.endsWith('/') ? oldPath : `${oldPath}/`;
-      const newPrefix = safeNewPath.endsWith('/') ? safeNewPath : `${safeNewPath}/`;
+      // Folder rename: remap both descendant files and explicit folder metadata
+      const oldClean = oldPath.replace(/\/+$/, '');
+      const newClean = safeNewPath.replace(/\/+$/, '');
+      const oldPrefix = `${oldClean}/`;
+      const newPrefix = `${newClean}/`;
+      const nextFolders = syncFoldersForActiveProject(
+        (prev.folders ?? []).map((dir) => {
+          if (dir === oldClean) return newClean;
+          if (dir.startsWith(oldPrefix)) return newPrefix + dir.slice(oldPrefix.length);
+          return dir;
+        }),
+      );
       const next = {
         ...prev,
+        folders: nextFolders,
         files: prev.files.map((f) => {
           if (f.path.startsWith(oldPrefix)) {
             const renamed = newPrefix + f.path.slice(oldPrefix.length);
-            return { ...f, path: renamed };
+            return { ...f, path: renamed, language: languageForPath(renamed) };
           }
           return f;
         }),
@@ -1755,7 +1803,7 @@ function App() {
       return next;
     });
     return true;
-  }, []);
+  }, [syncFoldersForActiveProject]);
 
   /** Deletes a file or directory in VS Code mode and removes from WebContainer VFS. */
   const handleFullStackDeleteFile = useCallback((path: string): boolean => {
@@ -1773,17 +1821,22 @@ function App() {
         fullStackProjectRef.current = next;
         return next;
       }
-      // Folder delete: remove all files starting with folder prefix
-      const folderPrefix = clean.endsWith('/') ? clean : `${clean}/`;
+      // Folder delete: remove descendant files and matching/nested explicit folder entries
+      const folderClean = clean.replace(/\/+$/, '');
+      const folderPrefix = `${folderClean}/`;
+      const nextFolders = syncFoldersForActiveProject(
+        (current.folders ?? []).filter((dir) => dir !== folderClean && !dir.startsWith(folderPrefix)),
+      );
       const next = {
         ...current,
+        folders: nextFolders,
         files: current.files.filter((f) => !f.path.startsWith(folderPrefix)),
       };
       fullStackProjectRef.current = next;
       return next;
     });
     return true;
-  }, []);
+  }, [syncFoldersForActiveProject]);
 
   /** Duplicates a file in VS Code mode and syncs to WebContainer VFS. */
   const handleFullStackDuplicateFile = useCallback((path: string) => {
@@ -4688,6 +4741,7 @@ function App() {
                 entryReason={vsCodeReturn ? 'manual' : 'detected'}
                 onChangeFile={handleFullStackFileChange}
                 onCreateFile={handleFullStackCreateFile}
+                onCreateFolder={handleFullStackCreateFolder}
                 onRenameFile={handleFullStackRenameFile}
                 onDeleteFile={handleFullStackDeleteFile}
                 onDuplicateFile={handleFullStackDuplicateFile}
