@@ -275,6 +275,10 @@ async function main() {
     );
 
     const page = await context.newPage();
+    const consoleErrors = [];
+    page.on('console', (m) => {
+      if (m.type() === 'error') consoleErrors.push(m.text());
+    });
     const projectId = `bug003-int-${Date.now().toString(36)}`;
 
     await page.goto(`${BASE_URL}/app/ide`, { waitUntil: 'domcontentloaded' });
@@ -327,10 +331,20 @@ async function main() {
     await page.locator('[data-testid="code-assist-panel"] textarea').first().fill('Run integrated stream check');
     await page.locator('[data-testid="send-ai-prompt-btn"]').click();
 
-    await page.waitForFunction(
-      () => document.querySelector('[data-testid="code-assist-chat-body"]')?.textContent?.includes('STREAM-PART-1'),
-      { timeout: 10000 }
-    );
+    try {
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="code-assist-chat-body"]')?.textContent?.includes('STREAM-PART-1'),
+        { timeout: 10000 }
+      );
+    } catch (e) {
+      const chatDump = await page.locator('[data-testid="code-assist-chat-body"]').textContent().catch(() => '');
+      const headerDump = await page.locator('[data-testid="code-assist-panel"]').first().textContent().catch(() => '');
+      console.error('  DIAG: SSE requests received:', sse.state.requests.length);
+      console.error('  DIAG: Console errors:', consoleErrors);
+      console.error('  DIAG: Chat body:', (chatDump || '').slice(0, 500));
+      console.error('  DIAG: Panel text:', (headerDump || '').slice(0, 500));
+      throw e;
+    }
     assert.equal(sse.state.requests.length, 1, 'Expected exactly 1 streaming request');
 
     // Move GB Assist to right sidebar while streaming
