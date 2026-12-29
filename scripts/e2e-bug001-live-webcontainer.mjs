@@ -271,6 +271,13 @@ async function main() {
     // Move GB Assist to right sidebar
     await page.locator('[data-testid="toggle-assist-dock-btn"]').click();
     await page.waitForSelector('[data-testid="right-panel-tab-bar"]', { timeout: 5000 });
+
+    // Stamp iframe DOM node once GB Assist is right-docked so we prove Preview <-> GB Assist tab switches never remount it
+    await page.evaluate(() => {
+      const iframe = document.querySelector('[data-testid="preview-iframe"]');
+      if (iframe) iframe.dataset.mountMarker = 'wc-live-kept';
+    });
+
     assert.equal(await page.locator('[data-testid="code-assist-panel"]').count(), 1, 'Must render exactly 1 GB Assist instance');
     assert.equal(await page.locator('[data-testid="right-panel-tab-preview"]').isVisible(), true);
     assert.equal(await page.locator('[data-testid="right-panel-tab-code-assist"]').isVisible(), true);
@@ -295,15 +302,23 @@ async function main() {
     await page.waitForSelector('.monaco-editor', { timeout: 10000 });
     await page.waitForTimeout(500);
 
-    // Replace heading text cleanly inside Monaco editor via keyboard
+    // Replace heading text cleanly inside Monaco editor via keyboard insertText + save
     await page.locator('.monaco-editor .view-lines').first().click();
     await page.keyboard.press('Control+a');
-    await page.keyboard.type(
-      `import React from 'react';\n\nexport default function App() {\n  return <h1 id="bug001-heading">BUG-001 Live HMR Updated</h1>;\n}\n`,
-      { delay: 5 }
+    await page.keyboard.press('Backspace');
+    await page.keyboard.insertText(
+      `import React from 'react';\n\nexport default function App() {\n  return <h1 id="bug001-heading">BUG-001 Live HMR Updated</h1>;\n}\n`
     );
     await page.keyboard.press('Control+s');
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1500);
+    const syncedFile = await page.evaluate(async () => {
+      try {
+        return await window.__GBCODER_WEBCONTAINER_INSTANCE__.fs.readFile('src/App.jsx', 'utf-8');
+      } catch (e) {
+        return `ERR: ${e?.message || e}`;
+      }
+    });
+    console.log('  INFO: WebContainer src/App.jsx after save:', JSON.stringify(syncedFile));
     console.log('  PASS: Edited src/App.jsx in Monaco and saved while GB Assist active on right');
 
     // Step 5: Switch back to Preview tab & verify live HMR update + unchanged runtime identity
