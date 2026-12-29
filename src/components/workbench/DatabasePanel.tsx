@@ -11,22 +11,27 @@ import {
   getSqlAutocompleteSuggestions,
   isDestructiveSql,
   isEncryptedDatabaseExportText,
+  parseCsvText,
   PGLITE_VERSION,
   prepareEngineForOffline,
   quoteSqlIdentifier,
+  serializeRowsToCsv,
   SQLITE_WASM_VERSION,
   type DatabaseEngineId,
   type DatabaseManagerState,
   type DatabaseTableInfo,
   type EngineOfflineReadiness,
 } from '../../services/database';
+import { extractSqlErrorLine } from '../../services/database/sqlEditorUtils';
+import { isGuestProjectId } from '../../services/guest/guestIdentity';
 
 const LazyDatabaseSqlEditor = React.lazy(() => import('./DatabaseSqlEditor'));
 const LazyDatabaseErDiagram = React.lazy(() => import('./DatabaseErDiagram'));
 const LazyDatabaseTableBuilderModal = React.lazy(() => import('./DatabaseTableBuilderModal'));
 
-function formatCellValue(raw: unknown): { text: string; kind: 'null' | 'bool' | 'binary' | 'bigint' | 'normal' } {
+function formatCellValue(raw: unknown): { text: string; kind: 'null' | 'empty' | 'bool' | 'binary' | 'bigint' | 'normal' } {
   if (raw === null || raw === undefined) return { text: 'NULL', kind: 'null' };
+  if (raw === '') return { text: '"" (empty)', kind: 'empty' };
   if (typeof raw === 'boolean') return { text: raw ? 'true' : 'false', kind: 'bool' };
   if (typeof raw === 'bigint') return { text: raw.toString(), kind: 'bigint' };
   if (raw instanceof Uint8Array) return { text: `[BLOB ${raw.byteLength} B]`, kind: 'binary' };
@@ -35,6 +40,38 @@ function formatCellValue(raw: unknown): { text: string; kind: 'null' | 'bool' | 
   }
   if (typeof raw === 'object') return { text: JSON.stringify(raw), kind: 'normal' };
   return { text: String(raw), kind: 'normal' };
+}
+
+interface SavedQueryItem {
+  id: string;
+  name: string;
+  sql: string;
+  createdAt: number;
+}
+
+function getSavedQueriesKey(projectId: string): string {
+  return `gb-coder-db-saved-queries:${projectId}`;
+}
+
+function loadSavedQueries(projectId: string): SavedQueryItem[] {
+  if (!projectId || isGuestProjectId(projectId)) return [];
+  try {
+    const raw = localStorage.getItem(getSavedQueriesKey(projectId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => x && typeof x.name === 'string' && typeof x.sql === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedQueries(projectId: string, items: SavedQueryItem[]): void {
+  if (!projectId || isGuestProjectId(projectId)) return;
+  try {
+    localStorage.setItem(getSavedQueriesKey(projectId), JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors for optional saved snippets
+  }
 }
 
 interface DatabasePanelProps {
@@ -89,7 +126,42 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
   const [prepBusy, setPrepBusy] = useState(false);
   const prepAbortRef = useRef<AbortController | null>(null);
 
+  const [readOnlyMode, setReadOnlyMode] = useState(false);
+  const [csvFormulaSafe, setCsvFormulaSafe] = useState(false);
+  const [schemaSearch, setSchemaSearch] = useState('');
+  const [expandedTables, setExpandedTables] = useState<Record<string, boolean>>({});
+  const [historySearch, setHistorySearch] = useState('');
+  const [savedQueries, setSavedQueries] = useState<SavedQueryItem[]>(() => loadSavedQueries(projectId));
+  const [saveQueryName, setSaveQueryName] = useState('');
+  const [expandedCell, setExpandedCell] = useState<{ col: string; text: string } | null>(null);
+  const [appliedMigrationsCount, setAppliedMigrationsCount] = useState<number>(0);
+  const [pendingCsvImport, setPendingCsvImport] = useState<{
+    filename: string;
+    text: string;
+    tableName: string;
+    delimiter: ',' | ';' | '\t';
+    hasHeader: boolean;
+    replace: boolean;
+  } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const plainEditorRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setSavedQueries(loadSavedQueries(projectId));
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!dbState.activeDatabaseId) {
+      setAppliedMigrationsCount(0);
+      return;
+    }
+    let active = true;
+    void defaultDatabaseManager.listAppliedMigrations(dbState.activeDatabaseId)
+      .then((list) => { if (active) setAppliedMigrationsCount(list.length); })
+      .catch(() => { if (active) setAppliedMigrationsCount(0); });
+    return () => { active = false; };
+  }, [dbState.activeDatabaseId, dbState.schema]);
 
   useEffect(() => {
     let active = true;
@@ -192,15 +264,106 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
   const handleRunSql = async (overrideSql?: string, allowDestructive = false) => {
     const q = (overrideSql ?? sqlText).trim();
     if (!q) return;
-    if (!allowDestructive && isDestructiveSql(q)) {
+    if (!allowDestructive && !readOnlyMode && isDestructiveSql(q)) {
       setPendingDestructiveSql(q);
       return;
     }
     setPendingDestructiveSql(null);
     setPage(0);
     setEditingCell(null);
-    await defaultDatabaseManager.execute(q, { allowDestructive });
+    await defaultDatabaseManager.execute(q, { allowDestructive, readOnly: readOnlyMode });
   };
+
+  const handleRunSelectedSql = () => {
+    const el = plainEditorRef.current;
+    if (el && el.selectionStart !== el.selectionEnd) {
+      const sel = el.value.slice(el.selectionStart, el.selectionEnd).trim();
+      if (sel) {
+        void handleRunSql(sel, false);
+        return;
+      }
+    }
+    void handleRunSql(undefined, false);
+  };
+
+  const handleSaveQuerySnippet = () => {
+    const name = saveQueryName.trim();
+    const sql = sqlText.trim();
+    if (!name || !sql) return;
+    const next: SavedQueryItem[] = [
+      { id: `sq-${Date.now().toString(36)}`, name, sql, createdAt: Date.now() },
+      ...savedQueries.filter((x) => x.name !== name),
+    ].slice(0, 50);
+    setSavedQueries(next);
+    persistSavedQueries(projectId, next);
+    setSaveQueryName('');
+    setStatusNote(`Saved query "${name}"`);
+  };
+
+  const handleDeleteSavedQuery = (id: string) => {
+    const next = savedQueries.filter((x) => x.id !== id);
+    setSavedQueries(next);
+    persistSavedQueries(projectId, next);
+  };
+
+  const csvPreview = useMemo(() => {
+    if (!pendingCsvImport) return null;
+    return parseCsvText(pendingCsvImport.text, {
+      delimiter: pendingCsvImport.delimiter,
+      hasHeader: pendingCsvImport.hasHeader,
+    });
+  }, [pendingCsvImport]);
+
+  const handleConfirmCsvImport = async () => {
+    if (!pendingCsvImport || !csvPreview) return;
+    const cleanTable = pendingCsvImport.tableName.trim() || 'imported_csv';
+    try {
+      const normalizedCsv = serializeRowsToCsv(csvPreview.columns, csvPreview.rows, { formulaSafe: false });
+      const res = await defaultDatabaseManager.importFileData({
+        kind: 'csv',
+        text: normalizedCsv,
+        tableName: cleanTable,
+        filename: pendingCsvImport.filename,
+        replace: pendingCsvImport.replace,
+      });
+      if (!res.ok) {
+        setStatusNote(res.error || `Failed to import ${pendingCsvImport.filename}`);
+      } else {
+        setStatusNote(`Imported ${csvPreview.rows.length} row(s) into "${cleanTable}"${csvPreview.rejectedRows > 0 ? ` (${csvPreview.rejectedRows} warning/malformed)` : ''}.`);
+        setPendingCsvImport(null);
+      }
+    } catch (err) {
+      setStatusNote(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const filteredSchemaItems = useMemo(() => {
+    const all = [...(dbState.schema?.tables ?? []), ...(dbState.schema?.views ?? [])];
+    const q = schemaSearch.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter(
+      (t) =>
+        t.name.toLowerCase().includes(q) ||
+        t.columns.some((c) => c.name.toLowerCase().includes(q) || c.type.toLowerCase().includes(q)),
+    );
+  }, [dbState.schema, schemaSearch]);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return dbState.history;
+    return dbState.history.filter(
+      (h) => h.sql.toLowerCase().includes(q) || (h.error ?? '').toLowerCase().includes(q),
+    );
+  }, [dbState.history, historySearch]);
+
+  const sqlErrorLine = useMemo(() => extractSqlErrorLine(dbState.error), [dbState.error]);
+
+  const readOnlyBadgeLabel =
+    dbState.activeEngineId === 'sqlite-wasm'
+      ? 'Native RO (PRAGMA query_only)'
+      : dbState.activeEngineId === 'pglite'
+        ? 'Native RO (default_transaction_read_only)'
+        : 'Syntactic guard only (DuckDB)';
 
   const handleBrowseTable = async (table: DatabaseTableInfo) => {
     setSelectedTable(table.name);
@@ -288,7 +451,9 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
         format === 'csv' || format === 'json'
           ? (explicitTable || selectedTable || dbState.schema?.tables[0]?.name)
           : undefined;
-      const out = await defaultDatabaseManager.exportDatabase(format, targetTable);
+      const out = await defaultDatabaseManager.exportDatabase(format, targetTable, {
+        formulaSafe: format === 'csv' ? csvFormulaSafe : false,
+      });
       const blob = out.bytes
         ? new Blob([new Uint8Array(out.bytes)], { type: out.mimeType })
         : new Blob([out.text ?? ''], { type: out.mimeType });
@@ -430,11 +595,18 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
       } else if (lower.endsWith('.csv')) {
         const text = await file.text();
         const tname = file.name.replace(/\.csv$/i, '').replace(/[^a-zA-Z0-9_]/g, '_') || 'imported_csv';
-        const res = await defaultDatabaseManager.importFileData({ kind: 'csv', text, tableName: tname });
-        if (!res.ok) {
-          setStatusNote(res.error || `Failed to import ${file.name}`);
-          return;
-        }
+        const detectedDelimiter: ',' | ';' | '\t' =
+          text.split('\n')[0]?.includes('\t') ? '\t' : text.split('\n')[0]?.includes(';') && !text.split('\n')[0]?.includes(',') ? ';' : ',';
+        setPendingCsvImport({
+          filename: file.name,
+          text,
+          tableName: tname,
+          delimiter: detectedDelimiter,
+          hasHeader: true,
+          replace: false,
+        });
+        setStatusNote(`Previewing CSV "${file.name}". Review settings and click Commit Import.`);
+        return;
       } else {
         const text = await file.text();
         const res = await defaultDatabaseManager.importFileData({ kind: 'sql', text });
@@ -751,8 +923,13 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
         )}
 
         {dbState.error && (
-          <div className="rounded border border-[#f14c4c] bg-[#f14c4c]/10 px-2 py-1.5 text-[11px] text-[#f14c4c]">
-            {dbState.error}
+          <div className="rounded border border-[#f14c4c] bg-[#f14c4c]/10 px-2 py-1.5 text-[11px] text-[#f14c4c] flex items-start justify-between gap-2">
+            <span>{dbState.error}</span>
+            {sqlErrorLine && (
+              <span className="shrink-0 rounded border border-[#f14c4c]/50 px-1 py-0.5 text-[10px] font-mono">
+                Line {sqlErrorLine}
+              </span>
+            )}
           </div>
         )}
 
@@ -781,17 +958,38 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
 
         {activeTab === 'query' && (
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[10px] opacity-80">
-              <span>{useMonacoEditor && activeDb ? 'Monaco SQL Editor (Ctrl+Enter to run)' : 'Plain SQL Editor'}</span>
-              <button
-                type="button"
-                onClick={() => setUseMonacoEditor((v) => !v)}
-                data-testid="db-toggle-editor-mode"
-                className="rounded border border-[var(--border)] px-1.5 py-0.5 hover:bg-[var(--muted)]"
-              >
-                {useMonacoEditor ? 'Plain Text' : 'Monaco SQL'}
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] opacity-80">
+              <span>{useMonacoEditor && activeDb ? 'Monaco SQL Editor (Ctrl+Enter to run)' : 'Plain SQL Editor (Ctrl+Enter to run)'}</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setReadOnlyMode((v) => !v)}
+                  aria-pressed={readOnlyMode}
+                  data-testid="db-readonly-toggle"
+                  className={`rounded border px-1.5 py-0.5 ${
+                    readOnlyMode
+                      ? 'border-[#d97706] bg-[#d97706]/15 text-[#fbbf24] font-medium'
+                      : 'border-[var(--border)] hover:bg-[var(--muted)]'
+                  }`}
+                  title={readOnlyBadgeLabel}
+                >
+                  {readOnlyMode ? 'RO: ON' : 'RO: OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUseMonacoEditor((v) => !v)}
+                  data-testid="db-toggle-editor-mode"
+                  className="rounded border border-[var(--border)] px-1.5 py-0.5 hover:bg-[var(--muted)]"
+                >
+                  {useMonacoEditor ? 'Plain Text' : 'Monaco SQL'}
+                </button>
+              </div>
             </div>
+            {readOnlyMode && activeDb && (
+              <div className="rounded border border-[#d97706]/50 bg-[#d97706]/10 px-2 py-1 text-[10px] text-[#fbbf24]" data-testid="db-readonly-label">
+                Read-only active: {readOnlyBadgeLabel}
+              </div>
+            )}
             {useMonacoEditor && activeDb ? (
               <Suspense
                 fallback={
@@ -819,8 +1017,15 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
               </Suspense>
             ) : (
               <textarea
+                ref={plainEditorRef}
                 value={sqlText}
                 onChange={(e) => setSqlText(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    handleRunSelectedSql();
+                  }
+                }}
                 rows={5}
                 spellCheck={false}
                 placeholder="Write SQL query..."
@@ -916,6 +1121,106 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                 </div>
               </div>
             )}
+            {pendingCsvImport && csvPreview && (
+              <div className="rounded border border-[var(--border)] bg-[var(--background)] p-2 space-y-1.5 text-[10px]" data-testid="db-csv-preview-panel">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold">CSV Import Preview: {pendingCsvImport.filename}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPendingCsvImport(null)}
+                    aria-label="Cancel CSV preview"
+                  >
+                    <Codicon name="close" className="text-[11px]" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <label className="block">
+                    <span className="opacity-70">Target table</span>
+                    <input
+                      type="text"
+                      value={pendingCsvImport.tableName}
+                      onChange={(e) => setPendingCsvImport({ ...pendingCsvImport, tableName: e.target.value })}
+                      className="w-full rounded border border-[var(--border)] bg-[var(--sidebar)] px-1.5 py-0.5 font-mono"
+                    />
+                  </label>
+                  <div>
+                    <span className="opacity-70">Delimiter</span>
+                    <VscSelect
+                      ariaLabel="CSV delimiter"
+                      value={pendingCsvImport.delimiter}
+                      onChange={(v) => setPendingCsvImport({ ...pendingCsvImport, delimiter: v as ',' | ';' | '\t' })}
+                      options={[
+                        { value: ',', label: 'Comma (,)' },
+                        { value: ';', label: 'Semicolon (;)' },
+                        { value: '\t', label: 'Tab (\\t)' },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pendingCsvImport.hasHeader}
+                      onChange={(e) => setPendingCsvImport({ ...pendingCsvImport, hasHeader: e.target.checked })}
+                    />
+                    <span>First row is header</span>
+                  </label>
+                  <label className="flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pendingCsvImport.replace}
+                      onChange={(e) => setPendingCsvImport({ ...pendingCsvImport, replace: e.target.checked })}
+                    />
+                    <span>Replace existing table</span>
+                  </label>
+                </div>
+                <div className="opacity-75">
+                  {csvPreview.columns.length} column(s), {csvPreview.rows.length} row(s)
+                  {csvPreview.duplicateHeadersRenamed.length > 0 ? ` | Renamed duplicate headers: ${csvPreview.duplicateHeadersRenamed.join(', ')}` : ''}
+                  {csvPreview.rejectedRows > 0 ? ` | Ragged/malformed warnings: ${csvPreview.rejectedRows}` : ''}
+                </div>
+                {csvPreview.columns.length > 0 && (
+                  <div className="overflow-x-auto rounded border border-[var(--border)]">
+                    <table className="w-full border-collapse font-mono text-[10px]">
+                      <thead className="bg-[var(--sidebar)]">
+                        <tr>
+                          {csvPreview.columns.slice(0, 8).map((c) => (
+                            <th key={c} className="border-b border-r border-[var(--border)] px-1.5 py-0.5 text-left">{c}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {csvPreview.rows.slice(0, 3).map((r, i) => (
+                          <tr key={i}>
+                            {csvPreview.columns.slice(0, 8).map((c) => (
+                              <td key={c} className="border-b border-r border-[var(--border)] px-1.5 py-0.5 truncate max-w-[100px]">{r[c]}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingCsvImport(null)}
+                    className="rounded border border-[var(--border)] px-2 py-0.5"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmCsvImport()}
+                    data-testid="db-csv-import-confirm"
+                    className="rounded bg-[#0078d4] px-2 py-0.5 text-white"
+                  >
+                    Commit Import
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
@@ -926,15 +1231,35 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
               >
                 Run
               </button>
+              {!useMonacoEditor && (
+                <button
+                  type="button"
+                  disabled={!activeDb || dbState.isBusy}
+                  onClick={handleRunSelectedSql}
+                  className="rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--muted)] disabled:opacity-40"
+                  title="Run selected SQL text, or full query if nothing is selected"
+                >
+                  Run Selection
+                </button>
+              )}
               {dbState.isBusy && (
                 <button
                   type="button"
                   onClick={() => defaultDatabaseManager.cancelQuery()}
+                  data-testid="db-cancel-btn"
                   className="rounded border border-[#f14c4c] px-2 py-1 text-[11px] text-[#f14c4c]"
                 >
                   Cancel
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setSqlText('')}
+                className="rounded border border-[var(--border)] px-2 py-1 text-[11px] hover:bg-[var(--muted)]"
+                title="Clear editor text without deleting saved history"
+              >
+                Clear
+              </button>
               <button
                 type="button"
                 onClick={() => setSqlText((prev) => formatSql(prev))}
@@ -1018,10 +1343,39 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                     {filteredAndSortedRows.length} row(s)
                     {dbState.lastResult.totalRows !== undefined && dbState.lastResult.totalRows > filteredAndSortedRows.length
                       ? ` of ${dbState.lastResult.totalRows}`
+                      : ''}
+                    {dbState.lastResult.rowsAffected !== undefined && dbState.lastResult.rowsAffected > 0
+                      ? ` (${dbState.lastResult.rowsAffected} affected)`
                       : ''} | {dbState.lastResult.durationMs}ms
                     {dbState.lastResult.truncated ? ' (truncated)' : ''}
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {dbState.lastResult.columns.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const csv = serializeRowsToCsv(dbState.lastResult!.columns, filteredAndSortedRows, { formulaSafe: csvFormulaSafe });
+                            void navigator.clipboard?.writeText(csv).catch(() => {});
+                            setStatusNote(`Copied ${filteredAndSortedRows.length} row(s) as CSV${csvFormulaSafe ? ' (formula-safe)' : ''}.`);
+                          }}
+                          className="rounded border border-[var(--border)] px-1.5 py-0.5 hover:bg-[var(--muted)]"
+                        >
+                          Copy CSV
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const json = JSON.stringify(filteredAndSortedRows, (_k, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
+                            void navigator.clipboard?.writeText(json).catch(() => {});
+                            setStatusNote(`Copied ${filteredAndSortedRows.length} row(s) as JSON.`);
+                          }}
+                          className="rounded border border-[var(--border)] px-1.5 py-0.5 hover:bg-[var(--muted)]"
+                        >
+                          Copy JSON
+                        </button>
+                      </>
+                    )}
                     <div className="w-20">
                       <VscSelect
                         ariaLabel="Rows per page"
@@ -1038,11 +1392,43 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                       type="text"
                       value={filterText}
                       onChange={(e) => { setFilterText(e.target.value); setPage(0); }}
-                      placeholder="Filter rows..."
+                      placeholder="Filter loaded rows..."
                       className="w-28 rounded border border-[var(--border)] bg-[var(--background)] px-1.5 py-0.5 text-[10px]"
                     />
                   </div>
                 </div>
+                {(filterText.trim() || sortCol) && (
+                  <div className="text-[10px] opacity-65">
+                    Filtering/sorting loaded rows only. Run SQL WHERE/ORDER BY for full-database queries.
+                  </div>
+                )}
+                {expandedCell && (
+                  <div className="rounded border border-[var(--border)] bg-[var(--background)] p-2 space-y-1 text-[10px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-semibold">Cell: {expandedCell.col}</span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(expandedCell.text).catch(() => {});
+                            setStatusNote(`Copied value for "${expandedCell.col}".`);
+                          }}
+                          className="rounded border border-[var(--border)] px-1.5 py-0.5"
+                        >
+                          Copy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedCell(null)}
+                          aria-label="Close cell viewer"
+                        >
+                          <Codicon name="close" className="text-[11px]" />
+                        </button>
+                      </div>
+                    </div>
+                    <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono">{expandedCell.text}</pre>
+                  </div>
+                )}
                 {dbState.lastResult.columns.length > 0 && (
                   <div className="overflow-x-auto rounded border border-[var(--border)]">
                     <table className="w-full border-collapse text-[10px] font-mono">
@@ -1075,18 +1461,25 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                                   className={`border-b border-r border-[var(--border)] px-2 py-1 max-w-[160px] truncate ${
                                     fmt.kind === 'null'
                                       ? 'italic opacity-60'
-                                      : fmt.kind === 'binary'
-                                        ? 'text-amber-300/90'
-                                        : fmt.kind === 'bool'
-                                          ? 'text-sky-300/90'
-                                          : fmt.kind === 'bigint'
-                                            ? 'text-emerald-300/90'
-                                            : ''
+                                      : fmt.kind === 'empty'
+                                        ? 'italic opacity-50'
+                                        : fmt.kind === 'binary'
+                                          ? 'text-amber-300/90'
+                                          : fmt.kind === 'bool'
+                                            ? 'text-sky-300/90'
+                                            : fmt.kind === 'bigint'
+                                              ? 'text-emerald-300/90'
+                                              : ''
                                   }`}
+                                  onClick={() => {
+                                    if (fmt.text.length > 40 || (typeof raw === 'object' && raw !== null)) {
+                                      setExpandedCell({ col, text: typeof raw === 'object' && raw !== null ? JSON.stringify(raw, null, 2) : fmt.text });
+                                    }
+                                  }}
                                   onDoubleClick={() => {
                                     if (canInlineEdit) setEditingCell({ rowIdx: idx, col, value: raw === null || raw === undefined ? '' : String(raw) });
                                   }}
-                                  title={canInlineEdit ? 'Double-click to edit' : fmt.text}
+                                  title={canInlineEdit ? 'Double-click to edit; click long values to expand' : fmt.text}
                                 >
                                   {isEditing ? (
                                     <input
@@ -1171,56 +1564,186 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
                 </button>
               </div>
             </div>
-            {!dbState.schema || (dbState.schema.tables.length === 0 && dbState.schema.views.length === 0) ? (
-              <div className="text-[11px] opacity-70">No tables or views found.</div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="search"
+                value={schemaSearch}
+                onChange={(e) => setSchemaSearch(e.target.value)}
+                placeholder="Search tables or columns..."
+                data-testid="db-schema-search"
+                className="flex-1 rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[10px]"
+              />
+              <label className="flex shrink-0 items-center gap-1 text-[10px] opacity-80 cursor-pointer" title="Prefix formula-like CSV cells with ' on export">
+                <input
+                  type="checkbox"
+                  checked={csvFormulaSafe}
+                  onChange={(e) => setCsvFormulaSafe(e.target.checked)}
+                />
+                <span>Safe CSV</span>
+              </label>
+            </div>
+            {!dbState.schema || filteredSchemaItems.length === 0 ? (
+              <div className="text-[11px] opacity-70">
+                {schemaSearch.trim() ? 'No tables or columns match this filter.' : 'No tables or views found.'}
+              </div>
             ) : (
-              [...dbState.schema.tables, ...dbState.schema.views].map((t) => (
-                <div key={`${t.schema}.${t.name}`} className="rounded border border-[var(--border)] bg-[var(--background)] p-2 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => void handleBrowseTable(t)}
-                      className="font-mono font-semibold text-left hover:underline"
-                    >
-                      {t.name} <span className="opacity-60 font-normal">({t.type}, {t.rowCount ?? '?'} rows)</span>
-                    </button>
-                    <div className="flex gap-1 text-[10px]">
-                      <button
-                        type="button"
-                        onClick={() => void handleExport('csv', t.name)}
-                        className="opacity-70 hover:opacity-100"
-                      >
-                        CSV
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleExport('json', t.name)}
-                        className="opacity-70 hover:opacity-100"
-                      >
-                        JSON
-                      </button>
-                    </div>
-                  </div>
-                  <div className="space-y-0.5 pl-2 font-mono text-[10px] opacity-80">
-                    {t.columns.map((c) => (
-                      <div key={c.name} className="flex justify-between gap-2">
-                        <span>{c.primaryKey ? '[PK] ' : ''}{c.name}</span>
-                        <span className="opacity-70">{c.type}{c.nullable ? '' : ' NOT NULL'}</span>
+              filteredSchemaItems.map((t) => {
+                const key = `${t.schema}.${t.name}`;
+                const expanded = expandedTables[key] !== false;
+                const dialect = activeDb?.dialect ?? 'sqlite';
+                return (
+                  <div key={key} className="rounded border border-[var(--border)] bg-[var(--background)] p-2 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="flex min-w-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedTables((prev) => ({ ...prev, [key]: !expanded }))}
+                          aria-label={expanded ? `Collapse ${t.name}` : `Expand ${t.name}`}
+                          className="shrink-0 opacity-70 hover:opacity-100"
+                        >
+                          <Codicon name={expanded ? 'chevron-down' : 'chevron-right'} className="text-[11px]" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleBrowseTable(t)}
+                          className="truncate font-mono font-semibold text-left hover:underline"
+                        >
+                          {t.name} <span className="opacity-60 font-normal">({t.type}, {t.rowCount ?? '?'} rows)</span>
+                        </button>
                       </div>
-                    ))}
+                      <div className="flex shrink-0 gap-1.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const quoted = quoteSqlIdentifier(t.name, dialect);
+                            void navigator.clipboard?.writeText(quoted).catch(() => {});
+                            setStatusNote(`Copied identifier ${quoted}`);
+                          }}
+                          className="opacity-70 hover:opacity-100"
+                          title="Copy quoted table identifier"
+                        >
+                          ID
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleExport('csv', t.name)}
+                          className="opacity-70 hover:opacity-100"
+                        >
+                          CSV
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleExport('json', t.name)}
+                          className="opacity-70 hover:opacity-100"
+                        >
+                          JSON
+                        </button>
+                      </div>
+                    </div>
+                    {expanded && (
+                      <div className="space-y-1 pl-3 font-mono text-[10px] opacity-85">
+                        {t.columns.map((c) => (
+                          <div key={c.name} className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const quoted = quoteSqlIdentifier(c.name, dialect);
+                                void navigator.clipboard?.writeText(quoted).catch(() => {});
+                                setStatusNote(`Copied column ${quoted}`);
+                              }}
+                              className="truncate text-left hover:underline"
+                              title="Copy quoted column identifier"
+                            >
+                              {c.primaryKey ? '[PK] ' : ''}{c.name}
+                            </button>
+                            <span className="shrink-0 opacity-70">{c.type}{c.nullable ? '' : ' NOT NULL'}</span>
+                          </div>
+                        ))}
+                        {t.indexes.length > 0 && (
+                          <div className="pt-1 text-[10px] opacity-65">
+                            Indexes: {t.indexes.map((ix) => `${ix.name}${ix.unique ? ' (UNIQUE)' : ''}`).join(', ')}
+                          </div>
+                        )}
+                        {t.constraints.filter((cn) => cn.type === 'FOREIGN KEY').length > 0 && (
+                          <div className="text-[10px] opacity-65">
+                            FKs: {t.constraints.filter((cn) => cn.type === 'FOREIGN KEY').map((cn) => cn.detail || cn.name).join('; ')}
+                          </div>
+                        )}
+                        {t.sql && (
+                          <pre className="mt-1 max-h-20 overflow-auto rounded border border-[var(--border)] bg-[var(--sidebar)] p-1 text-[9px] whitespace-pre-wrap">
+                            {t.sql}
+                          </pre>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
 
         {activeTab === 'history' && (
-          <div className="space-y-1.5">
-            {dbState.history.length === 0 ? (
-              <div className="text-[11px] opacity-70">No query history yet.</div>
+          <div className="space-y-2">
+            <div className="rounded border border-[var(--border)] bg-[var(--background)] p-2 space-y-1.5">
+              <div className="text-[10px] font-semibold">Named Saved Queries</div>
+              <div className="flex gap-1">
+                <input
+                  type="text"
+                  value={saveQueryName}
+                  onChange={(e) => setSaveQueryName(e.target.value)}
+                  placeholder="Save current SQL as..."
+                  data-testid="db-save-query-name"
+                  className="flex-1 rounded border border-[var(--border)] bg-[var(--sidebar)] px-1.5 py-0.5 text-[10px]"
+                />
+                <button
+                  type="button"
+                  disabled={!saveQueryName.trim() || !sqlText.trim()}
+                  onClick={handleSaveQuerySnippet}
+                  data-testid="db-save-query-btn"
+                  className="rounded bg-[#0078d4] px-2 py-0.5 text-[10px] text-white disabled:opacity-40"
+                >
+                  Save
+                </button>
+              </div>
+              {savedQueries.length > 0 && (
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {savedQueries.map((sq) => (
+                    <div key={sq.id} className="flex items-center justify-between gap-1 rounded border border-[var(--border)] px-1.5 py-1">
+                      <button
+                        type="button"
+                        onClick={() => { setSqlText(sq.sql); setActiveTab('query'); }}
+                        className="min-w-0 flex-1 text-left truncate text-[10px] font-medium hover:underline"
+                      >
+                        {sq.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSavedQuery(sq.id)}
+                        aria-label={`Delete saved query ${sq.name}`}
+                        className="opacity-65 hover:opacity-100 text-[#f14c4c]"
+                      >
+                        <Codicon name="trash" className="text-[10px]" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <input
+              type="search"
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              placeholder="Search query history..."
+              data-testid="db-history-search"
+              className="w-full rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[10px]"
+            />
+            {filteredHistory.length === 0 ? (
+              <div className="text-[11px] opacity-70">
+                {historySearch.trim() ? 'No history entries match this search.' : 'No query history yet.'}
+              </div>
             ) : (
-              dbState.history.map((h) => (
+              filteredHistory.map((h) => (
                 <button
                   key={h.id}
                   type="button"
@@ -1240,6 +1763,9 @@ export const DatabasePanel: React.FC<DatabasePanelProps> = ({ projectId }) => {
 
         {activeTab === 'snapshots' && (
           <div className="space-y-2">
+            <div className="rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[10px] opacity-80">
+              Applied migrations recorded for active database: {appliedMigrationsCount}
+            </div>
             <div className="flex gap-1.5">
               <input
                 type="text"
