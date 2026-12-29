@@ -349,7 +349,15 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
   const validateTargetPath = (rawPath: string): string | null => {
     const clean = rawPath.trim().replace(/\\/g, '/');
     if (!clean) return 'Destination path cannot be empty.';
-    if (clean.startsWith('/') || clean.includes('..') || /[\x00-\x1f]/.test(clean)) {
+    let hasControl = false;
+    for (let i = 0; i < clean.length; i++) {
+      const code = clean.charCodeAt(i);
+      if (code <= 0x1f || code === 0x7f) {
+        hasControl = true;
+        break;
+      }
+    }
+    if (clean.startsWith('/') || clean.includes('..') || hasControl) {
       return 'Invalid destination path: relative path without ".." or control characters required.';
     }
     return null;
