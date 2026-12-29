@@ -400,25 +400,14 @@ async function main() {
     assert.ok(menuTextAfterClick?.includes('Start Menu Open'), 'Interactive Start Menu must open on click');
     console.log(`  PASS: Real Vite preview rendered WebOS shell (src=${iframeSrc}, bg=${rendered.bg}, StartMenu=interactive, starter=ABSENT)`);
 
-    // 5. Edit nested src/shell/DesktopShell.tsx via Monaco -> Ctrl+S -> verify live Vite HMR
-    await page.locator('[data-testid="activity-bar-explorer"]').click();
-    const srcFolder = page.locator('[data-testid="tree-folder"][data-path="src"]').first();
-    if (await srcFolder.isVisible({ timeout: 2000 }).catch(() => false)) {
-      const shellFileCheck = page.locator('[data-testid="tree-file"][data-path="src/shell/DesktopShell.tsx"]').first();
-      if (!(await shellFileCheck.isVisible({ timeout: 1000 }).catch(() => false))) {
-        await srcFolder.click();
-      }
-    }
-    const shellFolder = page.locator('[data-testid="tree-folder"][data-path="src/shell"]').first();
-    if (await shellFolder.isVisible({ timeout: 2000 }).catch(() => false)) {
-      const shellFileCheck = page.locator('[data-testid="tree-file"][data-path="src/shell/DesktopShell.tsx"]').first();
-      if (!(await shellFileCheck.isVisible({ timeout: 1000 }).catch(() => false))) {
-        await shellFolder.click();
-      }
-    }
-    await page.locator('[data-testid="tree-file"][data-path="src/shell/DesktopShell.tsx"]').first().click();
+    // 5. Edit nested src/shell/DesktopShell.tsx via Quick Open + Monaco -> Ctrl+S -> verify live Vite HMR
+    await page.keyboard.press('Control+p');
+    await page.waitForTimeout(300);
+    await page.keyboard.type('DesktopShell.tsx', { delay: 10 });
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Enter');
     await page.waitForSelector('.monaco-editor', { timeout: 10000 });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(500);
     const updatedShell = fwFiles.find((f) => f.path === 'src/shell/DesktopShell.tsx').content.replace(
       'Desktop Shell',
       'Desktop Shell HMR-OK'
