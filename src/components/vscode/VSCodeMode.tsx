@@ -3908,7 +3908,57 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const activeLanguage = activeFile ? monacoLanguageForPath(activeFile.path) : null;
   const hasFiles = project.files.length > 0;
 
+  const runtimeActionPendingRef = useRef(false);
+
+  const handleReloadPageWithConfirm = useCallback(() => {
+    if (dirtyPathsMirrorRef.current.size > 0) {
+      const ok = window.confirm(
+        `You have ${dirtyPathsMirrorRef.current.size} unsaved file(s). Save your work first, or continue reloading to reset the WebContainer runtime?`
+      );
+      if (!ok) return;
+    }
+    window.location.reload();
+  }, []);
+
+  const handleRetryBoot = useCallback(async () => {
+    if (runtimeActionPendingRef.current) return;
+    const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
+    if (!trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
+      setIsTrustDialogOpen(true);
+      return;
+    }
+    runtimeActionPendingRef.current = true;
+    try {
+      const container = await webcontainerService.retryBoot();
+      if (!webcontainerService.isProjectMounted(effectiveProjectId)) {
+        await webcontainerService.mountProject(
+          project.files,
+          project.dependencies,
+          project.projectType,
+          effectiveProjectId,
+        );
+        mountedProjectIdRef.current = effectiveProjectId;
+      } else {
+        await webcontainerService.flushFileSync();
+      }
+      await runManagedProjectStartup({
+        container,
+        files: project.files,
+        dependencies: project.dependencies,
+        projectType: project.projectType,
+        targetProjectId: effectiveProjectId,
+        mode: 'manual_start',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      runtimeActionPendingRef.current = false;
+    }
+  }, [effectiveProjectId, project.files, project.dependencies, project.projectType, runManagedProjectStartup, evaluateProjectTrust]);
+
   const handleStartDevServer = useCallback(async () => {
+    if (runtimeActionPendingRef.current) return;
     if (!hasFiles) {
       toast('Nothing to serve — load or create project files first.');
       return;
@@ -3918,29 +3968,37 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       setIsTrustDialogOpen(true);
       return;
     }
-    openTerminal();
-    const container = await webcontainerService.boot();
+    runtimeActionPendingRef.current = true;
+    try {
+      openTerminal();
+      const container = await webcontainerService.boot();
 
-    if (webcontainerService.isProjectMounted(effectiveProjectId)) {
-      await webcontainerService.flushFileSync();
-    } else {
-      await webcontainerService.mountProject(
-        project.files,
-        project.dependencies,
-        project.projectType,
-        effectiveProjectId,
-      );
-      mountedProjectIdRef.current = effectiveProjectId;
+      if (webcontainerService.isProjectMounted(effectiveProjectId)) {
+        await webcontainerService.flushFileSync();
+      } else {
+        await webcontainerService.mountProject(
+          project.files,
+          project.dependencies,
+          project.projectType,
+          effectiveProjectId,
+        );
+        mountedProjectIdRef.current = effectiveProjectId;
+      }
+
+      await runManagedProjectStartup({
+        container,
+        files: project.files,
+        dependencies: project.dependencies,
+        projectType: project.projectType,
+        targetProjectId: effectiveProjectId,
+        mode: 'manual_start',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      runtimeActionPendingRef.current = false;
     }
-
-    await runManagedProjectStartup({
-      container,
-      files: project.files,
-      dependencies: project.dependencies,
-      projectType: project.projectType,
-      targetProjectId: effectiveProjectId,
-      mode: 'manual_start',
-    });
   }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust]);
 
   // MR-06: Subscribe to IDE Runtime Bridge + passively hydrate/scan workspace (zero runtime boot)
@@ -4090,6 +4148,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, []);
 
   const handleInstallDependencies = useCallback(async () => {
+    if (runtimeActionPendingRef.current) return;
     if (!hasFiles) {
       toast('Nothing to install — load or create project files first.');
       return;
@@ -4099,46 +4158,56 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       setIsTrustDialogOpen(true);
       return;
     }
-    openTerminal();
-    if (webcontainerService.isProjectMounted(effectiveProjectId)) {
-      await webcontainerService.flushFileSync();
-    } else {
-      await webcontainerService.mountProject(
-        project.files,
-        project.dependencies,
-        project.projectType,
-        effectiveProjectId,
-      );
-      mountedProjectIdRef.current = effectiveProjectId;
-    }
+    runtimeActionPendingRef.current = true;
+    try {
+      openTerminal();
+      await webcontainerService.boot();
+      if (webcontainerService.isProjectMounted(effectiveProjectId)) {
+        await webcontainerService.flushFileSync();
+      } else {
+        await webcontainerService.mountProject(
+          project.files,
+          project.dependencies,
+          project.projectType,
+          effectiveProjectId,
+        );
+        mountedProjectIdRef.current = effectiveProjectId;
+      }
 
-    const cmdInfo = webcontainerService.detectCommands(project.files);
-    if (cmdInfo.compatibilityStatus === 'unsupported_version' || cmdInfo.executionKind === 'unsupported') {
-      const warnMsg = cmdInfo.runtimeWarning || 'Unsupported package manager version.';
-      toast.error(warnMsg);
-      return;
-    }
-    toast.success(`Running ${cmdInfo.packageManager} install...`);
-    const installRes = await webcontainerService.installDependencies({
-      command: cmdInfo.packageManager,
-      args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
-      ignoreScripts: trustPolicy.useIgnoreScripts,
-    });
-    if (installRes.ok) {
-      const depCheck = await webcontainerService.needsDependencyInstall(
-        project.files,
-        project.dependencies,
-        project.projectType,
-      );
-      webcontainerService.recordInstallComplete(depCheck.fingerprint);
-      webcontainerService.setStartupStage('runtime_ready');
-      toast.success(`${cmdInfo.packageManager} install completed successfully!`);
-    } else {
-      toast.error(`${cmdInfo.packageManager} install failed. Check terminal for error logs.`);
+      const cmdInfo = webcontainerService.detectCommands(project.files);
+      if (cmdInfo.compatibilityStatus === 'unsupported_version' || cmdInfo.executionKind === 'unsupported') {
+        const warnMsg = cmdInfo.runtimeWarning || 'Unsupported package manager version.';
+        toast.error(warnMsg);
+        return;
+      }
+      toast.success(`Running ${cmdInfo.packageManager} install...`);
+      const installRes = await webcontainerService.installDependencies({
+        command: cmdInfo.packageManager,
+        args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
+        ignoreScripts: trustPolicy.useIgnoreScripts,
+      });
+      if (installRes.ok) {
+        const depCheck = await webcontainerService.needsDependencyInstall(
+          project.files,
+          project.dependencies,
+          project.projectType,
+        );
+        webcontainerService.recordInstallComplete(depCheck.fingerprint);
+        webcontainerService.setStartupStage('runtime_ready');
+        toast.success(`${cmdInfo.packageManager} install completed successfully!`);
+      } else {
+        toast.error(`${cmdInfo.packageManager} install failed. Check terminal for error logs.`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      runtimeActionPendingRef.current = false;
     }
   }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, evaluateProjectTrust]);
 
   const handleRestartDevServer = useCallback(async () => {
+    if (runtimeActionPendingRef.current) return;
     if (isGuestSession) {
       toast('WebContainer dev server is disabled in disposable guest sessions. Static live preview is active.');
       return;
@@ -4152,28 +4221,36 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       setIsTrustDialogOpen(true);
       return;
     }
-    openTerminal();
-    const container = await webcontainerService.boot();
-    if (webcontainerService.isProjectMounted(effectiveProjectId)) {
-      await webcontainerService.flushFileSync();
-    } else {
-      await webcontainerService.mountProject(
-        project.files,
-        project.dependencies,
-        project.projectType,
-        effectiveProjectId,
-      );
-      mountedProjectIdRef.current = effectiveProjectId;
-    }
+    runtimeActionPendingRef.current = true;
+    try {
+      openTerminal();
+      const container = await webcontainerService.boot();
+      if (webcontainerService.isProjectMounted(effectiveProjectId)) {
+        await webcontainerService.flushFileSync();
+      } else {
+        await webcontainerService.mountProject(
+          project.files,
+          project.dependencies,
+          project.projectType,
+          effectiveProjectId,
+        );
+        mountedProjectIdRef.current = effectiveProjectId;
+      }
 
-    await runManagedProjectStartup({
-      container,
-      files: project.files,
-      dependencies: project.dependencies,
-      projectType: project.projectType,
-      targetProjectId: effectiveProjectId,
-      mode: 'restart',
-    });
+      await runManagedProjectStartup({
+        container,
+        files: project.files,
+        dependencies: project.dependencies,
+        projectType: project.projectType,
+        targetProjectId: effectiveProjectId,
+        mode: 'restart',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      runtimeActionPendingRef.current = false;
+    }
   }, [openTerminal, hasFiles, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust, isGuestSession]);
 
   const handleNewTerminal = useCallback(() => {
@@ -4779,6 +4856,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onStartDevServer={handleStartDevServer}
               onInstallDependencies={handleInstallDependencies}
               onRestartDevServer={handleRestartDevServer}
+              onRetryBoot={handleRetryBoot}
+              onReloadPage={handleReloadPageWithConfirm}
               onMaximizeWidth={handleTogglePreviewWidth}
               onFullscreen={enterPreviewOnlyMode}
               onOpenWebsiteAudit={() => setIsWebsiteAuditOpen(true)}
@@ -5101,6 +5180,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       handleStartDevServer,
       handleInstallDependencies,
       handleRestartDevServer,
+      handleRetryBoot,
+      handleReloadPageWithConfirm,
       handleTogglePreviewWidth,
       staticFallbackDoc,
       isVisualEditOpen,

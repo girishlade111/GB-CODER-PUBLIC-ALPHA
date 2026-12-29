@@ -162,7 +162,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     return 'local';
   });
 
-  const [, setWcState] = useState(() => webcontainerService.getState());
+  const [wcState, setWcState] = useState(() => webcontainerService.getState());
+  const lastTerminalErrorTsRef = useRef<number | null>(null);
   const [routerVersion, setRouterVersion] = useState(0);
   const [activeRoutedSessionId, setActiveRoutedSessionId] = useState<string | null>(null);
 
@@ -328,10 +329,14 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     ? undefined
     : runtimeTrustRegistry.canExecute(effectiveProjectId).reason;
 
-  // Setup WebContainer subscription
+  // Setup WebContainer subscription and clear stale local error when runtime recovers
   useEffect(() => {
     return webcontainerService.subscribe(() => {
-      setWcState(webcontainerService.getState());
+      const next = webcontainerService.getState();
+      setWcState(next);
+      if (next.startupStage !== 'error') {
+        setRuntimeBootError(null);
+      }
     });
   }, []);
 
@@ -1042,6 +1047,22 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     }
   }, [mode, termReady, activeRoutedSessionId, isExecutionAllowed, autoStartProject, initWebContainerSession]);
 
+  // Mirror authoritative runtime boot errors into the idle terminal notice without conflating shell state
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term || mode !== 'webcontainer') return;
+    if (
+      wcState.startupStage === 'error' &&
+      wcState.runtimeError?.phase === 'boot' &&
+      wcState.runtimeError.timestamp !== lastTerminalErrorTsRef.current
+    ) {
+      lastTerminalErrorTsRef.current = wcState.runtimeError.timestamp;
+      term.write(
+        `\r\n${ANSI.red}WebContainer Boot Failed${ANSI.reset}: ${wcState.runtimeError.message}\r\n${ANSI.gray}Shell remains idle until WebContainer boots. Use Retry WebContainer in Preview or click Start WebContainer.${ANSI.reset}\r\n`,
+      );
+    }
+  }, [mode, wcState.startupStage, wcState.runtimeError]);
+
   // Refit when tab becomes active
   useEffect(() => {
     if (!isActive) return;
@@ -1265,26 +1286,68 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
             </button>
           ))}
 
+          {mode === 'webcontainer' && (
+            <span
+              data-testid="terminal-runtime-status"
+              title={
+                wcState.startupStage === 'error'
+                  ? wcState.runtimeError?.message || 'WebContainer runtime error'
+                  : `WebContainer stage: ${wcState.startupStage}`
+              }
+              className={`rounded border px-1.5 py-0.5 text-[10px] font-sans shrink-0 ${
+                wcState.startupStage === 'error'
+                  ? 'border-[#f14c4c]/40 bg-[#f14c4c]/10 text-[#f48771]'
+                  : wcState.startupStage === 'ready'
+                  ? 'border-[#4ec9b0]/40 bg-[#4ec9b0]/10 text-[#4ec9b0]'
+                  : wcState.startupStage === 'booting' ||
+                    wcState.startupStage === 'mounting_files' ||
+                    wcState.startupStage === 'installing' ||
+                    wcState.startupStage === 'starting_server'
+                  ? 'border-[#0078d4]/40 bg-[#0078d4]/10 text-[#75beff]'
+                  : 'border-[#3c3c3c] bg-[#252526] text-[#999999]'
+              }`}
+            >
+              {wcState.startupStage === 'error' && wcState.runtimeError?.phase === 'boot'
+                ? 'Runtime Boot Error'
+                : wcState.startupStage === 'error'
+                ? 'Runtime Error'
+                : wcState.startupStage === 'booting'
+                ? 'Booting...'
+                : wcState.startupStage === 'mounting_files'
+                ? 'Mounting...'
+                : wcState.startupStage === 'installing'
+                ? 'Installing...'
+                : wcState.startupStage === 'starting_server'
+                ? 'Starting Server...'
+                : wcState.startupStage === 'ready'
+                ? 'Server Live'
+                : wcState.startupStage === 'runtime_ready'
+                ? 'Runtime Ready'
+                : sessions.length === 0
+                ? 'Shell Idle'
+                : 'Shell Active'}
+            </span>
+          )}
           {mode === 'webcontainer' && sessions.length === 0 && (
             <button
               type="button"
               onClick={() => void initWebContainerSession('terminal')}
-              disabled={!isExecutionAllowed || bootingRuntime}
+              disabled={!isExecutionAllowed || bootingRuntime || wcState.startupStage === 'booting'}
               className="flex items-center gap-1 px-2 py-0.5 rounded-[2px] font-sans text-[11px] bg-[#0e639c] text-white hover:bg-[#1177bb] disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
               title="Authorize and boot WebContainer runtime"
               data-testid="terminal-start-runtime-btn"
             >
-              <Codicon name={bootingRuntime ? 'loading' : 'play'} className="text-[11px]" />
-              <span>{bootingRuntime ? 'Starting...' : 'Start WebContainer'}</span>
+              <Codicon name={bootingRuntime || wcState.startupStage === 'booting' ? 'loading' : 'play'} className="text-[11px]" />
+              <span>{bootingRuntime || wcState.startupStage === 'booting' ? 'Starting...' : wcState.startupStage === 'error' && wcState.runtimeError?.phase === 'boot' ? 'Retry WebContainer' : 'Start WebContainer'}</span>
             </button>
           )}
-          {runtimeBootError && (
+          {(runtimeBootError || (wcState.startupStage === 'error' && wcState.runtimeError?.phase === 'boot' && wcState.runtimeError.message)) && (
             <span
               className="ml-1 max-w-full break-words text-[10px] text-[#f48771]"
-              title={runtimeBootError}
+              title={runtimeBootError || wcState.runtimeError?.message || ''}
               data-testid="terminal-runtime-error"
             >
-              {runtimeBootError}
+              {runtimeBootError || wcState.runtimeError?.message}
             </span>
           )}
         </div>

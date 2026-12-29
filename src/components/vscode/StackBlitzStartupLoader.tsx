@@ -3,6 +3,7 @@ import Codicon from '../ui/Codicon';
 import {
   ProjectStartupStage,
   WebContainerRuntimeError,
+  WebContainerBootDiagnostics,
 } from '../../services/webcontainer/webcontainerService';
 
 export const SLOW_STARTUP_NOTICE_MS = 30_000;
@@ -11,10 +12,13 @@ interface StackBlitzStartupLoaderProps {
   stage: ProjectStartupStage;
   serverPort?: number | null;
   runtimeError?: WebContainerRuntimeError | null;
+  bootDiagnostics?: WebContainerBootDiagnostics | null;
   activeProjectId?: string | null;
   sessionEpoch?: number;
   onOpenTerminal?: () => void;
   onRestart?: () => void;
+  onRetryBoot?: () => void;
+  onReloadPage?: () => void;
   onRetryInstall?: () => void;
   onStartDevServer?: () => void;
   onInstallDependencies?: () => void;
@@ -28,10 +32,13 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   stage,
   serverPort,
   runtimeError,
+  bootDiagnostics,
   activeProjectId,
   sessionEpoch,
   onOpenTerminal,
   onRestart,
+  onRetryBoot,
+  onReloadPage,
   onRetryInstall,
   onStartDevServer,
   onInstallDependencies,
@@ -41,6 +48,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   onReviewTrust,
 }) => {
   const [slowNoticeVisible, setSlowNoticeVisible] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
 
   useEffect(() => {
     setSlowNoticeVisible(false);
@@ -119,7 +127,31 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
 
   // Step state calculations
   const errorPhase = runtimeError?.phase;
+  const isBootError = isError && errorPhase === 'boot';
+  const isMountError = isError && errorPhase === 'mount';
+  const canRetryBoot = isBootError && runtimeError?.recoverable !== false;
   const isStarted = stage !== 'idle';
+
+  const errorHeading = (() => {
+    if (isNonRecoverableError) return 'Native / Edit-Only Workspace';
+    if (isBootError) {
+      switch (runtimeError?.code) {
+        case 'missing_isolation':
+          return 'Cross-Origin Isolation Required';
+        case 'unsupported_browser':
+          return 'Unsupported Browser Environment';
+        case 'boot_timeout':
+          return 'WebContainer Boot Timed Out';
+        case 'network_error':
+          return 'WebContainer Network Error';
+        case 'single_instance_conflict':
+          return 'WebContainer Instance Locked';
+        default:
+          return 'WebContainer Boot Failed';
+      }
+    }
+    return 'WebContainer Runtime Notice';
+  })();
 
   const step1Done = isStarted && !isBooting && !(isError && errorPhase === 'boot');
   const step1Active = isBooting;
@@ -171,10 +203,8 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
       <h2 className="text-[13px] font-semibold text-[#cccccc] tracking-normal">
         {isReady
           ? 'Development Server Live'
-          : isNonRecoverableError
-          ? 'Native / Edit-Only Workspace'
           : isError
-          ? 'WebContainer Runtime Notice'
+          ? errorHeading
           : isStarting
           ? 'Starting Development Server...'
           : isInstalling
@@ -194,7 +224,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             ? `Listening for connections on port ${serverPort}.`
             : 'Listening for connections.'
           : isError
-          ? runtimeError?.message || 'Check terminal output for details or retry the operation.'
+          ? runtimeError?.details || runtimeError?.message || 'Check terminal output for details or retry the operation.'
           : isStarting
           ? 'Spawning development process inside WebContainer...'
           : isInstalling
@@ -329,9 +359,33 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
         </div>
       )}
 
-      {/* VS Code Native Action Buttons */}
+      {/* Stage-Aware Action Buttons */}
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-        {!isNonRecoverableError && onStartDevServer && !isReady && !isStarting && !isInstalling && (
+        {(canRetryBoot || isMountError) && (onRetryBoot || onRestart) && (
+          <button
+            type="button"
+            onClick={onRetryBoot ?? onRestart}
+            disabled={operationPending || isBooting}
+            className="flex items-center gap-1.5 rounded-[2px] bg-[#0078d4] hover:bg-[#026ec1] px-3 py-1 text-[11px] font-normal text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-none"
+            data-testid="loader-retry-boot-btn"
+          >
+            <Codicon name={operationPending || isBooting ? 'loading' : 'refresh'} className={`text-[12px] ${operationPending || isBooting ? 'animate-spin' : ''}`} />
+            {operationPending || isBooting ? 'Retrying...' : 'Retry WebContainer'}
+          </button>
+        )}
+        {isBootError && runtimeError?.requiresReloadHint && onReloadPage && (
+          <button
+            type="button"
+            onClick={onReloadPage}
+            disabled={operationPending}
+            className="flex items-center gap-1.5 rounded-[2px] bg-[#313131] hover:bg-[#3c3c3c] border border-[#3c3c3c] px-3 py-1 text-[11px] font-normal text-[#cccccc] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-none"
+            data-testid="loader-reload-page-btn"
+          >
+            <Codicon name="debug-restart" className="text-[12px]" />
+            Reload Page
+          </button>
+        )}
+        {!isNonRecoverableError && !isBootError && !isMountError && onStartDevServer && !isReady && !isStarting && !isInstalling && (
           <button
             type="button"
             onClick={onStartDevServer}
@@ -343,7 +397,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             Start Dev Server
           </button>
         )}
-        {!isNonRecoverableError && onInstallDependencies && !isReady && !isStarting && !isInstalling && (
+        {!isNonRecoverableError && !isBootError && !isMountError && onInstallDependencies && !isReady && !isStarting && !isInstalling && (
           <button
             type="button"
             onClick={onInstallDependencies}
@@ -367,7 +421,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             Retry Installation
           </button>
         )}
-        {!isNonRecoverableError && onRestart && (
+        {!isNonRecoverableError && !isBootError && !isMountError && onRestart && (
           <button
             type="button"
             onClick={onRestart}
@@ -377,6 +431,18 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
           >
             <Codicon name="debug-restart" className="text-[12px]" />
             {isError ? 'Restart Process' : 'Restart Server'}
+          </button>
+        )}
+        {isError && (
+          <button
+            type="button"
+            onClick={() => setShowDiagnostics((prev) => !prev)}
+            aria-expanded={showDiagnostics}
+            className="flex items-center gap-1.5 rounded-[2px] bg-[#313131] hover:bg-[#3c3c3c] border border-[#3c3c3c] px-3 py-1 text-[11px] font-normal text-[#cccccc] transition-colors shadow-none"
+            data-testid="loader-diagnostics-btn"
+          >
+            <Codicon name="info" className="text-[12px]" />
+            {showDiagnostics ? 'Hide Diagnostics' : 'View Diagnostics'}
           </button>
         )}
         {onOpenTerminal && (
@@ -391,6 +457,28 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
           </button>
         )}
       </div>
+
+      {isError && showDiagnostics && (
+        <div
+          data-testid="loader-diagnostics-panel"
+          className="mt-4 w-full max-w-sm rounded border border-[#2b2b2b] bg-[#181818] p-3 text-left font-mono text-[10px] leading-relaxed text-[#cccccc] select-text overflow-x-auto"
+        >
+          <div>phase: {runtimeError?.phase ?? 'unknown'}</div>
+          <div>code: {runtimeError?.code ?? 'unknown'}</div>
+          <div>message: {runtimeError?.message ?? 'n/a'}</div>
+          {bootDiagnostics && (
+            <>
+              <div>stage: {bootDiagnostics.startupStage} | status: {bootDiagnostics.status}</div>
+              <div>isolated: {String(bootDiagnostics.crossOriginIsolated)} | SAB: {String(bootDiagnostics.hasSharedArrayBuffer)} | secure: {String(bootDiagnostics.isSecureContext)}</div>
+              <div>swControlled: {String(bootDiagnostics.serviceWorkerControlled)} | bootCalls: {bootDiagnostics.bootCallCount}</div>
+              <div>pendingRawBoot: {String(bootDiagnostics.hasPendingRawBoot)} | timedOutPending: {String(bootDiagnostics.bootTimedOutPending)}</div>
+              {bootDiagnostics.lastBootDurationMs !== null && (
+                <div>lastBootMs: {bootDiagnostics.lastBootDurationMs}</div>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {isNonRecoverableError && (
         <p
           className="mt-3 max-w-sm text-[10.5px] leading-relaxed text-[#999999]"

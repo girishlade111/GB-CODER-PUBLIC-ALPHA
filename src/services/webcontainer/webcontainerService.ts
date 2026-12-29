@@ -180,14 +180,124 @@ export type ProjectStartupStage =
 
 export type PreviewStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+export type RuntimeErrorCode =
+  | 'boot_timeout'
+  | 'unsupported_browser'
+  | 'missing_isolation'
+  | 'network_error'
+  | 'single_instance_conflict'
+  | 'boot_failed';
+
 export interface WebContainerRuntimeError {
   phase: 'boot' | 'mount' | 'install' | 'server' | 'preview' | 'general';
   message: string;
+  code?: RuntimeErrorCode;
   category?: RuntimeErrorCategory;
   details?: string;
+  requiresReloadHint?: boolean;
   timestamp: number;
   recoverable: boolean;
   retryAction?: 'retry_install' | 'restart_server' | 'reload_preview' | 'reboot_container';
+}
+
+export interface WebContainerBootDiagnostics {
+  status: WebContainerStatus;
+  lifecycleState: AuthoritativeLifecycleState;
+  startupStage: ProjectStartupStage;
+  crossOriginIsolated: boolean;
+  hasSharedArrayBuffer: boolean;
+  isSecureContext: boolean;
+  serviceWorkerControlled: boolean;
+  bootCallCount: number;
+  hasActiveInstance: boolean;
+  hasPendingRawBoot: boolean;
+  bootTimedOutPending: boolean;
+  lastBootDurationMs: number | null;
+  sessionEpoch: number;
+  runtimeGeneration: number;
+  errorCode: RuntimeErrorCode | null;
+  errorPhase: WebContainerRuntimeError['phase'] | null;
+  sanitizedError: string | null;
+}
+
+function classifyBootError(err: unknown): {
+  code: RuntimeErrorCode;
+  category: RuntimeErrorCategory;
+  recoverable: boolean;
+  requiresReloadHint: boolean;
+  hint: string;
+  details: string;
+} {
+  const raw = err instanceof Error ? err.message : String(err);
+  const sanitized = sanitizeRuntimeErrorMessage(raw);
+  const lower = sanitized.toLowerCase();
+
+  if (typeof window !== 'undefined' && !window.crossOriginIsolated) {
+    return {
+      code: 'missing_isolation',
+      category: 'environment_incompatibility',
+      recoverable: false,
+      requiresReloadHint: false,
+      hint: 'Cross-Origin Isolation (COOP/COEP) is missing. Reload over a properly isolated server.',
+      details: sanitized,
+    };
+  }
+  if (typeof SharedArrayBuffer === 'undefined') {
+    return {
+      code: 'unsupported_browser',
+      category: 'environment_incompatibility',
+      recoverable: false,
+      requiresReloadHint: false,
+      hint: 'This browser does not expose SharedArrayBuffer required for WebContainer.',
+      details: sanitized,
+    };
+  }
+  if (lower.includes('timed out after')) {
+    return {
+      code: 'boot_timeout',
+      category: 'runtime_instance_failure',
+      recoverable: true,
+      requiresReloadHint: true,
+      hint: 'WebContainer did not finish booting within 90 seconds. Its internal SDK boot cannot be force-cancelled. Retry to keep waiting on the active boot, or reload the page after saving work.',
+      details: sanitized,
+    };
+  }
+  if (lower.includes('only a single webcontainer instance can be booted')) {
+    return {
+      code: 'single_instance_conflict',
+      category: 'runtime_instance_failure',
+      recoverable: true,
+      requiresReloadHint: true,
+      hint: 'Another WebContainer instance or prior hung boot still holds the browser singleton lock. Reload the page to reset cleanly.',
+      details: sanitized,
+    };
+  }
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('network') ||
+    lower.includes('offline') ||
+    lower.includes('err_internet') ||
+    lower.includes('err_name_not_resolved') ||
+    lower.includes('stackblitz') ||
+    lower.includes('webcontainer-api')
+  ) {
+    return {
+      code: 'network_error',
+      category: 'environment_incompatibility',
+      recoverable: true,
+      requiresReloadHint: false,
+      hint: 'A network or resource error interrupted WebContainer initialization. Check connectivity or extensions blocking stackblitz/webcontainer-api requests, then retry.',
+      details: sanitized,
+    };
+  }
+  return {
+    code: 'boot_failed',
+    category: 'runtime_instance_failure',
+    recoverable: true,
+    requiresReloadHint: false,
+    hint: 'WebContainer failed to initialize. Inspect diagnostics and retry.',
+    details: sanitized,
+  };
 }
 
 export interface StartupOwner {
@@ -703,6 +813,10 @@ function hasWebContainerCapabilities(): boolean {
 class WebContainerManager {
   private instance: WebContainer | null = null;
   private bootPromise: Promise<WebContainer> | null = null;
+  private rawSdkBootPromise: Promise<WebContainer> | null = null;
+  private bootCallCount = 0;
+  private bootTimedOutPending = false;
+  private lastBootDurationMs: number | null = null;
   private runtimeGeneration = 0;
   private runtimeRetirement: Promise<void> = Promise.resolve();
   private shellProcess: Awaited<ReturnType<WebContainer['spawn']>> | null = null;
@@ -998,6 +1112,43 @@ class WebContainerManager {
     return this.state;
   }
 
+  public getBootDiagnostics(): WebContainerBootDiagnostics {
+    const win = typeof window !== 'undefined' ? window : undefined;
+    const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+    const shared = globalThis as unknown as {
+      __GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__?: Promise<WebContainer> | null;
+    };
+    return {
+      status: this.state.status,
+      lifecycleState: this.state.lifecycleState,
+      startupStage: this.state.startupStage,
+      crossOriginIsolated: Boolean(win?.crossOriginIsolated),
+      hasSharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
+      isSecureContext: Boolean(win?.isSecureContext),
+      serviceWorkerControlled: Boolean(nav?.serviceWorker?.controller),
+      bootCallCount: this.bootCallCount,
+      hasActiveInstance: Boolean(this.instance && !this.tornDownInstances.has(this.instance)),
+      hasPendingRawBoot: Boolean(this.rawSdkBootPromise || shared.__GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__),
+      bootTimedOutPending: this.bootTimedOutPending,
+      lastBootDurationMs: this.lastBootDurationMs,
+      sessionEpoch: this.sessionEpoch,
+      runtimeGeneration: this.runtimeGeneration,
+      errorCode: this.state.runtimeError?.code ?? null,
+      errorPhase: this.state.runtimeError?.phase ?? null,
+      sanitizedError: this.state.runtimeError?.message ?? this.state.error ?? null,
+    };
+  }
+
+  public async retryBoot(): Promise<WebContainer> {
+    if (this.state.startupStage === 'error' && this.state.runtimeError?.phase === 'boot') {
+      this.updateState({
+        error: null,
+        runtimeError: null,
+      });
+    }
+    return this.boot();
+  }
+
   public setStartupStage(
     stage: ProjectStartupStage,
     runtimeError?: WebContainerRuntimeError | null,
@@ -1219,9 +1370,14 @@ class WebContainerManager {
     const shared = globalThis as unknown as {
       __GBCODER_WEBCONTAINER_INSTANCE__?: WebContainer | null;
       __GBCODER_WEBCONTAINER_BOOT_PROMISE__?: Promise<WebContainer> | null;
+      __GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__?: Promise<WebContainer> | null;
     };
     const container = this.instance ?? shared.__GBCODER_WEBCONTAINER_INSTANCE__;
-    const pendingBoot = this.bootPromise ?? shared.__GBCODER_WEBCONTAINER_BOOT_PROMISE__;
+    const pendingBoot =
+      this.rawSdkBootPromise ??
+      shared.__GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__ ??
+      this.bootPromise ??
+      shared.__GBCODER_WEBCONTAINER_BOOT_PROMISE__;
 
     this.cleanupServerListeners();
     this.terminateShell();
@@ -1231,6 +1387,7 @@ class WebContainerManager {
     this.shellSpawnPromise = null;
     this.instance = null;
     this.bootPromise = null;
+    this.bootTimedOutPending = false;
     this.lastMountedProjectId = null;
     this.mountedGeneration = null;
     this.currentInstallPromise = null;
@@ -1993,9 +2150,16 @@ class WebContainerManager {
     }
 
     if (!this.isSupported()) {
-      const msg = 'Cross-Origin Isolation is not active. WebContainer requires COOP/COEP headers.';
+      const code: RuntimeErrorCode =
+        typeof SharedArrayBuffer === 'undefined' ? 'unsupported_browser' : 'missing_isolation';
+      const msg =
+        code === 'unsupported_browser'
+          ? 'SharedArrayBuffer is unavailable in this browser. WebContainer cannot boot.'
+          : 'Cross-Origin Isolation is not active. WebContainer requires COOP/COEP headers.';
       this.setStartupStage('error', {
         phase: 'boot',
+        code,
+        category: 'environment_incompatibility',
         message: msg,
         timestamp: Date.now(),
         recoverable: false,
@@ -2014,12 +2178,103 @@ class WebContainerManager {
     const bootStarted = Date.now();
     this.diagnostics.record(diagnosticAttempt, 'boot', 'started');
 
+    const sharedBoot = globalThis as unknown as {
+      __GBCODER_WEBCONTAINER_INSTANCE__?: WebContainer | null;
+      __GBCODER_WEBCONTAINER_BOOT_PROMISE__?: Promise<WebContainer> | null;
+      __GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__?: Promise<WebContainer> | null;
+    };
+
+    // Acquire or reuse the SINGLE underlying SDK boot promise.
+    // Never invoke WebContainer.boot() a second time while a prior raw SDK boot is still pending.
+    const getOrStartRawSdkBoot = (): Promise<WebContainer> => {
+      const existingRaw = this.rawSdkBootPromise ?? sharedBoot.__GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__;
+      if (existingRaw) {
+        this.rawSdkBootPromise = existingRaw;
+        return existingRaw;
+      }
+
+      this.bootCallCount++;
+      const originGeneration = generation;
+      const rawPromise = WebContainer.boot({ coep: 'require-corp' });
+      this.rawSdkBootPromise = rawPromise;
+      sharedBoot.__GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__ = rawPromise;
+
+      // Always observe settlement to prevent unhandled rejections and safely adopt/retire late boots.
+      rawPromise.then(
+        (resolvedContainer) => {
+          const wasTimedOut = this.bootTimedOutPending;
+          if (this.rawSdkBootPromise === rawPromise) {
+            this.rawSdkBootPromise = null;
+          }
+          if (sharedBoot.__GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__ === rawPromise) {
+            sharedBoot.__GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__ = null;
+          }
+          this.bootTimedOutPending = false;
+
+          // If generation changed (project switched/torn down) or a different healthy instance exists, retire cleanly.
+          if (originGeneration !== this.runtimeGeneration) {
+            this.tornDownInstances.add(resolvedContainer);
+            try {
+              resolvedContainer.teardown();
+            } catch {
+              // ignore late teardown error
+            }
+            return;
+          }
+          if (
+            this.instance &&
+            this.instance !== resolvedContainer &&
+            !this.tornDownInstances.has(this.instance)
+          ) {
+            this.tornDownInstances.add(resolvedContainer);
+            try {
+              resolvedContainer.teardown();
+            } catch {
+              // ignore duplicate late instance teardown error
+            }
+            return;
+          }
+
+          // Adopt late resolution after timeout without creating a second instance.
+          if (wasTimedOut && !this.instance) {
+            this.instance = resolvedContainer;
+            this.isExplicitlyTornDown = false;
+            this.lastBootDurationMs = Date.now() - bootStarted;
+            sharedBoot.__GBCODER_WEBCONTAINER_INSTANCE__ = resolvedContainer;
+            this.setupServerListeners(resolvedContainer);
+            this.diagnostics.record(diagnosticAttempt, 'boot', 'succeeded', {
+              durationMs: this.lastBootDurationMs,
+            });
+            this.updateState({
+              status: 'ready',
+              startupStage: 'runtime_ready',
+              error: null,
+              runtimeError: null,
+            });
+          }
+        },
+        () => {
+          // Real SDK rejection clears the raw boot slot so the next retry starts fresh.
+          if (this.rawSdkBootPromise === rawPromise) {
+            this.rawSdkBootPromise = null;
+          }
+          if (sharedBoot.__GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__ === rawPromise) {
+            sharedBoot.__GBCODER_WEBCONTAINER_RAW_BOOT_PROMISE__ = null;
+          }
+          this.bootTimedOutPending = false;
+        }
+      );
+
+      return rawPromise;
+    };
+
     const doBoot = async () => {
       const BOOT_TIMEOUT_MS = 90000;
       let bootTimer: ReturnType<typeof setTimeout> | null = null;
+      const rawPromise = getOrStartRawSdkBoot();
       try {
         const container = await Promise.race([
-          WebContainer.boot({ coep: 'require-corp' }),
+          rawPromise,
           new Promise<never>((_, reject) => {
             bootTimer = setTimeout(() => {
               reject(new Error(`WebContainer.boot timed out after ${BOOT_TIMEOUT_MS}ms`));
@@ -2028,19 +2283,22 @@ class WebContainerManager {
         ]);
         if (bootTimer) clearTimeout(bootTimer);
         if (generation !== this.runtimeGeneration) {
-          container.teardown();
+          this.tornDownInstances.add(container);
+          try {
+            container.teardown();
+          } catch {
+            // ignore teardown error on stale generation
+          }
           throw new Error('Project changed during boot; runtime retired');
         }
         this.instance = container;
         this.isExplicitlyTornDown = false;
+        this.bootTimedOutPending = false;
+        this.lastBootDurationMs = Date.now() - bootStarted;
         this.diagnostics.record(diagnosticAttempt, 'boot', 'succeeded', {
-          durationMs: Date.now() - bootStarted,
+          durationMs: this.lastBootDurationMs,
         });
-        (
-          globalThis as unknown as {
-            __GBCODER_WEBCONTAINER_INSTANCE__?: WebContainer;
-          }
-        ).__GBCODER_WEBCONTAINER_INSTANCE__ = container;
+        sharedBoot.__GBCODER_WEBCONTAINER_INSTANCE__ = container;
         this.setupServerListeners(container);
         this.updateState({ status: 'ready', error: null, runtimeError: null });
         return container;
@@ -2054,18 +2312,11 @@ class WebContainerManager {
         ) {
           const recovered =
             (WebContainer as unknown as { _instance?: WebContainer })._instance ??
-            (
-              globalThis as unknown as {
-                __GBCODER_WEBCONTAINER_INSTANCE__?: WebContainer;
-              }
-            ).__GBCODER_WEBCONTAINER_INSTANCE__;
-          if (recovered && !(recovered as unknown as { _tornDown?: boolean })._tornDown) {
+            sharedBoot.__GBCODER_WEBCONTAINER_INSTANCE__;
+          if (recovered && !this.tornDownInstances.has(recovered) && !(recovered as unknown as { _tornDown?: boolean })._tornDown) {
             this.instance = recovered;
-            (
-              globalThis as unknown as {
-                __GBCODER_WEBCONTAINER_INSTANCE__?: WebContainer;
-              }
-            ).__GBCODER_WEBCONTAINER_INSTANCE__ = recovered;
+            this.bootTimedOutPending = false;
+            sharedBoot.__GBCODER_WEBCONTAINER_INSTANCE__ = recovered;
             this.setupServerListeners(recovered);
             this.updateState({
               status: 'ready',
@@ -2076,26 +2327,33 @@ class WebContainerManager {
           }
         }
 
+        const classified = classifyBootError(err);
+        if (classified.code === 'boot_timeout') {
+          this.bootTimedOutPending = true;
+        }
+        this.lastBootDurationMs = Date.now() - bootStarted;
         console.error('[WebContainer] Failed to boot:', err);
         this.setStartupStage('error', {
           phase: 'boot',
+          code: classified.code,
+          category: classified.category,
           message: `Failed to boot WebContainer: ${message}`,
+          details: classified.hint,
+          requiresReloadHint: classified.requiresReloadHint,
           timestamp: Date.now(),
-          recoverable: true,
+          recoverable: classified.recoverable,
           retryAction: 'reboot_container',
         });
+        // Clear the outer waiter promise so Retry can coalesce onto rawSdkBootPromise (if still pending)
+        // or launch a fresh SDK boot (if rawSdkBootPromise rejected).
         this.bootPromise = null;
-        (globalThis as unknown as {
-          __GBCODER_WEBCONTAINER_BOOT_PROMISE__?: Promise<WebContainer> | null;
-        }).__GBCODER_WEBCONTAINER_BOOT_PROMISE__ = null;
+        sharedBoot.__GBCODER_WEBCONTAINER_BOOT_PROMISE__ = null;
         throw err;
       }
     };
 
     this.bootPromise = doBoot();
-    (globalThis as unknown as {
-      __GBCODER_WEBCONTAINER_BOOT_PROMISE__?: Promise<WebContainer> | null;
-    }).__GBCODER_WEBCONTAINER_BOOT_PROMISE__ = this.bootPromise;
+    sharedBoot.__GBCODER_WEBCONTAINER_BOOT_PROMISE__ = this.bootPromise;
 
     return this.bootPromise;
   }

@@ -47,6 +47,8 @@ interface WorkbenchLivePreviewProps {
   onStartDevServer: () => void;
   onInstallDependencies: () => void;
   onRestartDevServer: () => void;
+  onRetryBoot?: () => void;
+  onReloadPage?: () => void;
   onMaximizeWidth?: () => void;
   onFullscreen?: () => void;
   trustRequired?: boolean;
@@ -87,6 +89,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   onStartDevServer,
   onInstallDependencies,
   onRestartDevServer,
+  onRetryBoot,
+  onReloadPage,
   onMaximizeWidth,
   onFullscreen,
   trustRequired = false,
@@ -682,9 +686,12 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             stage={webcontainerState.startupStage}
             serverPort={webcontainerState.serverPort}
             runtimeError={webcontainerState.runtimeError}
+            bootDiagnostics={webcontainerService.getBootDiagnostics()}
             onOpenTerminal={onOpenTerminal}
             onStartDevServer={onStartDevServer}
             onInstallDependencies={onInstallDependencies}
+            onRetryBoot={onRetryBoot}
+            onReloadPage={onReloadPage}
             onRestart={() => void onRestartDevServer()}
             onRetryInstall={() => {
               onOpenTerminal();
