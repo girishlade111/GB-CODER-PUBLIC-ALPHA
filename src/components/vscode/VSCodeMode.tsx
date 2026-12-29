@@ -1,27 +1,14 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { OnMount } from '@monaco-editor/react';
 import {
-  FilePlus,
   RefreshCw,
-  Columns,
-  TerminalSquare,
   ExternalLink,
   Minimize2,
-  Maximize2,
-  Search,
-  RotateCcw,
-  Sliders,
-  Cloud,
   AlertTriangle,
-  Database,
-  Shield,
-  Code2,
-  FlaskConical,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FileTreeView, { FileTreeViewHandle } from './FileTreeView';
 import CodeAssistPanel from './CodeAssistPanel';
-import { GBAssistIcon } from '../icons/GBAssistIcon';
 import DependenciesPanel from '../DependenciesPanel';
 import VoiceCommandPanel from '../VoiceCommandPanel';
 import TerminalTab from '../Console/TerminalTab';
@@ -5686,7 +5673,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         activeTerminalCount: activeTerminalSessions.length,
         activeTerminalId: effectiveTerminalId,
         detectedScripts: detectedPackageScripts,
-        hasDevServerRunning: Boolean(webcontainer.serverUrl || devServerManager.getState().isRunning),
+        hasDevServerRunning: Boolean(webcontainer.serverUrl || devServerManager.isRunning(effectiveProjectId)),
         openProjectTabs,
         canOpenEnvCredentials: Boolean(onOpenEnvCredentials && !isGuestSession),
         canCloseAllProjects: Boolean(onCloseAllProjects),
@@ -5754,7 +5741,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onOpenQuickOpen: openQuickOpen,
         onOpenLocalFiles: () => localFileInputRef.current?.click(),
         onOpenLocalFolder: () => localFolderInputRef.current?.click(),
-        onSave: () => persistWorkspaceNow(),
+        onSave: async () => { await persistWorkspaceNow(); },
         onSaveAs: () => {
           if (!activePath) return;
           const activeContent =
@@ -6028,7 +6015,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onStartDevServer: () => handleStartDevServer(),
         onRestartDevServer: () => handleRestartDevServer(),
         onStopDevServer: async () => {
-          await devServerManager.stopActiveServer('Stopped from Run menu');
+          await devServerManager.stop();
           webcontainerService.setStartupStage('idle');
           toast('Development server stopped.');
         },
