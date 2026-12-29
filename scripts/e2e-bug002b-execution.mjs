@@ -77,6 +77,14 @@ async function task(page, group, id, name, code, marker) {
   assert.match(text, new RegExp(`\\[Task\\] ${name} exited with code ${code}`));
   console.log(`TASK_${name.toUpperCase()}=${JSON.stringify({ code, marker, tail: text.slice(-240) })}`);
 }
+async function chooseTask(page, name) {
+  await menu(page, 'Run', 'workbench.action.runTask');
+  const input = page.getByRole('dialog').getByRole('textbox');
+  await waitFor(page, () => input.evaluate((element) => document.activeElement === element), 5000);
+  await input.fill(name);
+  assert.equal(await input.inputValue(), name);
+  await page.getByRole('dialog').getByRole('button', { name: /run task/i }).click();
+}
 async function preview(page, timeoutMs = 180000) {
   const iframe = page.locator('[data-testid="preview-iframe"]');
   await iframe.waitFor({ state: 'visible', timeout: timeoutMs });
@@ -162,10 +170,7 @@ async function main() {
       const artifact = await page.evaluate(() => window.__GBCODER_WEBCONTAINER_INSTANCE__.fs.readFile('dist/bug002b.txt', 'utf8'));
       assert.equal(artifact, 'BUG002B_ARTIFACT', 'Build must create a real artifact in the project VFS');
       await task(page, 'Terminal', 'workbench.action.runTestTask', 'test', 7, 'BUG002B_TEST_FAIL');
-      await menu(page, 'Run', 'workbench.action.runTask');
-      await page.getByRole('dialog').getByRole('textbox').fill('long');
-      assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), 'long');
-      await page.getByRole('dialog').getByRole('button', { name: /run task/i }).click();
+      await chooseTask(page, 'long');
       await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
       const longSession = await sessionByTitle(page, 'Task: long');
       assert.equal(longSession.taskExitCode, null);
@@ -179,11 +184,7 @@ async function main() {
       await page.waitForTimeout(1600);
       assert.equal(await heartbeat(), afterKill, 'Killing the terminal must stop the real child process');
       console.log('LONG_TASK_KILLED=true');
-      await menu(page, 'Run', 'workbench.action.runTask');
-      await page.getByRole('dialog').getByRole('textbox').fill('long');
-      await page.waitForTimeout(500);
-      assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), 'long');
-      await page.getByRole('dialog').getByRole('button', { name: /run task/i }).click();
+      await chooseTask(page, 'long');
       try {
         await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 20000);
       } catch (error) {
