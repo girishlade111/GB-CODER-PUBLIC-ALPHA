@@ -77,10 +77,10 @@ async function task(page, group, id, name, code, marker) {
   assert.match(text, new RegExp(`\\[Task\\] ${name} exited with code ${code}`));
   console.log(`TASK_${name.toUpperCase()}=${JSON.stringify({ code, marker, tail: text.slice(-240) })}`);
 }
-async function preview(page) {
+async function preview(page, timeoutMs = 180000) {
   const iframe = page.locator('[data-testid="preview-iframe"]');
-  await iframe.waitFor({ state: 'visible', timeout: 180000 });
-  await waitFor(page, async () => (await iframe.getAttribute('src'))?.includes('--3000--'), 180000);
+  await iframe.waitFor({ state: 'visible', timeout: timeoutMs });
+  await waitFor(page, async () => (await iframe.getAttribute('src'))?.includes('--3000--'), timeoutMs);
   const src = await iframe.getAttribute('src');
   await page.frameLocator('[data-testid="preview-iframe"]').getByText('BUG002B_APP_V1').waitFor({ timeout: 90000 });
   console.log(`PREVIEW_CONTENT=${JSON.stringify({ src, title: 'BUG002B_APP_V1' })}`);
@@ -200,8 +200,19 @@ async function main() {
       await waitFor(page, async () => !(await page.locator('[data-testid="preview-iframe"]').isVisible()) &&
         await page.locator('[data-testid="menubar-run"]').isVisible(), 30000);
       console.log('STOP_PREVIEW_HIDDEN=true');
+      console.log(`STOP_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState())) .slice(0, 700)}`);
       await menu(page, 'Run', 'workbench.action.restartDevServer');
-      await preview(page);
+      try {
+        await preview(page, 65000);
+      } catch (error) {
+        console.log(`RESTART_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState())).slice(0, 900)}`);
+        console.log(`RESTART_TERMINAL=${JSON.stringify((await terminalText(page)).slice(-900))}`);
+        console.log(`RESTART_SESSIONS=${JSON.stringify(await page.evaluate(() => {
+          const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+          return svc.listTerminalSessions().map((s) => ({ ...s, tail: svc.getTerminalSession(s.id)?.outputBuffer.join('').slice(-900) }));
+        }))}`);
+        throw error;
+      }
       console.log(`SERVER_SESSION=${JSON.stringify((await summaries(page)).find((s) => s.id === serverSession.id))}`);
     } else if (scenario === 'active') {
       await menu(page, 'Run', 'workbench.action.runActiveTarget');

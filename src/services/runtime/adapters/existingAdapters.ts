@@ -38,7 +38,6 @@ export function createNativeRuntimeBridgeAdapter(
   let instance: NativeRuntimeAdapter | null = null;
   let status: RuntimeSession['status'] | 'idle' = 'idle';
   const listeners = new Set<(event: RuntimeOutputEvent) => void>();
-  let activeExecution: AbortController | null = null;
 
   const emit = (event: RuntimeOutputEvent, direct?: (e: RuntimeOutputEvent) => void) => {
     direct?.(event);
@@ -278,6 +277,7 @@ export function createWebContainerBridgeAdapter(
 ): RuntimeAdapter {
   let status: RuntimeSession['status'] | 'idle' = 'idle';
   const listeners = new Set<(event: RuntimeOutputEvent) => void>();
+  let activeExecution: AbortController | null = null;
 
   const emit = (event: RuntimeOutputEvent, direct?: (e: RuntimeOutputEvent) => void) => {
     direct?.(event);
