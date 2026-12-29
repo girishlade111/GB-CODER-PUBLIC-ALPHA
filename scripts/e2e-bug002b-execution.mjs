@@ -291,6 +291,10 @@ async function main() {
         await preview(page, 60000);
         await runBuildTarget();
       }
+      const trusted = await page.evaluate((id) =>
+        JSON.parse(localStorage.getItem('gb-coder-runtime-trust-v1') || '{}')[id]?.userConsented === true,
+      projectId);
+      assert.equal(trusted, true, 'Run Target must execute only after explicit project trust');
       let artifact = null;
       try {
         await waitFor(page, async () => {
