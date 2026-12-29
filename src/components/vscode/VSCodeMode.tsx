@@ -213,6 +213,7 @@ const LazyDatabasePanel = React.lazy(() =>
 import {
   defaultIdeRuntimeBridge,
   defaultTerminalRouter,
+  RuntimeError,
 } from '../../services/runtime';
 import {
   getAssistDockLocation,
