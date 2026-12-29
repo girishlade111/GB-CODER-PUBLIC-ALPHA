@@ -176,6 +176,20 @@ const SyntaxRewriteModal: React.FC<SyntaxRewriteModalProps> = ({
     };
   }, [previewFileEntry, analysis, selectedMatchIds]);
 
+  // Close modal on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleAnalyze = async (e?: React.FormEvent) => {

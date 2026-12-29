@@ -5933,6 +5933,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           })),
         onToggleSplitEditor: () => {
           if (isSplitActive) {
+            splitEditorRef.current = null;
+            lastFocusedEditorRef.current = 'primary';
             closeSplitPane();
           } else {
             const other =
