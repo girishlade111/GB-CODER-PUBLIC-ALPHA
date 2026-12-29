@@ -38,8 +38,8 @@ import {
 } from '../workbench/WorkbenchActionModal';
 import {
   createCommandRegistry,
-  type CommandDefinition,
 } from '../../services/workbench/commandRegistry';
+import { buildWorkbenchCommands } from '../../services/workbench/buildWorkbenchCommands';
 import type * as monacoEditor from 'monaco-editor';
 import { diagnosticsService } from '../../services/diagnostics/diagnosticsService';
 import { parseBridgeMessage } from '../../services/consoleBridge';
@@ -228,6 +228,7 @@ import {
   defaultTerminalRouter,
 } from '../../services/runtime';
 import {
+  getAssistDockLocation,
   loadWorkbenchLayout,
   saveWorkbenchLayout,
   WORKBENCH_PRESETS,
@@ -5605,13 +5606,760 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     ],
   );
 
+  // =========================================================================
+  // Unified Authoritative Command Registry (BUG-002)
+  // Powers all 8 header menus, mobile compact menu, and Command Palette.
+  // =========================================================================
+  const detectedPackageScripts = useMemo<{ dev?: string; build?: string; test?: string }>(() => {
+    const pkgFile = project.files.find((f) => f.path.toLowerCase() === 'package.json');
+    if (!pkgFile?.content) return {};
+    try {
+      const parsed = JSON.parse(pkgFile.content) as { scripts?: Record<string, string> };
+      const scripts = parsed?.scripts ?? {};
+      return {
+        dev: scripts.dev || scripts.start || scripts.serve,
+        build: scripts.build,
+        test: scripts.test,
+      };
+    } catch {
+      return {};
+    }
+  }, [project.files]);
+
+  const activeTerminalSummaryId = terminalSessionManager.getActiveSessionId();
+  const activeTerminalSessions = terminalSessionManager.listSessions(effectiveProjectId);
+  const effectiveTerminalId =
+    activeTerminalSessionId && activeTerminalSessions.some((s) => s.id === activeTerminalSessionId)
+      ? activeTerminalSessionId
+      : activeTerminalSummaryId;
+
+  const restoreActiveEditorFocus = useCallback(() => {
+    if (
+      isSnippetManagerOpenRef.current ||
+      isExternalLibraryManagerOpenRef.current ||
+      isStorageLabOpenRef.current ||
+      isVisualRegressionOpenRef.current ||
+      isDebugLabOpenRef.current ||
+      isDesignLabOpenRef.current ||
+      isProjectToolsOpenRef.current ||
+      isDataToolsOpenRef.current ||
+      isPerfToolsOpenRef.current ||
+      isExportShareOpenRef.current ||
+      document.querySelector('[role="dialog"], [role="alertdialog"]')
+    ) {
+      return;
+    }
+    getActiveMonacoEditor()?.focus();
+  }, [getActiveMonacoEditor]);
+
+  const assistDockLocation = getAssistDockLocation(workbenchLayout);
+
+  const workbenchCommands = useMemo(
+    () =>
+      buildWorkbenchCommands({
+        projectName,
+        effectiveProjectId,
+        isGuestSession,
+        hasFiles,
+        activePath,
+        activeLanguage,
+        openPaths,
+        dirtyCount: dirtyPaths.size,
+        isSplitActive,
+        autoSaveEnabled,
+        layout: workbenchLayout,
+        assistDockLocation,
+        isDark,
+        isFullscreen: isDocFullscreen,
+        isPreviewOnly: isPreviewFullscreen,
+        columnSelectionEnabled,
+        hasPreviewUrl: Boolean(activePreview?.url),
+        hasRepoBadge: Boolean(!isGuestSession && importSource?.repoFullName && !importSource?.isPrivate),
+        canAddImport: Boolean(onAddImport),
+        canNavigateBack:
+          navHistoryRef.current.projectId === effectiveProjectId && navHistoryRef.current.index > 0,
+        canNavigateForward:
+          navHistoryRef.current.projectId === effectiveProjectId &&
+          navHistoryRef.current.index < navHistoryRef.current.entries.length - 1,
+        hasLastEdit: Boolean(lastEditLocationRef.current),
+        problemCount: diagnostics.items.length,
+        activeTerminalCount: activeTerminalSessions.length,
+        activeTerminalId: effectiveTerminalId,
+        detectedScripts: detectedPackageScripts,
+        hasDevServerRunning: Boolean(webcontainer.serverUrl || devServerManager.getState().isRunning),
+        openProjectTabs,
+        canOpenEnvCredentials: Boolean(onOpenEnvCredentials && !isGuestSession),
+        canCloseAllProjects: Boolean(onCloseAllProjects),
+        canOpenAdditionalProject: Boolean(onOpenAdditionalProject),
+        canCloseActiveProjectTab: Boolean(onCloseOpenProject),
+        canStartGuestSession: Boolean(!isGuestSession && onStartGuestSession),
+        canSaveGuestAsProject: Boolean(isGuestSession && onSaveGuestAsProject),
+        canExportGuestZip: Boolean(isGuestSession && onExportGuestZip),
+        canEndGuestSession: Boolean(isGuestSession && onEndGuestSession),
+        getActiveEditor: getActiveMonacoEditor,
+        onFocusEditor: () => getActiveMonacoEditor()?.focus(),
+        notify: {
+          info: (msg) => toast(msg),
+          success: (msg) => toast.success(msg),
+          error: (msg) => toast.error(msg),
+        },
+        onNewFile: () => {
+          setActionModalRequest({
+            kind: 'input',
+            title: 'New File',
+            label: 'File path',
+            placeholder: 'e.g. src/helper.ts',
+            confirmLabel: 'Create File',
+            validate: (val) => {
+              const check = validateWorkspacePath(
+                val,
+                project.projectType,
+                project.files.map((f) => f.path),
+              );
+              return check.valid ? null : check.error ?? 'Invalid file path.';
+            },
+            onConfirm: (val) => {
+              handleCreateFile(val, '');
+            },
+          });
+        },
+        onNewFolder: () => {
+          setActionModalRequest({
+            kind: 'input',
+            title: 'New Folder',
+            label: 'Folder path',
+            placeholder: 'e.g. src/components',
+            confirmLabel: 'Create Folder',
+            validate: (val) => {
+              const check = validateWorkspaceFolder(
+                val,
+                project.files.map((f) => f.path),
+              );
+              return check.valid ? null : check.error ?? 'Invalid folder path.';
+            },
+            onConfirm: (val) => {
+              handleCreateFolder(val);
+            },
+          });
+        },
+        onNewProject: () => {
+          if (onOpenAdditionalProject) {
+            onOpenAdditionalProject();
+          } else if (onOpenProjects) {
+            onOpenProjects();
+          } else {
+            toast('Open the Projects Dashboard to create a new project.');
+          }
+        },
+        onOpenQuickOpen: openQuickOpen,
+        onOpenLocalFiles: () => localFileInputRef.current?.click(),
+        onOpenLocalFolder: () => localFolderInputRef.current?.click(),
+        onSave: () => persistWorkspaceNow(),
+        onSaveAs: () => {
+          if (!activePath) return;
+          const activeContent =
+            getActiveMonacoEditor()?.getModel()?.getValue() ??
+            project.files.find((f) => f.path === activePath)?.content ??
+            '';
+          setActionModalRequest({
+            kind: 'input',
+            title: 'Save As',
+            description: `Create a new file from "${activePath}". Existing paths cannot be silently overwritten.`,
+            label: 'New file path',
+            initialValue: activePath,
+            confirmLabel: 'Save As',
+            validate: (val) => {
+              if (!val) return 'Enter a file path.';
+              if (project.files.some((f) => f.path === val)) {
+                return `"${val}" already exists. Choose a different path.`;
+              }
+              const check = validateWorkspacePath(
+                val,
+                project.projectType,
+                project.files.map((f) => f.path),
+              );
+              return check.valid ? null : check.error ?? 'Invalid file path.';
+            },
+            onConfirm: async (val) => {
+              const ok = handleCreateFile(val, activeContent);
+              if (ok !== false) {
+                await persistWorkspaceNow();
+                toast.success(`Saved copy to "${val}".`);
+              }
+            },
+          });
+        },
+        onSaveAll: async () => {
+          await persistWorkspaceNow();
+          await webcontainerService.flushFileSync();
+          toast.success('All workspace files saved.');
+        },
+        onToggleAutoSave: () => {
+          onToggleAutoSave?.();
+          toast.success(autoSaveEnabled ? 'Auto Save disabled' : 'Auto Save enabled');
+        },
+        onRenameActiveFile: () => {
+          if (!activePath) return;
+          setActionModalRequest({
+            kind: 'input',
+            title: 'Rename File',
+            label: 'New file path',
+            initialValue: activePath,
+            confirmLabel: 'Rename',
+            validate: (val) => {
+              if (!val || val === activePath) return 'Enter a different file path.';
+              const check = validateWorkspacePath(
+                val,
+                project.projectType,
+                project.files.map((f) => f.path),
+                activePath,
+              );
+              return check.valid ? null : check.error ?? 'Invalid file path.';
+            },
+            onConfirm: async (val) => {
+              await handleRenameFile(activePath, val);
+            },
+          });
+        },
+        onDuplicateActiveFile: () => {
+          if (!activePath) return;
+          handleDuplicateFile(activePath);
+        },
+        onOpenExportShare: (tab) => {
+          setExportShareInitialTab(tab);
+          setIsExportShareOpen(true);
+        },
+        onOpenShareBadge: () => setIsShareBadgeModalOpen(true),
+        onOpenProjects,
+        onOpenRecovery: () => {
+          if (isGuestSession) {
+            toast('Project File Recovery is disabled in disposable guest sessions.');
+            return;
+          }
+          setIsRecoveryModalOpen(true);
+        },
+        onCloseEditor: () => {
+          if (activePath) closeTab(activePath);
+        },
+        onCloseAllEditors: () => {
+          const doCloseAll = () => {
+            setOpenPaths([]);
+            setActivePath(null);
+            setSplitOpenPaths([]);
+            setSplitActivePath(null);
+          };
+          if (dirtyPathsMirrorRef.current.size > 0) {
+            setActionModalRequest({
+              kind: 'confirm',
+              title: 'Close All Editors',
+              description: `You have ${dirtyPathsMirrorRef.current.size} unsaved file(s). Save changes first, or close all tabs now?`,
+              confirmLabel: 'Close All Tabs',
+              destructive: true,
+              onConfirm: doCloseAll,
+            });
+            return;
+          }
+          doCloseAll();
+        },
+        onCloseWorkspace: () => {
+          if (dirtyPathsMirrorRef.current.size > 0) {
+            setActionModalRequest({
+              kind: 'confirm',
+              title: 'Close Workspace',
+              description: `You have ${dirtyPathsMirrorRef.current.size} unsaved file(s). Closing now may discard unsaved changes.`,
+              confirmLabel: 'Close Workspace',
+              destructive: true,
+              onConfirm: () => onExit(),
+            });
+            return;
+          }
+          onExit();
+        },
+        onOpenSettings: () => setIsSettingsOpen(true),
+        onOpenCommandPalette: openCommandPalette,
+        onOpenLinePalette: () => openPaletteMode('line'),
+        onOpenSymbolPalette: () => openPaletteMode('symbol'),
+        onOpenWorkspaceSymbolPalette: () => openPaletteMode('workspaceSymbol'),
+        onNavigateBack: () => navigateHistory(-1),
+        onNavigateForward: () => navigateHistory(1),
+        onPreviousEditor: () => {
+          if (!activePath || openPaths.length < 2) return;
+          const idx = openPaths.indexOf(activePath);
+          const prev = openPaths[(idx - 1 + openPaths.length) % openPaths.length];
+          if (prev) navigateToLocation(prev);
+        },
+        onNextEditor: () => {
+          if (!activePath || openPaths.length < 2) return;
+          const idx = openPaths.indexOf(activePath);
+          const next = openPaths[(idx + 1) % openPaths.length];
+          if (next) navigateToLocation(next);
+        },
+        onJumpToLastEdit: () => {
+          const loc = lastEditLocationRef.current;
+          if (loc) navigateToLocation(loc.path, loc.line, loc.column);
+        },
+        onJumpToNextProblem: () => jumpToProblem(1),
+        onJumpToPrevProblem: () => jumpToProblem(-1),
+        onUpdateLayout: setWorkbenchLayout,
+        onFocusSidebarView: (viewId) =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: viewId },
+          })),
+        onFocusBottomView: (viewId) =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            bottomPanel: { ...prev.bottomPanel, visible: true, activeViewId: viewId },
+          })),
+        onToggleSplitEditor: () => {
+          if (isSplitActive) {
+            closeSplitPane();
+          } else {
+            const other =
+              openPaths.find((p) => p !== activePath) ||
+              project.files.find((f) => f.path !== activePath)?.path ||
+              activePath;
+            if (other) openToSide(other);
+          }
+        },
+        onApplyPreset: (preset) => setWorkbenchLayout((prev) => WORKBENCH_PRESETS[preset](prev)),
+        onShowLivePreview: () => setWorkbenchLayout((prev) => showLivePreview(prev)),
+        onTogglePreviewOnly: () => {
+          if (isPreviewFullscreen) exitPreviewOnlyMode();
+          else enterPreviewOnlyMode();
+        },
+        onShowCodeAssist: () => setWorkbenchLayout((prev) => showCodeAssist(prev)),
+        onMoveAssistLeft: () =>
+          setWorkbenchLayout((prev) =>
+            moveAssistToContainer(prev, 'primary_sidebar', lastNonAssistLeftViewRef.current),
+          ),
+        onMoveAssistRight: () =>
+          setWorkbenchLayout((prev) =>
+            moveAssistToContainer(prev, 'secondary_sidebar', lastNonAssistLeftViewRef.current),
+          ),
+        onRemoveAssistFromRight: () => setWorkbenchLayout((prev) => removeAssistFromRight(prev)),
+        onResetLayout: () => {
+          setWorkbenchLayout((prev) => resetPanelLayout(prev));
+          toast.success('Panel layout reset');
+        },
+        onCustomizeLayout: () => window.dispatchEvent(new CustomEvent('workbench:customize-layout')),
+        onToggleTheme: () => setTheme(isDark ? 'light' : 'dark'),
+        onToggleWordWrap: () =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, wordWrap: !prev.settings.wordWrap },
+          })),
+        onToggleMinimap: () =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, minimap: !prev.settings.minimap },
+          })),
+        onZoomIn: () =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, fontSize: Math.min(28, (prev.settings.fontSize || fontSize) + 1) },
+          })),
+        onZoomOut: () =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, fontSize: Math.max(10, (prev.settings.fontSize || fontSize) - 1) },
+          })),
+        onResetZoom: () =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, fontSize: 13 },
+          })),
+        onToggleZenMode: () => {
+          setWorkbenchLayout((prev) => {
+            const willBeZen = !prev.modes?.zenMode;
+            if (willBeZen) {
+              toast('Entered Zen Mode. Use View -> Zen Mode to exit.');
+            }
+            return {
+              ...prev,
+              activityBar: { visible: !willBeZen },
+              primarySidebar: { ...prev.primarySidebar, visible: !willBeZen },
+              secondarySidebar: { ...prev.secondarySidebar, visible: !willBeZen },
+              bottomPanel: { ...prev.bottomPanel, visible: !willBeZen },
+              statusBar: { visible: !willBeZen },
+              modes: { zenMode: willBeZen, centeredLayout: willBeZen },
+            };
+          });
+        },
+        onToggleCenteredLayout: () =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            modes: {
+              ...prev.modes,
+              zenMode: Boolean(prev.modes?.zenMode),
+              centeredLayout: !prev.modes?.centeredLayout,
+            },
+          })),
+        onToggleFullScreen: () => {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {
+              toast('Fullscreen mode is blocked or unsupported in this browser.');
+            });
+          } else {
+            document.exitFullscreen().catch(() => {});
+          }
+        },
+        onRefreshPreview: () => void handleReloadPreview(),
+        onOpenPreviewInNewTab: () => handleOpenInNewTab(),
+        onToggleMultiDevicePreview: () =>
+          window.dispatchEvent(new CustomEvent('gb-coder:toggle-multi-preview')),
+        onToggleColumnSelection: () => {
+          setColumnSelectionEnabled((prev) => {
+            const next = !prev;
+            editorRef.current?.updateOptions({ columnSelection: next });
+            splitEditorRef.current?.updateOptions({ columnSelection: next });
+            toast(next ? 'Column Selection Mode enabled' : 'Column Selection Mode disabled');
+            return next;
+          });
+        },
+        onRunActiveTarget: async () => {
+          const targets = runtimeSnapshot.resolution?.targets ?? [];
+          if (targets.length > 0 && targets[0].kind !== 'dev-server') {
+            await handleRunRuntimeTarget(targets[0].targetId);
+            return;
+          }
+          await handleStartDevServer();
+        },
+        onStartDevServer: () => handleStartDevServer(),
+        onRestartDevServer: () => handleRestartDevServer(),
+        onStopDevServer: async () => {
+          await devServerManager.stopActiveServer('Stopped from Run menu');
+          webcontainerService.setStartupStage('idle');
+          toast('Development server stopped.');
+        },
+        onInstallDependencies: () => handleInstallDependencies(),
+        onRunScriptTask: (scriptName) => {
+          const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
+          if (!trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
+            setIsTrustDialogOpen(true);
+            return;
+          }
+          const cmdInfo = webcontainerService.detectCommands(project.files);
+          const pm = cmdInfo.packageManager || 'npm';
+          const cmd = scriptName === 'test' ? `${pm} test` : `${pm} run ${scriptName}`;
+          openTerminal();
+          const targetId = effectiveTerminalId;
+          if (!targetId) {
+            toast('Open a terminal session first to run tasks.');
+            return;
+          }
+          terminalSessionManager.writeToSession(targetId, `${cmd}\r`);
+          toast.success(`Running "${cmd}" in terminal.`);
+        },
+        onOpenRuntimes: handleOpenRuntimesPanel,
+        onScanRuntimes: () => {
+          handleOpenRuntimesPanel();
+          handleScanWorkspaceRuntimes();
+        },
+        onStopIdleRuntimes: () => handleStopIdleRuntimes(),
+        onStopAllRuntimes: () => {
+          const activeCount = runtimeSnapshot.statusSummary?.activeSessionCount ?? 0;
+          if (activeCount > 1) {
+            setActionModalRequest({
+              kind: 'confirm',
+              title: 'Stop All Runtimes',
+              description: `Stop ${activeCount} active runtime sessions? Running processes and dev servers will be terminated.`,
+              confirmLabel: 'Stop All',
+              destructive: true,
+              onConfirm: () => handleStopAllRuntimes(),
+            });
+            return;
+          }
+          void handleStopAllRuntimes();
+        },
+        onClearRuntimeCache: () => handleClearRuntimeCache(),
+        onOpenDebugLab: (tab) => {
+          setDebugLabInitialTab(tab);
+          setIsDebugLabOpen(true);
+        },
+        onNewTerminal: handleNewTerminal,
+        onSplitTerminal: handleToggleSplitTerminal,
+        onFocusTerminal: () => {
+          openTerminal();
+          const sessions = terminalSessionManager.listSessions(effectiveProjectId);
+          if (sessions.length > 1) {
+            const idx = sessions.findIndex((s) => s.id === effectiveTerminalId);
+            const next = sessions[(idx + 1) % sessions.length];
+            terminalSessionManager.setActiveSessionId(next.id);
+            setActiveTerminalSessionId(next.id);
+          }
+        },
+        onRenameTerminal: () => {
+          if (!effectiveTerminalId) return;
+          const existing = terminalSessionManager.getSession(effectiveTerminalId);
+          setActionModalRequest({
+            kind: 'input',
+            title: 'Rename Terminal',
+            label: 'Terminal name',
+            initialValue: existing?.title ?? 'Terminal',
+            confirmLabel: 'Rename',
+            validate: (val) => (val ? null : 'Enter a terminal name.'),
+            onConfirm: (val) => {
+              terminalSessionManager.renameSession(effectiveTerminalId, val);
+              toast.success(`Terminal renamed to "${val}".`);
+            },
+          });
+        },
+        onClearTerminal: () => {
+          if (!effectiveTerminalId) return;
+          terminalSessionManager.clearSession(effectiveTerminalId);
+          toast('Terminal output cleared.');
+        },
+        onKillTerminal: () => {
+          if (!effectiveTerminalId) return;
+          terminalSessionManager.closeSession(effectiveTerminalId);
+          setActiveTerminalSessionId(terminalSessionManager.getActiveSessionId());
+          toast('Terminal session terminated.');
+        },
+        onCloseTerminalPanel: () =>
+          setWorkbenchLayout((prev) => ({
+            ...prev,
+            bottomPanel: {
+              ...prev.bottomPanel,
+              visible:
+                prev.bottomPanel.visible && prev.bottomPanel.activeViewId === 'terminal'
+                  ? false
+                  : true,
+              activeViewId: 'terminal',
+            },
+          })),
+        onOpenKeyboardShortcuts: () =>
+          window.dispatchEvent(new CustomEvent('open-keyboard-shortcuts')),
+        onOpenWalkthrough: () => {
+          setProjectToolsInitialTab('walkthrough');
+          setIsProjectToolsOpen(true);
+        },
+        onOpenDocumentation: () => {
+          window.open('https://github.com/girishlade111/GB-CODER-PUBLIC-ALPHA#readme', '_blank', 'noopener,noreferrer');
+        },
+        onReportIssue: () => {
+          const params = new URLSearchParams({
+            title: 'Bug report: ',
+            body: `GB Coder Version: ${(import.meta.env.VITE_APP_VERSION as string | undefined) ?? 'Public Alpha (0.0.0)'}\nBrowser: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}\n\nSteps to reproduce:\n1. \n`,
+          });
+          window.open(
+            `https://github.com/girishlade111/GB-CODER-PUBLIC-ALPHA/issues/new?${params.toString()}`,
+            '_blank',
+            'noopener,noreferrer',
+          );
+        },
+        onOpenAbout: () => {
+          setActionModalRequest({
+            kind: 'about',
+            title: 'About GB Coder',
+            version: (import.meta.env.VITE_APP_VERSION as string | undefined) ?? 'Public Alpha (0.0.0)',
+            details: [
+              { label: 'Environment', value: import.meta.env.MODE },
+              { label: 'Active Project', value: projectName },
+              { label: 'Open Files', value: `${openPaths.length} / ${project.files.length}` },
+              { label: 'WebContainer', value: webcontainer.isSupported ? webcontainer.startupStage : 'Unsupported' },
+              { label: 'Auto Save', value: isGuestSession ? 'Disabled (Guest)' : autoSaveEnabled ? 'Enabled' : 'Disabled' },
+              { label: 'Theme', value: isDark ? 'Dark Modern' : 'Light Modern' },
+            ],
+          });
+        },
+        onOpenStorageExplorer: () =>
+          window.dispatchEvent(new CustomEvent('gb-coder:open-storage-offline', { detail: { tab: 'storage' } })),
+        onOpenOfflineReadiness: () =>
+          window.dispatchEvent(new CustomEvent('gb-coder:open-storage-offline', { detail: { tab: 'offline' } })),
+        onOpenStorageLab: () => setIsStorageLabOpen(true),
+        onOpenVisualRegression: () => setIsVisualRegressionOpen(true),
+        onOpenDesignLab: (tab) => {
+          setDesignLabInitialTab(tab);
+          setIsDesignLabOpen(true);
+        },
+        onOpenProjectTools: (tab) => {
+          setProjectToolsInitialTab(tab);
+          setIsProjectToolsOpen(true);
+        },
+        onOpenDataTools: (tab) => {
+          setDataToolsInitialTab(tab);
+          setIsDataToolsOpen(true);
+        },
+        onOpenPerfTools: (tab) => {
+          setPerfToolsInitialTab(tab);
+          setIsPerfToolsOpen(true);
+        },
+        onOpenSnippetManager: () => setIsSnippetManagerOpen(true),
+        onOpenExternalLibraries: () => setIsExternalLibraryManagerOpen(true),
+        onOpenTimeMachine: () => {
+          if (isGuestSession) {
+            toast('Time Machine checkpoints are disabled in disposable guest sessions.');
+            return;
+          }
+          setIsSnapshotsOpen(true);
+        },
+        onOpenFileTimeline: () => {
+          if (isGuestSession) {
+            toast('File Timeline is disabled in disposable guest sessions.');
+            return;
+          }
+          handleOpenTimelineForPath(null);
+        },
+        onToggleVisualSourceEdit: () => setIsVisualEditOpen((v) => !v),
+        onOpenWebsiteAudit: () => setIsWebsiteAuditOpen(true),
+        onOpenSyntaxRewrite: () => setIsSyntaxRewriteOpen(true),
+        onCloudSync: handleCloudSync,
+        onOpenEnvCredentials,
+        onCloseAllProjects,
+        onOpenAdditionalProject,
+        onCloseActiveProjectTab: onCloseOpenProject ? () => onCloseOpenProject(effectiveProjectId) : undefined,
+        onSelectOpenProject,
+        onStartGuestSession,
+        onSaveGuestAsProject,
+        onExportGuestZip,
+        onEndGuestSession,
+      }),
+    [
+      projectName,
+      effectiveProjectId,
+      isGuestSession,
+      hasFiles,
+      activePath,
+      activeLanguage,
+      openPaths,
+      dirtyPaths.size,
+      isSplitActive,
+      autoSaveEnabled,
+      workbenchLayout,
+      assistDockLocation,
+      isDark,
+      isDocFullscreen,
+      isPreviewFullscreen,
+      columnSelectionEnabled,
+      activePreview?.url,
+      importSource?.repoFullName,
+      importSource?.isPrivate,
+      onAddImport,
+      diagnostics.items.length,
+      activeTerminalSessions.length,
+      effectiveTerminalId,
+      detectedPackageScripts,
+      webcontainer.serverUrl,
+      webcontainer.isSupported,
+      webcontainer.startupStage,
+      openProjectTabs,
+      onOpenEnvCredentials,
+      onCloseAllProjects,
+      onOpenAdditionalProject,
+      onCloseOpenProject,
+      onStartGuestSession,
+      onSaveGuestAsProject,
+      onExportGuestZip,
+      onEndGuestSession,
+      getActiveMonacoEditor,
+      project.projectType,
+      project.files,
+      handleCreateFile,
+      handleCreateFolder,
+      handleRenameFile,
+      handleDuplicateFile,
+      onOpenProjects,
+      openQuickOpen,
+      persistWorkspaceNow,
+      onToggleAutoSave,
+      closeTab,
+      onExit,
+      openCommandPalette,
+      openPaletteMode,
+      navigateHistory,
+      navigateToLocation,
+      jumpToProblem,
+      closeSplitPane,
+      openToSide,
+      enterPreviewOnlyMode,
+      exitPreviewOnlyMode,
+      setTheme,
+      fontSize,
+      handleReloadPreview,
+      handleOpenInNewTab,
+      runtimeSnapshot.resolution?.targets,
+      runtimeSnapshot.statusSummary?.activeSessionCount,
+      handleRunRuntimeTarget,
+      handleStartDevServer,
+      handleRestartDevServer,
+      handleInstallDependencies,
+      evaluateProjectTrust,
+      openTerminal,
+      handleOpenRuntimesPanel,
+      handleScanWorkspaceRuntimes,
+      handleStopIdleRuntimes,
+      handleStopAllRuntimes,
+      handleClearRuntimeCache,
+      handleNewTerminal,
+      handleToggleSplitTerminal,
+      handleOpenTimelineForPath,
+      handleCloudSync,
+      onSelectOpenProject,
+    ],
+  );
+
+  const commandRegistry = useMemo(
+    () => createCommandRegistry(workbenchCommands),
+    [workbenchCommands],
+  );
+
+  const executeWorkbenchCommand = useCallback(
+    async (commandId: string) => {
+      const result = await commandRegistry.execute(commandId);
+      if (result.skipped) return;
+      if (result.disabledReason) {
+        toast(result.disabledReason);
+      } else if (!result.ok && result.error) {
+        toast.error(`Command failed: ${result.error}`);
+      }
+    },
+    [commandRegistry],
+  );
+
   return (
     <>
+      {/* Hidden inputs for File -> Open Local Files / Open Folder */}
+      <input
+        ref={localFileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(e) => {
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
+          if (files.length > 0 && onAddImport) {
+            void onAddImport({ files });
+          }
+        }}
+      />
+      <input
+        ref={localFolderInputRef}
+        type="file"
+        multiple
+        // @ts-expect-error webkitdirectory is supported in Chromium/WebKit browsers
+        webkitdirectory=""
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(e) => {
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
+          if (files.length > 0 && onAddImport) {
+            void onAddImport({ files });
+          }
+        }}
+      />
+
       <WorkbenchShell
         projectName={projectName}
         projectTabBar={projectTabBar}
         banner={recoveryBanner}
         layout={workbenchLayout}
+        commands={workbenchCommands}
+        onExecuteCommand={executeWorkbenchCommand}
         onUpdateLayout={setWorkbenchLayout}
         onApplyPreset={(preset) => {
           setWorkbenchLayout((prev) => WORKBENCH_PRESETS[preset](prev));
@@ -6831,1047 +7579,44 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         />
       )}
 
-      {/* Command Palette */}
+      {/* Command Palette (unified authoritative registry) */}
       <CommandPalette
         isOpen={isCommandPaletteOpen}
         quickInputPosition={workbenchLayout.quickInputPosition ?? 'center'}
         onClose={() => {
           setIsCommandPaletteOpen(false);
-          setTimeout(() => {
-            if (
-              isSnippetManagerOpenRef.current ||
-              isExternalLibraryManagerOpenRef.current ||
-              isStorageLabOpenRef.current ||
-              isVisualRegressionOpenRef.current ||
-              isDebugLabOpenRef.current ||
-              isDesignLabOpenRef.current ||
-              isProjectToolsOpenRef.current ||
-              isDataToolsOpenRef.current ||
-              isPerfToolsOpenRef.current ||
-              isExportShareOpenRef.current ||
-              document.querySelector('[role="dialog"], [role="alertdialog"]')
-            ) {
-              return;
-            }
-            editorRef.current?.focus();
-          }, 20);
+          setTimeout(() => restoreActiveEditorFocus(), 20);
         }}
-        actions={[
-          {
-            id: 'workbench.action.exportShareProject',
-            title: 'Export & Share Project...',
-            section: 'Share',
-            keywords: ['export', 'share', 'zip', 'html', 'link', 'screenshot', 'backup'],
-            icon: <Sliders className="w-4 h-4 text-accent" />,
-            perform: () => {
-              setExportShareInitialTab('export');
-              setIsExportShareOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.shareProjectLink',
-            title: 'Share: Copy Self-Contained Share Link...',
-            section: 'Share',
-            keywords: ['share', 'link', 'url', 'hash', 'copy', 'compress', 'clipboard'],
-            icon: <Sliders className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setExportShareInitialTab('share');
-              setIsExportShareOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.capturePreviewScreenshot',
-            title: 'Share: Capture Preview Screenshot...',
-            section: 'Share',
-            keywords: ['screenshot', 'capture', 'png', 'jpeg', 'svg', 'preview', 'share'],
-            icon: <Sliders className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setExportShareInitialTab('screenshot');
-              setIsExportShareOpen(true);
-            },
-          },
-          ...(importSource?.repoFullName && !importSource?.isPrivate
-            ? [
-                {
-                  id: 'workbench.action.openInGbCoderBadge',
-                  title: 'Open in GB Coder: Share Link & README Badge...',
-                  section: 'Share',
-                  icon: <Sliders className="w-4 h-4 text-sky-400" />,
-                  perform: () => {
-                    setIsShareBadgeModalOpen(true);
-                  },
-                },
-              ]
-            : []),
-          {
-            id: 'workbench.action.openStorageExplorer',
-            title: 'Storage: Open Storage Footprint Explorer',
-            section: 'Storage & Offline',
-            keywords: ['storage', 'quota', 'footprint', 'cache', 'cleanup'],
-            icon: <Database className="w-4 h-4 text-accent" />,
-            perform: () => {
-              window.dispatchEvent(new CustomEvent('gb-coder:open-storage-offline', { detail: { tab: 'storage' } }));
-            },
-          },
-          {
-            id: 'workbench.action.openStorageStateLab',
-            title: 'Storage Lab: Browser Storage State Lab',
-            section: 'Storage & Offline',
-            keywords: ['storage', 'lab', 'localstorage', 'sessionstorage', 'cookies', 'simulated', 'virtual'],
-            icon: <Database className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setIsStorageLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openVisualRegressionBoard',
-            title: 'Visual Regression: Open Visual Regression Board',
-            section: 'Tools',
-            keywords: ['visual', 'regression', 'screenshot', 'diff', 'baseline', 'compare', 'board', 'viewport'],
-            icon: <Columns className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setIsVisualRegressionOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDebugLabTimeline',
-            title: 'Debug Lab: Open Error Timeline (#51)',
-            section: 'Debug & Run',
-            keywords: ['debug', 'error', 'timeline', 'history', 'pause', 'run', 'occurrences'],
-            icon: <AlertTriangle className="w-4 h-4 text-rose-400" />,
-            perform: () => {
-              setDebugLabInitialTab('timeline');
-              setIsDebugLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDebugLabTrail',
-            title: 'Debug Lab: Open Compiler Error Trail (#122)',
-            section: 'Debug & Run',
-            keywords: ['compiler', 'build', 'error', 'trail', 'diagnostics', 'history'],
-            icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              setDebugLabInitialTab('trail');
-              setIsDebugLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDebugLabCompare',
-            title: 'Debug Lab: Expected vs Actual Output (#52)',
-            section: 'Debug & Run',
-            keywords: ['expected', 'actual', 'output', 'compare', 'diff', 'redact', 'export'],
-            icon: <Columns className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setDebugLabInitialTab('compare');
-              setIsDebugLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDebugLabDeterminism',
-            title: 'Debug Lab: Fixed Time and Randomness (#53)',
-            section: 'Debug & Run',
-            keywords: ['fixed', 'time', 'date', 'seed', 'random', 'deterministic', 'repeatable'],
-            icon: <Shield className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setDebugLabInitialTab('determinism');
-              setIsDebugLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDebugLabPatch',
-            title: 'Debug Lab: Patch Input and Rerun (#123)',
-            section: 'Debug & Run',
-            keywords: ['patch', 'input', 'variant', 'rerun', 'compare', 'output'],
-            icon: <RefreshCw className="w-4 h-4 text-teal" />,
-            perform: () => {
-              setDebugLabInitialTab('patch');
-              setIsDebugLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.togglePreviewOnly',
-            title: 'Preview: Toggle Preview-Only Mode (Alt+P) (#56)',
-            section: 'Preview & Design',
-            keywords: ['preview', 'fullscreen', 'expand', 'viewport', 'only', 'focus'],
-            icon: <Maximize2 className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              if (isPreviewFullscreen) exitPreviewOnlyMode();
-              else enterPreviewOnlyMode();
-            },
-          },
-          {
-            id: 'workbench.action.openDesignLabI18n',
-            title: 'Design Lab: Localization Stress Test (#74)',
-            section: 'Preview & Design',
-            keywords: ['i18n', 'localization', 'rtl', 'pseudo', 'expansion', 'overflow', 'clip'],
-            icon: <Columns className="w-4 h-4 text-teal" />,
-            perform: () => {
-              setDesignLabInitialTab('i18n');
-              setIsDesignLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDesignLabA11y',
-            title: 'Design Lab: Accessibility Walkthrough (#73)',
-            section: 'Preview & Design',
-            keywords: ['accessibility', 'a11y', 'walkthrough', 'focus', 'keyboard', 'label', 'aria'],
-            icon: <Shield className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setDesignLabInitialTab('a11y');
-              setIsDesignLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDesignLabComponents',
-            title: 'Design Lab: Component States (#70)',
-            section: 'Preview & Design',
-            keywords: ['component', 'states', 'props', 'variant', 'web component', 'storybook'],
-            icon: <Code2 className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setDesignLabInitialTab('components');
-              setIsDesignLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDesignLabTokens',
-            title: 'Design Lab: Design Token Diff (#75)',
-            section: 'Preview & Design',
-            keywords: ['design', 'token', 'diff', 'alias', 'cycle', 'json', 'theme'],
-            icon: <Columns className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              setDesignLabInitialTab('tokens');
-              setIsDesignLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openProjectToolsAsset',
-            title: 'Project Tools: Paste Image as Asset (#113)',
-            section: 'Project Tools',
-            keywords: ['paste', 'image', 'asset', 'png', 'jpg', 'webp', 'svg', 'insert'],
-            icon: <Code2 className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setProjectToolsInitialTab('asset');
-              setIsProjectToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openProjectToolsGraph',
-            title: 'Project Tools: Project Dependency Graph (#108)',
-            section: 'Project Tools',
-            keywords: ['dependency', 'graph', 'imports', 'cycle', 'missing', 'reverse'],
-            icon: <Columns className="w-4 h-4 text-teal" />,
-            perform: () => {
-              setProjectToolsInitialTab('graph');
-              setIsProjectToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openProjectToolsFolder',
-            title: 'Project Tools: Local Folder Editing (#102)',
-            section: 'Project Tools',
-            keywords: ['local', 'folder', 'disk', 'file system', 'permission', 'sync'],
-            icon: <Columns className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              setProjectToolsInitialTab('folder');
-              setIsProjectToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openProjectToolsPatch',
-            title: 'Project Tools: Patch Studio (#100)',
-            section: 'Project Tools',
-            keywords: ['patch', 'diff', 'unified', 'hunk', 'apply', 'undo'],
-            icon: <Code2 className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setProjectToolsInitialTab('patch');
-              setIsProjectToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openProjectToolsSecrets',
-            title: 'Project Tools: Workspace Secret Scanner (#88)',
-            section: 'Project Tools',
-            keywords: ['secret', 'scan', 'api key', 'token', 'credential', 'mask', 'security'],
-            icon: <Shield className="w-4 h-4 text-rose-400" />,
-            perform: () => {
-              setProjectToolsInitialTab('secrets');
-              setIsProjectToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openProjectToolsWalkthrough',
-            title: 'Project Tools: Project Walkthrough (#95)',
-            section: 'Project Tools',
-            keywords: ['walkthrough', 'tour', 'steps', 'onboarding', 'guide', 'repair'],
-            icon: <Code2 className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setProjectToolsInitialTab('walkthrough');
-              setIsProjectToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDataToolsDbLab',
-            title: 'Data Tools: Local Database Lab (#63)',
-            section: 'Data & Binary',
-            keywords: ['database', 'lab', 'sql', 'experiment', 'rollback', 'read-only', 'sqlite', 'pglite', 'duckdb'],
-            icon: <Columns className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setDataToolsInitialTab('dblab');
-              setIsDataToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDataToolsBinary',
-            title: 'Data Tools: Binary Inspector (#128)',
-            section: 'Data & Binary',
-            keywords: ['binary', 'hex', 'bytes', 'offset', 'ascii', 'utf8', 'search'],
-            icon: <Code2 className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              setDataToolsInitialTab('binary');
-              setIsDataToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDataToolsWasm',
-            title: 'Data Tools: WASM Inspector (#82)',
-            section: 'Data & Binary',
-            keywords: ['wasm', 'webassembly', 'sections', 'imports', 'exports', 'binary'],
-            icon: <Code2 className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setDataToolsInitialTab('wasm');
-              setIsDataToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDataToolsSchema',
-            title: 'Data Tools: Cross-Language Schema Desk (#127)',
-            section: 'Data & Binary',
-            keywords: ['schema', 'json schema', 'typescript', 'python', 'generate', 'types', 'lossy'],
-            icon: <Code2 className="w-4 h-4 text-teal" />,
-            perform: () => {
-              setDataToolsInitialTab('schema');
-              setIsDataToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDataToolsApiDiff',
-            title: 'Data Tools: API Contract Diff (#62)',
-            section: 'Data & Binary',
-            keywords: ['api', 'openapi', 'swagger', 'contract', 'diff', 'breaking', 'endpoint'],
-            icon: <Columns className="w-4 h-4 text-rose-400" />,
-            perform: () => {
-              setDataToolsInitialTab('apidiff');
-              setIsDataToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openPerfToolsOutput',
-            title: 'Performance: Build Output Explorer (#121)',
-            section: 'Performance',
-            keywords: ['build', 'output', 'bundle', 'size', 'artifacts', 'gzip', 'explorer'],
-            icon: <Code2 className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setPerfToolsInitialTab('output');
-              setIsPerfToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openPerfToolsRoutes',
-            title: 'Performance: Route Asset Budgets (#109)',
-            section: 'Performance',
-            keywords: ['route', 'budget', 'shared', 'assets', 'threshold', 'warning'],
-            icon: <Columns className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              setPerfToolsInitialTab('routes');
-              setIsPerfToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openPerfToolsRuntime',
-            title: 'Performance: Runtime Budget (#57)',
-            section: 'Performance',
-            keywords: ['runtime', 'budget', 'duration', 'output', 'monitor', 'warning'],
-            icon: <Code2 className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setPerfToolsInitialTab('runtime');
-              setIsPerfToolsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openDebugLabTests',
-            title: 'Debug Lab: Generate Test from Run (#126)',
-            section: 'Debug & Run',
-            keywords: ['generate', 'test', 'assertion', 'run', 'pass', 'fail'],
-            icon: <Code2 className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setDebugLabInitialTab('tests');
-              setIsDebugLabOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.checkOfflineReadiness',
-            title: 'Offline: Check Offline Readiness',
-            section: 'Storage & Offline',
-            keywords: ['offline', 'readiness', 'pwa', 'cache', 'prepare'],
-            icon: <Shield className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              window.dispatchEvent(new CustomEvent('gb-coder:open-storage-offline', { detail: { tab: 'offline' } }));
-            },
-          },
-          {
-            id: 'workbench.action.openSnippetManager',
-            title: 'Snippets: Open Snippet Manager',
-            section: 'Tools',
-            keywords: ['snippet', 'snippets', 'template', 'code'],
-            icon: <Code2 className="w-4 h-4 text-teal" />,
-            perform: () => {
-              setIsSnippetManagerOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openExternalLibraries',
-            title: 'External Libraries: Manage External Libraries',
-            section: 'Project',
-            keywords: ['external', 'library', 'libraries', 'cdn', 'css', 'js', 'stylesheet', 'script'],
-            icon: <ExternalLink className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setIsExternalLibraryManagerOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.showKeyboardShortcuts',
-            title: 'Preferences: Show Keyboard Shortcuts',
-            section: 'Preferences',
-            shortcut: '?',
-            keywords: ['keyboard', 'shortcuts', 'keybindings', 'help'],
-            icon: <Sliders className="w-4 h-4 text-slate-300" />,
-            perform: () => {
-              window.dispatchEvent(new CustomEvent('open-keyboard-shortcuts'));
-            },
-          },
-          {
-            id: 'workbench.action.openProjectRecovery',
-            title: 'Project File Recovery: Review & Recover Files',
-            section: 'Project',
-            disabled: isGuestSession,
-            icon: <Shield className="w-4 h-4 text-warning" />,
-            perform: () => {
-              if (isGuestSession) {
-                toast('Project File Recovery is disabled in disposable guest sessions.');
-                return;
-              }
-              setIsRecoveryModalOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openTimeMachine',
-            title: 'Project Time Machine: Open Checkpoints',
-            section: 'Project',
-            disabled: isGuestSession,
-            icon: <RotateCcw className="w-4 h-4 text-accent" />,
-            perform: () => {
-              if (isGuestSession) {
-                toast('Time Machine checkpoints are disabled in disposable guest sessions.');
-                return;
-              }
-              setIsSnapshotsOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openFileTimeline',
-            title: 'File Timeline: Open History for Active File',
-            section: 'Project',
-            disabled: isGuestSession,
-            icon: <RotateCcw className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              if (isGuestSession) {
-                toast('File Timeline is disabled in disposable guest sessions.');
-                return;
-              }
-              handleOpenTimelineForPath(null);
-            },
-          },
-          ...(isGuestSession
-            ? [
-                ...(onSaveGuestAsProject
-                  ? [
-                      {
-                        id: 'guest.action.saveAsNewProject',
-                        title: 'Guest Session: Save as New Project',
-                        section: 'Guest Session',
-                        keywords: ['guest', 'save', 'permanent', 'project'],
-                        icon: <FlaskConical className="w-4 h-4 text-accent" />,
-                        perform: onSaveGuestAsProject,
-                      },
-                    ]
-                  : []),
-                ...(onExportGuestZip
-                  ? [
-                      {
-                        id: 'guest.action.exportZip',
-                        title: 'Guest Session: Export Project ZIP',
-                        section: 'Guest Session',
-                        keywords: ['guest', 'export', 'zip', 'download'],
-                        icon: <FlaskConical className="w-4 h-4 text-sky-400" />,
-                        perform: onExportGuestZip,
-                      },
-                    ]
-                  : []),
-                ...(onEndGuestSession
-                  ? [
-                      {
-                        id: 'guest.action.endSession',
-                        title: 'Guest Session: End Disposable Guest Session',
-                        section: 'Guest Session',
-                        keywords: ['guest', 'end', 'discard', 'exit', 'close'],
-                        icon: <FlaskConical className="w-4 h-4 text-danger" />,
-                        perform: onEndGuestSession,
-                      },
-                    ]
-                  : []),
-              ]
-            : onStartGuestSession
-              ? [
-                  {
-                    id: 'guest.action.startSession',
-                    title: 'Start Disposable Guest Session',
-                    section: 'Guest Session',
-                    keywords: ['guest', 'temporary', 'disposable', 'scratchpad', 'sandbox'],
-                    icon: <FlaskConical className="w-4 h-4 text-accent" />,
-                    perform: onStartGuestSession,
-                  },
-                ]
-              : []),
-          {
-            id: 'workbench.action.toggleMultiDevicePreview',
-            title: 'Responsive Preview: Toggle Multi-Device Mode',
-            section: 'Preview',
-            icon: <Columns className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              window.dispatchEvent(new CustomEvent('gb-coder:toggle-multi-preview'));
-            },
-          },
-          {
-            id: 'workbench.action.toggleVisualSourceEdit',
-            title: 'Visual Source Editing: Inspect Preview Element',
-            section: 'Tools',
-            icon: <Search className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setIsVisualEditOpen((v) => !v);
-            },
-          },
-          {
-            id: 'workbench.action.openWebsiteAudit',
-            title: 'Website Quality Auditor: Run Site Audit',
-            section: 'Tools',
-            icon: <Search className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setIsWebsiteAuditOpen(true);
-            },
-          },
-          {
-            id: 'workbench.action.openSyntaxRewrite',
-            title: 'Syntax Rewrite: Find and Rewrite by Syntax',
-            section: 'Edit',
-            icon: <Search className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              setIsSyntaxRewriteOpen(true);
-            },
-          },
-          ...(onOpenEnvCredentials && !isGuestSession
-            ? [
-                {
-                  id: 'workspace.openEnvCredentials',
-                  title: 'Project Settings: Environment Variables & Credentials',
-                  section: 'Workspace',
-                  icon: <Sliders className="w-4 h-4 text-sky-400" />,
-                  perform: onOpenEnvCredentials,
-                },
-              ]
-            : []),
-          ...(onCloseAllProjects
-            ? [
-                {
-                  id: 'workspace.closeAllProjects',
-                  title: 'Workspace: Close All Projects',
-                  section: 'Workspace',
-                  icon: <Sliders className="w-4 h-4 text-amber-400" />,
-                  perform: onCloseAllProjects,
-                },
-              ]
-            : []),
-          ...(onOpenAdditionalProject
-            ? [
-                {
-                  id: 'workspace.openAdditionalProject',
-                  title: 'Workspace: Open Additional Project...',
-                  section: 'Workspace',
-                  icon: <Sliders className="w-4 h-4 text-sky-400" />,
-                  perform: onOpenAdditionalProject,
-                },
-              ]
-            : []),
-          ...(onCloseOpenProject
-            ? [
-                {
-                  id: 'workspace.closeActiveProjectTab',
-                  title: `Workspace: Close Project Tab (${projectName})`,
-                  section: 'Workspace',
-                  icon: <Sliders className="w-4 h-4 text-amber-400" />,
-                  perform: () => onCloseOpenProject(effectiveProjectId),
-                },
-              ]
-            : []),
-          ...openProjectTabs
-            .filter((tab) => tab.id !== effectiveProjectId && onSelectOpenProject)
-            .map((tab) => ({
-              id: `workspace.switchProject.${tab.id}`,
-              title: `Workspace: Switch to Project "${tab.name}"${tab.dirtyCount > 0 ? ' (Unsaved)' : ''}`,
-              section: 'Workspace',
-              icon: <Columns className="w-4 h-4 text-emerald-400" />,
-              perform: () => onSelectOpenProject!(tab.id),
-            })),
-          {
-            id: 'workbench.action.openRuntimes',
-            title: 'Runtimes: Open Runtime Manager',
-            section: 'Runtimes',
-            shortcut: 'Ctrl+Shift+R',
-            icon: <TerminalSquare className="w-4 h-4 text-sky-400" />,
-            perform: handleOpenRuntimesPanel,
-          },
-          {
-            id: 'workbench.action.scanRuntimes',
-            title: 'Runtimes: Scan Workspace Passively',
-            section: 'Runtimes',
-            icon: <Search className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              handleOpenRuntimesPanel();
-              handleScanWorkspaceRuntimes();
-            },
-          },
-          {
-            id: 'workbench.action.stopIdleRuntimes',
-            title: 'Runtimes: Stop Idle Runtimes',
-            section: 'Runtimes',
-            icon: <Minimize2 className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              void handleStopIdleRuntimes();
-            },
-          },
-          {
-            id: 'workbench.action.stopAllRuntimes',
-            title: 'Runtimes: Stop All Runtimes',
-            section: 'Runtimes',
-            icon: <RotateCcw className="w-4 h-4 text-rose-400" />,
-            perform: () => {
-              void handleStopAllRuntimes();
-            },
-          },
-          {
-            id: 'workbench.action.clearRuntimeCache',
-            title: 'Runtimes: Clear Runtime Asset Cache',
-            section: 'Runtimes',
-            icon: <RefreshCw className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              void handleClearRuntimeCache();
-            },
-          },
-          {
-            id: 'workbench.action.viewRuntimeConflicts',
-            title: 'Runtimes: View Filesystem Sync Conflicts',
-            section: 'Runtimes',
-            icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
-            perform: handleOpenRuntimesPanel,
-          },
-          {
-            id: 'workbench.action.customizeLayout',
-            title: 'View: Customize Layout...',
-            section: 'View',
-            icon: <Sliders className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              window.dispatchEvent(new CustomEvent('workbench:customize-layout'));
-            },
-          },
-          {
-            id: 'workbench.action.toggleZenMode',
-            title: 'View: Toggle Zen Mode',
-            section: 'View',
-            shortcut: 'Ctrl+K Z',
-            icon: <Maximize2 className="w-4 h-4 text-emerald-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => {
-                const willBeZen = !prev.modes?.zenMode;
-                if (willBeZen) {
-                  toast('Entered Zen Mode (Ctrl+K Z to exit)', { icon: '🧘' });
-                }
-                return {
-                  ...prev,
-                  activityBar: { visible: !willBeZen },
-                  primarySidebar: { ...prev.primarySidebar, visible: !willBeZen },
-                  secondarySidebar: { ...prev.secondarySidebar, visible: !willBeZen },
-                  bottomPanel: { ...prev.bottomPanel, visible: !willBeZen },
-                  statusBar: { visible: !willBeZen },
-                  modes: {
-                    zenMode: willBeZen,
-                    centeredLayout: willBeZen,
-                  },
-                };
-              });
-            },
-          },
-          {
-            id: 'workbench.action.toggleFullScreen',
-            title: 'View: Toggle Full Screen',
-            section: 'View',
-            shortcut: 'F11',
-            icon: <Maximize2 className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(() => {});
-              } else {
-                document.exitFullscreen().catch(() => {});
-              }
-            },
-          },
-          {
-            id: 'workbench.action.toggleCenteredLayout',
-            title: 'View: Toggle Centered Layout',
-            section: 'View',
-            icon: <Columns className="w-4 h-4 text-indigo-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                modes: {
-                  ...prev.modes,
-                  zenMode: Boolean(prev.modes?.zenMode),
-                  centeredLayout: !prev.modes?.centeredLayout,
-                },
-              }));
-            },
-          },
-          {
-            id: 'workbench.action.quickOpen',
-            title: 'File: Quick Open...',
-            section: 'File',
-            shortcut: 'Ctrl+P',
-            icon: <Search className="w-4 h-4 text-indigo-400" />,
-            perform: () => openQuickOpen(),
-          },
-          {
-            id: 'workbench.action.togglePrimarySidebar',
-            title: 'View: Toggle Primary Sidebar',
-            section: 'View',
-            shortcut: 'Ctrl+B',
-            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                primarySidebar: { ...prev.primarySidebar, visible: !prev.primarySidebar.visible },
-              }));
-            },
-          },
-          {
-            id: 'workbench.action.toggleBottomPanel',
-            title: 'View: Toggle Bottom Panel',
-            section: 'View',
-            shortcut: 'Ctrl+J',
-            icon: <TerminalSquare className="w-4 h-4 text-indigo-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                bottomPanel: { ...prev.bottomPanel, visible: !prev.bottomPanel.visible },
-              }));
-            },
-          },
-          {
-            id: 'workbench.action.findInFiles',
-            title: 'Search: Find in Files',
-            section: 'Search',
-            shortcut: 'Ctrl+Shift+F',
-            icon: <Search className="w-4 h-4 text-cyan-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'search' },
-              }));
-            },
-          },
-          {
-            id: 'workbench.view.explorer',
-            title: 'View: Focus Explorer',
-            section: 'View',
-            shortcut: 'Ctrl+Shift+E',
-            icon: <FilePlus className="w-4 h-4 text-slate-300" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'explorer' },
-              }));
-            },
-          },
-          {
-            id: 'workbench.view.preview',
-            title: 'View: Show Live Preview',
-            section: 'View',
-            icon: <Maximize2 className="w-4 h-4 text-cyan-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => showLivePreview(prev));
-            },
-          },
-          {
-            id: 'workbench.view.codeAssist',
-            title: 'View: Show GB Assist',
-            section: 'View',
-            icon: <GBAssistIcon className="w-4 h-4" strokeWidth={1.5} />,
-            perform: () => {
-              setWorkbenchLayout((prev) => showCodeAssist(prev));
-            },
-          },
-          {
-            id: 'workbench.action.moveCodeAssistLeft',
-            title: 'View: Move GB Assist to Left Sidebar',
-            section: 'View',
-            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) =>
-                moveAssistToContainer(prev, 'primary_sidebar', lastNonAssistLeftViewRef.current)
-              );
-            },
-          },
-          {
-            id: 'workbench.action.moveCodeAssistRight',
-            title: 'View: Move GB Assist to Right Sidebar',
-            section: 'View',
-            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) =>
-                moveAssistToContainer(prev, 'secondary_sidebar', lastNonAssistLeftViewRef.current)
-              );
-            },
-          },
-          {
-            id: 'workbench.action.removeCodeAssistRight',
-            title: 'View: Remove GB Assist from Right Sidebar',
-            section: 'View',
-            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => removeAssistFromRight(prev));
-            },
-          },
-          {
-            id: 'workbench.action.toggleSecondarySidebar',
-            title: 'View: Toggle Right Sidebar',
-            section: 'View',
-            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                secondarySidebar: { ...prev.secondarySidebar, visible: !prev.secondarySidebar.visible },
-              }));
-            },
-          },
-          {
-            id: 'workbench.action.resetPanelLayout',
-            title: 'View: Reset Panel Layout',
-            section: 'View',
-            icon: <RefreshCw className="w-4 h-4 text-sky-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => resetPanelLayout(prev));
-              toast.success('Panel layout reset');
-            },
-          },
-          {
-            id: 'workbench.action.terminal.toggleTerminal',
-            title: 'View: Toggle Terminal',
-            section: 'Terminal',
-            shortcut: 'Ctrl+`',
-            icon: <TerminalSquare className="w-4 h-4 text-indigo-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                bottomPanel: {
-                  ...prev.bottomPanel,
-                  visible: prev.bottomPanel.visible && prev.bottomPanel.activeViewId === 'terminal' ? false : true,
-                  activeViewId: 'terminal',
-                },
-              }));
-            },
-          },
-          {
-            id: 'workbench.actions.view.problems',
-            title: 'View: Show Problems',
-            section: 'View',
-            icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                bottomPanel: {
-                  ...prev.bottomPanel,
-                  visible: true,
-                  activeViewId: 'problems',
-                },
-              }));
-            },
-          },
-          {
-            id: 'workbench.action.output.toggleOutput',
-            title: 'View: Show Output',
-            section: 'View',
-            icon: <TerminalSquare className="w-4 h-4 text-slate-300" />,
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                bottomPanel: {
-                  ...prev.bottomPanel,
-                  visible: true,
-                  activeViewId: 'output',
-                },
-              }));
-            },
-          },
-          {
-            id: 'workbench.action.focusActiveEditorGroup',
-            title: 'View: Focus Editor',
-            section: 'View',
-            icon: <FilePlus className="w-4 h-4 text-slate-300" />,
-            perform: () => {
-              editorRef.current?.focus();
-            },
-          },
-          {
-            id: 'workbench.action.splitEditor',
-            title: isSplitActive ? 'View: Close Split Editor' : 'View: Split Editor',
-            section: 'View',
-            shortcut: 'Ctrl+\\',
-            icon: <Columns className="w-4 h-4 text-slate-300" />,
-            perform: () => {
-              if (isSplitActive) {
-                closeSplitPane();
-              } else {
-                const other =
-                  openPaths.find((p) => p !== activePath) ||
-                  project.files.find((f) => f.path !== activePath)?.path ||
-                  activePath;
-                if (other) openToSide(other);
-              }
-            },
-          },
-          {
-            id: 'workbench.action.preview.refresh',
-            title: 'Preview: Refresh Live Preview',
-            section: 'Preview',
-            icon: <RefreshCw className="w-4 h-4 text-cyan-400" />,
-            disabled: !activePreview?.url,
-            perform: () => void handleReloadPreview(),
-          },
-          {
-            id: 'workbench.action.preview.openInNewTab',
-            title: 'Preview: Open in New Tab',
-            section: 'Preview',
-            icon: <ExternalLink className="w-4 h-4 text-slate-300" />,
-            disabled: !activePreview?.url,
-            perform: () => handleOpenInNewTab(),
-          },
-          {
-            id: 'workbench.action.preset.default',
-            title: 'Preset: Apply Default Workbench Layout',
-            section: 'Presets',
-            perform: () => setWorkbenchLayout((prev) => WORKBENCH_PRESETS.DEFAULT(prev)),
-          },
-          {
-            id: 'workbench.action.preset.focus',
-            title: 'Preset: Apply Focus (Maximized Editor)',
-            section: 'Presets',
-            perform: () => setWorkbenchLayout((prev) => WORKBENCH_PRESETS.FOCUS(prev)),
-          },
-          {
-            id: 'workbench.action.preset.preview',
-            title: 'Preset: Apply Preview Focused Layout',
-            section: 'Presets',
-            perform: () => setWorkbenchLayout((prev) => WORKBENCH_PRESETS.PREVIEW_FOCUSED(prev)),
-          },
-          {
-            id: 'workbench.action.preset.ai',
-            title: 'Preset: Apply AI Workflow Layout',
-            section: 'Presets',
-            perform: () => setWorkbenchLayout((prev) => WORKBENCH_PRESETS.AI_WORKFLOW(prev)),
-          },
-          {
-            id: 'workbench.action.preset.terminal',
-            title: 'Preset: Apply Terminal Focused Layout',
-            section: 'Presets',
-            perform: () => setWorkbenchLayout((prev) => WORKBENCH_PRESETS.TERMINAL_FOCUSED(prev)),
-          },
-          {
-            id: 'workbench.view.sourceControl',
-            title: 'View: Focus Source Control',
-            section: 'View',
-            shortcut: 'Ctrl+Shift+G',
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'source-control' },
-              }));
-            },
-          },
-          {
-            id: 'workbench.view.packages',
-            title: 'View: Focus Extensions & Packages',
-            section: 'View',
-            shortcut: 'Ctrl+Shift+X',
-            perform: () => {
-              setWorkbenchLayout((prev) => ({
-                ...prev,
-                primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'packages' },
-              }));
-            },
-          },
-          {
-            id: 'workbench.action.files.save',
-            title: 'File: Save Workspace',
-            section: 'File',
-            shortcut: 'Ctrl+S',
-            perform: () => {
-              void persistWorkspaceNow();
-            },
-          },
-          {
-            id: 'workbench.action.closeActiveEditor',
-            title: 'View: Close Active Editor Tab',
-            section: 'View',
-            shortcut: 'Ctrl+W',
-            perform: () => {
-              if (activePath) closeTab(activePath);
-            },
-          },
-          {
-            id: 'workbench.action.openSettings',
-            title: 'Preferences: Open Workbench Settings',
-            section: 'Preferences',
-            shortcut: 'Ctrl+,',
-            perform: () => setIsSettingsOpen(true),
-          },
-          {
-            id: 'workbench.action.restartDevServer',
-            title: 'WebContainer: Restart Development Server',
-            section: 'Server',
-            icon: <RotateCcw className="w-4 h-4 text-amber-400" />,
-            perform: () => void handleRestartDevServer(),
-          },
-          {
-            id: 'workbench.action.cloudSync',
-            title: 'Cloud: Save / Sync to Private Cloud',
-            section: 'Cloud',
-            icon: <Cloud className="w-4 h-4 text-accent" />,
-            perform: () => void handleCloudSync(),
-          },
-        ]}
+        onRestoreFocus={restoreActiveEditorFocus}
+        commands={workbenchCommands}
+        onExecuteCommand={executeWorkbenchCommand}
         files={project.files}
+        activeFilePath={activePath}
+        activeFileContent={
+          getActiveMonacoEditor()?.getModel()?.getValue() ??
+          (activePath ? project.files.find((f) => f.path === activePath)?.content ?? null : null)
+        }
         onSelectFile={(path) => {
           navigateToLocation(path);
         }}
+        onGoToLine={(line, column) => {
+          const ed = getActiveMonacoEditor();
+          if (!ed) return;
+          ed.revealPositionInCenter({ lineNumber: line, column }, 0);
+          ed.setPosition({ lineNumber: line, column });
+          ed.focus();
+        }}
+        onSelectSymbol={(sym: PaletteSymbolItem) => {
+          navigateToLocation(sym.path, sym.line, sym.column ?? 1);
+        }}
         initialMode={commandPaletteMode}
         isGuestSession={isGuestSession}
+      />
+
+      <WorkbenchActionModal
+        request={actionModalRequest}
+        onClose={() => setActionModalRequest(null)}
+        onRestoreFocus={restoreActiveEditorFocus}
       />
     </>
   );
