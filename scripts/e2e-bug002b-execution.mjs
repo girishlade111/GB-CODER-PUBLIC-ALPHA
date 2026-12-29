@@ -270,19 +270,32 @@ async function main() {
       }
       await preview(page);
     } else if (scenario === 'active-build') {
+      // Explicitly grant trust through the IDE before invoking the runtime bridge.
+      await menu(page, 'Run', 'workbench.action.startDevServer');
+      const trustDialog = page.locator('[data-testid="repository-trust-dialog"]');
+      if (await trustDialog.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await trustDialog.getByRole('button', { name: /trust & run/i }).click();
+      }
+      await preview(page);
       await menu(page, 'Run', 'workbench.action.runActiveTarget');
       const select = page.getByRole('dialog');
       await waitFor(page, () => select.getByRole('textbox').evaluate((element) => document.activeElement === element), 5000);
       await select.getByRole('textbox').fill('target:sub:root:script:build');
       await select.getByRole('button', { name: /run target/i }).click();
       let artifact = null;
-      await waitFor(page, async () => {
-        artifact = await page.evaluate(async () => {
-          try { return await window.__GBCODER_WEBCONTAINER_INSTANCE__?.fs.readFile('dist/bug002b.txt', 'utf8'); }
-          catch { return null; }
-        });
-        return artifact === 'BUG002B_ARTIFACT';
-      }, 90000);
+      try {
+        await waitFor(page, async () => {
+          artifact = await page.evaluate(async () => {
+            try { return await window.__GBCODER_WEBCONTAINER_INSTANCE__?.fs.readFile('dist/bug002b.txt', 'utf8'); }
+            catch { return null; }
+          });
+          return artifact === 'BUG002B_ARTIFACT';
+        }, 30000);
+      } catch (error) {
+        console.log(`ACTIVE_BUILD_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState()))}`);
+        console.log(`ACTIVE_BUILD_BODY=${JSON.stringify((await page.locator('body').innerText()).slice(-1500))}`);
+        throw error;
+      }
       console.log(`ACTIVE_BUILD_ARTIFACT=${artifact}`);
     }
     console.log(`WASI_WARNINGS=${warnings.length}`);
