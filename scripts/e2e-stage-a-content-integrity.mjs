@@ -375,8 +375,6 @@ async function main() {
     const rendered = await frame.evaluate(() => {
       const bodyText = document.body.innerText || '';
       const bg = getComputedStyle(document.body).backgroundColor;
-      const startBtn = document.getElementById('webos-start-btn');
-      startBtn?.click();
       return {
         title: document.getElementById('webos-title')?.textContent?.trim(),
         clock: document.getElementById('webos-clock')?.textContent?.trim(),
@@ -384,16 +382,18 @@ async function main() {
         hasDocsPage: bodyText.includes('DOCS_NESTED_PAGE'),
         bg,
         iconLoaded: Boolean(document.querySelector('img[alt="WebOS icon"]')),
-        menuTextAfterClick: document.getElementById('webos-start-menu')?.textContent?.trim() ?? null,
       };
     });
+    await frame.locator('#webos-start-btn').click();
+    await frame.waitForSelector('#webos-start-menu', { timeout: 5000 });
+    const menuTextAfterClick = await frame.locator('#webos-start-menu').textContent();
     assert.equal(rendered.title, 'FixtureOS Desktop Shell');
     assert.equal(rendered.clock, 'Fixture System Clock Ready');
     assert.equal(rendered.hasWelcomeStarter, false, 'Default starter content MUST NOT appear in framework preview');
     assert.equal(rendered.hasDocsPage, false, 'docs/index.html MUST NOT be served instead of root index.html');
     assert.equal(rendered.bg, 'rgb(15, 23, 42)', 'CSS from src/index.css must be applied');
     assert.equal(rendered.iconLoaded, true);
-    assert.ok(rendered.menuTextAfterClick?.includes('Start Menu Open'), 'Interactive Start Menu must open on click');
+    assert.ok(menuTextAfterClick?.includes('Start Menu Open'), 'Interactive Start Menu must open on click');
     console.log(`  PASS: Real Vite preview rendered WebOS shell (src=${iframeSrc}, bg=${rendered.bg}, StartMenu=interactive, starter=ABSENT)`);
 
     // 5. Edit nested src/shell/DesktopShell.tsx via Monaco -> Ctrl+S -> verify live Vite HMR
