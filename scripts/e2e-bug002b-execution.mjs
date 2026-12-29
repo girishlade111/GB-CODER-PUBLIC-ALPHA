@@ -303,6 +303,11 @@ async function main() {
       } catch (error) {
         console.log(`ACTIVE_BUILD_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState()))}`);
         console.log(`ACTIVE_BUILD_BODY=${JSON.stringify((await page.locator('body').innerText()).slice(-1500))}`);
+        await menu(page, 'Run', 'workbench.action.openRuntimes');
+        console.log(`ACTIVE_BUILD_RUNTIME_PANEL=${JSON.stringify((await page.locator('body').innerText()).slice(0, 2600))}`);
+        const logsButton = page.getByRole('button', { name: /View Logs/i }).first();
+        if (await logsButton.isVisible().catch(() => false)) await logsButton.click();
+        console.log(`ACTIVE_BUILD_LOGS=${JSON.stringify((await page.locator('body').innerText()).slice(0, 1500))}`);
         throw error;
       }
       console.log(`ACTIVE_BUILD_ARTIFACT=${artifact}`);
