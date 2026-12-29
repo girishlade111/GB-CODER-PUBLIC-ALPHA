@@ -302,6 +302,10 @@ async function main() {
         }, 30000);
       } catch (error) {
         console.log(`ACTIVE_BUILD_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState()))}`);
+        console.log(`ACTIVE_BUILD_TRUST=${JSON.stringify(await page.evaluate((id) => ({
+          trust: JSON.parse(localStorage.getItem('gb-coder-runtime-trust-v1') || '{}')[id],
+          reviewVisible: !!document.querySelector('[data-testid="review-trust-btn"]'),
+        }), projectId))}`);
         console.log(`ACTIVE_BUILD_BODY=${JSON.stringify((await page.locator('body').innerText()).slice(-1500))}`);
         throw error;
       }
