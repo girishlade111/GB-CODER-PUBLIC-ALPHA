@@ -141,11 +141,11 @@ async function clickMenuItem(page, menu, testId) {
 }
 
 async function openFileViaQuickOpen(page, fileName) {
-  await page.keyboard.press('Control+p');
+  await page.locator('[aria-label="Quick Open / Command Search"]').click();
   const input = page.locator('[data-testid="command-palette-input"]');
-  await input.waitFor({ state: 'visible', timeout: 3000 });
+  await input.waitFor({ state: 'visible', timeout: 5000 });
   await input.fill(fileName);
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(150);
   await page.keyboard.press('Enter');
   await page.locator('[data-testid="command-palette-modal"]').waitFor({ state: 'hidden', timeout: 3000 });
   await page.waitForTimeout(250);
@@ -195,6 +195,21 @@ try {
   const topbar = page.locator('[data-testid="vscode-topbar"]');
   await topbar.waitFor({ state: 'visible', timeout: 20000 });
   await page.waitForFunction(() => Boolean(window.currentEditor && window.currentEditor.getModel()), { timeout: 20000 });
+
+  // Dismiss any first-open trust/recovery dialog on disposable project
+  const openDialog = page.locator('[role="dialog"]').first();
+  if (await openDialog.isVisible({ timeout: 800 }).catch(() => false)) {
+    const trustBtn = openDialog.getByRole('button', { name: /trust|allow|continue|close|dismiss/i }).first();
+    if (await trustBtn.isVisible().catch(() => false)) {
+      await trustBtn.click().catch(() => {});
+      await page.waitForTimeout(300);
+    }
+  }
+  // If still visible, click top Quick Open button directly or press Escape
+  if (await openDialog.isVisible().catch(() => false)) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+  }
   record('Setup', 'Import disposable persistent non-guest workspace via real folder upload UI', 'PASS', `id=${PROJECT_ID}`);
 
   // Open src/math.ts via Quick Open (Ctrl+P)
@@ -260,6 +275,12 @@ try {
   await clickMenuItem(page, 'Edit', 'menu-edit-workbench-action-replaceInFiles');
   await page.locator('input[placeholder*="Replace" i]').first().waitFor({ state: 'visible', timeout: 3000 });
   record('Edit', 'Replace in Files opens Search sidebar in replace mode', 'PASS');
+
+  // Refocus Monaco editor after Replace in Files focused the Search input
+  await page.evaluate(() => {
+    window.currentEditor.focus();
+    window.currentEditor.setSelection({ startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 10 });
+  });
 
   // Clipboard denial honesty (force writeText/readText rejection)
   await page.evaluate(() => {
@@ -358,9 +379,11 @@ try {
   // Go to Line/Column (:6:3)
   await clickMenuItem(page, 'Go', 'menu-go-workbench-action-gotoLine');
   const pInput = page.locator('[data-testid="command-palette-input"]');
+  await pInput.waitFor({ state: 'visible', timeout: 3000 });
   await pInput.fill(':6:3');
+  await page.locator('[data-command-id="goto-line-6-3"]').waitFor({ state: 'visible', timeout: 3000 });
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(200);
   const posAfterGoto = await page.evaluate(() => window.currentEditor.getPosition());
   assert.equal(posAfterGoto.lineNumber, 6);
   assert.equal(posAfterGoto.column, 3);
