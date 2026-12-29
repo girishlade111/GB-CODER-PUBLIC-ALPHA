@@ -1192,11 +1192,16 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const problemCursorRef = useRef(-1);
   const splitEditorDisposablesRef = useRef<Array<{ dispose: () => void }>>([]);
 
-  // Subscribe to terminal session manager so Terminal menu enabled states stay live
-  const terminalSessionsSnapshot = useSyncExternalStore(
+  // Subscribe to terminal session manager's stable cachedSummaries snapshot so
+  // Terminal menu enabled states stay live without triggering useSyncExternalStore loops.
+  const allTerminalSessionsSnapshot = useSyncExternalStore(
     (cb) => terminalSessionManager.subscribe(cb),
-    () => terminalSessionManager.listSessions(effectiveProjectId),
-    () => terminalSessionManager.listSessions(effectiveProjectId),
+    () => terminalSessionManager.listSessions(),
+    () => terminalSessionManager.listSessions(),
+  );
+  const terminalSessionsSnapshot = useMemo(
+    () => allTerminalSessionsSnapshot.filter((s) => s.projectId === effectiveProjectId),
+    [allTerminalSessionsSnapshot, effectiveProjectId],
   );
 
   const getActiveMonacoEditor = useCallback((): monacoEditor.editor.IStandaloneCodeEditor | null => {
