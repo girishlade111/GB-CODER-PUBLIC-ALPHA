@@ -5678,7 +5678,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     }
   }, [project.files]);
 
-  const pendingScriptTasksRef = useRef(new Set<string>());
+  const pendingScriptTasksRef = useRef(new Map<string, AbortController | true>());
   const handleRunScriptTask = useCallback(async (scriptName: string) => {
     if (!Object.prototype.hasOwnProperty.call(detectedPackageScripts, scriptName)) {
       toast.error(`No "${scriptName}" script found in package.json.`);
@@ -5694,7 +5694,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       toast(`"${scriptName}" is already running.`);
       return;
     }
-    pendingScriptTasksRef.current.add(key);
+    pendingScriptTasksRef.current.set(key, true);
     openTerminal();
     let sessionId: string | null = null;
     let controller: AbortController | null = null;
@@ -5723,6 +5723,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
       controller = new AbortController();
+      pendingScriptTasksRef.current.set(key, controller);
+      controller.signal.addEventListener('abort', () => {
+        if (pendingScriptTasksRef.current.get(key) === controller) {
+          pendingScriptTasksRef.current.delete(key);
+        }
+      }, { once: true });
       terminalSessionManager.attachTask(session.id, controller);
       terminalSessionManager.setActiveSessionId(session.id);
       setActiveTerminalSessionId(session.id);
@@ -5755,7 +5761,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       }
       if (!controller?.signal.aborted) toast.error(`"${scriptName}" failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
-      pendingScriptTasksRef.current.delete(key);
+      if (pendingScriptTasksRef.current.get(key) === (controller ?? true)) {
+        pendingScriptTasksRef.current.delete(key);
+      }
     }
   }, [detectedPackageScripts, effectiveProjectId, evaluateProjectTrust, openTerminal, project.files, project.dependencies, project.projectType]);
 
