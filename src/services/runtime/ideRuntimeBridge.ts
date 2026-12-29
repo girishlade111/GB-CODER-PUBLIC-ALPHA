@@ -164,12 +164,14 @@ export interface RunTargetInput {
 }
 
 function toRunTarget(projectId: string, runtimeId: string, node: GraphRunTargetNode): RunTarget {
+  const packageScript = runtimeId === 'webcontainer' && node.id.includes(':script:');
   return {
     projectId,
     runtimeId,
     cwd: node.cwd || undefined,
     entryFile: node.entryFile ?? undefined,
-    command: node.command ?? undefined,
+    command: packageScript ? 'npm' : node.command ?? undefined,
+    args: packageScript ? ['run', node.name] : undefined,
   };
 }
 
