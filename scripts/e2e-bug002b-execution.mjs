@@ -103,7 +103,7 @@ async function main() {
     page.on('console', (message) => {
       if (/WASI.*ExperimentalWarning/.test(message.text())) warnings.push(message.text());
       if (message.type() === 'error') console.log(`BROWSER_ERROR=${message.text().slice(0, 260)}`);
-      if (/WebContainer|Task|npm|Runtime|runtime/i.test(message.text()) && message.type() !== 'error')
+      if (/WebContainer|Task|npm|Runtime|runtime|DevServerManager|port.close/i.test(message.text()) && message.type() !== 'error')
         console.log(`BROWSER_${message.type()}=${message.text().slice(0, 220)}`);
     });
     page.on('pageerror', (error) => {
@@ -200,6 +200,11 @@ async function main() {
       await waitFor(page, async () => !(await page.locator('[data-testid="preview-iframe"]').isVisible()) &&
         await page.locator('[data-testid="menubar-run"]').isVisible(), 30000);
       console.log('STOP_PREVIEW_HIDDEN=true');
+      await waitFor(page, async () =>
+        /Development server stopped|Could not confirm server termination|did not terminate/.test(
+          await page.locator('[data-sonner-toast]').allInnerTexts().then((items) => items.join(' ')),
+        ), 10000);
+      console.log(`STOP_TOAST=${JSON.stringify(await page.locator('[data-sonner-toast]').allInnerTexts())}`);
       console.log(`STOP_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState())) .slice(0, 700)}`);
       await menu(page, 'Run', 'workbench.action.restartDevServer');
       try {
