@@ -317,7 +317,7 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setFocusedItemIndex((prev) => {
-          let next = prev + 1;
+          const next = prev + 1;
           for (let step = 0; step < flatActiveItems.length; step++) {
             const idx = (next + step) % flatActiveItems.length;
             if (flatActiveItems[idx].command.enabled !== false) return idx;
@@ -329,7 +329,7 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
       if (e.key === 'ArrowUp') {
         e.preventDefault();
         setFocusedItemIndex((prev) => {
-          let next = prev <= 0 ? flatActiveItems.length - 1 : prev - 1;
+          const next = prev <= 0 ? flatActiveItems.length - 1 : prev - 1;
           for (let step = 0; step < flatActiveItems.length; step++) {
             const idx = (next - step + flatActiveItems.length) % flatActiveItems.length;
             if (flatActiveItems[idx].command.enabled !== false) return idx;
