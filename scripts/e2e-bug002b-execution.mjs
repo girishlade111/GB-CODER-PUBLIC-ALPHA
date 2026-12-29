@@ -180,6 +180,10 @@ async function main() {
       await waitFor(page, async () => Number(await heartbeat()) >= 2, 15000);
       await menu(page, 'Terminal', 'workbench.action.terminal.kill');
       await waitFor(page, async () => !(await sessionByTitle(page, 'Task: long')), 30000);
+      console.log(`ACTIVE_BUILD_TRUST_BUTTON=${JSON.stringify({
+        count: await page.locator('[data-testid="review-trust-btn"]').count(),
+        visible: await page.locator('[data-testid="review-trust-btn"]').isVisible(),
+      })}`);
       const afterKill = await heartbeat();
       await page.waitForTimeout(1600);
       assert.equal(await heartbeat(), afterKill, 'Killing the terminal must stop the real child process');
