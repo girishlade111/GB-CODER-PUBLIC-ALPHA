@@ -435,7 +435,7 @@ try {
   const saveAsInput = page.locator('[data-testid="workbench-action-input"]');
   await saveAsInput.fill('src/math.ts');
   await page.locator('[data-testid="workbench-action-confirm"]').click();
-  await page.getByRole('alert').waitFor({ state: 'visible', timeout: 2000 });
+  await page.locator('[data-testid="workbench-action-modal"] [role="alert"]').waitFor({ state: 'visible', timeout: 2000 });
   // Save As new valid path
   await saveAsInput.fill('src/math-copy.ts');
   await page.locator('[data-testid="workbench-action-confirm"]').click();
