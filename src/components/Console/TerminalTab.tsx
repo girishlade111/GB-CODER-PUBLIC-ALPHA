@@ -565,12 +565,13 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           const routed = defaultTerminalRouter.listSessions().some((s) => s.sessionId === activeId);
           if (routed) {
             if (data === '\u0003') {
-               terminalSessionManager.interruptSession(activeId);
+              terminalSessionManager.interruptSession(activeId);
             } else {
               void defaultTerminalRouter.sendInput(activeId, data);
             }
           } else {
-            terminalSessionManager.writeToSession(activeId, data);
+            if (data === '\u0003') terminalSessionManager.interruptSession(activeId);
+            else terminalSessionManager.writeToSession(activeId, data);
           }
           return;
         }

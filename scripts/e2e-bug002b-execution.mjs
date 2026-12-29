@@ -164,14 +164,9 @@ async function main() {
       await task(page, 'Terminal', 'workbench.action.runTestTask', 'test', 7, 'BUG002B_TEST_FAIL');
       await menu(page, 'Run', 'workbench.action.runTask');
       await page.getByRole('dialog').getByRole('textbox').fill('long');
+      assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), 'long');
       await page.getByRole('dialog').getByRole('button', { name: /run task/i }).click();
-      try {
-        await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 20000);
-      } catch (error) {
-        console.log(`SECOND_LONG_SESSIONS=${JSON.stringify(await summaries(page))}`);
-        console.log(`SECOND_LONG_UI=${JSON.stringify((await page.locator('body').innerText()).slice(-900))}`);
-        throw error;
-      }
+      await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
       const longSession = await sessionByTitle(page, 'Task: long');
       assert.equal(longSession.taskExitCode, null);
       const heartbeat = () => page.evaluate(async () => {
@@ -186,8 +181,16 @@ async function main() {
       console.log('LONG_TASK_KILLED=true');
       await menu(page, 'Run', 'workbench.action.runTask');
       await page.getByRole('dialog').getByRole('textbox').fill('long');
+      await page.waitForTimeout(500);
+      assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), 'long');
       await page.getByRole('dialog').getByRole('button', { name: /run task/i }).click();
-      await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
+      try {
+        await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 20000);
+      } catch (error) {
+        console.log(`SECOND_LONG_SESSIONS=${JSON.stringify(await summaries(page))}`);
+        console.log(`SECOND_LONG_UI=${JSON.stringify((await page.locator('body').innerText()).slice(-900))}`);
+        throw error;
+      }
       await waitFor(page, async () => Number(await heartbeat()) > Number(afterKill) + 1, 15000);
       await page.locator('[data-testid="terminal-primary-viewport"] .xterm').click();
       await page.keyboard.press('Control+c');
