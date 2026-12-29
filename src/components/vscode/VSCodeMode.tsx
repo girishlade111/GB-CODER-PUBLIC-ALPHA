@@ -6201,7 +6201,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             initialValue: names.includes('build') ? 'build' : names[0],
             confirmLabel: 'Run Task',
             validate: (value) => names.includes(value) ? null : 'Choose a script listed in package.json.',
-            onConfirm: (value) => handleRunScriptTask(value),
+            onConfirm: (value) => { void handleRunScriptTask(value); },
           });
         },
         onOpenRuntimes: handleOpenRuntimesPanel,

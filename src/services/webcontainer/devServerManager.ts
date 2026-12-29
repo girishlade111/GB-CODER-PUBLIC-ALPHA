@@ -448,7 +448,8 @@ export class DevServerManager {
     const prevCommand = this.state.command;
     const stopped = await this.stop();
     if (!stopped) {
-      console.warn('[DevServerManager] Server did not stop cleanly before restart; attempting fresh launch.');
+      console.warn('[DevServerManager] Server did not stop cleanly; refusing a second listener on the same port.');
+      return false;
     }
     await new Promise((r) => setTimeout(r, 200));
     const nextCommand = command || prevCommand || 'npm run dev';

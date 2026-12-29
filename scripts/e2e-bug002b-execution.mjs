@@ -65,10 +65,12 @@ async function waitFor(page, condition, timeoutMs = 60000) {
   throw new Error(`Condition not met after ${timeoutMs}ms. Terminal: ${(await terminalText(page).catch(() => '')).slice(-500)}`);
 }
 const summaries = (page) => page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.listTerminalSessions());
-const sessionByTitle = async (page, title) => (await summaries(page)).find((session) => session.title === title);
+const sessionByTitle = async (page, title, except = []) =>
+  (await summaries(page)).find((session) => session.title === title && !except.includes(session.id));
 async function task(page, group, id, name, code, marker) {
+  const previous = (await summaries(page)).map((s) => s.id);
   await menu(page, group, id);
-  await waitFor(page, async () => (await sessionByTitle(page, `Task: ${name}`))?.taskExitCode === code, 90000);
+  await waitFor(page, async () => (await sessionByTitle(page, `Task: ${name}`, previous))?.taskExitCode === code, 90000);
   await waitFor(page, async () => (await terminalText(page)).includes(`[Task] ${name} exited with code ${code}`), 10000);
   const text = await terminalText(page);
   assert.match(text, new RegExp(marker));
@@ -103,7 +105,7 @@ async function main() {
       if (/WebContainer|Task|npm|Runtime|runtime/i.test(message.text()) && message.type() !== 'error')
         console.log(`BROWSER_${message.type()}=${message.text().slice(0, 220)}`);
     });
-    page.on('pageerror', (error) => console.log(`PAGE_ERROR=${error.message.slice(0, 260)}`));
+    page.on('pageerror', (error) => console.log(`PAGE_ERROR=${(error.stack || error.message).slice(0, 1050)}`));
     await page.addInitScript(() => localStorage.setItem('gbcoder_onboarded', 'true'));
     await page.goto(`${base}/app/`, { waitUntil: 'domcontentloaded' });
     assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'COOP/COEP isolation required');
@@ -112,6 +114,8 @@ async function main() {
     await page.locator('[data-testid="new-project-upload-panel"] input[webkitdirectory]').setInputFiles(projectDir);
     await page.locator('[data-testid="confirm-import"]').click();
     await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 30000 });
+    await page.locator('[data-testid="vscode-mode"]').waitFor({ timeout: 30000 });
+    await waitFor(page, () => page.evaluate(() => Boolean(window.__GBCODER_WEBCONTAINER_SERVICE__)));
     const projectId = page.url().match(/\/app\/projects\/([^/]+)\/ide/)[1];
     console.log(`PROJECT=${projectId} SCENARIO=${scenario}`);
     const dialog = page.locator('[role="dialog"]').first();
@@ -163,7 +167,19 @@ async function main() {
       await menu(page, 'Terminal', 'workbench.action.terminal.kill');
       await waitFor(page, async () => !(await sessionByTitle(page, 'Task: long')), 30000);
       console.log('LONG_TASK_KILLED=true');
+      await menu(page, 'Terminal', 'workbench.action.terminal.new');
+      await waitFor(page, async () => (await summaries(page)).some((s) => s.title.startsWith('Terminal')), 60000);
+      await shell(page, 'node long.mjs');
+      await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 30000);
       await task(page, 'Run', 'workbench.action.runBuildTask', 'build', 0, 'BUG002B_BUILD_OK');
+      const shellSession = (await summaries(page)).find((s) => s.title.startsWith('Terminal'));
+      assert.equal(shellSession.status, 'running');
+      await page.locator(`[data-testid="terminal-session-tab-${shellSession.id}"]`).click();
+      await page.locator('[data-testid="terminal-primary-viewport"] .xterm').click();
+      await page.keyboard.press('Control+c');
+      await shell(page, 'echo BUG002B_INTERRUPTED_SHELL_OK');
+      await waitFor(page, async () => (await terminalText(page)).split('BUG002B_INTERRUPTED_SHELL_OK').length >= 3, 30000);
+      console.log('TASK_FOREGROUND_ISOLATED=true');
     } else if (scenario === 'server') {
       await menu(page, 'Run', 'workbench.action.startDevServer');
       await preview(page);
