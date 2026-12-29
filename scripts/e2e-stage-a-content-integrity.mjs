@@ -384,7 +384,11 @@ async function main() {
         iconLoaded: Boolean(document.querySelector('img[alt="WebOS icon"]')),
       };
     });
-    await frame.locator('#webos-start-btn').click();
+    const offlineToast = page.locator('[data-testid="pwa-offline-ready"]');
+    if (await offlineToast.isVisible({ timeout: 500 }).catch(() => false)) {
+      await offlineToast.locator('button').first().click().catch(() => {});
+    }
+    await frame.locator('#webos-start-btn').click({ force: true });
     await frame.waitForSelector('#webos-start-menu', { timeout: 5000 });
     const menuTextAfterClick = await frame.locator('#webos-start-menu').textContent();
     assert.equal(rendered.title, 'FixtureOS Desktop Shell');
