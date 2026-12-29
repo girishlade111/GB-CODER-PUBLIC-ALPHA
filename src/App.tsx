@@ -4691,6 +4691,47 @@ function App() {
                 onCloseOpenProject={(id) => handleRequestCloseProject(id)}
                 onOpenAdditionalProject={() => void handleReturnToDashboard()}
                 onOpenEnvCredentials={() => setIsEnvCredsModalOpen(true)}
+                onProjectFilesRecovered={async ({ projectId, nextFiles, updatedRecord }) => {
+                  const resolvedRecord = updatedRecord ?? activeProject;
+                  const nextType = resolvedRecord?.projectType ?? fullStackProjectRef.current?.projectType ?? 'plain';
+                  const nextEntry = resolvedRecord?.entry ?? fullStackProjectRef.current?.entry;
+                  const nextProject: MultiFileProject = {
+                    projectType: nextType,
+                    entry: nextEntry,
+                    files: nextFiles,
+                  };
+                  const persistedSnap = snapshotOf(nextFiles);
+                  const buf = projectBuffersRef.current.get(projectId);
+                  if (buf) {
+                    if (updatedRecord) buf.record = updatedRecord;
+                    buf.project = nextProject;
+                    buf.savedSnapshot = persistedSnap;
+                    buf.pendingSave = null;
+                  }
+                  if (activeProjectIdRef.current !== projectId) return;
+                  savedFilesRef.current = persistedSnap;
+                  pendingProjectSaveRef.current = null;
+                  fullStackProjectRef.current = nextProject;
+                  setFullStackProject(nextProject);
+                  setFileProject(nextProject);
+                  if (updatedRecord) {
+                    setActiveProject(updatedRecord);
+                    setProjects((list) =>
+                      list.map((p) => (p.id === updatedRecord.id ? updatedRecord : p)),
+                    );
+                  }
+                  setVsCodeReturn({ projectType: nextType, entry: nextEntry });
+                  const { webcontainerService } = await loadWebContainerService();
+                  if (activeProjectIdRef.current !== projectId) return;
+                  await webcontainerService.mountProject(
+                    nextFiles,
+                    undefined,
+                    nextType,
+                    projectId,
+                  );
+                  if (activeProjectIdRef.current !== projectId) return;
+                  webcontainerService.requestRestart('Project files recovered');
+                }}
                 onCloseAllProjects={() => {
                   setCloseAllFailures([]);
                   setIsCloseAllModalOpen(true);
@@ -4746,6 +4787,47 @@ function App() {
                         onOpenDashboard={() => void handleReturnToDashboard()}
                         onOpenResourcePanel={() => void handleOpenResourcePanel()}
                         onOpenEnvCredentials={() => setIsEnvCredsModalOpen(true)}
+                onProjectFilesRecovered={async ({ projectId, nextFiles, updatedRecord }) => {
+                  const resolvedRecord = updatedRecord ?? activeProject;
+                  const nextType = resolvedRecord?.projectType ?? fullStackProjectRef.current?.projectType ?? 'plain';
+                  const nextEntry = resolvedRecord?.entry ?? fullStackProjectRef.current?.entry;
+                  const nextProject: MultiFileProject = {
+                    projectType: nextType,
+                    entry: nextEntry,
+                    files: nextFiles,
+                  };
+                  const persistedSnap = snapshotOf(nextFiles);
+                  const buf = projectBuffersRef.current.get(projectId);
+                  if (buf) {
+                    if (updatedRecord) buf.record = updatedRecord;
+                    buf.project = nextProject;
+                    buf.savedSnapshot = persistedSnap;
+                    buf.pendingSave = null;
+                  }
+                  if (activeProjectIdRef.current !== projectId) return;
+                  savedFilesRef.current = persistedSnap;
+                  pendingProjectSaveRef.current = null;
+                  fullStackProjectRef.current = nextProject;
+                  setFullStackProject(nextProject);
+                  setFileProject(nextProject);
+                  if (updatedRecord) {
+                    setActiveProject(updatedRecord);
+                    setProjects((list) =>
+                      list.map((p) => (p.id === updatedRecord.id ? updatedRecord : p)),
+                    );
+                  }
+                  setVsCodeReturn({ projectType: nextType, entry: nextEntry });
+                  const { webcontainerService } = await loadWebContainerService();
+                  if (activeProjectIdRef.current !== projectId) return;
+                  await webcontainerService.mountProject(
+                    nextFiles,
+                    undefined,
+                    nextType,
+                    projectId,
+                  );
+                  if (activeProjectIdRef.current !== projectId) return;
+                  webcontainerService.requestRestart('Project files recovered');
+                }}
                         onCloseAllProjects={() => {
                           setCloseAllFailures([]);
                           setIsCloseAllModalOpen(true);

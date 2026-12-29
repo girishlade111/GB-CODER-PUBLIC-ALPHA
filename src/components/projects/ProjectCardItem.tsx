@@ -15,6 +15,7 @@ import {
   Loader2,
   MoreVertical,
   PanelsTopLeft,
+  ShieldCheck,
   Trash2,
   UploadCloud,
   X,
@@ -73,6 +74,7 @@ export interface LocalProjectCardProps {
   onExportZip: (project: ProjectRecord, e: React.MouseEvent) => void;
   onSaveToCloud: (project: ProjectRecord, e: React.MouseEvent) => void;
   onManageCollections?: (project: ProjectRecord, e: React.MouseEvent) => void;
+  onRecoverProject?: (project: ProjectRecord, e: React.MouseEvent) => void;
   collectionCount?: number;
   onRemoveFromCollection?: (project: ProjectRecord, e: React.MouseEvent) => void;
   isPublishableInCollection?: boolean;
@@ -103,6 +105,7 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
   onExportZip,
   onSaveToCloud,
   onManageCollections,
+  onRecoverProject,
   collectionCount,
   onRemoveFromCollection,
   isPublishableInCollection,
@@ -296,6 +299,21 @@ export const LocalProjectCardItem: React.FC<LocalProjectCardProps> = ({
             <UploadCloud className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span>{isAuthenticated ? 'Save to Private Cloud' : 'Cloud Backup (Sign in)'}</span>
           </button>
+          {onRecoverProject && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                setMenuOpen(false);
+                onRecoverProject(project, e);
+              }}
+              data-testid={`project-menu-recover-${project.id}`}
+              className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-xs text-[var(--vscode-menu-foreground)] hover:bg-[var(--vscode-menu-selectionBackground)] hover:text-[var(--vscode-menu-selectionForeground)]"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>Review &amp; Recover Files...</span>
+            </button>
+          )}
           {onManageCollections && (
             <button
               type="button"

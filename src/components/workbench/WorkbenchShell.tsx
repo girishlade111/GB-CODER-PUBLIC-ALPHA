@@ -26,6 +26,7 @@ import type { RuntimeStatusSummary } from '../../services/runtime/ideRuntimeBrid
 interface WorkbenchShellProps {
   projectName: string;
   projectTabBar?: React.ReactNode;
+  banner?: React.ReactNode;
   layout: WorkbenchLayoutState;
   onUpdateLayout: (updater: (prev: WorkbenchLayoutState) => WorkbenchLayoutState) => void;
   onApplyPreset: (preset: LayoutPresetId) => void;
@@ -69,6 +70,7 @@ interface WorkbenchShellProps {
 export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   projectName,
   projectTabBar,
+  banner,
   layout,
   onUpdateLayout,
   onApplyPreset,
@@ -402,6 +404,9 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
 
       {/* ── Multi-Project Tab Bar (optional slot) ── */}
       {projectTabBar}
+
+      {/* ── Non-blocking Workspace Banner (optional slot) ── */}
+      {banner}
 
       {/* ── Main Workbench Body with Modern VS Code Card Grid & Gaps ── */}
       <div className={`flex min-h-0 flex-1 overflow-hidden relative bg-[#181818] ${

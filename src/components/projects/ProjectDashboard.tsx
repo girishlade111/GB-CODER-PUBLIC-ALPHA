@@ -28,7 +28,7 @@ import {
   restoreProject,
 } from '../../services/projects/projectDatabase';
 import type { CloudProjectRecord } from '../../services/projects/cloudProjectService';
-import type { MultiFileProject } from '../../types/files';
+import type { MultiFileProject, ProjectFile } from '../../types/files';
 import toast from 'react-hot-toast';
 import { VscBadge, VscButton, VscCard, VscEmptyState, VscSelect } from '../ui/vscPrimitives';
 import { lazyWithRecovery } from '../../utils/loadChunk';
@@ -62,6 +62,10 @@ const ProjectCollectionsDialog = React.lazy(() =>
   import('./CollectionModals').then((m) => ({ default: m.ProjectCollectionsDialog })),
 );
 const DocumentationPage = React.lazy(() => import('../pages/DocumentationPage'));
+const ProjectFileRecoveryModal = lazyWithRecovery(
+  () => import('../recovery/ProjectFileRecoveryModal'),
+  'Project file recovery',
+);
 
 const VIEW_MODE_STORAGE_KEY = 'gbcoder_projects_view_mode';
 const SORT_STORAGE_KEY = 'gbcoder_projects_sort';
@@ -201,6 +205,10 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
   // GitHub integration modals
   const [showGitHubBrowser, setShowGitHubBrowser] = useState(false);
   const [showGitHubCreate, setShowGitHubCreate] = useState(false);
+  const [recoveryTarget, setRecoveryTarget] = useState<{
+    project: ProjectRecord;
+    files: ProjectFile[];
+  } | null>(null);
 
   // Consume GitHub App OAuth callback parameters cleanly without leaving tokens/state in URL
   useEffect(() => {
@@ -791,6 +799,12 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
           onManageCollections={(proj, e) => {
             e.stopPropagation();
             setProjectForCollections(proj);
+          }}
+          onRecoverProject={(proj, e) => {
+            e.stopPropagation();
+            void readProjectFiles(proj.id).then((files) => {
+              setRecoveryTarget({ project: proj, files });
+            });
           }}
           collectionCount={(collectionsByProject.get(project.id) ?? []).length}
           onRequestDelete={(id) => setPendingDeleteId(id)}
@@ -1675,6 +1689,34 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             onSuccess={() => {
               onProjectsChanged?.();
               void refreshCloudProjects();
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Local-first Project File Recovery Modal */}
+      {recoveryTarget && (
+        <Suspense fallback={null}>
+          <ProjectFileRecoveryModal
+            isOpen={Boolean(recoveryTarget)}
+            projectId={recoveryTarget.project.id}
+            projectName={recoveryTarget.project.name}
+            projectType={recoveryTarget.project.projectType}
+            projectEntry={recoveryTarget.project.entry}
+            importSource={recoveryTarget.project.importSource}
+            currentFiles={recoveryTarget.files}
+            onClose={() => setRecoveryTarget(null)}
+            onRecovered={({ nextFiles, updatedRecord }) => {
+              setRecoveryTarget((prev) =>
+                prev
+                  ? {
+                      project: updatedRecord ?? prev.project,
+                      files: nextFiles,
+                    }
+                  : null,
+              );
+              onProjectsChanged?.();
+              toast.success(`Recovered files in "${recoveryTarget.project.name}".`);
             }}
           />
         </Suspense>

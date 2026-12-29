@@ -77,6 +77,7 @@ import {
 } from '../../services/webcontainer/runtimeTrust';
 import type {
   ProjectImportSource,
+  ProjectRecord,
   ProjectTrustLevel,
 } from '../../services/projects/projectDatabase';
 import RepositoryTrustDialog from '../github/RepositoryTrustDialog';
@@ -189,6 +190,9 @@ const VisualStyleInspectorPanel = React.lazy(
 const VisualEditDiffModal = React.lazy(
   () => import('../workbench/VisualEditDiffModal'),
 );
+const LazyProjectFileRecoveryModal = React.lazy(
+  () => import('../recovery/ProjectFileRecoveryModal'),
+);
 import type { CrossProjectSearchTarget } from '../../services/search/workspaceSearchService';
 import type { CrossProjectCopyResult } from '../../services/workspace/crossProjectFileCopyService';
 import { registerRecoveryGuard } from '../../utils/loadChunk';
@@ -282,6 +286,13 @@ interface VSCodeModeProps {
   onExportGuestZip?: () => void;
   onEndGuestSession?: () => void;
   onGuestSaveSnapshot?: (files: ProjectFile[]) => { ok: boolean; savedAt: number; fileCount: number };
+  onProjectFilesRecovered?: (payload: {
+    projectId: string;
+    nextFiles: ProjectFile[];
+    updatedRecord?: ProjectRecord | null;
+    updatedPaths: string[];
+    removedPaths: string[];
+  }) => void | Promise<void>;
 }
 
 const subscribeWebContainer = (onChange: () => void) => webcontainerService.subscribe(onChange);
@@ -357,6 +368,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   onExportGuestZip,
   onEndGuestSession,
   onGuestSaveSnapshot,
+  onProjectFilesRecovered,
 }) => {
   const { isDark } = useTheme();
 
@@ -614,6 +626,76 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<string | null>(null);
   const [isVoiceCommandsOpen, setIsVoiceCommandsOpen] = useState(false);
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
+  const [isRecoveryModalOpen, setIsRecoveryModalOpen] = useState(false);
+  const [dismissedRecoveryKey, setDismissedRecoveryKey] = useState<string | null>(null);
+  const [contaminationReport, setContaminationReport] = useState<
+    import('../../services/recovery/projectRecoveryService').ContaminationReport | null
+  >(null);
+
+  useEffect(() => {
+    if (isGuestSession || !effectiveProjectId || effectiveProjectId === 'default-project' || project.files.length === 0) {
+      setContaminationReport(null);
+      return;
+    }
+    let cancelled = false;
+    void import('../../services/recovery/projectRecoveryService')
+      .then(({ detectProjectContamination }) => {
+        if (cancelled) return;
+        const report = detectProjectContamination({
+          projectId: effectiveProjectId,
+          projectType: project.projectType,
+          entry: project.entry,
+          importSource,
+          files: project.files,
+        });
+        setContaminationReport(report);
+      })
+      .catch(() => {
+        if (!cancelled) setContaminationReport(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveProjectId, isGuestSession, project.files, project.projectType, project.entry, importSource]);
+
+  const recoveryBannerKey = contaminationReport?.detected
+    ? `${effectiveProjectId}:${contaminationReport.affectedPaths.join(',')}:${contaminationReport.confidence}`
+    : null;
+  const recoveryBanner =
+    contaminationReport?.detected && recoveryBannerKey && dismissedRecoveryKey !== recoveryBannerKey ? (
+      <div
+        role="region"
+        aria-label="Project file recovery notice"
+        data-testid="project-recovery-banner"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-warning/40 bg-warning-subtle px-3 py-1.5 text-xs text-content-primary"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+          <span className="truncate">
+            <strong className="font-semibold">Possible starter contamination: </strong>
+            {contaminationReport.summary}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setIsRecoveryModalOpen(true)}
+            data-testid="project-recovery-banner-review-btn"
+            className="rounded-[4px] border border-warning/60 bg-surface-raised px-2.5 py-0.5 text-[11px] font-medium text-content-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          >
+            Review &amp; Recover
+          </button>
+          <button
+            type="button"
+            onClick={() => setDismissedRecoveryKey(recoveryBannerKey)}
+            data-testid="project-recovery-banner-dismiss-btn"
+            className="rounded-[4px] border border-stroke-subtle bg-transparent px-2 py-0.5 text-[11px] text-content-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
+    ) : null;
   const [isSnippetManagerOpen, setIsSnippetManagerOpen] = useState(false);
   const isSnippetManagerOpenRef = useRef(false);
   isSnippetManagerOpenRef.current = isSnippetManagerOpen;
@@ -5306,6 +5388,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       <WorkbenchShell
         projectName={projectName}
         projectTabBar={projectTabBar}
+        banner={recoveryBanner}
         layout={workbenchLayout}
         onUpdateLayout={setWorkbenchLayout}
         onApplyPreset={(preset) => {
@@ -5650,6 +5733,70 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         isOpen={isVoiceCommandsOpen}
         onClose={() => setIsVoiceCommandsOpen(false)}
       />
+
+      {isRecoveryModalOpen && !isGuestSession && effectiveProjectId && (
+        <Suspense fallback={null}>
+          <LazyProjectFileRecoveryModal
+            isOpen={isRecoveryModalOpen}
+            projectId={effectiveProjectId}
+            projectName={projectName}
+            projectType={project.projectType}
+            projectEntry={project.entry}
+            importSource={importSource}
+            currentFiles={project.files}
+            onClose={() => setIsRecoveryModalOpen(false)}
+            onRecovered={async (payload) => {
+              if (effectiveProjectIdRef.current !== payload.projectId) return;
+              lastSavedSnapshotRef.current = {
+                projectId: payload.projectId,
+                snapshot: snapshotOf(payload.nextFiles),
+              };
+              projectFilesMirrorRef.current = payload.nextFiles;
+              const touchedSet = new Set([...payload.updatedPaths, ...payload.removedPaths]);
+              const nextDirty = new Set(dirtyPathsMirrorRef.current);
+              let dirtyChanged = false;
+              for (const p of touchedSet) {
+                if (nextDirty.delete(p)) dirtyChanged = true;
+              }
+              if (dirtyChanged) {
+                dirtyPathsMirrorRef.current = nextDirty;
+                setDirtyPaths(nextDirty);
+              }
+              if (payload.removedPaths.length > 0) {
+                const removedSet = new Set(payload.removedPaths);
+                setOpenPaths((prev) => prev.filter((p) => !removedSet.has(p)));
+                setSplitOpenPaths((prev) => prev.filter((p) => !removedSet.has(p)));
+                setActivePath((prev) =>
+                  prev && removedSet.has(prev) ? (payload.nextFiles[0]?.path ?? null) : prev,
+                );
+                setSplitActivePath((prev) => (prev && removedSet.has(prev) ? null : prev));
+              }
+              if (onProjectFilesRecovered) {
+                await onProjectFilesRecovered(payload);
+              } else {
+                for (const file of payload.nextFiles) {
+                  if (touchedSet.has(file.path)) {
+                    onChangeFile(file.path, file.content, payload.projectId);
+                  }
+                }
+                for (const rem of payload.removedPaths) {
+                  onDeleteFile?.(rem);
+                }
+                const target = captureSyncTarget(payload.projectId);
+                await webcontainerService.mountProject(
+                  payload.nextFiles,
+                  undefined,
+                  payload.updatedRecord?.projectType ?? project.projectType,
+                  payload.projectId,
+                );
+                if (isSyncTargetCurrent(target)) {
+                  webcontainerService.requestRestart('Project files recovered');
+                }
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {isSnapshotsOpen && !isGuestSession && (
         <LazyChunkBoundary
@@ -6878,6 +7025,20 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             icon: <Sliders className="w-4 h-4 text-slate-300" />,
             perform: () => {
               window.dispatchEvent(new CustomEvent('open-keyboard-shortcuts'));
+            },
+          },
+          {
+            id: 'workbench.action.openProjectRecovery',
+            title: 'Project File Recovery: Review & Recover Files',
+            section: 'Project',
+            disabled: isGuestSession,
+            icon: <Shield className="w-4 h-4 text-warning" />,
+            perform: () => {
+              if (isGuestSession) {
+                toast('Project File Recovery is disabled in disposable guest sessions.');
+                return;
+              }
+              setIsRecoveryModalOpen(true);
             },
           },
           {
