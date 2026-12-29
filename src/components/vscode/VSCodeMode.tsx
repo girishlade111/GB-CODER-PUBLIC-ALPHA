@@ -405,20 +405,40 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const effectiveProjectId = activeProjectId || (project as { id?: string }).id || 'default-project';
   const effectiveProjectIdRef = useRef<string>(effectiveProjectId);
   effectiveProjectIdRef.current = effectiveProjectId;
-  const [restoredView] = useState(() => {
+  const [restoredViewMeta] = useState(() => {
     if (isGuestSession) {
       const first = project.files[0];
-      return { openPaths: first ? [first.path] : [], activePath: first?.path ?? null };
+      return {
+        openPaths: first ? [first.path] : [],
+        activePath: first?.path ?? null,
+        splitOpenPaths: [] as string[],
+        splitActivePath: null as string | null,
+        hasExplicitState: true,
+      };
     }
     const projectScoped = readProjectTabViewState(effectiveProjectId);
-    if (projectScoped) {
-      return reconcileProjectTabViewState(projectScoped, project.files);
+    if (projectScoped !== null) {
+      const reconciled = reconcileProjectTabViewState(projectScoped, project.files);
+      return {
+        openPaths: reconciled.openPaths,
+        activePath: reconciled.activePath,
+        splitOpenPaths: reconciled.splitOpenPaths ?? [],
+        splitActivePath: reconciled.splitActivePath ?? null,
+        hasExplicitState: true,
+      };
     }
-    return reconcileViewState(readViewState(), project.files);
+    const legacy = reconcileViewState(readViewState(), project.files);
+    return {
+      openPaths: legacy.openPaths,
+      activePath: legacy.activePath,
+      splitOpenPaths: [] as string[],
+      splitActivePath: null as string | null,
+      hasExplicitState: legacy.openPaths.length > 0,
+    };
   });
-  const [openPaths, setOpenPaths] = useState<string[]>(restoredView.openPaths);
-  const [activePath, setActivePath] = useState<string | null>(restoredView.activePath);
-  const hasHydratedViewRef = useRef(project.files.length > 0 && restoredView.openPaths.length > 0);
+  const [openPaths, setOpenPaths] = useState<string[]>(restoredViewMeta.openPaths);
+  const [activePath, setActivePath] = useState<string | null>(restoredViewMeta.activePath);
+  const hasHydratedViewRef = useRef(restoredViewMeta.hasExplicitState);
   const [dirtyPaths, setDirtyPaths] = useState<Set<string>>(() => new Set(initialDirtyPaths));
 
   const { user: authUser } = useAuth();
@@ -2252,24 +2272,31 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
-  /* Reconcile open tabs and active file on page load */
+  /* Hydrate open tabs once when no explicit tab state exists yet.
+     Never auto-reopen a file after the user closes all tabs. */
   useEffect(() => {
     if (project.files.length === 0) return;
+    if (hasHydratedViewRef.current) return;
 
-    if (!hasHydratedViewRef.current) {
-      hasHydratedViewRef.current = true;
-      const projectScoped = readProjectTabViewState(effectiveProjectId);
-      const reconciled = projectScoped
-        ? reconcileProjectTabViewState(projectScoped, project.files)
-        : reconcileViewState(readViewState(), project.files);
-      if (reconciled.openPaths.length > 0 && reconciled.activePath) {
-        setOpenPaths(reconciled.openPaths);
-        setActivePath(reconciled.activePath);
-        return;
-      }
+    hasHydratedViewRef.current = true;
+    const projectScoped = isGuestSession ? null : readProjectTabViewState(effectiveProjectId);
+    if (projectScoped !== null) {
+      const reconciled = reconcileProjectTabViewState(projectScoped, project.files);
+      setOpenPaths(reconciled.openPaths);
+      setActivePath(reconciled.activePath);
+      setSplitOpenPaths(reconciled.splitOpenPaths ?? []);
+      setSplitActivePath(reconciled.splitActivePath ?? null);
+      return;
     }
 
-    if (!activePath) {
+    const legacy = isGuestSession ? null : reconcileViewState(readViewState(), project.files);
+    if (legacy && legacy.openPaths.length > 0 && legacy.activePath) {
+      setOpenPaths(legacy.openPaths);
+      setActivePath(legacy.activePath);
+      return;
+    }
+
+    if (openPaths.length === 0 && !activePath) {
       const preferred =
         project.files.find((file) => /(^|\/)(README\.md|package\.json)$/i.test(file.path)) ??
         project.files.find((file) => /(^|\/)(index|main|app|server)\./i.test(file.path)) ??
@@ -2279,11 +2306,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setActivePath(preferred.path);
       }
     }
-  }, [project.files, activePath, effectiveProjectId]);
+  }, [project.files, activePath, openPaths.length, effectiveProjectId, isGuestSession]);
 
-  /* Remember the tab layout per project (plus legacy active mirror) */
+  /* Remember the tab layout per project (including intentional empty arrays) */
   useEffect(() => {
-    if (isGuestSession || !hasHydratedViewRef.current || openPaths.length === 0) return;
+    if (isGuestSession || !hasHydratedViewRef.current) return;
     writeProjectTabViewState(effectiveProjectId, {
       openPaths,
       activePath,
@@ -2817,20 +2844,175 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     }
   }, []);
 
+  const clearGroupEditorRef = useCallback((groupId: string) => {
+    if (groupId === 'group-2') {
+      splitEditorRef.current = null;
+      for (const d of splitEditorDisposablesRef.current) {
+        try {
+          d.dispose();
+        } catch {
+          // ignore
+        }
+      }
+      splitEditorDisposablesRef.current = [];
+      if (lastFocusedEditorRef.current === 'split') {
+        lastFocusedEditorRef.current = 'primary';
+        (window as unknown as { currentEditor?: unknown }).currentEditor = editorRef.current ?? undefined;
+      }
+    } else {
+      editorRef.current = null;
+      for (const d of editorDisposablesRef.current) {
+        try {
+          d.dispose();
+        } catch {
+          // ignore
+        }
+      }
+      editorDisposablesRef.current = [];
+      if (lastFocusedEditorRef.current === 'primary') {
+        (window as unknown as { currentEditor?: unknown }).currentEditor = splitEditorRef.current ?? undefined;
+        if (splitEditorRef.current) lastFocusedEditorRef.current = 'split';
+      }
+    }
+  }, []);
+
+  const discardDirtyEdits = useCallback((paths: string[]) => {
+    const targetProjectId = effectiveProjectIdRef.current;
+    const baseline =
+      lastSavedSnapshotRef.current.projectId === targetProjectId
+        ? lastSavedSnapshotRef.current.snapshot
+        : null;
+    const uniquePaths = Array.from(new Set(paths));
+
+    for (const path of uniquePaths) {
+      const savedContent = baseline?.get(path);
+      if (savedContent !== undefined) {
+        onChangeFileRef.current(path, savedContent, targetProjectId);
+        projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
+          f.path === path ? { ...f, content: savedContent } : f,
+        );
+        const editors = [editorRef.current, splitEditorRef.current];
+        for (const ed of editors) {
+          const model = ed?.getModel?.();
+          if (!model || model.isDisposed?.()) continue;
+          const uriStr = model.uri?.toString?.() ?? model.uri?.path ?? '';
+          const parsed = parseProjectModelUriPath(uriStr);
+          if (
+            isModelOwnedByProject(uriStr, targetProjectId) &&
+            parsed &&
+            normalizeModelRelativePath(parsed.path) === normalizeModelRelativePath(path) &&
+            model.getValue() !== savedContent
+          ) {
+            model.setValue(savedContent);
+          }
+        }
+      }
+    }
+
+    setDirtyPaths((current) => {
+      const next = new Set(current);
+      for (const p of uniquePaths) next.delete(p);
+      dirtyPathsMirrorRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const openPathsRef = useRef<string[]>(openPaths);
+  openPathsRef.current = openPaths;
+  const splitOpenPathsRef = useRef<string[]>(splitOpenPaths);
+  splitOpenPathsRef.current = splitOpenPaths;
+
+  const performClosePrimaryTab = useCallback((path: string) => {
+    hasHydratedViewRef.current = true;
+    const current = openPathsRef.current;
+    const index = current.indexOf(path);
+    const remaining = current.filter((item) => item !== path);
+
+    if (remaining.length === 0) {
+      const splitCurrent = splitOpenPathsRef.current;
+      const splitActive = splitActivePathMirrorRef.current;
+      if (splitCurrent.length > 0) {
+        setOpenPaths(splitCurrent);
+        setActivePath(splitActive && splitCurrent.includes(splitActive) ? splitActive : splitCurrent[0]);
+        setSplitOpenPaths([]);
+        setSplitActivePath(null);
+        clearGroupEditorRef('group-2');
+      } else {
+        setOpenPaths([]);
+        setActivePath(null);
+        clearGroupEditorRef('group-1');
+      }
+      return;
+    }
+
+    setOpenPaths(remaining);
+    if (activePathMirrorRef.current === path) {
+      const fallback = remaining[Math.min(Math.max(index, 0), remaining.length - 1)] ?? null;
+      setActivePath(fallback);
+    }
+  }, [clearGroupEditorRef]);
+
+  const confirmAndClosePaths = useCallback(
+    (pathsToClose: string[], onCloseProceed: () => void, titleOverride?: string) => {
+      const targetProjectId = effectiveProjectIdRef.current;
+      const dirtyTargets = pathsToClose.filter((p) => dirtyPathsMirrorRef.current.has(p));
+      if (dirtyTargets.length === 0) {
+        onCloseProceed();
+        return;
+      }
+
+      if (autoSaveEnabled) {
+        void persistWorkspaceNow().then((ok) => {
+          if (effectiveProjectIdRef.current !== targetProjectId) return;
+          if (ok) {
+            onCloseProceed();
+          } else {
+            toast.error('Save failed. Unsaved tab kept open so edits are not lost.');
+          }
+        });
+        return;
+      }
+
+      const description =
+        dirtyTargets.length === 1
+          ? `Do you want to save the changes you made to "${dirtyTargets[0]}"? Your changes will be lost if you do not save them.`
+          : `Do you want to save changes to ${dirtyTargets.length} unsaved file(s)? Your changes will be lost if you do not save them.`;
+
+      setActionModalRequest({
+        kind: 'save-discard-cancel',
+        title: titleOverride ?? (dirtyTargets.length === 1 ? 'Unsaved Changes' : 'Close Unsaved Editors'),
+        description,
+        saveLabel: dirtyTargets.length === 1 ? 'Save' : 'Save All',
+        discardLabel: 'Discard',
+        cancelLabel: 'Cancel',
+        onSave: async () => {
+          const ok = await persistWorkspaceNow();
+          if (effectiveProjectIdRef.current !== targetProjectId) return false;
+          if (!ok) return false;
+          onCloseProceed();
+          return true;
+        },
+        onDiscard: () => {
+          if (effectiveProjectIdRef.current !== targetProjectId) return;
+          discardDirtyEdits(dirtyTargets);
+          onCloseProceed();
+        },
+      });
+    },
+    [autoSaveEnabled, discardDirtyEdits, persistWorkspaceNow],
+  );
+
   const closeTab = useCallback(
     (path: string, event?: React.MouseEvent) => {
       event?.stopPropagation();
-      setOpenPaths((current) => {
-        const remaining = current.filter((item) => item !== path);
-        if (activePath === path) {
-          const index = current.indexOf(path);
-          const fallback = remaining[Math.min(index, remaining.length - 1)] ?? null;
-          setActivePath(fallback);
-        }
-        return remaining;
-      });
+      const stillOpenInSplit = splitOpenPathsRef.current.includes(path);
+      if (stillOpenInSplit) {
+        performClosePrimaryTab(path);
+        return;
+      }
+      confirmAndClosePaths([path], () => performClosePrimaryTab(path), `Close ${path.split('/').pop() ?? path}`);
     },
-    [activePath],
+    [confirmAndClosePaths, performClosePrimaryTab],
   );
 
   const activeFile = project.files.find((file) => file.path === activePath) ?? null;
@@ -3269,35 +3451,89 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     setSplitActivePath(path);
   }, []);
 
+  const performCloseSplitTab = useCallback((path: string) => {
+    hasHydratedViewRef.current = true;
+    const current = splitOpenPathsRef.current;
+    const index = current.indexOf(path);
+    const remaining = current.filter((item) => item !== path);
+    setSplitOpenPaths(remaining);
+    if (remaining.length === 0) {
+      setSplitActivePath(null);
+      clearGroupEditorRef('group-2');
+      return;
+    }
+    if (splitActivePathMirrorRef.current === path) {
+      const fallback = remaining[Math.min(Math.max(index, 0), remaining.length - 1)] ?? null;
+      setSplitActivePath(fallback);
+    }
+  }, [clearGroupEditorRef]);
+
   const closeSplitTab = useCallback((path: string, event?: React.MouseEvent) => {
     event?.stopPropagation();
-    setSplitOpenPaths((current) => {
-      const remaining = current.filter((item) => item !== path);
-      if (splitActivePath === path) {
-        const index = current.indexOf(path);
-        const fallback = remaining[Math.min(index, remaining.length - 1)] ?? null;
-        setSplitActivePath(fallback);
+    const stillOpenInPrimary = openPathsRef.current.includes(path);
+    if (stillOpenInPrimary) {
+      performCloseSplitTab(path);
+      return;
+    }
+    confirmAndClosePaths([path], () => performCloseSplitTab(path), `Close ${path.split('/').pop() ?? path}`);
+  }, [confirmAndClosePaths, performCloseSplitTab]);
+
+  const closeOtherTabs = useCallback(
+    (groupId: string, keepPath: string) => {
+      if (groupId === 'group-2') {
+        const toClose = splitOpenPathsRef.current.filter((p) => p !== keepPath);
+        if (toClose.length === 0) return;
+        const unprotected = toClose.filter((p) => !openPathsRef.current.includes(p));
+        confirmAndClosePaths(
+          unprotected,
+          () => {
+            setSplitOpenPaths([keepPath]);
+            setSplitActivePath(keepPath);
+          },
+          'Close Other Editors',
+        );
+      } else {
+        const toClose = openPathsRef.current.filter((p) => p !== keepPath);
+        if (toClose.length === 0) return;
+        const unprotected = toClose.filter((p) => !splitOpenPathsRef.current.includes(p));
+        confirmAndClosePaths(
+          unprotected,
+          () => {
+            setOpenPaths([keepPath]);
+            setActivePath(keepPath);
+          },
+          'Close Other Editors',
+        );
       }
-      return remaining;
-    });
-  }, [splitActivePath]);
+    },
+    [confirmAndClosePaths],
+  );
 
   const closeSplitPane = useCallback(() => {
-    setSplitOpenPaths([]);
-    setSplitActivePath(null);
-  }, []);
+    const splitPaths = splitOpenPathsRef.current;
+    const unprotected = splitPaths.filter((p) => !openPathsRef.current.includes(p));
+    confirmAndClosePaths(
+      unprotected,
+      () => {
+        setSplitOpenPaths([]);
+        setSplitActivePath(null);
+        clearGroupEditorRef('group-2');
+      },
+      'Close Split Pane',
+    );
+  }, [clearGroupEditorRef, confirmAndClosePaths]);
 
   const moveTabToOtherPane = useCallback(
     (path: string, from: 'left' | 'right') => {
       if (from === 'left') {
-        closeTab(path);
+        performClosePrimaryTab(path);
         openToSide(path);
       } else {
-        closeSplitTab(path);
+        performCloseSplitTab(path);
         openFile(path);
       }
     },
-    [closeTab, openToSide, closeSplitTab, openFile],
+    [performClosePrimaryTab, openToSide, performCloseSplitTab, openFile],
   );
 
   const activeFileContentRef = useRef<string | undefined>(undefined);
@@ -3769,8 +4005,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      // Ctrl/Cmd + W: Close current tab
+      // Ctrl/Cmd + W: Close current tab in focused editor group
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'w' || e.key === 'W')) {
+        if (lastFocusedEditorRef.current === 'split' && splitActivePath) {
+          e.preventDefault();
+          closeSplitTab(splitActivePath);
+          return;
+        }
         if (activePath) {
           e.preventDefault();
           closeTab(activePath);
@@ -3807,6 +4048,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     project.files,
     openToSide,
     closeSplitPane,
+    closeSplitTab,
+    splitActivePath,
     closeTab,
     persistWorkspaceNow,
   ]);
@@ -5989,27 +6232,25 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setIsRecoveryModalOpen(true);
         },
         onCloseEditor: () => {
+          if (lastFocusedEditorRef.current === 'split' && splitActivePath) {
+            closeSplitTab(splitActivePath);
+            return;
+          }
           if (activePath) closeTab(activePath);
         },
         onCloseAllEditors: () => {
+          const allOpen = Array.from(new Set([...openPathsRef.current, ...splitOpenPathsRef.current]));
+          if (allOpen.length === 0) return;
           const doCloseAll = () => {
+            hasHydratedViewRef.current = true;
             setOpenPaths([]);
             setActivePath(null);
             setSplitOpenPaths([]);
             setSplitActivePath(null);
+            clearGroupEditorRef('group-1');
+            clearGroupEditorRef('group-2');
           };
-          if (dirtyPathsMirrorRef.current.size > 0) {
-            setActionModalRequest({
-              kind: 'confirm',
-              title: 'Close All Editors',
-              description: `You have ${dirtyPathsMirrorRef.current.size} unsaved file(s). Save changes first, or close all tabs now?`,
-              confirmLabel: 'Close All Tabs',
-              destructive: true,
-              onConfirm: doCloseAll,
-            });
-            return;
-          }
-          doCloseAll();
+          confirmAndClosePaths(allOpen, doCloseAll, 'Close All Editors');
         },
         onCloseWorkspace: () => {
           if (dirtyPathsMirrorRef.current.size > 0) {
@@ -6596,6 +6837,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               closeTab(path, event);
             }
           },
+          onCloseOtherTabs: closeOtherTabs,
+          onGroupEditorClear: clearGroupEditorRef,
+          onExecuteEmptyAction: (commandId) => {
+            void executeWorkbenchCommand(commandId);
+          },
+          canOpenFolder: Boolean(onAddImport),
           onSplitEditor: (direction) => {
             if (isSplitActive) {
               setSplitDirection(direction);

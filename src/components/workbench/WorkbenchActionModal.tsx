@@ -23,6 +23,16 @@ export type WorkbenchModalRequest =
       onConfirm: () => void | Promise<void>;
     }
   | {
+      kind: 'save-discard-cancel';
+      title: string;
+      description: string;
+      saveLabel?: string;
+      discardLabel?: string;
+      cancelLabel?: string;
+      onSave: () => boolean | void | Promise<boolean | void>;
+      onDiscard: () => void | Promise<void>;
+    }
+  | {
       kind: 'about';
       title: string;
       version: string;
@@ -231,6 +241,79 @@ export const WorkbenchActionModal: React.FC<WorkbenchActionModalProps> = ({
                 }`}
               >
                 {request.confirmLabel}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {request.kind === 'save-discard-cancel' && (
+          <div className="space-y-4 p-4 text-xs">
+            <p className="leading-relaxed text-[var(--vscode-menu-foreground,#cccccc)]">
+              {request.description}
+            </p>
+            {error && (
+              <p role="alert" className="text-[11px] text-[var(--vscode-inputValidation-errorForeground,#f48771)]">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={dismiss}
+                data-testid="workbench-action-cancel"
+                className="rounded-[3px] border border-[var(--vscode-sideBar-border,#3c3c3c)] px-3 py-1.5 text-[11px] hover:bg-[var(--vscode-list-hoverBackground,rgba(255,255,255,0.08))] disabled:opacity-50"
+              >
+                {request.cancelLabel ?? 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={async () => {
+                  if (isSubmitting) return;
+                  setIsSubmitting(true);
+                  setError(null);
+                  try {
+                    await request.onDiscard();
+                    onClose();
+                    requestAnimationFrame(() => onRestoreFocus?.());
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : String(err));
+                  } finally {
+                    setIsSubmitting(false);
+                  }
+                }}
+                data-testid="workbench-action-discard"
+                className="rounded-[3px] bg-red-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-red-500 disabled:opacity-50"
+              >
+                {request.discardLabel ?? "Don't Save"}
+              </button>
+              <button
+                ref={confirmBtnRef}
+                type="button"
+                disabled={isSubmitting}
+                onClick={async () => {
+                  if (isSubmitting) return;
+                  setIsSubmitting(true);
+                  setError(null);
+                  try {
+                    const result = await request.onSave();
+                    if (result === false) {
+                      setError('Save failed. Your changes were kept open so you do not lose edits.');
+                      return;
+                    }
+                    onClose();
+                    requestAnimationFrame(() => onRestoreFocus?.());
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : String(err));
+                  } finally {
+                    setIsSubmitting(false);
+                  }
+                }}
+                data-testid="workbench-action-save"
+                className="rounded-[3px] bg-[var(--vscode-button-background,#0078d4)] px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {request.saveLabel ?? 'Save'}
               </button>
             </div>
           </div>

@@ -156,8 +156,8 @@ export const WorkbenchStatusBar: React.FC<WorkbenchStatusBarProps> = ({
           </button>
         )}
 
-        {/* Cursor Coordinates */}
-        {cursor && (
+        {/* Cursor Coordinates (only when an editor model is active) */}
+        {activeLanguage && cursor && (
           <button
             type="button"
             data-testid="status-cursor"
@@ -167,15 +167,25 @@ export const WorkbenchStatusBar: React.FC<WorkbenchStatusBarProps> = ({
           </button>
         )}
 
-        {/* Indentation */}
-        <span className="hidden md:flex h-full items-center hover:bg-white/10 px-2 text-[#999999] cursor-pointer transition-colors">
-          Spaces: 2
-        </span>
+        {/* Indentation (only when an editor model is active) */}
+        {activeLanguage && (
+          <span
+            data-testid="status-indentation"
+            className="hidden md:flex h-full items-center hover:bg-white/10 px-2 text-[#999999] cursor-pointer transition-colors"
+          >
+            Spaces: 2
+          </span>
+        )}
 
-        {/* Encoding */}
-        <span className="hidden md:flex h-full items-center hover:bg-white/10 px-2 text-[#999999] cursor-pointer transition-colors">
-          UTF-8
-        </span>
+        {/* Encoding (only when an editor model is active) */}
+        {activeLanguage && (
+          <span
+            data-testid="status-encoding"
+            className="hidden md:flex h-full items-center hover:bg-white/10 px-2 text-[#999999] cursor-pointer transition-colors"
+          >
+            UTF-8
+          </span>
+        )}
 
         {/* Runtime & Dev Server Status */}
         <button

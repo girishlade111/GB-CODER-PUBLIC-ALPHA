@@ -1,8 +1,9 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
 import Codicon from '../ui/Codicon';
 import type * as monacoEditor from 'monaco-editor';
 import Editor, { LocalDiffEditor } from '../LocalMonacoEditor';
 import Tooltip from '../ui/Tooltip';
+import gbcoderWatermark from '../../assets/gbcoder-watermark.png';
 import { EditorLayoutState, EditorGroupState } from '../../services/workbench/workbenchTypes';
 import { ProjectFile } from '../../types/files';
 import { ExternalFileConflict } from '../../services/editor/editorConflictService';
@@ -37,6 +38,9 @@ interface WorkbenchEditorAreaProps {
   onFileChange: (path: string, content: string) => void;
   onEditorMount: (editor: monacoEditor.editor.IStandaloneCodeEditor, monaco: typeof monacoEditor) => void;
   onSplitEditorMount?: (editor: monacoEditor.editor.IStandaloneCodeEditor, monaco: typeof monacoEditor) => void;
+  onGroupEditorClear?: (groupId: string) => void;
+  onExecuteEmptyAction?: (commandId: string) => void;
+  canOpenFolder?: boolean;
   monacoLanguageForPath: (path: string) => string;
   isDark?: boolean;
   isCenteredLayout?: boolean;
@@ -109,6 +113,9 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
   onFileChange,
   onEditorMount,
   onSplitEditorMount,
+  onGroupEditorClear,
+  onExecuteEmptyAction,
+  canOpenFolder = false,
   monacoLanguageForPath,
   isDark = true,
   isCenteredLayout = false,
@@ -124,6 +131,38 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
   activeProjectRef.current = projectId;
   const activeGroupFileRef = useRef<Map<string, { projectId: string; path: string }>>(new Map());
   const isApplyingExternalRef = useRef(false);
+
+  const isMacPlatform = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const platform = nav.userAgentData?.platform ?? navigator.platform ?? navigator.userAgent ?? '';
+    return /mac|iphone|ipad|ipod/i.test(platform);
+  }, []);
+
+  const primaryModKey = isMacPlatform ? 'Cmd' : 'Ctrl';
+
+  // Clear stale editor references when a group becomes empty.
+  useEffect(() => {
+    const activeGroupIds = new Set<string>();
+    for (const group of layout.groups) {
+      if (!group) continue;
+      activeGroupIds.add(group.id);
+      if (!group.activePath) {
+        if (editorInstancesRef.current.has(group.id)) {
+          editorInstancesRef.current.delete(group.id);
+          activeGroupFileRef.current.delete(group.id);
+          onGroupEditorClear?.(group.id);
+        }
+      }
+    }
+    for (const groupId of Array.from(editorInstancesRef.current.keys())) {
+      if (!activeGroupIds.has(groupId)) {
+        editorInstancesRef.current.delete(groupId);
+        activeGroupFileRef.current.delete(groupId);
+        onGroupEditorClear?.(groupId);
+      }
+    }
+  }, [layout.groups, onGroupEditorClear]);
 
   // Persist cursor, selection, and scroll view-state when switching files/projects or unmounting.
   useEffect(() => {
@@ -440,6 +479,18 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
                   data-testid={isSecondary ? 'vscode-split-tab' : 'vscode-tab'}
                   data-path={path}
                   onClick={() => onSelectTab(group.id, path)}
+                  onMouseDown={(e) => {
+                    if (e.button === 1) {
+                      e.preventDefault();
+                    }
+                  }}
+                  onAuxClick={(e) => {
+                    if (e.button === 1) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onCloseTab(group.id, path, e);
+                    }
+                  }}
                   onContextMenu={(e) => handleTabContextMenu(e, group.id, path)}
                   className={`group relative flex min-w-0 cursor-pointer items-center gap-2 border-r border-[#2b2b2b] border-t-2 px-3 text-[12px] select-none transition-colors ${
                     isActive
@@ -573,7 +624,9 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
 
         {/* Monaco Editor Container */}
         <div
-          className="flex min-h-0 flex-1 flex-col overflow-hidden relative bg-[#1f1f1f]"
+          className={`flex min-h-0 flex-1 flex-col overflow-hidden relative ${
+            isDark ? 'bg-[#1f1f1f]' : 'bg-[#f8f9fa]'
+          }`}
           data-testid={isSecondary ? 'vscode-editor-scroll-secondary' : 'vscode-editor-scroll'}
         >
           {activeFile ? (
@@ -658,85 +711,172 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
               />
             )
           ) : (
-            /* Authentic VS Code Empty Workspace with Watermark & Keyboard Hints */
-            <div className="relative flex h-full w-full flex-col items-center justify-center select-none bg-[#1f1f1f] text-xs text-[#999999] overflow-hidden p-6 font-sans">
-              {/* VS Code Large Center Watermark SVG */}
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.04]">
-                <svg
-                  className="h-64 w-64 text-white"
-                  viewBox="0 0 256 256"
-                  fill="currentColor"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path d="M185.3 252.7c4.6 2.3 10.1 2 14.4-.7l48-30c4.9-3.1 7.9-8.5 7.9-14.3V48.3c0-5.8-3-11.2-7.9-14.3l-48-30c-4.3-2.7-9.8-3-14.4-.7-4.6 2.3-7.5 7-7.5 12.1v23.2L78.4 121.2 31.7 85.3c-3.7-2.9-8.7-3.3-12.8-1.2-4.1 2.1-6.7 6.3-6.7 10.9v66c0 4.6 2.6 8.8 6.7 10.9 4.1 2.1 9.1 1.7 12.8-1.2l46.7-35.9 99.4 82.6v23.2c0 5.1 2.9 9.8 7.5 12.1zM193.6 63.8l38.4-24v176.4l-38.4-24V63.8zM40.2 113.8l32.2 24.8-32.2 24.8v-49.6zm63.4 33.6l74.4 61.8V46.8l-74.4 61.8-35.6-27.4 35.6 66.2z" />
-                </svg>
+            /* GB Coder Branded Empty Editor */
+            <div
+              data-testid="empty-editor-state"
+              className={`relative flex h-full w-full flex-col items-center justify-center select-none overflow-hidden px-4 py-6 sm:p-8 font-sans ${
+                isDark ? 'bg-[#1f1f1f] text-[#a0a0a0]' : 'bg-[#f8f9fa] text-[#5c6370]'
+              }`}
+            >
+              {/* GB Coder Authentic Watermark (decorative, hidden from assistive tech) */}
+              <div
+                aria-hidden="true"
+                data-testid="empty-editor-watermark"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+              >
+                <img
+                  src={gbcoderWatermark}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className={`object-contain select-none pointer-events-none ${
+                    isDark ? 'opacity-[0.07] invert' : 'opacity-[0.06]'
+                  }`}
+                  style={{
+                    width: 'clamp(128px, 34vmin, 264px)',
+                    height: 'clamp(128px, 34vmin, 264px)',
+                  }}
+                />
               </div>
 
-              {/* Centered Keyboard Shortcuts matching vscode.dev */}
-              <div className="relative z-10 flex flex-col items-center gap-3 max-w-sm text-left">
-                <div className="flex items-center justify-between w-72 text-xs text-[#cccccc] py-1 border-b border-[#2b2b2b]/50">
-                  <span className="flex items-center gap-2">
-                    <Codicon name="menu" className="text-sm text-[#9cdcfe]" />
-                    <span>Show All Commands</span>
-                  </span>
-                  <div className="flex items-center gap-1 font-mono text-[10px] text-[#999999]">
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">Ctrl</kbd>
-                    <span>+</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">Shift</kbd>
-                    <span>+</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">P</kbd>
-                  </div>
-                </div>
+              {/* Action rows wired to the unified command registry */}
+              <div className="relative z-10 flex w-full max-w-[300px] flex-col gap-0.5">
+                {(() => {
+                  const hasProjectFiles = files.length > 0;
+                  const actions: Array<{
+                    id: string;
+                    testId: string;
+                    label: string;
+                    icon: string;
+                    shortcut?: string[];
+                  }> = hasProjectFiles
+                    ? [
+                        {
+                          id: 'workbench.action.files.newFile',
+                          testId: 'empty-editor-action-new-file',
+                          label: 'New File',
+                          icon: 'new-file',
+                        },
+                        {
+                          id: 'workbench.action.quickOpen',
+                          testId: 'empty-editor-action-quick-open',
+                          label: 'Go to File',
+                          icon: 'go-to-file',
+                          shortcut: [primaryModKey, 'P'],
+                        },
+                        {
+                          id: 'workbench.action.showCommands',
+                          testId: 'empty-editor-action-commands',
+                          label: 'Show All Commands',
+                          icon: 'menu',
+                          shortcut: [primaryModKey, 'Shift', 'P'],
+                        },
+                        {
+                          id: 'workbench.view.codeAssist',
+                          testId: 'empty-editor-action-assist',
+                          label: 'Open GB Assist',
+                          icon: 'comment-discussion',
+                        },
+                        {
+                          id: 'workbench.action.terminal.toggleTerminal',
+                          testId: 'empty-editor-action-terminal',
+                          label: 'Toggle Terminal',
+                          icon: 'terminal',
+                          shortcut: [primaryModKey, '`'],
+                        },
+                      ]
+                    : [
+                        {
+                          id: 'workbench.action.files.newFile',
+                          testId: 'empty-editor-action-new-file',
+                          label: 'New File',
+                          icon: 'new-file',
+                        },
+                        ...(canOpenFolder
+                          ? [
+                              {
+                                id: 'workbench.action.files.openFolder',
+                                testId: 'empty-editor-action-open-folder',
+                                label: 'Open Folder',
+                                icon: 'folder-opened',
+                              },
+                            ]
+                          : []),
+                        {
+                          id: 'workbench.view.codeAssist',
+                          testId: 'empty-editor-action-assist',
+                          label: 'Open GB Assist',
+                          icon: 'comment-discussion',
+                        },
+                        {
+                          id: 'workbench.action.showCommands',
+                          testId: 'empty-editor-action-commands',
+                          label: 'Show All Commands',
+                          icon: 'menu',
+                          shortcut: [primaryModKey, 'Shift', 'P'],
+                        },
+                        {
+                          id: 'workbench.action.terminal.toggleTerminal',
+                          testId: 'empty-editor-action-terminal',
+                          label: 'Toggle Terminal',
+                          icon: 'terminal',
+                          shortcut: [primaryModKey, '`'],
+                        },
+                      ];
 
-                <div className="flex items-center justify-between w-72 text-xs text-[#cccccc] py-1 border-b border-[#2b2b2b]/50">
-                  <span className="flex items-center gap-2">
-                    <Codicon name="go-to-file" className="text-sm text-[#4ec9b0]" />
-                    <span>Go to File</span>
-                  </span>
-                  <div className="flex items-center gap-1 font-mono text-[10px] text-[#999999]">
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">Ctrl</kbd>
-                    <span>+</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">P</kbd>
-                  </div>
-                </div>
+                  if (hasProjectFiles && canOpenFolder) {
+                    actions.push({
+                      id: 'workbench.action.files.openFolder',
+                      testId: 'empty-editor-action-open-folder',
+                      label: 'Open Folder',
+                      icon: 'folder-opened',
+                    });
+                  }
 
-                <div className="flex items-center justify-between w-72 text-xs text-[#cccccc] py-1 border-b border-[#2b2b2b]/50">
-                  <span className="flex items-center gap-2">
-                    <Codicon name="comment-discussion" className="text-sm text-[#0078d4]" />
-                    <span>Open Chat</span>
-                  </span>
-                  <div className="flex items-center gap-1 font-mono text-[10px] text-[#999999]">
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">Ctrl</kbd>
-                    <span>+</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">Alt</kbd>
-                    <span>+</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">I</kbd>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between w-72 text-xs text-[#cccccc] py-1 border-b border-[#2b2b2b]/50">
-                  <span className="flex items-center gap-2">
-                    <Codicon name="terminal" className="text-sm text-[#cca700]" />
-                    <span>Toggle Terminal</span>
-                  </span>
-                  <div className="flex items-center gap-1 font-mono text-[10px] text-[#999999]">
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">Ctrl</kbd>
-                    <span>+</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">`</kbd>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between w-72 text-xs text-[#cccccc] py-1 border-b border-[#2b2b2b]/50">
-                  <span className="flex items-center gap-2">
-                    <Codicon name="layout-sidebar-left" className="text-sm text-[#75beff]" />
-                    <span>Toggle Primary Side Bar</span>
-                  </span>
-                  <div className="flex items-center gap-1 font-mono text-[10px] text-[#999999]">
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">Ctrl</kbd>
-                    <span>+</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#252526] border border-[#3c3c3c]">B</kbd>
-                  </div>
-                </div>
+                  return actions.map((action) => (
+                    <button
+                      key={action.id}
+                      type="button"
+                      data-testid={action.testId}
+                      onClick={() => onExecuteEmptyAction?.(action.id)}
+                      className={`group flex w-full min-h-[32px] items-center justify-between gap-3 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#007fd4] ${
+                        isDark
+                          ? 'text-[#d4d4d4] hover:bg-white/[0.06] active:bg-white/[0.1]'
+                          : 'text-[#24292f] hover:bg-black/[0.05] active:bg-black/[0.09]'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Codicon
+                          name={action.icon}
+                          className={`shrink-0 text-[14px] ${
+                            isDark ? 'text-[#9d9d9d] group-hover:text-[#e5e5e5]' : 'text-[#57606a] group-hover:text-[#1f2328]'
+                          }`}
+                        />
+                        <span className="truncate">{action.label}</span>
+                      </span>
+                      {action.shortcut && action.shortcut.length > 0 && (
+                        <span className="flex shrink-0 items-center gap-1 font-mono text-[10px]">
+                          {action.shortcut.map((key, idx) => (
+                            <React.Fragment key={`${action.id}-${key}`}>
+                              {idx > 0 && (
+                                <span className={isDark ? 'text-[#6e6e6e]' : 'text-[#8c959f]'}>+</span>
+                              )}
+                              <kbd
+                                className={`rounded-[3px] border px-1.5 py-0.5 leading-none ${
+                                  isDark
+                                    ? 'border-[#3c3c3c] bg-[#2a2a2a] text-[#b4b4b4]'
+                                    : 'border-[#d0d7de] bg-[#eef1f4] text-[#424a53]'
+                                }`}
+                              >
+                                {key}
+                              </kbd>
+                            </React.Fragment>
+                          ))}
+                        </span>
+                      )}
+                    </button>
+                  ));
+                })()}
               </div>
             </div>
           )}
@@ -824,7 +964,7 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
             }}
           >
             <span>Close</span>
-            <span className="text-[10px] text-[#858585] font-mono">Ctrl+W</span>
+            <span className="text-[10px] text-[#858585] font-mono">{primaryModKey}+W</span>
           </button>
           {onCloseOtherTabs && (
             <button
@@ -848,7 +988,7 @@ export const WorkbenchEditorArea: React.FC<WorkbenchEditorAreaProps> = ({
             }}
           >
             <span>Split Right</span>
-            <span className="text-[10px] text-[#858585] font-mono">Ctrl+\</span>
+            <span className="text-[10px] text-[#858585] font-mono">{primaryModKey}+\</span>
           </button>
         </div>
       )}
