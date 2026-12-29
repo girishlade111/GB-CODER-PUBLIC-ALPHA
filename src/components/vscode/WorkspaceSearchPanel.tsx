@@ -93,6 +93,23 @@ export const WorkspaceSearchPanel: React.FC<WorkspaceSearchPanelProps> = ({
     setRecentSearches(getRecentSearches());
   }, []);
 
+  // Respond to workbench search / replace-in-files menu & command palette events
+  useEffect(() => {
+    const onSearch = () => {
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    };
+    const onReplace = () => {
+      setShowReplace(true);
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    };
+    window.addEventListener('workbench:search', onSearch);
+    window.addEventListener('workbench:search-replace', onReplace);
+    return () => {
+      window.removeEventListener('workbench:search', onSearch);
+      window.removeEventListener('workbench:search-replace', onReplace);
+    };
+  }, []);
+
   // Clear query and search state when project changes (preserve scope if cross-project)
   useEffect(() => {
     if (searchScope === 'active') {

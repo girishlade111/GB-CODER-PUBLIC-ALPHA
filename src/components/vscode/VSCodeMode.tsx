@@ -1187,7 +1187,17 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }>({ projectId: '', entries: [], index: -1 });
   const isNavigatingHistoryRef = useRef(false);
   const lastEditLocationRef = useRef<{ path: string; line: number; column: number } | null>(null);
+  const [navHistoryRevision, setNavHistoryRevision] = useState(0);
+  const [hasLastEdit, setHasLastEdit] = useState(false);
   const problemCursorRef = useRef(-1);
+  const splitEditorDisposablesRef = useRef<Array<{ dispose: () => void }>>([]);
+
+  // Subscribe to terminal session manager so Terminal menu enabled states stay live
+  const terminalSessionsSnapshot = useSyncExternalStore(
+    (cb) => terminalSessionManager.subscribe(cb),
+    () => terminalSessionManager.listSessions(effectiveProjectId),
+    () => terminalSessionManager.listSessions(effectiveProjectId),
+  );
 
   const getActiveMonacoEditor = useCallback((): monacoEditor.editor.IStandaloneCodeEditor | null => {
     if (lastFocusedEditorRef.current === 'split' && splitEditorRef.current) {
@@ -1200,6 +1210,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     if (navHistoryRef.current.projectId !== effectiveProjectId) {
       navHistoryRef.current = { projectId: effectiveProjectId, entries: [], index: -1 };
       lastEditLocationRef.current = null;
+      setHasLastEdit(false);
+      setNavHistoryRevision((r) => r + 1);
       problemCursorRef.current = -1;
     }
   }, [effectiveProjectId]);
@@ -3331,6 +3343,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           const pos = editor.getPosition();
           if (p && pos) {
             lastEditLocationRef.current = { path: p, line: pos.lineNumber, column: pos.column };
+            setHasLastEdit((prev) => (prev ? prev : true));
           }
         }),
       );
@@ -3408,18 +3421,29 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   );
 
   const handleSplitEditorMount = useCallback<OnMount>((editor) => {
-    splitEditorRef.current = editor;
-    editor.onDidFocusEditorText(() => {
-      lastFocusedEditorRef.current = 'split';
-      (window as unknown as { currentEditor?: unknown }).currentEditor = editor;
-    });
-    editor.onDidChangeModelContent(() => {
-      const p = splitActivePathMirrorRef.current;
-      const pos = editor.getPosition();
-      if (p && pos) {
-        lastEditLocationRef.current = { path: p, line: pos.lineNumber, column: pos.column };
+    for (const d of splitEditorDisposablesRef.current) {
+      try {
+        d.dispose();
+      } catch {
+        // ignore
       }
-    });
+    }
+    splitEditorDisposablesRef.current = [];
+    splitEditorRef.current = editor;
+    splitEditorDisposablesRef.current.push(
+      editor.onDidFocusEditorText(() => {
+        lastFocusedEditorRef.current = 'split';
+        (window as unknown as { currentEditor?: unknown }).currentEditor = editor;
+      }),
+      editor.onDidChangeModelContent(() => {
+        const p = splitActivePathMirrorRef.current;
+        const pos = editor.getPosition();
+        if (p && pos) {
+          lastEditLocationRef.current = { path: p, line: pos.lineNumber, column: pos.column };
+          setHasLastEdit((prev) => (prev ? prev : true));
+        }
+      }),
+    );
   }, []);
 
   const navigateToLocation = useCallback(
@@ -3454,6 +3478,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           hist.entries.push(nextEntry);
           if (hist.entries.length > 50) hist.entries.shift();
           hist.index = hist.entries.length - 1;
+          setNavHistoryRevision((r) => r + 1);
         }
       }
 
@@ -3503,6 +3528,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       const nextIdx = hist.index + delta;
       if (nextIdx < 0 || nextIdx >= hist.entries.length) return;
       hist.index = nextIdx;
+      setNavHistoryRevision((r) => r + 1);
       const target = hist.entries[nextIdx];
       isNavigatingHistoryRef.current = true;
       try {
@@ -3572,14 +3598,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      // Alt+Left / Alt+Right: Navigate Back / Forward (skip inside inputs/terminal)
+      // Alt+[ / Alt+]: Browser-safe Navigate Back / Forward (skip inside inputs/terminal)
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !inEditableNonMonaco && !inTerminal) {
-        if (e.key === 'ArrowLeft') {
+        if (e.key === '[') {
           e.preventDefault();
           navigateHistory(-1);
           return;
         }
-        if (e.key === 'ArrowRight') {
+        if (e.key === ']') {
           e.preventDefault();
           navigateHistory(1);
           return;
@@ -3656,8 +3682,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      // Ctrl/Cmd + Shift + R: Focus Runtimes Manager
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'R' || e.key === 'r')) {
+      // Alt+Shift+R: Focus Runtimes Manager (browser-safe alternative to Ctrl+Shift+R)
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'R' || e.key === 'r')) {
         e.preventDefault();
         setWorkbenchLayout((prev) => ({
           ...prev,
@@ -3717,15 +3743,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      // Ctrl/Cmd + T: Go to Symbol in Workspace
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 't' || e.key === 'T') && !inEditableNonMonaco) {
-        e.preventDefault();
-        openPaletteMode('workspaceSymbol');
-        return;
-      }
-
-      // Ctrl/Cmd + Shift + D: Open Debug & Run Lab
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+      // Alt+Shift+D: Open Debug & Run Lab (browser-safe alternative to Ctrl+Shift+D)
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'D' || e.key === 'd')) {
         e.preventDefault();
         setDebugLabInitialTab('timeline');
         setIsDebugLabOpen(true);
@@ -5614,7 +5633,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, [project.files]);
 
   const activeTerminalSummaryId = terminalSessionManager.getActiveSessionId();
-  const activeTerminalSessions = terminalSessionManager.listSessions(effectiveProjectId);
+  const activeTerminalSessions = terminalSessionsSnapshot;
   const effectiveTerminalId =
     activeTerminalSessionId && activeTerminalSessions.some((s) => s.id === activeTerminalSessionId)
       ? activeTerminalSessionId
@@ -5664,11 +5683,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         hasRepoBadge: Boolean(!isGuestSession && importSource?.repoFullName && !importSource?.isPrivate),
         canAddImport: Boolean(onAddImport),
         canNavigateBack:
-          navHistoryRef.current.projectId === effectiveProjectId && navHistoryRef.current.index > 0,
+          navHistoryRevision >= 0 &&
+          navHistoryRef.current.projectId === effectiveProjectId &&
+          navHistoryRef.current.index > 0,
         canNavigateForward:
+          navHistoryRevision >= 0 &&
           navHistoryRef.current.projectId === effectiveProjectId &&
           navHistoryRef.current.index < navHistoryRef.current.entries.length - 1,
-        hasLastEdit: Boolean(lastEditLocationRef.current),
+        hasLastEdit,
         problemCount: diagnostics.items.length,
         activeTerminalCount: activeTerminalSessions.length,
         activeTerminalId: effectiveTerminalId,
@@ -6030,13 +6052,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           const pm = cmdInfo.packageManager || 'npm';
           const cmd = scriptName === 'test' ? `${pm} test` : `${pm} run ${scriptName}`;
           openTerminal();
-          const targetId = effectiveTerminalId;
-          if (!targetId) {
-            toast('Open a terminal session first to run tasks.');
-            return;
-          }
-          terminalSessionManager.writeToSession(targetId, `${cmd}\r`);
-          toast.success(`Running "${cmd}" in terminal.`);
+          void (async () => {
+            try {
+              const container = await webcontainerService.boot();
+              if (!webcontainerService.isProjectMounted(effectiveProjectId)) {
+                await webcontainerService.mountProject(
+                  project.files,
+                  project.dependencies,
+                  project.projectType,
+                  effectiveProjectId,
+                );
+                mountedProjectIdRef.current = effectiveProjectId;
+              }
+              const session =
+                (effectiveTerminalId ? terminalSessionManager.getSession(effectiveTerminalId) : undefined) ??
+                (await terminalSessionManager.getOrCreateSession(container, {
+                  projectId: effectiveProjectId,
+                  epoch: webcontainerService.getSessionEpoch(),
+                }));
+              terminalSessionManager.setActiveSessionId(session.id);
+              setActiveTerminalSessionId(session.id);
+              terminalSessionManager.writeToSession(session.id, `${cmd}\r`);
+              toast.success(`Running "${cmd}" in terminal.`);
+            } catch (err) {
+              toast.error(`Failed to run "${cmd}": ${err instanceof Error ? err.message : String(err)}`);
+            }
+          })();
         },
         onOpenRuntimes: handleOpenRuntimesPanel,
         onScanRuntimes: () => {
@@ -6225,6 +6266,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       onAddImport,
       diagnostics.items.length,
       activeTerminalSessions.length,
+      terminalSessionsSnapshot,
+      navHistoryRevision,
+      hasLastEdit,
       effectiveTerminalId,
       detectedPackageScripts,
       webcontainer.serverUrl,

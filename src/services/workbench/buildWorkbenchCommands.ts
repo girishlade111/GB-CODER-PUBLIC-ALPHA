@@ -742,7 +742,12 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
       keywords: ['replace', 'workspace'],
       iconName: 'replace-all',
       menus: [{ menu: 'Edit', group: 'workspaceFind', order: 110 }],
-      perform: () => input.onFocusSidebarView('search'),
+      perform: () => {
+        input.onFocusSidebarView('search');
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('workbench:search-replace'));
+        }, 50);
+      },
     },
     {
       id: 'editor.action.commentLine',
@@ -1416,8 +1421,7 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
       title: 'Go: Go to Symbol in Workspace...',
       label: 'Go to Symbol in Workspace...',
       category: 'Go',
-      shortcut: 'Ctrl/Cmd+T',
-      keywords: ['symbol', 'workspace', 'global'],
+      keywords: ['symbol', 'workspace', 'global', '#'],
       iconName: 'symbol-class',
       enabled: hasFiles,
       disabledReason: hasFiles ? undefined : 'No workspace files',
@@ -1472,7 +1476,7 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
       title: 'Go: Back',
       label: 'Back',
       category: 'Go',
-      shortcut: 'Alt+Left',
+      shortcut: 'Alt+[',
       iconName: 'arrow-left',
       enabled: input.canNavigateBack,
       disabledReason: input.canNavigateBack ? undefined : 'No previous location in history',
@@ -1484,7 +1488,7 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
       title: 'Go: Forward',
       label: 'Forward',
       category: 'Go',
-      shortcut: 'Alt+Right',
+      shortcut: 'Alt+]',
       iconName: 'arrow-right',
       enabled: input.canNavigateForward,
       disabledReason: input.canNavigateForward ? undefined : 'No forward location in history',
@@ -1563,7 +1567,6 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
       title: 'Run: Run Active Target',
       label: 'Run Active Target',
       category: 'Run',
-      shortcut: 'F5',
       iconName: 'play',
       enabled: hasFiles && !isGuestSession,
       disabledReason: isGuestSession
@@ -1671,7 +1674,7 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
       title: 'Runtimes: Open Runtime Manager',
       label: 'Open Runtime Manager',
       category: 'Runtimes',
-      shortcut: 'Ctrl/Cmd+Shift+R',
+      shortcut: 'Alt+Shift+R',
       iconName: 'vm-running',
       checked: layout.primarySidebar.visible && layout.primarySidebar.activeViewId === 'runtimes',
       menus: [
@@ -1685,6 +1688,7 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
       title: 'Debug Lab: Open Error Timeline',
       label: 'Debug & Run Lab...',
       category: 'Debug & Run',
+      shortcut: 'Alt+Shift+D',
       iconName: 'debug-alt',
       menus: [{ menu: 'Run', group: 'manager', order: 90 }],
       perform: () => input.onOpenDebugLab('timeline'),
