@@ -244,11 +244,11 @@ async function main() {
     // 6. Config F: Hide and reopen both sidebars
     await page.locator('[data-testid="right-panel-hide-btn"]').click();
     await page.waitForSelector('[data-testid="vscode-right-panel"]', { state: 'detached', timeout: 5000 });
-    await page.locator('button:has-text("Toggle Primary Side Bar")').click();
+    await page.locator('button[aria-label="Toggle Primary Side Bar"]').click();
     await page.waitForSelector('[data-testid="vscode-explorer"]', { state: 'detached', timeout: 5000 });
-    await page.locator('button:has-text("Toggle Primary Side Bar")').click();
+    await page.locator('button[aria-label="Toggle Primary Side Bar"]').click();
     await page.waitForSelector('[data-testid="vscode-explorer"]', { state: 'visible', timeout: 5000 });
-    await page.locator('button:has-text("Toggle Secondary Side Bar")').click();
+    await page.locator('button[aria-label="Toggle Secondary Side Bar"]').click();
     await page.waitForSelector('[data-testid="vscode-right-panel"]', { state: 'visible', timeout: 5000 });
     console.log('  PASS: Config F (Both sidebars hidden and reopened)');
 
