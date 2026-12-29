@@ -165,7 +165,13 @@ async function main() {
       await menu(page, 'Run', 'workbench.action.runTask');
       await page.getByRole('dialog').getByRole('textbox').fill('long');
       await page.getByRole('dialog').getByRole('button', { name: /run task/i }).click();
-      await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
+      try {
+        await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 20000);
+      } catch (error) {
+        console.log(`SECOND_LONG_SESSIONS=${JSON.stringify(await summaries(page))}`);
+        console.log(`SECOND_LONG_UI=${JSON.stringify((await page.locator('body').innerText()).slice(-900))}`);
+        throw error;
+      }
       const longSession = await sessionByTitle(page, 'Task: long');
       assert.equal(longSession.taskExitCode, null);
       const heartbeat = () => page.evaluate(async () => {
