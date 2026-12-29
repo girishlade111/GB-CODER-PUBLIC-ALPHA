@@ -1,7 +1,7 @@
 /**
  * BUG-002B real Chromium / WebContainer execution checks. Disposable imported
  * project and isolated browser context; no owner project or evidence files.
- * Run: node scripts/e2e-bug002b-execution.mjs --scenario=terminal|tasks|server|active
+ * Run: node scripts/e2e-bug002b-execution.mjs --scenario=terminal|tasks|server|active|active-build
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -240,6 +240,16 @@ async function main() {
         throw error;
       }
       console.log(`SERVER_SESSION=${JSON.stringify((await summaries(page)).find((s) => s.id === serverSession.id))}`);
+      const serverLifecycle = await page.evaluate((id) => {
+        const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+        return {
+          readyCount: svc.getTerminalSession(id)?.outputBuffer.join('').split('BUG002B_SERVER_READY').length - 1,
+          activePorts: svc.getState().activeServers.map((s) => s.port),
+        };
+      }, serverSession.id);
+      assert.ok(serverLifecycle.readyCount >= 2, 'Restart must launch the real server process again');
+      assert.ok(serverLifecycle.activePorts.includes(3000), 'Restart must rebind the preview port');
+      console.log(`RESTART_PROCESS=${JSON.stringify(serverLifecycle)}`);
       await menu(page, 'Run', 'workbench.action.stopAllRuntimes');
       const confirmation = page.getByRole('dialog');
       if (await confirmation.isVisible({ timeout: 1000 }).catch(() => false)) {
@@ -259,6 +269,21 @@ async function main() {
         await select.getByRole('button', { name: /run target/i }).click();
       }
       await preview(page);
+    } else if (scenario === 'active-build') {
+      await menu(page, 'Run', 'workbench.action.runActiveTarget');
+      const select = page.getByRole('dialog');
+      await waitFor(page, () => select.getByRole('textbox').evaluate((element) => document.activeElement === element), 5000);
+      await select.getByRole('textbox').fill('target:sub:root:script:build');
+      await select.getByRole('button', { name: /run target/i }).click();
+      let artifact = null;
+      await waitFor(page, async () => {
+        artifact = await page.evaluate(async () => {
+          try { return await window.__GBCODER_WEBCONTAINER_INSTANCE__?.fs.readFile('dist/bug002b.txt', 'utf8'); }
+          catch { return null; }
+        });
+        return artifact === 'BUG002B_ARTIFACT';
+      }, 90000);
+      console.log(`ACTIVE_BUILD_ARTIFACT=${artifact}`);
     }
     console.log(`WASI_WARNINGS=${warnings.length}`);
     assert.deepEqual(pageErrors, [], 'No uncaught browser errors in the scenario');
