@@ -30,7 +30,7 @@ const files = {
   'server.mjs': "import http from 'node:http'; import fs from 'node:fs'; http.createServer((req,res)=>{res.setHeader('content-type','text/html'); res.end(fs.readFileSync('index.html','utf8'))}).listen(3000,()=>console.log('BUG002B_SERVER_READY'));\n",
   'build.mjs': "import fs from 'node:fs'; fs.mkdirSync('dist',{recursive:true}); fs.writeFileSync('dist/bug002b.txt','BUG002B_ARTIFACT'); console.log('BUG002B_BUILD_OK');\n",
   'test.mjs': "console.error('BUG002B_TEST_FAIL'); process.exit(7);\n",
-  'long.mjs': "console.log('BUG002B_LONG_STARTED'); setInterval(()=>{},1000);\n",
+  'long.mjs': "import fs from 'node:fs'; let n=0; console.log('BUG002B_LONG_STARTED'); setInterval(()=>fs.writeFileSync('heartbeat.txt',String(++n)),300);\n",
 };
 for (const [file, content] of Object.entries(files)) {
   fs.writeFileSync(path.join(projectDir, file), content);
@@ -99,13 +99,17 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage();
     const warnings = [];
+    const pageErrors = [];
     page.on('console', (message) => {
       if (/WASI.*ExperimentalWarning/.test(message.text())) warnings.push(message.text());
       if (message.type() === 'error') console.log(`BROWSER_ERROR=${message.text().slice(0, 260)}`);
       if (/WebContainer|Task|npm|Runtime|runtime/i.test(message.text()) && message.type() !== 'error')
         console.log(`BROWSER_${message.type()}=${message.text().slice(0, 220)}`);
     });
-    page.on('pageerror', (error) => console.log(`PAGE_ERROR=${(error.stack || error.message).slice(0, 1050)}`));
+    page.on('pageerror', (error) => {
+      pageErrors.push(error.message);
+      console.log(`PAGE_ERROR=${(error.stack || error.message).slice(0, 1050)}`);
+    });
     await page.addInitScript(() => localStorage.setItem('gbcoder_onboarded', 'true'));
     await page.goto(`${base}/app/`, { waitUntil: 'domcontentloaded' });
     assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'COOP/COEP isolation required');
@@ -164,8 +168,15 @@ async function main() {
       await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
       const longSession = await sessionByTitle(page, 'Task: long');
       assert.equal(longSession.taskExitCode, null);
+      const heartbeat = () => page.evaluate(async () => {
+        try { return await window.__GBCODER_WEBCONTAINER_INSTANCE__.fs.readFile('heartbeat.txt', 'utf8'); } catch { return null; }
+      });
+      await waitFor(page, async () => Number(await heartbeat()) >= 2, 15000);
       await menu(page, 'Terminal', 'workbench.action.terminal.kill');
       await waitFor(page, async () => !(await sessionByTitle(page, 'Task: long')), 30000);
+      const afterKill = await heartbeat();
+      await page.waitForTimeout(1600);
+      assert.equal(await heartbeat(), afterKill, 'Killing the terminal must stop the real child process');
       console.log('LONG_TASK_KILLED=true');
       await menu(page, 'Terminal', 'workbench.action.terminal.new');
       await waitFor(page, async () => (await summaries(page)).some((s) => s.title.startsWith('Terminal')), 60000);
@@ -202,6 +213,7 @@ async function main() {
       await preview(page);
     }
     console.log(`WASI_WARNINGS=${warnings.length}`);
+    assert.deepEqual(pageErrors, [], 'No uncaught browser errors in the scenario');
   } finally {
     await browser?.close();
     server.kill();

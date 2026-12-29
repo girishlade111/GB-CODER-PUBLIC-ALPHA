@@ -1198,7 +1198,9 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
                 onClick={() => {
                   setActiveRoutedSessionId(null);
                   terminalSessionManager.setActiveSessionId(s.id);
-                  defaultTerminalRouter.selectSession(s.id);
+                  if (defaultTerminalRouter.listSessions().some((routed) => routed.sessionId === s.id)) {
+                    defaultTerminalRouter.selectSession(s.id);
+                  }
                 }}
                 className={`group flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] font-sans text-[11px] transition-colors shrink-0 ${
                   !activeRoutedSessionId && activeSessionId === s.id

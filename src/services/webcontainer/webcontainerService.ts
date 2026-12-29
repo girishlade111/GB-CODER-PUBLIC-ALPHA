@@ -3659,6 +3659,21 @@ class WebContainerManager {
       throw new Error('Command execution was cancelled or project switched before spawn completed.');
     }
 
+    const abortProcess = () => {
+      try {
+        process.kill();
+      } catch {
+        // The process may have exited between abort and kill.
+      }
+    };
+    options?.signal?.addEventListener('abort', abortProcess, { once: true });
+    // Abort may have happened between the post-spawn check and listener registration.
+    if (options?.signal?.aborted) abortProcess();
+    void process.exit.then(
+      () => options?.signal?.removeEventListener('abort', abortProcess),
+      () => options?.signal?.removeEventListener('abort', abortProcess),
+    );
+
     if (options?.onSpawn) {
       options.onSpawn(process);
     }

@@ -38,6 +38,7 @@ export function createNativeRuntimeBridgeAdapter(
   let instance: NativeRuntimeAdapter | null = null;
   let status: RuntimeSession['status'] | 'idle' = 'idle';
   const listeners = new Set<(event: RuntimeOutputEvent) => void>();
+  let activeExecution: AbortController | null = null;
 
   const emit = (event: RuntimeOutputEvent, direct?: (e: RuntimeOutputEvent) => void) => {
     direct?.(event);
@@ -421,26 +422,32 @@ export function createWebContainerBridgeAdapter(
       }
 
       const service = await getService();
+      const controller = new AbortController();
+      activeExecution = controller;
       status = 'running';
       const start = Date.now();
       let stdout = '';
-      const res = await service.runCommand(
-        target.command.trim(),
-        target.args ?? [],
-        (chunk) => {
-          stdout += chunk;
-          emit({ stream: 'stdout', text: chunk, timestamp: Date.now() }, onLog);
-        },
-        { cwd: target.cwd },
-      );
-      status = 'ready';
-      return {
-        ok: res.exitCode === 0,
-        stdout,
-        stderr: '',
-        exitCode: res.exitCode,
-        durationMs: Date.now() - start,
-      };
+      try {
+        const res = await service.runCommand(
+          target.command.trim(),
+          target.args ?? [],
+          (chunk) => {
+            stdout += chunk;
+            emit({ stream: 'stdout', text: chunk, timestamp: Date.now() }, onLog);
+          },
+          { cwd: target.cwd, projectId: session.projectId, signal: controller.signal },
+        );
+        status = 'ready';
+        return {
+          ok: res.exitCode === 0,
+          stdout,
+          stderr: '',
+          exitCode: res.exitCode,
+          durationMs: Date.now() - start,
+        };
+      } finally {
+        if (activeExecution === controller) activeExecution = null;
+      }
     },
 
     streamOutput(_session, listener): () => void {
@@ -458,8 +465,7 @@ export function createWebContainerBridgeAdapter(
     },
 
     async interrupt(): Promise<void> {
-      const service = await getService();
-      service.stopDevServer();
+      activeExecution?.abort();
       status = 'stopped';
     },
 
@@ -468,8 +474,7 @@ export function createWebContainerBridgeAdapter(
     },
 
     async stop(): Promise<void> {
-      const service = await getService();
-      service.stopDevServer();
+      activeExecution?.abort();
       status = 'stopped';
     },
 
