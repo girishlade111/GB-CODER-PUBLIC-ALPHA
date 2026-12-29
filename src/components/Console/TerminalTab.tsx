@@ -558,7 +558,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
       }
 
       if (mode === 'webcontainer') {
-        const activeId = terminalSessionManager.getActiveSessionId();
+        const activeId = activeSessionId;
         if (activeId) {
           const routed = defaultTerminalRouter.listSessions().some((s) => s.sessionId === activeId);
           if (routed) {
@@ -733,6 +733,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     };
   }, [
     mode,
+    activeSessionId,
     activeRoutedSessionId,
     activeRoutedSession,
     effectiveProjectId,
@@ -983,7 +984,8 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     });
 
     const disposable = term.onData((data) => {
-      terminalSessionManager.writeToSession(splitSessionId, data);
+      if (data === '\x03') terminalSessionManager.interruptSession(splitSessionId);
+      else terminalSessionManager.writeToSession(splitSessionId, data);
     });
 
     requestAnimationFrame(() => {
@@ -1081,6 +1083,12 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
     return () => cancelAnimationFrame(frame);
   }, [isActive, fit]);
 
+  useEffect(() => {
+    const onFocus = () => termRef.current?.focus();
+    window.addEventListener('gb-coder:focus-terminal', onFocus);
+    return () => window.removeEventListener('gb-coder:focus-terminal', onFocus);
+  }, []);
+
   const registerRouterSession = useCallback(
     (session: { id: string; title?: string }, projId: string) => {
       defaultTerminalRouter.registerSession({
@@ -1095,7 +1103,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
           terminalSessionManager.writeToSession(session.id, input);
         },
         interrupt: () => {
-          terminalSessionManager.writeToSession(session.id, '\x03');
+          terminalSessionManager.interruptSession(session.id);
         },
       });
     },

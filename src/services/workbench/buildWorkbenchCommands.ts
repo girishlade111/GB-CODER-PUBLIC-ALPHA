@@ -40,7 +40,7 @@ export interface BuildWorkbenchCommandsInput {
   problemCount: number;
   activeTerminalCount: number;
   activeTerminalId: string | null;
-  detectedScripts: { dev?: string; build?: string; test?: string };
+  detectedScripts: Record<string, string | undefined>;
   hasDevServerRunning: boolean;
   openProjectTabs: Array<{ id: string; name: string; dirtyCount: number }>;
   canOpenEnvCredentials: boolean;
@@ -134,7 +134,8 @@ export interface BuildWorkbenchCommandsInput {
   onRestartDevServer: () => Promise<void> | void;
   onStopDevServer: () => Promise<void> | void;
   onInstallDependencies: () => Promise<void> | void;
-  onRunScriptTask: (script: 'build' | 'test') => void;
+  onRunScriptTask: (script: string) => void;
+  onChooseScriptTask: () => void;
   onOpenRuntimes: () => void;
   onScanRuntimes: () => void;
   onStopIdleRuntimes: () => Promise<void> | void;
@@ -1668,6 +1669,20 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
         { menu: 'Terminal', group: 'tasks', order: 100, label: 'Run Test Task' },
       ],
       perform: () => input.onRunScriptTask('test'),
+    },
+    {
+      id: 'workbench.action.runTask',
+      title: 'Run: Run Task...',
+      label: 'Run Task...',
+      category: 'Run',
+      iconName: 'play',
+      enabled: !isGuestSession && Object.keys(input.detectedScripts).length > 0,
+      disabledReason: isGuestSession ? 'Disabled in guest session' : 'No package scripts available',
+      menus: [
+        { menu: 'Run', group: 'tasks', order: 75 },
+        { menu: 'Terminal', group: 'tasks', order: 110 },
+      ],
+      perform: input.onChooseScriptTask,
     },
     {
       id: 'workbench.action.openRuntimes',

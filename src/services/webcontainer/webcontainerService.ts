@@ -3618,6 +3618,7 @@ class WebContainerManager {
     options?: {
       cwd?: string;
       env?: Record<string, string | undefined>;
+      projectId?: string;
       signal?: AbortSignal;
       onOutput?: (chunk: string) => void;
       onSpawn?: (process: WebContainerProcess) => void;
@@ -3626,7 +3627,11 @@ class WebContainerManager {
     process: WebContainerProcess;
     exitPromise: Promise<number>;
   }> {
-    const trustCheck = runtimeTrustRegistry.canExecute(this.activeProjectId);
+    const expectedProjectId = options?.projectId ?? this.activeProjectId;
+    if (expectedProjectId !== this.activeProjectId) {
+      throw new Error('Project switched before command execution.');
+    }
+    const trustCheck = runtimeTrustRegistry.canExecute(expectedProjectId);
     if (!trustCheck.allowed) {
       throw new Error(trustCheck.reason || 'Execution blocked until repository is trusted.');
     }
@@ -3637,6 +3642,9 @@ class WebContainerManager {
 
     const container = await this.boot();
 
+    if (expectedProjectId !== this.activeProjectId) {
+      throw new Error('Project switched before command spawn.');
+    }
     if (options?.signal?.aborted) {
       throw new Error('Command execution was cancelled before spawn.');
     }
@@ -3651,11 +3659,11 @@ class WebContainerManager {
 
     const process = await container.spawn(command, args, spawnOptions);
 
-    if (options?.signal?.aborted) {
+    if (options?.signal?.aborted || expectedProjectId !== this.activeProjectId) {
       try {
         process.kill();
       } catch {}
-      throw new Error('Command execution was cancelled before spawn completed.');
+      throw new Error('Command execution was cancelled or project switched before spawn completed.');
     }
 
     if (options?.onSpawn) {
@@ -3687,12 +3695,14 @@ class WebContainerManager {
     onOutput?: (chunk: string) => void,
     options?: {
       cwd?: string;
+      projectId?: string;
       signal?: AbortSignal;
       onSpawn?: (process: WebContainerProcess) => void;
     }
   ): Promise<{ exitCode: number }> {
     const { exitPromise } = await this.spawnAgentProcess(command, args, {
       cwd: options?.cwd,
+      projectId: options?.projectId,
       signal: options?.signal,
       onOutput,
       onSpawn: options?.onSpawn,

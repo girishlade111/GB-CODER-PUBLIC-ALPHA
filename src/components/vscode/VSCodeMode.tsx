@@ -4648,29 +4648,62 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     }
   }, [openTerminal, hasFiles, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust, isGuestSession]);
 
-  const handleNewTerminal = useCallback(() => {
+  const handleNewTerminal = useCallback(async () => {
+    const trust = evaluateProjectTrust(effectiveProjectId, project.files);
+    if (!trust.canAutoStart || trust.requiresConsent) {
+      setIsTrustDialogOpen(true);
+      return;
+    }
     openTerminal();
-    void webcontainerService.createTerminalSession();
-  }, [openTerminal]);
+    try {
+      await webcontainerService.boot();
+      if (webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
+      if (!webcontainerService.isProjectMounted(effectiveProjectId)) {
+        await webcontainerService.mountProject(project.files, project.dependencies, project.projectType, effectiveProjectId);
+      }
+      if (webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
+      const session = await webcontainerService.createTerminalSession({ projectId: effectiveProjectId });
+      if (webcontainerService.getActiveProjectId() !== effectiveProjectId) {
+        terminalSessionManager.closeSession(session.id);
+        return;
+      }
+      terminalSessionManager.setActiveSessionId(session.id);
+      setActiveTerminalSessionId(session.id);
+    } catch (err) {
+      toast.error(`Terminal unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [effectiveProjectId, evaluateProjectTrust, openTerminal, project.files, project.dependencies, project.projectType]);
 
-  const handleToggleSplitTerminal = useCallback(() => {
+  const handleToggleSplitTerminal = useCallback(async () => {
     openTerminal();
     const splitId = terminalSessionManager.getSplitSessionId();
-    if (splitId) {
+    if (splitId && terminalSessionManager.getSession(splitId)?.projectId === effectiveProjectId) {
       terminalSessionManager.setSplitSessionId(null);
     } else {
-      const sessions = terminalSessionManager.listSessions();
-      const activeId = terminalSessionManager.getActiveSessionId();
+      const sessions = terminalSessionManager.listSessions(effectiveProjectId);
+      let activeId = terminalSessionManager.getActiveSessionId();
+      if (!sessions.some((s) => s.id === activeId)) {
+        await handleNewTerminal();
+        activeId = terminalSessionManager.getActiveSessionId();
+      }
+      if (webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
       const other = sessions.find((s) => s.id !== activeId);
       if (other) {
         terminalSessionManager.setSplitSessionId(other.id);
       } else {
-        void webcontainerService.createTerminalSession().then((session) => {
+        try {
+          const session = await webcontainerService.createTerminalSession({ projectId: effectiveProjectId });
+          if (webcontainerService.getActiveProjectId() !== effectiveProjectId) {
+            terminalSessionManager.closeSession(session.id);
+            return;
+          }
           terminalSessionManager.setSplitSessionId(session.id);
-        });
+        } catch (err) {
+          toast.error(`Split terminal unavailable: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
     }
-  }, [openTerminal]);
+  }, [openTerminal, effectiveProjectId, handleNewTerminal]);
 
   const handleResetContainer = useCallback(() => {
     if (isGuestSession) {
@@ -5627,21 +5660,101 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   // Unified Authoritative Command Registry (BUG-002)
   // Powers all 8 header menus, mobile compact menu, and Command Palette.
   // =========================================================================
-  const detectedPackageScripts = useMemo<{ dev?: string; build?: string; test?: string }>(() => {
+  const detectedPackageScripts = useMemo<Record<string, string>>(() => {
     const pkgFile = project.files.find((f) => f.path.toLowerCase() === 'package.json');
     if (!pkgFile?.content) return {};
     try {
       const parsed = JSON.parse(pkgFile.content) as { scripts?: Record<string, string> };
       const scripts = parsed?.scripts ?? {};
-      return {
-        dev: scripts.dev || scripts.start || scripts.serve,
-        build: scripts.build,
-        test: scripts.test,
-      };
+      return Object.fromEntries(
+        Object.entries(scripts).filter(([name, command]) =>
+          /^[\w:.-]+$/.test(name) && typeof command === 'string' && command.trim().length > 0),
+      );
     } catch {
       return {};
     }
   }, [project.files]);
+
+  const pendingScriptTasksRef = useRef(new Set<string>());
+  const handleRunScriptTask = useCallback(async (scriptName: string) => {
+    if (!Object.hasOwn(detectedPackageScripts, scriptName)) {
+      toast.error(`No "${scriptName}" script found in package.json.`);
+      return;
+    }
+    const trust = evaluateProjectTrust(effectiveProjectId, project.files);
+    if (!trust.canAutoStart || trust.requiresConsent) {
+      setIsTrustDialogOpen(true);
+      return;
+    }
+    const key = `${effectiveProjectId}:${scriptName}`;
+    if (pendingScriptTasksRef.current.has(key)) {
+      toast(`"${scriptName}" is already running.`);
+      return;
+    }
+    pendingScriptTasksRef.current.add(key);
+    openTerminal();
+    let sessionId: string | null = null;
+    let controller: AbortController | null = null;
+    try {
+      const cmdInfo = webcontainerService.detectCommands(project.files);
+      if (cmdInfo.manifestParseError || cmdInfo.executionKind === 'unsupported' ||
+          cmdInfo.compatibilityStatus === 'unsupported_version') {
+        throw new Error(cmdInfo.runtimeWarning || cmdInfo.manifestParseError || 'Unsupported package manager.');
+      }
+      const container = await webcontainerService.boot();
+      if (webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
+      if (!webcontainerService.isProjectMounted(effectiveProjectId)) {
+        await webcontainerService.mountProject(project.files, project.dependencies, project.projectType, effectiveProjectId);
+      } else {
+        await webcontainerService.flushFileSync();
+      }
+      if (webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
+      const session = await terminalSessionManager.createSession(container, {
+        title: `Task: ${scriptName}`,
+        projectId: effectiveProjectId,
+        epoch: webcontainerService.getSessionEpoch(),
+      });
+      sessionId = session.id;
+      if (webcontainerService.getActiveProjectId() !== effectiveProjectId) {
+        terminalSessionManager.closeSession(session.id);
+        return;
+      }
+      controller = new AbortController();
+      terminalSessionManager.attachTask(session.id, controller);
+      terminalSessionManager.setActiveSessionId(session.id);
+      setActiveTerminalSessionId(session.id);
+      const pm = cmdInfo.packageManager;
+      terminalSessionManager.pushSystemOutput(session.id, `\r\n[Task] ${pm} run ${scriptName}\r\n`);
+      const result = await webcontainerService.runCommand(
+        pm,
+        ['run', scriptName],
+        (chunk) => {
+          if (webcontainerService.getActiveProjectId() === effectiveProjectId &&
+              terminalSessionManager.getSession(session.id)?.epoch === session.epoch) {
+            terminalSessionManager.pushSystemOutput(session.id, chunk);
+          }
+        },
+        { projectId: effectiveProjectId, signal: controller.signal },
+      );
+      const exitCode = controller.signal.aborted ? -1 : result.exitCode;
+      terminalSessionManager.finishTask(session.id, controller, exitCode);
+      terminalSessionManager.pushSystemOutput(session.id,
+        `\r\n[Task] ${scriptName} ${controller.signal.aborted ? 'cancelled' : `exited with code ${result.exitCode}`}.\r\n`);
+      if (!controller.signal.aborted) {
+        if (result.exitCode === 0) toast.success(`"${scriptName}" completed (exit 0).`);
+        else toast.error(`"${scriptName}" failed (exit ${result.exitCode}).`);
+      }
+    } catch (err) {
+      if (sessionId && controller) {
+        terminalSessionManager.finishTask(sessionId, controller, -1);
+        terminalSessionManager.pushSystemOutput(sessionId,
+          `\r\n[Task] ${scriptName} ${controller.signal.aborted ? 'cancelled' : `failed: ${err instanceof Error ? err.message : String(err)}`}.\r\n`);
+      }
+      if (!controller?.signal.aborted) toast.error(`"${scriptName}" failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      pendingScriptTasksRef.current.delete(key);
+    }
+  }, [detectedPackageScripts, effectiveProjectId, evaluateProjectTrust, openTerminal, project.files, project.dependencies, project.projectType]);
 
   const activeTerminalSummaryId = terminalSessionManager.getActiveSessionId();
   const activeTerminalSessions = terminalSessionsSnapshot;
