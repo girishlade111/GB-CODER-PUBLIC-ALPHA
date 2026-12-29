@@ -337,6 +337,19 @@ ${escapedCode}
 </body>
 </html>`;
 
+  if (req.signal?.aborted) {
+    return Promise.resolve({
+      ok: false,
+      stdout: '',
+      stderr: 'Execution cancelled before start.',
+      output: '',
+      exitCode: 130,
+      durationMs: 0,
+      cancelled: true,
+      diagnostics: [],
+    });
+  }
+
   return new Promise<SandboxExecutionResult>((resolve) => {
     const iframe = document.createElement('iframe');
     iframe.setAttribute('sandbox', 'allow-scripts');

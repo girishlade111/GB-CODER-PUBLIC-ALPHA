@@ -46,6 +46,7 @@ import {
   UNSUPPORTED_RUNTIME_METRICS,
   type RuntimeEnforcementMode,
   type RuntimeMonitorSnapshot,
+  type TabMemoryEstimate,
 } from '../../services/perfTools/runtimeBudget';
 import {
   deleteRouteBudgetConfig,
@@ -265,7 +266,14 @@ export const PerformanceToolsModal: React.FC<PerformanceToolsModalProps> = ({
     storeState.runtimeThresholds.enforcementMode,
   ]);
 
-  const tabMemEstimate = useMemo(() => (isOpen && activeTab === 'runtime' ? getTabMemoryEstimate() : null), [isOpen, activeTab, rtSnap.sampleCount]);
+  const [tabMemEstimate, setTabMemEstimate] = useState<TabMemoryEstimate | null>(null);
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'runtime') {
+      setTabMemEstimate(null);
+      return;
+    }
+    setTabMemEstimate(getTabMemoryEstimate());
+  }, [isOpen, activeTab, rtSnap.sampleCount]);
 
   const handleStartMeasuredRun = useCallback(async () => {
     rtAbortRef.current?.abort();

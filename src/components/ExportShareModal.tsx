@@ -269,9 +269,25 @@ const ExportShareModal: React.FC<ExportShareModalProps> = ({
     setBusy('preview-share');
     try {
       const { url } = await generatePreviewShareURL(triple.html, triple.css, triple.javascript);
-      await navigator.clipboard.writeText(url);
-      flashCopied('preview');
-      toast.success('Live preview link copied.');
+      try {
+        await navigator.clipboard.writeText(url);
+        setFallbackShareLink({
+          url,
+          length: url.length,
+          encoding: 'base64url-utf8',
+          clipboardFailed: false,
+        });
+        flashCopied('preview');
+        toast.success('Live preview link copied.');
+      } catch {
+        setFallbackShareLink({
+          url,
+          length: url.length,
+          encoding: 'base64url-utf8',
+          clipboardFailed: true,
+        });
+        toast.error('Hosted link created, but clipboard access was blocked. Copy it manually below.', { duration: 6000 });
+      }
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       toast.error(
