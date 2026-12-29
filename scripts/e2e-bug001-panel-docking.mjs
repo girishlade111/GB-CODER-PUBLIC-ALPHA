@@ -214,14 +214,21 @@ async function main() {
     }
     console.log('  PASS: Repeated Preview <-> GB Assist tab switching (iframe stays mounted, aria-selected accurate)');
 
-    // 3. Click GB Assist activity bar icon while docked right -> focuses right panel, NO duplicate left
+    // 3. Click GB Assist activity bar icon while docked right -> BUG-003: moves to LEFT sidebar & restores seamless Preview right
     await page.locator('[data-testid="activity-bar-code-assist"]').click();
-    assert.equal(
-      await page.locator('[data-testid="right-panel-tab-code-assist"]').getAttribute('aria-selected'),
-      'true'
-    );
+    await page.waitForSelector('[data-testid="right-panel-tab-bar"]', { state: 'detached', timeout: 5000 });
     assert.equal(await countAssistPanels(page), 1, 'Activity bar click while docked right must NOT duplicate');
-    console.log('  PASS: Activity bar GB Assist click focuses right panel without creating left duplicate');
+    assert.equal(
+      await page.locator('[data-testid="vscode-explorer"] [data-testid="code-assist-panel"]').count(),
+      1,
+      'Left Activity Bar GB Assist must open GB Assist in LEFT sidebar'
+    );
+    console.log('  PASS: Activity bar GB Assist click moves right-docked Assist to left & restores Preview right');
+
+    // Re-open GB Assist on right via View menu to test Config D
+    await page.locator('nav button:has-text("View")').click();
+    await page.locator('[data-testid="menu-view-move-assist-right"]').click();
+    await page.waitForSelector('[data-testid="right-panel-tab-bar"]', { timeout: 5000 });
 
     // 4. Config D: Search left + GB Assist right
     await page.locator('[data-testid="activity-bar-search"]').click();
@@ -232,14 +239,16 @@ async function main() {
     );
     console.log('  PASS: Config D (Search left + GB Assist right)');
 
-    // 5. Closing right-docked GB Assist reveals Preview instead of empty/hidden panel
-    await page.locator('[data-testid="vscode-right-panel"] [data-testid="close-assist-btn"]').click();
-    assert.equal(
-      await page.locator('[data-testid="right-panel-tab-preview"]').getAttribute('aria-selected'),
-      'true',
-      'Closing right-docked GB Assist must switch back to Preview tab'
-    );
-    console.log('  PASS: Closing right-docked GB Assist reveals Preview');
+    // 5. Removing right-docked GB Assist restores seamless Preview-only right panel (zero tab bar)
+    await page.locator('[data-testid="right-panel-tab-remove-assist"]').click();
+    await page.waitForSelector('[data-testid="right-panel-tab-bar"]', { state: 'detached', timeout: 5000 });
+    assert.equal(await countAssistPanels(page), 0);
+    console.log('  PASS: Removing right-docked GB Assist restores seamless Preview-only right panel');
+
+    // Re-attach GB Assist right via View menu for remaining checks
+    await page.locator('nav button:has-text("View")').click();
+    await page.locator('[data-testid="menu-view-move-assist-right"]').click();
+    await page.waitForSelector('[data-testid="right-panel-tab-bar"]', { timeout: 5000 });
 
     // 6. Config F: Hide and reopen both sidebars
     await page.locator('[data-testid="right-panel-hide-btn"]').click();

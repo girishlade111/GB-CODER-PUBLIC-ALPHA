@@ -17,6 +17,7 @@ import { CustomizeLayoutModal } from './CustomizeLayoutModal';
 import {
   getAssistDockLocation,
   moveAssistToContainer,
+  removeAssistFromRight,
   showLivePreview,
   showCodeAssist,
 } from '../../services/workbench/workbenchLayoutStore';
@@ -279,6 +280,10 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
     onUpdateLayout((prev) => moveAssistToContainer(prev, 'secondary_sidebar', lastNonAssistLeftViewRef.current));
   };
 
+  const handleRemoveAssistFromRight = () => {
+    onUpdateLayout((prev) => removeAssistFromRight(prev));
+  };
+
   const assistDockLocation = getAssistDockLocation(layout);
   const isAssistDockedRight = assistDockLocation === 'right';
 
@@ -321,6 +326,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
           onShowCodeAssist={handleShowCodeAssist}
           onMoveAssistLeft={handleMoveAssistLeft}
           onMoveAssistRight={handleMoveAssistRight}
+          onRemoveAssistFromRight={handleRemoveAssistFromRight}
           onResetLayout={onResetLayout}
           assistDockLocation={assistDockLocation}
           onApplyPreset={onApplyPreset}
@@ -368,6 +374,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               onShowCodeAssist={handleShowCodeAssist}
               onMoveAssistLeft={handleMoveAssistLeft}
               onMoveAssistRight={handleMoveAssistRight}
+              onRemoveAssistFromRight={handleRemoveAssistFromRight}
               onResetLayout={onResetLayout}
               assistDockLocation={assistDockLocation}
               onApplyPreset={onApplyPreset}
@@ -413,9 +420,10 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
             assistDockLocation={assistDockLocation}
             isSecondaryAssistActive={effectiveSecondaryVisible && layout.secondarySidebar.activeViewId === 'code-assist'}
             onSelectView={(vid) => {
-              // When GB Assist is docked right, clicking its activity-bar icon reveals/focuses the right panel
+              // BUG-003: Clicking GB Assist in the LEFT Activity Bar ALWAYS opens/focuses GB Assist in the LEFT sidebar,
+              // even if it was previously docked right (moving it left and restoring Preview on the right).
               if (vid === 'code-assist' && isAssistDockedRight) {
-                handleShowCodeAssist();
+                handleMoveAssistLeft();
                 return;
               }
 
@@ -492,6 +500,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               }));
             }}
             onMoveView={handleMoveView}
+            onRemoveAssistFromRight={handleRemoveAssistFromRight}
             onClose={() => {
               if (isMobile) {
                 setResponsivePrimaryOverride(false);
@@ -579,6 +588,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               }));
             }}
             onMoveView={handleMoveView}
+            onRemoveAssistFromRight={handleRemoveAssistFromRight}
             onClose={() => {
               if (viewportWidth <= 900) {
                 setResponsiveSecondaryOverride(false);

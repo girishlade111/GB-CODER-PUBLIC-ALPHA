@@ -20,6 +20,7 @@ interface WorkbenchTitleBarProps {
   onShowCodeAssist?: () => void;
   onMoveAssistLeft?: () => void;
   onMoveAssistRight?: () => void;
+  onRemoveAssistFromRight?: () => void;
   onResetLayout?: () => void;
   assistDockLocation?: 'left' | 'right';
   onApplyPreset: (preset: LayoutPresetId) => void;
@@ -59,6 +60,7 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
   onShowCodeAssist,
   onMoveAssistLeft,
   onMoveAssistRight,
+  onRemoveAssistFromRight,
   onResetLayout,
   assistDockLocation = 'left',
   onApplyPreset,
@@ -364,6 +366,19 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
                               <span>Move GB Assist to Left Sidebar</span>
                             </button>
                           )}
+                          {assistDockLocation === 'right' && onRemoveAssistFromRight && (
+                            <button
+                              type="button"
+                              data-testid="menu-view-remove-assist-right"
+                              onClick={() => {
+                                closeMenu();
+                                onRemoveAssistFromRight();
+                              }}
+                              className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
+                            >
+                              <span>Remove GB Assist from Right Sidebar</span>
+                            </button>
+                          )}
                           {assistDockLocation === 'left' && onMoveAssistRight && (
                             <button
                               type="button"
@@ -374,7 +389,7 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
                               }}
                               className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
                             >
-                              <span>Move GB Assist to Right Sidebar</span>
+                              <span>Open GB Assist in Right Sidebar</span>
                             </button>
                           )}
                           <div className="my-1 border-t border-[var(--vscode-menu-separatorBackground,#3c3c3c)]" />

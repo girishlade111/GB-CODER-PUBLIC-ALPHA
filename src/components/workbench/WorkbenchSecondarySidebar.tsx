@@ -11,6 +11,7 @@ interface WorkbenchSecondarySidebarProps {
   isAssistDockedRight?: boolean;
   onSelectView: (viewId: ViewId) => void;
   onMoveView: (viewId: ViewId, targetContainer: ContainerId) => void;
+  onRemoveAssistFromRight?: () => void;
   onClose: () => void;
   onResize: (newWidth: number) => void;
   renderViewContent: (viewId: ViewId) => React.ReactNode;
@@ -25,6 +26,7 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
   isAssistDockedRight = false,
   onSelectView,
   onMoveView,
+  onRemoveAssistFromRight,
   onClose,
   onResize,
   renderViewContent,
@@ -102,9 +104,9 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
         onClose={onClose}
         extraHeaderActions={extraHeaderActions}
       >
-        {showRightPanelTabs ? (
-          <div className="flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden">
-            {/* Compact right-panel tab switcher when GB Assist is docked right */}
+        <div className="flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden">
+          {/* Render tab switcher ONLY when GB Assist is attached to the right sidebar */}
+          {showRightPanelTabs && (
             <div
               className="flex h-8 shrink-0 items-center justify-between gap-1 border-b border-[var(--vscode-panel-border,#2b2b2b)] bg-[var(--vscode-titleBar-activeBackground,#181818)] px-1.5 select-none"
               data-testid="right-panel-tab-bar"
@@ -137,43 +139,86 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
                   }
                 }}
               >
-                {([
-                  { id: 'preview' as ViewId, label: 'Preview', icon: 'play-circle', title: 'Show Live Preview' },
-                  { id: 'code-assist' as ViewId, label: 'GB Assist', icon: 'sparkle', title: 'Show GB Assist' },
-                ]).map((tab, idx) => {
-                  const isActive = effectiveActiveTab === tab.id;
-                  return (
+                {/* Preview Tab */}
+                <button
+                  key="preview"
+                  ref={(el) => {
+                    tabRefs.current[0] = el;
+                  }}
+                  id="right-panel-tab-preview"
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveActiveTab === 'preview'}
+                  aria-controls="right-panel-tabpanel-preview"
+                  tabIndex={effectiveActiveTab === 'preview' ? 0 : -1}
+                  data-testid="right-panel-tab-preview"
+                  title="Show Live Preview"
+                  onClick={() => onSelectView('preview')}
+                  className={`relative flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-t px-2.5 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4] ${
+                    effectiveActiveTab === 'preview'
+                      ? 'bg-[var(--vscode-editor-background,#1f1f1f)] text-[var(--vscode-tab-activeForeground,#ffffff)]'
+                      : 'text-[var(--vscode-tab-inactiveForeground,#999999)] hover:bg-white/5 hover:text-[var(--vscode-tab-activeForeground,#ffffff)]'
+                  }`}
+                >
+                  <Codicon name="play-circle" className="text-[12px] shrink-0" />
+                  <span className="truncate">Preview</span>
+                  {effectiveActiveTab === 'preview' && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--vscode-activityBar-activeBorder,#0078d4)]"
+                    />
+                  )}
+                </button>
+
+                {/* GB Assist Tab with inline Remove button */}
+                <div
+                  className={`relative flex h-7 min-w-0 shrink-0 items-center rounded-t transition-colors ${
+                    effectiveActiveTab === 'code-assist'
+                      ? 'bg-[var(--vscode-editor-background,#1f1f1f)] text-[var(--vscode-tab-activeForeground,#ffffff)]'
+                      : 'text-[var(--vscode-tab-inactiveForeground,#999999)] hover:bg-white/5 hover:text-[var(--vscode-tab-activeForeground,#ffffff)]'
+                  }`}
+                >
+                  <button
+                    key="code-assist"
+                    ref={(el) => {
+                      tabRefs.current[1] = el;
+                    }}
+                    id="right-panel-tab-code-assist"
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveActiveTab === 'code-assist'}
+                    aria-controls="right-panel-tabpanel-code-assist"
+                    tabIndex={effectiveActiveTab === 'code-assist' ? 0 : -1}
+                    data-testid="right-panel-tab-code-assist"
+                    title="Show GB Assist"
+                    onClick={() => onSelectView('code-assist')}
+                    className="flex h-full min-w-0 items-center gap-1.5 pl-2.5 pr-1 text-[11px] font-medium focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
+                  >
+                    <Codicon name="sparkle" className="text-[12px] shrink-0" />
+                    <span className="truncate">GB Assist</span>
+                  </button>
+                  {onRemoveAssistFromRight && (
                     <button
-                      key={tab.id}
-                      ref={(el) => {
-                        tabRefs.current[idx] = el;
-                      }}
-                      id={`right-panel-tab-${tab.id}`}
                       type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-controls={`right-panel-tabpanel-${tab.id}`}
-                      tabIndex={isActive ? 0 : -1}
-                      data-testid={`right-panel-tab-${tab.id}`}
-                      title={tab.title}
-                      onClick={() => onSelectView(tab.id)}
-                      className={`relative flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-t px-2.5 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4] ${
-                        isActive
-                          ? 'bg-[var(--vscode-editor-background,#1f1f1f)] text-[var(--vscode-tab-activeForeground,#ffffff)]'
-                          : 'text-[var(--vscode-tab-inactiveForeground,#999999)] hover:bg-white/5 hover:text-[var(--vscode-tab-activeForeground,#ffffff)]'
-                      }`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveAssistFromRight();
+                      }}
+                      data-testid="right-panel-tab-remove-assist"
+                      aria-label="Remove GB Assist from Right Sidebar"
+                      title="Remove GB Assist from Right Sidebar"
+                      className="mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-white/15 hover:text-white transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
                     >
-                      <Codicon name={tab.icon} className="text-[12px] shrink-0" />
-                      <span className="truncate">{tab.label}</span>
-                      {isActive && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--vscode-activityBar-activeBorder,#0078d4)]"
-                        />
-                      )}
+                      <Codicon name="close" className="text-[11px]" />
                     </button>
-                  );
-                })}
+                  )}
+                  {effectiveActiveTab === 'code-assist' && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--vscode-activityBar-activeBorder,#0078d4)]"
+                    />
+                  )}
+                </div>
               </div>
 
               <button
@@ -184,36 +229,47 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
                 title="Hide Right Sidebar"
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--vscode-tab-inactiveForeground,#999999)] hover:bg-white/10 hover:text-white transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
               >
-                <Codicon name="close" className="text-[13px]" />
+                <Codicon name="layout-sidebar-right-off" className="text-[13px]" />
               </button>
             </div>
+          )}
 
-            {/* Keep both Preview and GB Assist mounted to preserve WebContainer iframe, HMR, and AI UI state */}
-            <div
-              id="right-panel-tabpanel-preview"
-              role="tabpanel"
-              aria-labelledby="right-panel-tab-preview"
-              aria-hidden={effectiveActiveTab !== 'preview'}
-              data-testid="right-panel-view-preview"
-              className={effectiveActiveTab === 'preview' ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}
-            >
-              {renderViewContent('preview')}
-            </div>
+          {/* Stable Preview slot: always mounted at identical React position so attaching/removing/switching GB Assist NEVER remounts the iframe */}
+          <div
+            key="preview-slot"
+            id="right-panel-tabpanel-preview"
+            role={showRightPanelTabs ? 'tabpanel' : undefined}
+            aria-labelledby={showRightPanelTabs ? 'right-panel-tab-preview' : undefined}
+            aria-hidden={effectiveActiveTab !== 'preview'}
+            data-testid="right-panel-view-preview"
+            className={
+              effectiveActiveTab === 'preview'
+                ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+          >
+            {renderViewContent('preview')}
+          </div>
 
+          {/* Right GB Assist slot: mounted only when GB Assist is attached to the right sidebar */}
+          {showRightPanelTabs && (
             <div
+              key="assist-slot"
               id="right-panel-tabpanel-code-assist"
               role="tabpanel"
               aria-labelledby="right-panel-tab-code-assist"
               aria-hidden={effectiveActiveTab !== 'code-assist'}
               data-testid="right-panel-view-code-assist"
-              className={effectiveActiveTab === 'code-assist' ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}
+              className={
+                effectiveActiveTab === 'code-assist'
+                  ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                  : 'hidden'
+              }
             >
               {renderViewContent('code-assist')}
             </div>
-          </div>
-        ) : (
-          renderViewContent(activeViewId)
-        )}
+          )}
+        </div>
       </WorkbenchViewContainer>
     </aside>
   );

@@ -217,6 +217,7 @@ import {
   saveWorkbenchLayout,
   WORKBENCH_PRESETS,
   moveAssistToContainer,
+  removeAssistFromRight,
   closeCodeAssist,
   showLivePreview,
   showCodeAssist,
@@ -7104,6 +7105,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               setWorkbenchLayout((prev) =>
                 moveAssistToContainer(prev, 'secondary_sidebar', lastNonAssistLeftViewRef.current)
               );
+            },
+          },
+          {
+            id: 'workbench.action.removeCodeAssistRight',
+            title: 'View: Remove GB Assist from Right Sidebar',
+            section: 'View',
+            icon: <Sliders className="w-4 h-4 text-indigo-400" />,
+            perform: () => {
+              setWorkbenchLayout((prev) => removeAssistFromRight(prev));
             },
           },
           {

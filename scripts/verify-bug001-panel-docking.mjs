@@ -25,6 +25,7 @@ import {
   showLivePreview,
   showCodeAssist,
   closeCodeAssist,
+  removeAssistFromRight,
   resetPanelLayout,
   WORKBENCH_PRESETS,
 } from '../src/services/workbench/workbenchLayoutStore.ts';
@@ -120,12 +121,22 @@ test('5. Switch Preview -> GB Assist -> Preview repeatedly while docked right', 
   }
 });
 
-test('6. Closing right-docked GB Assist reveals Preview instead of leaving empty/hidden panel', () => {
-  const rightDocked = moveAssistToContainer(createDefaultWorkbenchLayout(), 'secondary_sidebar');
+test('6. Closing/removing right-docked GB Assist restores seamless Preview-only right panel without changing left view', () => {
+  const rightDocked = moveAssistToContainer(
+    { ...createDefaultWorkbenchLayout(), primarySidebar: { ...createDefaultWorkbenchLayout().primarySidebar, activeViewId: 'search' } },
+    'secondary_sidebar'
+  );
   const afterClose = closeCodeAssist(rightDocked, 'secondary_sidebar');
   assert.equal(afterClose.secondarySidebar.visible, true);
   assert.equal(afterClose.secondarySidebar.activeViewId, 'preview');
-  assert.equal(getAssistDockLocation(afterClose), 'right');
+  assert.equal(getAssistDockLocation(afterClose), 'left');
+  assert.equal(afterClose.primarySidebar.activeViewId, 'search');
+
+  const afterRemove = removeAssistFromRight(rightDocked);
+  assert.equal(afterRemove.secondarySidebar.visible, true);
+  assert.equal(afterRemove.secondarySidebar.activeViewId, 'preview');
+  assert.equal(getAssistDockLocation(afterRemove), 'left');
+  assert.equal(afterRemove.primarySidebar.activeViewId, 'search');
 });
 
 test('7. Closing left-docked GB Assist restores previous left view (defaults to Explorer)', () => {

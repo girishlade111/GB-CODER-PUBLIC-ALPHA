@@ -284,20 +284,29 @@ export function showCodeAssist(layout: WorkbenchLayoutState): WorkbenchLayoutSta
   });
 }
 
+export function removeAssistFromRight(layout: WorkbenchLayoutState): WorkbenchLayoutState {
+  return normalizeWorkbenchLayout({
+    ...layout,
+    viewLocations: {
+      ...layout.viewLocations,
+      'code-assist': 'primary_sidebar',
+      preview: 'secondary_sidebar',
+    },
+    secondarySidebar: {
+      ...layout.secondarySidebar,
+      visible: true,
+      activeViewId: 'preview',
+    },
+  });
+}
+
 export function closeCodeAssist(
   layout: WorkbenchLayoutState,
   containerId: 'primary_sidebar' | 'secondary_sidebar',
   fallbackLeftViewId?: ViewId
 ): WorkbenchLayoutState {
   if (containerId === 'secondary_sidebar') {
-    return normalizeWorkbenchLayout({
-      ...layout,
-      secondarySidebar: {
-        ...layout.secondarySidebar,
-        visible: true,
-        activeViewId: 'preview',
-      },
-    });
+    return removeAssistFromRight(layout);
   }
   const nextLeftView: ViewId = isValidNonAssistPrimaryView(fallbackLeftViewId)
     ? fallbackLeftViewId

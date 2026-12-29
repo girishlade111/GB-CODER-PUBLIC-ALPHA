@@ -385,11 +385,15 @@ export const CodeAssistPanel: React.FC<CodeAssistPanelProps> = ({
               type="button"
               onClick={onClose}
               data-testid="close-assist-btn"
-              aria-label="Close GB Assist"
+              aria-label={
+                currentContainer === 'secondary_sidebar'
+                  ? 'Remove GB Assist from Right Sidebar'
+                  : 'Close GB Assist'
+              }
               className="flex h-6 w-6 items-center justify-center rounded hover:bg-white/10 hover:text-white transition-colors"
               title={
                 currentContainer === 'secondary_sidebar'
-                  ? 'Close GB Assist (Show Preview)'
+                  ? 'Remove GB Assist from Right Sidebar'
                   : 'Close GB Assist'
               }
             >

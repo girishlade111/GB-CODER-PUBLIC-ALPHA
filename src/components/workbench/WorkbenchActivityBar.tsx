@@ -28,7 +28,6 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
   activeViewId,
   isSidebarOpen,
   assistDockLocation = 'left',
-  isSecondaryAssistActive = false,
   onSelectView,
   onToggleTerminal,
   isTerminalOpen,
@@ -158,7 +157,7 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
         <Tooltip
           label={
             assistDockLocation === 'right'
-              ? 'GB Assist (Docked Right — click to focus)'
+              ? 'GB Assist (Open in Left Sidebar)'
               : 'GB Assist (AI Coding Agent)'
           }
           side={tipSide}
@@ -167,27 +166,15 @@ export const WorkbenchActivityBar: React.FC<WorkbenchActivityBarProps> = ({
             type="button"
             onClick={() => onSelectView('code-assist')}
             aria-label="GB Assist"
-            aria-pressed={
-              assistDockLocation === 'right'
-                ? isSecondaryAssistActive
-                : isSidebarOpen && activeViewId === 'code-assist'
-            }
+            aria-pressed={isSidebarOpen && activeViewId === 'code-assist'}
             data-testid="activity-bar-code-assist"
             className={`group relative flex ${btnSize} items-center justify-center transition-colors cursor-pointer ${
-              (
-                assistDockLocation === 'right'
-                  ? isSecondaryAssistActive
-                  : isSidebarOpen && activeViewId === 'code-assist'
-              )
+              isSidebarOpen && activeViewId === 'code-assist'
                 ? 'text-[var(--vscode-activityBar-foreground,#ffffff)]'
                 : 'text-[var(--vscode-activityBar-inactiveForeground,rgba(255,255,255,0.4))] hover:text-white'
             }`}
           >
-            {(
-              assistDockLocation === 'right'
-                ? isSecondaryAssistActive
-                : isSidebarOpen && activeViewId === 'code-assist'
-            ) && (
+            {isSidebarOpen && activeViewId === 'code-assist' && (
               <span className={activeBarClass} />
             )}
             <Codicon

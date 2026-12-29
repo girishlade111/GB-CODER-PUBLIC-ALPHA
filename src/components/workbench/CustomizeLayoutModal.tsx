@@ -5,6 +5,11 @@ import {
   PrimarySidebarPosition,
   PanelAlignment,
 } from '../../services/workbench/workbenchTypes';
+import {
+  getAssistDockLocation,
+  moveAssistToContainer,
+  removeAssistFromRight,
+} from '../../services/workbench/workbenchLayoutStore';
 import Codicon from '../ui/Codicon';
 
 interface CustomizeLayoutModalProps {
@@ -63,6 +68,7 @@ export const CustomizeLayoutModal: React.FC<CustomizeLayoutModalProps> = ({
   const currentSidebarPos: PrimarySidebarPosition = layoutState.primarySidebarPosition ?? 'left';
   const currentPanelAlignment: PanelAlignment = layoutState.panelAlignment ?? 'center';
   const currentQuickInputPos = layoutState.quickInputPosition ?? 'top';
+  const isAssistDockedRight = getAssistDockLocation(layoutState) === 'right';
 
   const toggleVisibility = (
     key: 'menuBar' | 'activityBar' | 'primarySidebar' | 'secondarySidebar' | 'bottomPanel' | 'statusBar',
@@ -224,6 +230,26 @@ export const CustomizeLayoutModal: React.FC<CustomizeLayoutModalProps> = ({
               <Codicon name="layout-statusbar" className="text-[14px] text-[#75beff]" />
               <span className="text-white">Status Bar</span>
             </div>
+          </div>
+
+          {/* GB Assist in Right Sidebar */}
+          <div
+            onClick={() => {
+              onUpdateLayout((prev) =>
+                isAssistDockedRight
+                  ? removeAssistFromRight(prev)
+                  : moveAssistToContainer(prev, 'secondary_sidebar')
+              );
+            }}
+            data-testid="customize-layout-assist-right-toggle"
+            className="group flex items-center justify-between px-2.5 py-1.5 rounded-[2px] cursor-pointer hover:bg-[#04395e] hover:text-white transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <span className="w-4 flex items-center justify-center">{isAssistDockedRight ? <Codicon name="check" className="text-[12px] text-[#0078d4] group-hover:text-white" /> : null}</span>
+              <Codicon name="sparkle" className="text-[14px] text-[#75beff]" />
+              <span className="text-white">GB Assist in Right Sidebar</span>
+            </div>
+            <span className="text-[11px] text-[#858585] group-hover:text-white">{isAssistDockedRight ? 'Remove' : 'Add'}</span>
           </div>
 
           <div className="my-1 border-t border-[#2b2b2b]" />
