@@ -111,6 +111,10 @@ async function main() {
           );
           window.localStorage.setItem('gb-assist-active-provider', providerId);
           window.sessionStorage.setItem(`gbcoder_ai_key_session_${providerId}`, 'sk-local-test-only');
+          window.sessionStorage.setItem(
+            `gbcoder_ai_key_session_${providerId}_origins`,
+            JSON.stringify([new URL(baseUrl).origin])
+          );
         } catch {}
 
         // Test-only ReadableStream SSE harness strictly for https://bug003-test.invalid/v1

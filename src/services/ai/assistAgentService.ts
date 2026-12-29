@@ -107,6 +107,8 @@ class AssistAgentService {
   }
 
   private notify() {
+    // Emit a new immutable snapshot reference so React useSyncExternalStore detects streaming updates
+    this.state = { ...this.state };
     this.listeners.forEach((l) => {
       try {
         l();
