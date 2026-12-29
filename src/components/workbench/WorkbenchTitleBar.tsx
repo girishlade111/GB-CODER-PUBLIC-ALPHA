@@ -162,7 +162,15 @@ export const WorkbenchTitleBar: React.FC<WorkbenchTitleBarProps> = ({
                             type="button"
                             onClick={() => {
                               closeMenu();
-                              toast.success('Workspace saved');
+                              window.dispatchEvent(
+                                new KeyboardEvent('keydown', {
+                                  key: 's',
+                                  code: 'KeyS',
+                                  ctrlKey: true,
+                                  bubbles: true,
+                                  cancelable: true,
+                                }),
+                              );
                             }}
                             className="flex w-full items-center justify-between px-3 py-1 hover:bg-[var(--vscode-menu-selectionBackground,#04395e)] hover:text-white transition-colors"
                           >
