@@ -1174,11 +1174,47 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   // Command Palette & Quick Open state
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [commandPaletteMode, setCommandPaletteMode] = useState<'commands' | 'files'>('commands');
+  const [commandPaletteMode, setCommandPaletteMode] = useState<CommandPaletteInitialMode>('commands');
+  const [actionModalRequest, setActionModalRequest] = useState<WorkbenchModalRequest | null>(null);
+  const [columnSelectionEnabled, setColumnSelectionEnabled] = useState(false);
+  const [isDocFullscreen, setIsDocFullscreen] = useState(() =>
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
+  );
+  useEffect(() => {
+    const onFsChange = () => setIsDocFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const editorRef = useRef<monacoEditor.editor.IStandaloneCodeEditor | null>(null);
   const splitEditorRef = useRef<monacoEditor.editor.IStandaloneCodeEditor | null>(null);
+  const lastFocusedEditorRef = useRef<'primary' | 'split'>('primary');
   const monacoRef = useRef<typeof monacoEditor | null>(null);
+  const localFileInputRef = useRef<HTMLInputElement>(null);
+  const localFolderInputRef = useRef<HTMLInputElement>(null);
+  const navHistoryRef = useRef<{
+    projectId: string;
+    entries: Array<{ path: string; line: number; column: number }>;
+    index: number;
+  }>({ projectId: '', entries: [], index: -1 });
+  const isNavigatingHistoryRef = useRef(false);
+  const lastEditLocationRef = useRef<{ path: string; line: number; column: number } | null>(null);
+  const problemCursorRef = useRef(-1);
+
+  const getActiveMonacoEditor = useCallback((): monacoEditor.editor.IStandaloneCodeEditor | null => {
+    if (lastFocusedEditorRef.current === 'split' && splitEditorRef.current) {
+      return splitEditorRef.current;
+    }
+    return editorRef.current ?? splitEditorRef.current;
+  }, []);
+
+  useEffect(() => {
+    if (navHistoryRef.current.projectId !== effectiveProjectId) {
+      navHistoryRef.current = { projectId: effectiveProjectId, entries: [], index: -1 };
+      lastEditLocationRef.current = null;
+      problemCursorRef.current = -1;
+    }
+  }, [effectiveProjectId]);
 
   const diagnostics = useSyncExternalStore(
     (cb) => diagnosticsService.subscribe(cb),
@@ -3291,8 +3327,25 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
       editorRef.current = editor;
       monacoRef.current = monaco;
+      lastFocusedEditorRef.current = 'primary';
       (window as unknown as { monaco?: unknown; currentEditor?: unknown }).monaco = monaco;
       (window as unknown as { monaco?: unknown; currentEditor?: unknown }).currentEditor = editor;
+
+      editorDisposablesRef.current.push(
+        editor.onDidFocusEditorText(() => {
+          lastFocusedEditorRef.current = 'primary';
+          (window as unknown as { currentEditor?: unknown }).currentEditor = editor;
+        }),
+      );
+      editorDisposablesRef.current.push(
+        editor.onDidChangeModelContent(() => {
+          const p = activePathMirrorRef.current;
+          const pos = editor.getPosition();
+          if (p && pos) {
+            lastEditLocationRef.current = { path: p, line: pos.lineNumber, column: pos.column };
+          }
+        }),
+      );
 
       setCursor({
         line: editor.getPosition()?.lineNumber ?? 1,
@@ -3368,23 +3421,66 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   const handleSplitEditorMount = useCallback<OnMount>((editor) => {
     splitEditorRef.current = editor;
+    editor.onDidFocusEditorText(() => {
+      lastFocusedEditorRef.current = 'split';
+      (window as unknown as { currentEditor?: unknown }).currentEditor = editor;
+    });
+    editor.onDidChangeModelContent(() => {
+      const p = splitActivePathMirrorRef.current;
+      const pos = editor.getPosition();
+      if (p && pos) {
+        lastEditLocationRef.current = { path: p, line: pos.lineNumber, column: pos.column };
+      }
+    });
   }, []);
 
   const navigateToLocation = useCallback(
     (path: string, line?: number, column?: number) => {
+      const targetLine = line ?? 1;
+      const targetCol = column ?? 1;
+      if (!isNavigatingHistoryRef.current) {
+        const hist = navHistoryRef.current;
+        if (hist.projectId !== effectiveProjectId) {
+          hist.projectId = effectiveProjectId;
+          hist.entries = [];
+          hist.index = -1;
+        }
+        const curEd = getActiveMonacoEditor();
+        const curPath =
+          lastFocusedEditorRef.current === 'split'
+            ? splitActivePathMirrorRef.current
+            : activePathMirrorRef.current;
+        const curPos = curEd?.getPosition();
+        if (curPath && hist.entries.length === 0) {
+          hist.entries.push({
+            path: curPath,
+            line: curPos?.lineNumber ?? 1,
+            column: curPos?.column ?? 1,
+          });
+          hist.index = 0;
+        }
+        const nextEntry = { path, line: targetLine, column: targetCol };
+        const top = hist.entries[hist.index];
+        if (!top || top.path !== nextEntry.path || top.line !== nextEntry.line || top.column !== nextEntry.column) {
+          hist.entries = hist.entries.slice(0, hist.index + 1);
+          hist.entries.push(nextEntry);
+          if (hist.entries.length > 50) hist.entries.shift();
+          hist.index = hist.entries.length - 1;
+        }
+      }
+
       openFile(path);
       if (line !== undefined) {
         setTimeout(() => {
           if (editorRef.current) {
-            const col = column ?? 1;
-            editorRef.current.revealPositionInCenter({ lineNumber: line, column: col }, 0);
-            editorRef.current.setPosition({ lineNumber: line, column: col });
+            editorRef.current.revealPositionInCenter({ lineNumber: targetLine, column: targetCol }, 0);
+            editorRef.current.setPosition({ lineNumber: targetLine, column: targetCol });
             editorRef.current.focus();
           }
         }, 80);
       }
     },
-    [openFile],
+    [effectiveProjectId, getActiveMonacoEditor, openFile],
   );
 
   // Consume cross-project navigation target targeting this exact project.
@@ -3399,19 +3495,60 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     onConsumeNavTarget?.(pendingNavTarget.seq);
   }, [pendingNavTarget, effectiveProjectId, project.files, navigateToLocation, onConsumeNavTarget]);
 
-  const openQuickOpen = useCallback(() => {
-    setCommandPaletteMode('files');
+  const openPaletteMode = useCallback((mode: CommandPaletteInitialMode) => {
+    setCommandPaletteMode(mode);
     setIsCommandPaletteOpen(true);
   }, []);
 
+  const openQuickOpen = useCallback(() => {
+    openPaletteMode('files');
+  }, [openPaletteMode]);
+
   const openCommandPalette = useCallback(() => {
-    setCommandPaletteMode('commands');
-    setIsCommandPaletteOpen(true);
-  }, []);
+    openPaletteMode('commands');
+  }, [openPaletteMode]);
+
+  const navigateHistory = useCallback(
+    (delta: -1 | 1) => {
+      const hist = navHistoryRef.current;
+      if (hist.projectId !== effectiveProjectId || hist.entries.length === 0) return;
+      const nextIdx = hist.index + delta;
+      if (nextIdx < 0 || nextIdx >= hist.entries.length) return;
+      hist.index = nextIdx;
+      const target = hist.entries[nextIdx];
+      isNavigatingHistoryRef.current = true;
+      try {
+        navigateToLocation(target.path, target.line, target.column);
+      } finally {
+        isNavigatingHistoryRef.current = false;
+      }
+    },
+    [effectiveProjectId, navigateToLocation],
+  );
+
+  const jumpToProblem = useCallback(
+    (delta: 1 | -1) => {
+      const items = diagnosticsService.getState().items.filter((it) => it.path);
+      if (items.length === 0) {
+        toast('No problems reported in this workspace.');
+        return;
+      }
+      const nextIdx = (problemCursorRef.current + delta + items.length) % items.length;
+      problemCursorRef.current = nextIdx;
+      const item = items[nextIdx];
+      if (item.path) {
+        navigateToLocation(item.path, item.line ?? 1, item.column ?? 1);
+      }
+    },
+    [navigateToLocation],
+  );
 
   // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore during IME composition
+      if (e.isComposing || e.keyCode === 229) return;
+
       // Do not steal keys while typing in an open dialog modal (excluding the Preview-Only Mode backdrop itself).
       if (
         e.key !== 'Escape' &&
@@ -3421,6 +3558,44 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         )
       ) {
         return;
+      }
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      const inEditableNonMonaco = Boolean(
+        activeEl &&
+          (activeEl.tagName === 'INPUT' ||
+            activeEl.tagName === 'TEXTAREA' ||
+            activeEl.isContentEditable) &&
+          !activeEl.closest('.monaco-editor'),
+      );
+      const inTerminal = Boolean(activeEl?.closest('.xterm'));
+
+      // F1: Command Palette
+      if (e.key === 'F1') {
+        e.preventDefault();
+        openCommandPalette();
+        return;
+      }
+
+      // F8 / Shift+F8: Next / Previous Problem
+      if (e.key === 'F8' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        jumpToProblem(e.shiftKey ? -1 : 1);
+        return;
+      }
+
+      // Alt+Left / Alt+Right: Navigate Back / Forward (skip inside inputs/terminal)
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !inEditableNonMonaco && !inTerminal) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          navigateHistory(-1);
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          navigateHistory(1);
+          return;
+        }
       }
 
       // F11: Full Screen
@@ -3540,10 +3715,32 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      // Ctrl/Cmd + Shift + D: Run & Debug
+      // Ctrl/Cmd + G: Go to Line/Column
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'g' || e.key === 'G')) {
+        e.preventDefault();
+        openPaletteMode('line');
+        return;
+      }
+
+      // Ctrl/Cmd + Shift + O: Go to Symbol in Editor
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'O' || e.key === 'o')) {
+        e.preventDefault();
+        openPaletteMode('symbol');
+        return;
+      }
+
+      // Ctrl/Cmd + T: Go to Symbol in Workspace
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 't' || e.key === 'T') && !inEditableNonMonaco) {
+        e.preventDefault();
+        openPaletteMode('workspaceSymbol');
+        return;
+      }
+
+      // Ctrl/Cmd + Shift + D: Open Debug & Run Lab
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
         e.preventDefault();
-        toast('Debugger: Node environment active in WebContainer');
+        setDebugLabInitialTab('timeline');
+        setIsDebugLabOpen(true);
         return;
       }
 
@@ -3590,6 +3787,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, [
     openCommandPalette,
     openQuickOpen,
+    openPaletteMode,
+    navigateHistory,
+    jumpToProblem,
     isSplitActive,
     openPaths,
     activePath,
