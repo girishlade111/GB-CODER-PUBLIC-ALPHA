@@ -38,6 +38,8 @@ export interface ProjectFile {
 export interface MultiFileProject {
   projectType: ProjectType;
   files: ProjectFile[];
+  /** Optional explicit empty/persistent folder paths (forward-slashed, no leading/trailing slash). */
+  folders?: string[];
   /** Module entry point. Unused by plain projects. */
   entry?: string;
   /**

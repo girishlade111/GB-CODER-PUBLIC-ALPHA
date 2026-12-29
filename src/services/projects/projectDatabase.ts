@@ -145,6 +145,8 @@ export interface ProjectRecord {
   entry?: string;
   /** Denormalised so the dashboard can list projects without reading files. */
   fileCount: number;
+  /** Optional explicit directory paths (supports genuine empty folders without .gitkeep). */
+  folders?: string[];
   /** Provenance metadata for externally imported repositories. */
   importSource?: ProjectImportSource;
   /** Explicit execution trust level persisted across reloads. */
@@ -159,6 +161,7 @@ export interface NewProjectInput {
   projectType: ProjectType;
   entry?: string;
   files: ProjectFile[];
+  folders?: string[];
   importSource?: ProjectImportSource;
   trustLevel?: ProjectTrustLevel;
   externalLibraries?: ExternalLibrary[];
@@ -372,9 +375,62 @@ export const getProject = (id: string): Promise<ProjectRecord | null> =>
     }),
   ).then((record) => record ?? null);
 
+/** Normalizes, validates, deduplicates, and sorts explicit workspace folder paths. */
+export const sanitizeFolderPaths = (folders?: string[]): string[] => {
+  if (!Array.isArray(folders) || folders.length === 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of folders) {
+    if (typeof raw !== 'string') continue;
+    const normalized = raw
+      .trim()
+      .replace(/\\/g, '/')
+      .replace(/^\/+|\/+$/g, '')
+      .replace(/\/+/g, '/');
+    if (!normalized || normalized === '.' || normalized.split('/').some((seg) => seg === '..' || seg === '.')) {
+      continue;
+    }
+    if (!/^[a-zA-Z0-9._\-/]+$/.test(normalized)) continue;
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(normalized);
+  }
+  return out.sort((a, b) => a.localeCompare(b));
+};
+
+/**
+ * Persists explicit project folder metadata without touching `fileCount` or `projectFiles`.
+ * Guards against guest IDs and deleted/missing project records (BUG-005).
+ */
+export const saveProjectFolders = (
+  projectId: string,
+  folders: string[],
+): Promise<boolean> => {
+  if (!projectId || isGuestProjectId(projectId)) return Promise.resolve(false);
+  const cleanFolders = sanitizeFolderPaths(folders);
+  return enqueue(() =>
+    withTransaction<boolean>([PROJECTS_STORE], 'readwrite', async (transaction) => {
+      const store = transaction.objectStore(PROJECTS_STORE);
+      const record = await awaitRequest(
+        store.get(projectId) as IDBRequest<ProjectRecord | undefined>,
+      );
+      if (!record) return false;
+      const updated: ProjectRecord = {
+        ...record,
+        ...(cleanFolders.length > 0 ? { folders: cleanFolders } : {}),
+      };
+      if (cleanFolders.length === 0) delete updated.folders;
+      store.put(updated);
+      return true;
+    }),
+  ).then((res) => Boolean(res));
+};
+
 /** Creates a project and writes its starter files in one transaction. */
 export const createProject = (input: NewProjectInput): Promise<ProjectRecord | null> => {
   const now = Date.now();
+  const cleanFolders = sanitizeFolderPaths(input.folders);
   const record: ProjectRecord = {
     id: createId(),
     name: input.name,
@@ -385,6 +441,7 @@ export const createProject = (input: NewProjectInput): Promise<ProjectRecord | n
       input.projectType === 'react' || input.projectType === 'vue' ? input.projectType : 'plain',
     entry: input.entry,
     fileCount: input.files.length,
+    ...(cleanFolders.length > 0 ? { folders: cleanFolders } : {}),
     ...(input.importSource ? { importSource: input.importSource } : {}),
     ...(input.trustLevel ? { trustLevel: input.trustLevel } : {}),
     ...(input.externalLibraries
@@ -849,6 +906,9 @@ export const duplicateProject = (
                   (lib) => ({ ...lib }),
                 ),
               }
+            : {}),
+          ...(original.folders !== undefined
+            ? { folders: sanitizeFolderPaths(original.folders) }
             : {}),
         };
         projects.put(duplicatedRecord);

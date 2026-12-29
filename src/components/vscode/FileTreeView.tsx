@@ -23,6 +23,8 @@ export interface FileTreeViewHandle {
 
 export interface FileTreeViewProps {
   files: ProjectFile[];
+  /** Explicit empty/persistent workspace directory paths. */
+  folders?: string[];
   activePath: string | null;
   dirtyPaths: Set<string> | string[];
   onOpen: (path: string) => void;
@@ -56,24 +58,32 @@ interface InlineDraftState {
   targetFolder: string; // '' for root, or 'src', etc.
 }
 
-/** Groups flat paths into a nested structure, filtering hidden .gitkeep placeholders. */
-const buildTree = (files: ProjectFile[]): TreeNode[] => {
+/** Groups flat file paths and explicit directory paths into a nested tree. */
+const buildTree = (files: ProjectFile[], folders: string[] = []): TreeNode[] => {
   const root: TreeNode = { name: '', path: '', isDirectory: true, children: [] };
+
+  const ensureDirectory = (dirPath: string) => {
+    const segments = dirPath.split('/').filter(Boolean);
+    let cursor = root;
+    segments.forEach((segment, index) => {
+      const path = segments.slice(0, index + 1).join('/');
+      let next = cursor.children.find((child) => child.name === segment);
+      if (!next) {
+        next = { name: segment, path, isDirectory: true, children: [] };
+        cursor.children.push(next);
+      }
+      cursor = next;
+    });
+  };
+
+  for (const folder of folders) {
+    ensureDirectory(folder);
+  }
 
   for (const file of files) {
     if (file.path.endsWith('/.gitkeep')) {
       const dirPath = file.path.slice(0, -'/.gitkeep'.length);
-      const segments = dirPath.split('/').filter(Boolean);
-      let cursor = root;
-      segments.forEach((segment, index) => {
-        const path = segments.slice(0, index + 1).join('/');
-        let next = cursor.children.find((child) => child.name === segment);
-        if (!next) {
-          next = { name: segment, path, isDirectory: true, children: [] };
-          cursor.children.push(next);
-        }
-        cursor = next;
-      });
+      ensureDirectory(dirPath);
       continue;
     }
 
@@ -418,6 +428,7 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
   (
     {
       files,
+      folders = [],
       activePath,
       dirtyPaths,
       onOpen,
@@ -432,7 +443,7 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
     },
     ref,
   ) => {
-    const tree = useMemo(() => buildTree(files), [files]);
+    const tree = useMemo(() => buildTree(files, folders), [files, folders]);
     const dirty = useMemo(
       () => (dirtyPaths instanceof Set ? dirtyPaths : new Set(dirtyPaths)),
       [dirtyPaths],
@@ -662,7 +673,7 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
           />
         )}
 
-        {files.length === 0 && !draft ? (
+        {files.length === 0 && folders.length === 0 && !draft ? (
           <div className="px-3 py-6 text-center text-xs text-[#858585]" data-testid="explorer-empty-state">
             <p>No files in this project.</p>
             <div className="mt-3 flex flex-col items-center gap-1.5">
