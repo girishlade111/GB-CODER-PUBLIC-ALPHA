@@ -4518,7 +4518,18 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, []);
 
   const handleStopAllRuntimes = useCallback(async () => {
+    if (devServerManager.getState().projectId === effectiveProjectId &&
+        (devServerManager.isRunning(effectiveProjectId) || devServerManager.isStarting(effectiveProjectId))) {
+      if (!(await devServerManager.stop())) {
+        toast.error(devServerManager.getState().error || 'Could not stop the development server.');
+        return;
+      }
+    }
     await defaultIdeRuntimeBridge.stopAll(effectiveProjectId);
+    for (const session of terminalSessionManager.listSessions(effectiveProjectId)) {
+      defaultTerminalRouter.unregisterSession(session.id);
+    }
+    terminalSessionManager.teardownForProject(effectiveProjectId);
     toast('Stopped all active runtimes.');
   }, [effectiveProjectId]);
 
