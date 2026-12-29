@@ -201,11 +201,9 @@ async function main() {
         await page.locator('[data-testid="menubar-run"]').isVisible(), 30000);
       console.log('STOP_PREVIEW_HIDDEN=true');
       await waitFor(page, async () =>
-        /Development server stopped|Could not confirm server termination|did not terminate/.test(
-          await page.locator('[data-sonner-toast]').allInnerTexts().then((items) => items.join(' ')),
-        ), 10000);
-      console.log(`STOP_TOAST=${JSON.stringify(await page.locator('[data-sonner-toast]').allInnerTexts())}`);
-      console.log(`STOP_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState())) .slice(0, 700)}`);
+        await page.getByText('Development server stopped.', { exact: true }).isVisible(), 10000);
+      console.log('STOP_CONFIRMED=true');
+      console.log(`STOP_STATE=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.getState())).slice(0, 700)}`);
       await menu(page, 'Run', 'workbench.action.restartDevServer');
       try {
         await preview(page, 65000);

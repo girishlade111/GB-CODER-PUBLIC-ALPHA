@@ -2010,6 +2010,7 @@ class WebContainerManager {
         // If this port has pending draining closes from a prior session, consume it
         const pendingCount = this.pendingDrainingCloses.get(port) ?? 0;
         if (pendingCount > 0) {
+          const draining = this.drainingPorts.get(port);
           if (pendingCount === 1) {
             this.pendingDrainingCloses.delete(port);
           } else {
@@ -2019,6 +2020,13 @@ class WebContainerManager {
           console.log(
             `[WebContainer] Draining port ${port} closed cleanly (consumed pending close)`,
           );
+          // A close from the currently stopping server still confirms its stop.
+          // Old-project closes must not acknowledge a new project's lifecycle.
+          if (draining?.projectId === this.activeProjectId &&
+              draining?.sessionEpoch === this.sessionEpoch &&
+              devServerManager.getState().status === 'stopping') {
+            devServerManager.handlePortClose(port, draining.projectId, draining.sessionEpoch);
+          }
           return;
         }
 
