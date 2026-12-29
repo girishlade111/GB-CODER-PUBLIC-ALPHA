@@ -1,7 +1,7 @@
 /**
  * BUG-002B real Chromium / WebContainer execution checks. Disposable imported
  * project and isolated browser context; no owner project or evidence files.
- * Run: node scripts/e2e-bug002b-execution.mjs --scenario=terminal|tasks|server
+ * Run: node scripts/e2e-bug002b-execution.mjs --scenario=terminal|tasks|server|active
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -31,6 +31,7 @@ const files = {
   'build.mjs': "import fs from 'node:fs'; fs.mkdirSync('dist',{recursive:true}); fs.writeFileSync('dist/bug002b.txt','BUG002B_ARTIFACT'); console.log('BUG002B_BUILD_OK');\n",
   'test.mjs': "import fs from 'node:fs'; if(fs.existsSync('fail.flag')){console.error('BUG002B_TEST_FAIL');process.exit(7)} console.log('BUG002B_TEST_OK');\n",
   'long.mjs': "console.log('BUG002B_LONG_STARTED'); setInterval(()=>{},1000);\n",
+  'fail.flag': 'intentional test failure',
 };
 for (const [file, content] of Object.entries(files)) {
   fs.writeFileSync(path.join(projectDir, file), content);
@@ -47,14 +48,41 @@ async function menu(page, group, id) {
   await page.locator(`[data-testid="menubar-${group.toLowerCase()}"]`).click();
   await page.locator(`[data-testid="menu-${group.toLowerCase()}-${id.replaceAll('.', '-')}"]`).click();
 }
-async function terminalText(page) {
-  return page.locator('.xterm-rows').first().innerText();
+async function terminalText(page, viewport = 'primary') {
+  return page.locator(`[data-testid="terminal-${viewport}-viewport"] .xterm-rows`).innerText();
 }
-async function shell(page, command) {
-  const term = page.locator('.xterm').first();
+async function shell(page, command, viewport = 'primary') {
+  const term = page.locator(`[data-testid="terminal-${viewport}-viewport"] .xterm`);
   await term.click();
   await page.keyboard.type(command);
   await page.keyboard.press('Enter');
+}
+async function waitFor(page, condition, timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await condition()) return;
+    await page.waitForTimeout(250);
+  }
+  throw new Error(`Condition not met after ${timeoutMs}ms. Terminal: ${(await terminalText(page).catch(() => '')).slice(-500)}`);
+}
+const summaries = (page) => page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__.listTerminalSessions());
+const sessionByTitle = async (page, title) => (await summaries(page)).find((session) => session.title === title);
+async function task(page, group, id, name, code, marker) {
+  await menu(page, group, id);
+  await waitFor(page, async () => (await sessionByTitle(page, `Task: ${name}`))?.taskExitCode === code, 90000);
+  const text = await terminalText(page);
+  assert.match(text, new RegExp(marker));
+  assert.match(text, new RegExp(`\\[Task\\] ${name} exited with code ${code}`));
+  console.log(`TASK_${name.toUpperCase()}=${JSON.stringify({ code, marker, tail: text.slice(-240) })}`);
+}
+async function preview(page) {
+  const iframe = page.locator('[data-testid="preview-iframe"]');
+  await iframe.waitFor({ state: 'visible', timeout: 180000 });
+  await waitFor(page, async () => (await iframe.getAttribute('src'))?.includes('--3000--'), 180000);
+  const src = await iframe.getAttribute('src');
+  await page.frameLocator('[data-testid="preview-iframe"]').getByText('BUG002B_APP_V1').waitFor({ timeout: 90000 });
+  console.log(`PREVIEW_CONTENT=${JSON.stringify({ src, title: 'BUG002B_APP_V1' })}`);
+  return src;
 }
 async function main() {
   const server = spawn(process.execPath, ['scripts/preview-combined.mjs', `--port=${port}`], { stdio: 'ignore' });
@@ -94,47 +122,68 @@ async function main() {
     }
     if (scenario === 'terminal') {
       await menu(page, 'Terminal', 'workbench.action.terminal.new');
-      await page.waitForFunction(() => document.querySelectorAll('[data-testid^="terminal-session-tab-"]').length > 0, { timeout: 120000 });
+      await waitFor(page, async () => (await summaries(page)).length > 0, 120000);
       await shell(page, 'echo BUG002B_TERMINAL_OK');
-      await page.waitForFunction(() => (document.querySelector('.xterm-rows')?.textContent?.match(/BUG002B_TERMINAL_OK/g) ?? []).length >= 3, null, { timeout: 20000 });
+      await waitFor(page, async () => (await terminalText(page)).split('BUG002B_TERMINAL_OK').length >= 4, 30000);
       console.log(`TERMINAL_TEXT=${JSON.stringify((await terminalText(page)).slice(-450))}`);
-      console.log(`SESSIONS=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__?.listTerminalSessions()))}`);
+      console.log(`SESSIONS=${JSON.stringify(await summaries(page))}`);
       await menu(page, 'Terminal', 'workbench.action.terminal.new');
-      await page.waitForFunction(() => document.querySelectorAll('[data-testid^="terminal-session-tab-"]').length >= 2, null, { timeout: 20000 });
-      console.log(`TWO_SESSIONS=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__?.listTerminalSessions()))}`);
+      await waitFor(page, async () => (await summaries(page)).length >= 2);
+      console.log(`TWO_SESSIONS=${JSON.stringify(await summaries(page))}`);
       await menu(page, 'Terminal', 'workbench.action.terminal.split');
-      await page.waitForTimeout(1000);
-      console.log(`SPLIT_PANES=${await page.locator('.xterm').count()}`);
+      await page.locator('[data-testid="terminal-split-viewport"] .xterm').waitFor();
       assert.equal(await page.locator('.xterm').count(), 2, 'Split must render two independent xterm panes');
+      await shell(page, 'echo BUG002B_SPLIT_ONLY', 'split');
+      await waitFor(page, async () => (await terminalText(page, 'split')).split('BUG002B_SPLIT_ONLY').length >= 3, 30000);
+      assert.doesNotMatch(await terminalText(page), /BUG002B_SPLIT_ONLY/);
+      console.log('SPLIT_INDEPENDENT=true');
+      await menu(page, 'Terminal', 'workbench.action.terminal.clear');
+      await waitFor(page, async () => !(await terminalText(page)).includes('BUG002B_TERMINAL_OK'), 10000);
+      console.log('CLEAR_IS_LOCAL=true');
+      await menu(page, 'Terminal', 'workbench.action.terminal.focus');
+      await shell(page, 'echo BUG002B_AFTER_CLEAR');
+      await waitFor(page, async () => (await terminalText(page)).split('BUG002B_AFTER_CLEAR').length >= 3, 30000);
+      await menu(page, 'Terminal', 'workbench.action.terminal.rename');
+      const rename = page.getByRole('dialog');
+      await rename.getByRole('textbox').fill('BUG002B Renamed');
+      await rename.getByRole('button', { name: /rename|save|confirm/i }).click();
+      await waitFor(page, async () => Boolean((await summaries(page)).find((s) => s.title === 'BUG002B Renamed')));
+      console.log('RENAME=true');
     } else if (scenario === 'tasks') {
-      await menu(page, 'Run', 'workbench.action.runBuildTask');
-      await page.waitForTimeout(3000);
-      console.log(`TASK_SESSIONS=${JSON.stringify(await page.evaluate(() => window.__GBCODER_WEBCONTAINER_SERVICE__?.listTerminalSessions()))}`);
-      console.log(`TASK_STATE=${JSON.stringify(await page.evaluate(() => {
-        const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
-        return { project: svc?.getActiveProjectId(), stage: svc?.getState().startupStage, sessions: svc?.listTerminalSessions(), artifact: Boolean(window.__GBCODER_WEBCONTAINER_INSTANCE__) };
-      }))}`);
-      const started = Date.now();
-      let artifact = null;
-      while (Date.now() - started < 90000 && artifact !== 'BUG002B_ARTIFACT') {
-        artifact = await page.evaluate(async () => {
-          const wc = window.__GBCODER_WEBCONTAINER_INSTANCE__;
-          if (!wc) return null;
-          try { return await wc.fs.readFile('dist/bug002b.txt', 'utf8'); } catch { return null; }
-        });
-        if (artifact !== 'BUG002B_ARTIFACT') await page.waitForTimeout(500);
-      }
+      await task(page, 'Run', 'workbench.action.runBuildTask', 'build', 0, 'BUG002B_BUILD_OK');
+      const artifact = await page.evaluate(() => window.__GBCODER_WEBCONTAINER_INSTANCE__.fs.readFile('dist/bug002b.txt', 'utf8'));
       assert.equal(artifact, 'BUG002B_ARTIFACT', 'Build must create a real artifact in the project VFS');
-      console.log(`TASK_WAIT_MS=${Date.now()-started}`);
-      console.log(`TASK_TEXT=${JSON.stringify((await terminalText(page)).slice(-500))}`);
-      console.log(`TASK_FINAL=${JSON.stringify(await page.evaluate(async () => {
-        const svc = window.__GBCODER_WEBCONTAINER_SERVICE__;
-        return { sessions: svc?.listTerminalSessions(), artifact: await window.__GBCODER_WEBCONTAINER_INSTANCE__.fs.readFile('dist/bug002b.txt','utf8') };
-      }))}`);
+      await task(page, 'Terminal', 'workbench.action.runTestTask', 'test', 7, 'BUG002B_TEST_FAIL');
+      await menu(page, 'Run', 'workbench.action.runTask');
+      await page.getByRole('dialog').getByRole('textbox').fill('long');
+      await page.getByRole('dialog').getByRole('button', { name: /run task/i }).click();
+      await waitFor(page, async () => (await terminalText(page)).includes('BUG002B_LONG_STARTED'), 90000);
+      const longSession = await sessionByTitle(page, 'Task: long');
+      assert.equal(longSession.taskExitCode, null);
+      await menu(page, 'Terminal', 'workbench.action.terminal.kill');
+      await waitFor(page, async () => !(await sessionByTitle(page, 'Task: long')), 30000);
+      console.log('LONG_TASK_KILLED=true');
+      await task(page, 'Run', 'workbench.action.runBuildTask', 'build', 0, 'BUG002B_BUILD_OK');
     } else if (scenario === 'server') {
       await menu(page, 'Run', 'workbench.action.startDevServer');
-      await page.locator('[data-testid="preview-iframe"]').waitFor({ state: 'visible', timeout: 180000 });
-      console.log(`PREVIEW=${await page.locator('[data-testid="preview-iframe"]').getAttribute('src')}`);
+      await preview(page);
+      const serverSession = (await summaries(page)).find((session) => session.title === 'Dev Server');
+      assert.ok(serverSession, 'Server must own a dedicated shell');
+      await menu(page, 'Run', 'workbench.action.stopDevServer');
+      await waitFor(page, async () => !(await page.locator('[data-testid="preview-iframe"]').isVisible()) &&
+        await page.locator('[data-testid="menubar-run"]').isVisible(), 30000);
+      console.log('STOP_PREVIEW_HIDDEN=true');
+      await menu(page, 'Run', 'workbench.action.restartDevServer');
+      await preview(page);
+      console.log(`SERVER_SESSION=${JSON.stringify((await summaries(page)).find((s) => s.id === serverSession.id))}`);
+    } else if (scenario === 'active') {
+      await menu(page, 'Run', 'workbench.action.runActiveTarget');
+      const select = page.getByRole('dialog');
+      if (await select.isVisible({ timeout: 1500 }).catch(() => false)) {
+        console.log(`ACTIVE_TARGET_CHOICE=${(await select.innerText()).slice(0, 500)}`);
+        await select.getByRole('button', { name: /run target/i }).click();
+      }
+      await preview(page);
     }
     console.log(`WASI_WARNINGS=${warnings.length}`);
   } finally {
