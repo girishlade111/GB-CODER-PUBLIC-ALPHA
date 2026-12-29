@@ -78,6 +78,8 @@ export const ProjectFileRecoveryModal: React.FC<ProjectFileRecoveryModalProps> =
   onClose,
   onRecovered,
 }) => {
+  const currentFilesRef = useRef(currentFiles);
+  currentFilesRef.current = currentFiles;
   const folderInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
 
@@ -167,7 +169,7 @@ export const ProjectFileRecoveryModal: React.FC<ProjectFileRecoveryModalProps> =
     setSelectedRemovals(new Set());
     setFocusedPath(null);
 
-    void listLocalRecoverySources(projectId, currentFiles)
+    void listLocalRecoverySources(projectId, currentFilesRef.current)
       .then((found) => {
         if (cancelled) return;
         setSources(found);
@@ -183,7 +185,7 @@ export const ProjectFileRecoveryModal: React.FC<ProjectFileRecoveryModalProps> =
     return () => {
       cancelled = true;
     };
-  }, [isOpen, projectId, currentFiles]);
+  }, [isOpen, projectId]);
 
   const handleFolderPicked = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
