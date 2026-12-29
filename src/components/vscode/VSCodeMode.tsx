@@ -4497,7 +4497,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setRuntimePanelError(msg);
-        toast.error(msg);
+        if (err instanceof RuntimeError &&
+            (err.code === 'EXECUTION_DENIED_UNTRUSTED' || err.code === 'EXECUTION_DENIED_CONSENT_STALE')) {
+          setIsTrustDialogOpen(true);
+        } else {
+          toast.error(msg);
+        }
       } finally {
         setBusyRuntimeTargetId(null);
       }
