@@ -1929,7 +1929,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       }
     },
-    [isGuestSession, onChangeFile, onCreateFile, onDeleteFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
+    [onChangeFile, onCreateFile, onDeleteFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   const handleFlushEditor = useCallback(async () => {
