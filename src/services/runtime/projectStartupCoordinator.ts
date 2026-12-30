@@ -1290,7 +1290,9 @@ export class ProjectStartupCoordinator {
       t.plan.runtimeId !== 'webcontainer' &&
       Boolean(req.webcontainer?.hasInstance?.()) &&
       !this.getProjectTargets(projectId).some(
-        (other) => other.plan.runtimeId === 'webcontainer' && ACTIVE_TARGET_STAGES.has(other.stage),
+        (other) =>
+          other.plan.runtimeId === 'webcontainer' &&
+          (ACTIVE_TARGET_STAGES.has(other.stage) || other.stage === 'stopped' || other.stage === 'cancelled'),
       );
     const effectiveActiveCount = counts.activeRuntimeCount + (wcLiveExternally ? 1 : 0);
     const signals = await collectBrowserCapabilitySignals({
@@ -1824,7 +1826,9 @@ export class ProjectStartupCoordinator {
         t.plan.runtimeId !== 'webcontainer' &&
         Boolean(req.webcontainer?.hasInstance?.()) &&
         !this.getProjectTargets(projectId).some(
-          (other) => other.plan.runtimeId === 'webcontainer' && ACTIVE_TARGET_STAGES.has(other.stage),
+          (other) =>
+            other.plan.runtimeId === 'webcontainer' &&
+            (ACTIVE_TARGET_STAGES.has(other.stage) || other.stage === 'stopped' || other.stage === 'cancelled'),
         );
       const effectiveActiveCount = counts.activeRuntimeCount + (wcLiveExternally ? 1 : 0);
       const signals = await collectBrowserCapabilitySignals({

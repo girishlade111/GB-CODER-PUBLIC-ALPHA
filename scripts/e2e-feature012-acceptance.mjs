@@ -706,12 +706,17 @@ try {
       await page.getByTestId('activity-bar-runtimes').click().catch(() => {});
       await page.getByTestId('runtime-plan-start-wc:frontend').click();
 
-      // Wait for Preview iframe to render the interactive #cnt button
-      const previewIframeEl = page.locator('iframe[title*="Preview"], iframe[data-testid*="preview"]').first();
-      await previewIframeEl.waitFor({ state: 'visible', timeout: 120000 });
+      // Wait for Preview iframe to render the interactive #cnt button (case-insensitive match)
+      const previewIframeEl = page.locator('iframe[title*="Preview" i], iframe[data-testid*="preview" i]').first();
+      await previewIframeEl.waitFor({ state: 'visible', timeout: 120000 }).catch(async (err) => {
+        const stageText = await page.getByTestId('runtime-plan-stage-wc:frontend').textContent().catch(() => '');
+        const diagText = await page.getByTestId('runtime-manager-summary').textContent().catch(() => '');
+        console.error('PREVIEW_TIMEOUT_DUMP:', { stageText, diagText });
+        throw err;
+      });
       const previewUrlBefore = await previewIframeEl.getAttribute('src');
       await page.evaluate(() => {
-        window.__f012PreviewIframe = document.querySelector('iframe[title*="Preview"], iframe[data-testid*="preview"]');
+        window.__f012PreviewIframe = document.querySelector('iframe[title*="Preview" i], iframe[data-testid*="preview" i]');
       });
 
       const frame = await previewIframeEl.contentFrame();
@@ -751,7 +756,7 @@ try {
 
       // Confirm exact same iframe DOM node, unchanged URL, and preserved counter state
       const sameNode = await page.evaluate(() => {
-        const cur = document.querySelector('iframe[title*="Preview"], iframe[data-testid*="preview"]');
+        const cur = document.querySelector('iframe[title*="Preview" i], iframe[data-testid*="preview" i]');
         return Boolean(cur && cur === window.__f012PreviewIframe);
       });
       const previewUrlAfter = await previewIframeEl.getAttribute('src');
