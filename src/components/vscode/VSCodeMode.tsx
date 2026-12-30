@@ -64,6 +64,7 @@ import {
 import { webcontainerService, WebContainerWriteError } from '../../services/webcontainer/webcontainerService';
 import { webcontainerWatcher } from '../../services/webcontainer/webcontainerWatcher';
 import { terminalSessionManager } from '../../services/webcontainer/terminalSessionManager';
+import { terminalProfileSessionStore } from '../../services/runtime/terminalProfiles';
 import { devServerManager } from '../../services/webcontainer/devServerManager';
 import { ataService } from '../../services/ata/ataService';
 import { getPackageManagerInstallArgs } from '../../services/webcontainer/projectCommandDetection';
@@ -4953,6 +4954,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       defaultTerminalRouter.unregisterSession(session.id);
     }
     terminalSessionManager.teardownForProject(effectiveProjectId);
+    terminalProfileSessionStore.teardownProject(effectiveProjectId);
     toast('Stopped all active runtimes.');
   }, [effectiveProjectId]);
 
@@ -5365,6 +5367,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                       onDelete={handleDeleteFile}
                       onDuplicate={handleDuplicateFile}
                       onOpenTimeline={(p) => handleOpenTimelineForPath(p)}
+              onRunFileInRuntime={(filePath) => {
+                openTerminal();
+                requestAnimationFrame(() => {
+                  window.dispatchEvent(
+                    new CustomEvent('gb-coder:terminal-run-file', { detail: { filePath } }),
+                  );
+                });
+              }}
                       onCopyToProject={
                         openProjectTabs.length > 1
                           ? (p) => setCopySourcePath(p)
@@ -5599,6 +5609,35 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onInspectTargetDiagnostics={(targetId) =>
                 projectStartupCoordinator.getTargetDiagnostics(effectiveProjectId, targetId)
               }
+              hasSessionForTarget={(targetId) =>
+                terminalSessionManager
+                  .listSessions(effectiveProjectId)
+                  .some((s) => s.targetId === targetId) ||
+                terminalProfileSessionStore
+                  .listProjectSessions(effectiveProjectId)
+                  .some((s) => s.targetId === targetId)
+              }
+              onOpenTargetConsole={(targetId, runtimeId, options) => {
+                openTerminal();
+                const profileId =
+                  runtimeId === 'webcontainer'
+                    ? 'node'
+                    : runtimeId.startsWith('native:')
+                      ? runtimeId.slice('native:'.length)
+                      : 'output';
+                requestAnimationFrame(() => {
+                  window.dispatchEvent(
+                    new CustomEvent('gb-coder:terminal-open-profile', {
+                      detail: {
+                        targetId,
+                        profileId,
+                        split: options?.split ?? false,
+                        focusExisting: options?.focusExisting ?? false,
+                      },
+                    }),
+                  );
+                });
+              }}
               onScanWorkspace={handleScanWorkspaceRuntimes}
               onRunTarget={(targetId, options) => {
                 void handleRunRuntimeTarget(targetId, options);
@@ -5921,6 +5960,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 isResolvingPackages={false}
                 isActive={workbenchLayout.bottomPanel.visible && workbenchLayout.bottomPanel.activeViewId === 'terminal'}
                 projectId={effectiveProjectId}
+                activeFilePath={activePath}
+                terminalFontSize={workbenchLayout.settings.terminalFontSize}
+                onRevealRuntime={() => handleOpenRuntimesPanel()}
+                onOpenSettings={() => setIsSettingsOpen(true)}
               />
             </div>
           );
@@ -6762,17 +6805,60 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           setIsDebugLabOpen(true);
         },
         onNewTerminal: handleNewTerminal,
+        onNewTerminalWithProfile: () => {
+          openTerminal();
+          requestAnimationFrame(() => {
+            const trigger = document.querySelector<HTMLElement>('[data-testid="terminal-profile-dropdown-btn"]');
+            trigger?.click();
+          });
+        },
+        onSelectDefaultProfile: () => {
+          openTerminal();
+          requestAnimationFrame(() => {
+            window.dispatchEvent(new CustomEvent('gb-coder:terminal-select-default-profile'));
+          });
+        },
+        onNewNodeTerminal: () => {
+          openTerminal();
+          requestAnimationFrame(() => {
+            window.dispatchEvent(
+              new CustomEvent('gb-coder:terminal-open-profile', { detail: { profileId: 'node' } }),
+            );
+          });
+        },
+        onNewPythonConsole: () => {
+          openTerminal();
+          requestAnimationFrame(() => {
+            window.dispatchEvent(
+              new CustomEvent('gb-coder:terminal-open-profile', { detail: { profileId: 'python' } }),
+            );
+          });
+        },
+        onSplitWithProfile: () => {
+          openTerminal();
+          requestAnimationFrame(() => {
+            window.dispatchEvent(
+              new CustomEvent('gb-coder:terminal-open-profile', { detail: { profileId: 'python', split: true } }),
+            );
+          });
+        },
+        onRunActiveFileInRuntime: () => {
+          if (!activePath) return;
+          openTerminal();
+          requestAnimationFrame(() => {
+            window.dispatchEvent(
+              new CustomEvent('gb-coder:terminal-run-file', { detail: { filePath: activePath } }),
+            );
+          });
+        },
+        onRevealRuntime: () => handleOpenRuntimesPanel(),
         onSplitTerminal: handleToggleSplitTerminal,
         onFocusTerminal: () => {
           openTerminal();
-          const sessions = terminalSessionManager.listSessions(effectiveProjectId);
-          if (sessions.length > 1) {
-            const idx = sessions.findIndex((s) => s.id === effectiveTerminalId);
-            const next = sessions[(idx + 1) % sessions.length];
-            terminalSessionManager.setActiveSessionId(next.id);
-            setActiveTerminalSessionId(next.id);
-          }
-          requestAnimationFrame(() => window.dispatchEvent(new Event('gb-coder:focus-terminal')));
+          requestAnimationFrame(() => {
+            window.dispatchEvent(new CustomEvent('gb-coder:terminal-focus-next'));
+            window.dispatchEvent(new Event('gb-coder:focus-terminal'));
+          });
         },
         onRenameTerminal: () => {
           if (!effectiveTerminalId) return;

@@ -8,7 +8,11 @@ import {
   type MaxConcurrentRuntimesSetting,
   type ProjectConcurrencyOverride,
   type ProjectStartupModeOverride,
+  type ProjectTerminalProfileOverride,
   type RuntimeStartupMode,
+  type TerminalProfilePreference,
+  DEFAULT_TERMINAL_HISTORY_LIMIT,
+  DEFAULT_TERMINAL_SCROLLBACK,
 } from '../../services/runtime/executionSettings';
 import { VscBadge, VscButton, VscSelect } from '../ui/vscPrimitives';
 
@@ -130,6 +134,46 @@ const BACKGROUND_POLICY_OPTIONS: Array<{
   },
 ];
 
+const TERMINAL_PROFILE_OPTIONS: Array<{
+  value: TerminalProfilePreference;
+  label: string;
+  description: string;
+}> = [
+  { value: 'auto', label: 'Auto Detect (Default)', description: 'Pick the primary detected runtime profile for each project' },
+  { value: 'node', label: 'Node.js (WebContainer)', description: 'Interactive jsh shell in WebContainer' },
+  { value: 'python', label: 'Python (Pyodide)', description: 'Interactive Python 3.12 WASM console' },
+  { value: 'jq', label: 'jq (WASM)', description: 'jq 1.8.2 JSON filter console' },
+  { value: 'micropython', label: 'MicroPython (WASM)', description: 'MicroPython interactive console' },
+  { value: 'quickjs', label: 'QuickJS (WASM)', description: 'QuickJS interactive console' },
+  { value: 'wasmoon', label: 'Lua (Wasmoon)', description: 'Lua interactive console' },
+  { value: 'ruby', label: 'Ruby (WASM)', description: 'Ruby interactive console' },
+  { value: 'webr', label: 'R (WebR)', description: 'WebR interactive console' },
+  { value: 'workspace', label: 'Workspace Operations', description: 'Read-only manifest commands without booting a runtime' },
+];
+
+const PROJECT_TERMINAL_PROFILE_OPTIONS: Array<{
+  value: ProjectTerminalProfileOverride;
+  label: string;
+  description: string;
+}> = [
+  { value: 'inherit', label: 'Inherit Global', description: 'Follow the global default terminal profile' },
+  ...TERMINAL_PROFILE_OPTIONS,
+];
+
+const HISTORY_LIMIT_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: '50', label: '50 commands' },
+  { value: '100', label: '100 commands (Default)' },
+  { value: '250', label: '250 commands' },
+  { value: '500', label: '500 commands' },
+];
+
+const SCROLLBACK_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: '1000', label: '1,000 lines' },
+  { value: '3000', label: '3,000 lines (Default)' },
+  { value: '5000', label: '5,000 lines' },
+  { value: '10000', label: '10,000 lines' },
+];
+
 export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsSectionProps> = ({
   projectId,
   projectName,
@@ -146,6 +190,7 @@ export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsS
   const effective = runtimeExecutionSettingsStore.resolveEffectiveStartupMode(projectId);
   const effectiveConcurrency = runtimeExecutionSettingsStore.resolveEffectiveConcurrencyLimit(projectId);
   const projectConcurrencyOverride = runtimeExecutionSettingsStore.getProjectConcurrencyOverride(projectId);
+  const effectiveTerminalProfile = runtimeExecutionSettingsStore.resolveEffectiveTerminalProfile(projectId);
 
   const handleGlobalModeChange = (value: string) => {
     const mode = value as RuntimeStartupMode;
@@ -434,6 +479,99 @@ export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsS
             />
           </div>
         )}
+      </div>
+
+      {/* Terminal Profiles Subsection (FEATURE-012) */}
+      <div
+        className="border-t border-stroke-subtle pt-3 space-y-3"
+        data-testid="terminal-profiles-settings-section"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3
+            className={
+              compact
+                ? 'text-[11px] font-bold uppercase tracking-wider text-[var(--vscode-tab-inactiveForeground)]'
+                : 'text-xs font-semibold text-content-primary'
+            }
+          >
+            Terminal Profiles
+          </h3>
+          <VscBadge tone="neutral" testId="terminal-effective-profile-badge">
+            Effective: {effectiveTerminalProfile.effectiveProfile}
+            {effectiveTerminalProfile.source === 'project-override' ? ' (Project override)' : ' (Global)'}
+          </VscBadge>
+        </div>
+
+        <p className="text-[10.5px] leading-relaxed text-content-muted">
+          Choose which runtime profile opens when clicking New Terminal (+). Interactive command
+          history is kept in memory only and is never persisted to browser storage. Terminal font
+          size is configured in Editor Preferences.
+        </p>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={projectId ? '' : 'sm:col-span-2'}>
+            <VscSelect
+              label="Default Terminal Profile"
+              ariaLabel="Default Terminal Profile"
+              testId="terminal-global-profile-select"
+              value={globalSettings.defaultTerminalProfile}
+              onChange={(val) =>
+                runtimeExecutionSettingsStore.updateGlobalSettings({
+                  defaultTerminalProfile: val as TerminalProfilePreference,
+                })
+              }
+              options={TERMINAL_PROFILE_OPTIONS}
+            />
+          </div>
+
+          {projectId && (
+            <div>
+              <VscSelect
+                label={projectName ? `Project Profile (${projectName})` : 'Project Terminal Profile Override'}
+                ariaLabel="Project Terminal Profile Override"
+                testId="terminal-project-profile-select"
+                value={effectiveTerminalProfile.projectOverride}
+                onChange={(val) =>
+                  runtimeExecutionSettingsStore.setProjectTerminalProfileOverride(
+                    projectId,
+                    val as ProjectTerminalProfileOverride,
+                  )
+                }
+                options={PROJECT_TERMINAL_PROFILE_OPTIONS}
+              />
+            </div>
+          )}
+
+          <div>
+            <VscSelect
+              label="Session History Limit (Memory-Only)"
+              ariaLabel="Session History Limit"
+              testId="terminal-history-limit-select"
+              value={String(globalSettings.terminalHistoryLimit || DEFAULT_TERMINAL_HISTORY_LIMIT)}
+              onChange={(val) =>
+                runtimeExecutionSettingsStore.updateGlobalSettings({
+                  terminalHistoryLimit: Number(val),
+                })
+              }
+              options={HISTORY_LIMIT_OPTIONS}
+            />
+          </div>
+
+          <div>
+            <VscSelect
+              label="Terminal Scrollback Lines"
+              ariaLabel="Terminal Scrollback Lines"
+              testId="terminal-scrollback-select"
+              value={String(globalSettings.terminalScrollback || DEFAULT_TERMINAL_SCROLLBACK)}
+              onChange={(val) =>
+                runtimeExecutionSettingsStore.updateGlobalSettings({
+                  terminalScrollback: Number(val),
+                })
+              }
+              options={SCROLLBACK_OPTIONS}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

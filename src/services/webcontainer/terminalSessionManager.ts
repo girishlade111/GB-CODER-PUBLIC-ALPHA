@@ -14,6 +14,10 @@ export interface TerminalSessionSummary {
   taskExitCode?: number | null;
   cwd?: string;
   outputEpoch?: number;
+  targetId?: string;
+  runtimeId?: string;
+  profileId?: string;
+  executionType?: 'pty-shell' | 'task-output';
 }
 
 export interface TerminalSession {
@@ -36,6 +40,10 @@ export interface TerminalSession {
   cwd: string;
   outputEpoch: number;
   isDisposed: boolean;
+  targetId: string;
+  runtimeId: string;
+  profileId: string;
+  executionType: 'pty-shell' | 'task-output';
 }
 
 const MAX_OUTPUT_BUFFER_CHUNKS = 2000;
@@ -263,6 +271,10 @@ export class TerminalSessionManager {
       projectId?: string | null;
       epoch?: number;
       cwd?: string;
+      targetId?: string;
+      runtimeId?: string;
+      profileId?: string;
+      executionType?: 'pty-shell' | 'task-output';
       onData?: (data: string) => void;
     } = {},
   ): Promise<TerminalSession> {
@@ -273,6 +285,10 @@ export class TerminalSessionManager {
     const projectId = options.projectId ?? null;
     const epoch = options.epoch ?? 0;
     const cwd = options.cwd || '/';
+    const targetId = options.targetId || 'wc:root';
+    const runtimeId = options.runtimeId || 'webcontainer';
+    const profileId = options.profileId || 'node';
+    const executionType = options.executionType || 'pty-shell';
 
     const process = await container.spawn('jsh', {
       terminal: { cols, rows },
@@ -307,6 +323,10 @@ export class TerminalSessionManager {
       cwd,
       outputEpoch: 0,
       isDisposed: false,
+      targetId,
+      runtimeId,
+      profileId,
+      executionType,
     };
 
     this.wireProcessStreams(session, process);
@@ -632,6 +652,10 @@ export class TerminalSessionManager {
       taskExitCode: s.taskExitCode,
       cwd: s.cwd,
       outputEpoch: s.outputEpoch,
+      targetId: s.targetId,
+      runtimeId: s.runtimeId,
+      profileId: s.profileId,
+      executionType: s.executionType,
     }));
   }
 

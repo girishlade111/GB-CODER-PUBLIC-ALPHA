@@ -146,6 +146,13 @@ export interface BuildWorkbenchCommandsInput {
 
   // Terminal
   onNewTerminal: () => void;
+  onNewTerminalWithProfile?: () => void;
+  onSelectDefaultProfile?: () => void;
+  onNewPythonConsole?: () => void;
+  onNewNodeTerminal?: () => void;
+  onSplitWithProfile?: () => void;
+  onRunActiveFileInRuntime?: () => void;
+  onRevealRuntime?: () => void;
   onSplitTerminal: () => void;
   onFocusTerminal: () => void;
   onRenameTerminal: () => void;
@@ -1784,13 +1791,107 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
     },
     {
       id: 'workbench.action.terminal.focus',
-      title: 'Terminal: Switch / Focus Terminal',
-      label: 'Focus Terminal',
+      title: 'Terminal: Focus Next Session',
+      label: 'Focus Next Session',
       category: 'Terminal',
+      aliases: ['switch terminal', 'focus terminal', 'cycle terminal'],
       iconName: 'terminal',
       menus: [{ menu: 'Terminal', group: 'session', order: 30 }],
       perform: input.onFocusTerminal,
     },
+    ...(input.onNewTerminalWithProfile
+      ? [
+          {
+            id: 'workbench.action.terminal.newWithProfile',
+            title: 'Terminal: New Terminal with Profile',
+            label: 'New Terminal with Profile...',
+            category: 'Terminal',
+            iconName: 'plus',
+            enabled: !isGuestSession,
+            disabledReason: isGuestSession ? 'Disabled in guest session' : undefined,
+            menus: [{ menu: 'Terminal' as const, group: 'session', order: 12 }],
+            perform: input.onNewTerminalWithProfile,
+          } satisfies CommandDefinition,
+        ]
+      : []),
+    ...(input.onNewNodeTerminal
+      ? [
+          {
+            id: 'workbench.action.terminal.newNodeTerminal',
+            title: 'Terminal: New Node.js Terminal',
+            category: 'Terminal',
+            iconName: 'terminal',
+            enabled: !isGuestSession,
+            disabledReason: isGuestSession ? 'Disabled in guest session' : undefined,
+            perform: input.onNewNodeTerminal,
+          } satisfies CommandDefinition,
+        ]
+      : []),
+    ...(input.onNewPythonConsole
+      ? [
+          {
+            id: 'workbench.action.terminal.newPythonConsole',
+            title: 'Terminal: New Python Console',
+            category: 'Terminal',
+            iconName: 'symbol-misc',
+            enabled: !isGuestSession,
+            disabledReason: isGuestSession ? 'Disabled in guest session' : undefined,
+            perform: input.onNewPythonConsole,
+          } satisfies CommandDefinition,
+        ]
+      : []),
+    ...(input.onSplitWithProfile
+      ? [
+          {
+            id: 'workbench.action.terminal.splitWithProfile',
+            title: 'Terminal: Split with Profile',
+            category: 'Terminal',
+            iconName: 'split-horizontal',
+            enabled: !isGuestSession,
+            disabledReason: isGuestSession ? 'Disabled in guest session' : undefined,
+            perform: input.onSplitWithProfile,
+          } satisfies CommandDefinition,
+        ]
+      : []),
+    ...(input.onSelectDefaultProfile
+      ? [
+          {
+            id: 'workbench.action.terminal.selectDefaultProfile',
+            title: 'Terminal: Select Default Profile',
+            category: 'Terminal',
+            iconName: 'settings-gear',
+            perform: input.onSelectDefaultProfile,
+          } satisfies CommandDefinition,
+        ]
+      : []),
+    ...(input.onRunActiveFileInRuntime
+      ? [
+          {
+            id: 'workbench.action.terminal.runActiveFile',
+            title: 'Terminal: Run Active File in Matching Runtime',
+            category: 'Terminal',
+            iconName: 'play',
+            enabled: hasEditor && !isGuestSession,
+            disabledReason: isGuestSession
+              ? 'Disabled in guest session'
+              : !hasEditor
+                ? noEditorReason
+                : undefined,
+            perform: input.onRunActiveFileInRuntime,
+          } satisfies CommandDefinition,
+        ]
+      : []),
+    ...(input.onRevealRuntime
+      ? [
+          {
+            id: 'workbench.action.terminal.revealRuntime',
+            title: 'Terminal: Reveal Runtime',
+            category: 'Terminal',
+            iconName: 'vm-running',
+            perform: input.onRevealRuntime,
+          } satisfies CommandDefinition,
+        ]
+      : []),
     {
       id: 'workbench.action.terminal.rename',
       title: 'Terminal: Rename Active Terminal...',

@@ -38,6 +38,8 @@ export interface FileTreeViewProps {
   /** Opens the per-file Timeline history view for the target workspace path. */
   onOpenTimeline?: (path: string) => void;
   onCopyToProject?: (path: string) => void;
+  /** Runs the file in a matching runtime terminal or console (FEATURE-012). */
+  onRunFileInRuntime?: (path: string) => void;
 }
 
 interface TreeNode {
@@ -440,6 +442,7 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
       onDuplicate,
       onOpenTimeline,
       onCopyToProject,
+      onRunFileInRuntime,
     },
     ref,
   ) => {
@@ -839,7 +842,21 @@ export const FileTreeView = forwardRef<FileTreeViewHandle, FileTreeViewProps>(
                         <span className="text-[10px] text-[#858585] font-mono">Ctrl+\</span>
                       </button>
                     )}
-                    {onOpenTimeline && (
+                    {onRunFileInRuntime && /\.(py|jq|mjs|cjs|js|ts|jsx|tsx|lua|rb|r)$/i.test(contextMenu.node!.path) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onRunFileInRuntime(contextMenu.node!.path);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1 text-left text-[var(--foreground)] hover:bg-[var(--accent)] hover:text-white transition-colors"
+                data-testid="file-ctx-run-in-runtime"
+              >
+                <Codicon name="play" className="text-[12px]" />
+                <span>Run in Matching Runtime</span>
+              </button>
+            )}
+            {onOpenTimeline && (
                       <button
                         type="button"
                         role="menuitem"

@@ -88,6 +88,9 @@ export interface RuntimeManagerPanelProps {
   onSelectPreviewPort?: (port: number) => void;
   onOpenRuntimeSettings?: () => void;
   onInspectTargetDiagnostics?: (targetId: string) => Record<string, unknown> | null;
+  /** FEATURE-012: open or focus runtime-specific terminal/console sessions */
+  onOpenTargetConsole?: (targetId: string, runtimeId: string, options?: { split?: boolean; focusExisting?: boolean }) => void;
+  hasSessionForTarget?: (targetId: string) => boolean;
   terminalEntries?: (sessionId: string) => TerminalEntry[];
   onSelectTerminalSession?: (sessionId: string) => void;
   activeTerminalSessionId?: string | null;
@@ -280,6 +283,8 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
   onSelectPreviewPort,
   onOpenRuntimeSettings,
   onInspectTargetDiagnostics,
+  onOpenTargetConsole,
+  hasSessionForTarget,
   terminalEntries,
   onSelectTerminalSession,
   activeTerminalSessionId,
@@ -527,6 +532,58 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               {t.retained ? 'Retained' : 'Retain'}
             </button>
           )}
+          {!isUnsupported && onOpenTargetConsole && (() => {
+            const hasExisting = hasSessionForTarget ? hasSessionForTarget(t.targetId) : false;
+            const isNode = t.plan.runtimeId === 'webcontainer';
+            const isInteractiveNative =
+              t.plan.runtimeId === 'native:python' ||
+              t.plan.runtimeId === 'native:micropython' ||
+              t.plan.runtimeId === 'native:jq' ||
+              t.plan.runtimeId === 'native:quickjs' ||
+              t.plan.runtimeId === 'native:wasmoon' ||
+              t.plan.runtimeId === 'native:fengari' ||
+              t.plan.runtimeId === 'native:webr' ||
+              t.plan.runtimeId === 'native:swi-prolog' ||
+              t.plan.runtimeId === 'native:ruby';
+            const label = hasExisting
+              ? 'Focus Session'
+              : isNode
+                ? 'Open Terminal'
+                : isInteractiveNative
+                  ? 'Open Console'
+                  : 'Open Output';
+            const icon = hasExisting
+              ? 'terminal'
+              : isNode
+                ? 'terminal'
+                : isInteractiveNative
+                  ? 'code'
+                  : 'output';
+            return (
+              <button
+                type="button"
+                data-testid={`runtime-plan-console-${t.targetId}`}
+                onClick={() =>
+                  onOpenTargetConsole(t.targetId, t.plan.runtimeId, {
+                    split: false,
+                    focusExisting: hasExisting,
+                  })
+                }
+                disabled={isAwaitingTrust}
+                title={
+                  isAwaitingTrust
+                    ? 'Approve Trust & Run first'
+                    : hasExisting
+                      ? `Focus attached session for ${t.plan.label}`
+                      : `${label} for ${t.plan.label}`
+                }
+                className="flex items-center gap-1 rounded-[3px] border border-[var(--vscode-widget-border,#3c3c3c)] px-2 py-0.5 text-[10px] text-[var(--vscode-foreground,#cccccc)] hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <Codicon name={icon} className="text-[10px]" />
+                <span>{label}</span>
+              </button>
+            );
+          })()}
           <button
             type="button"
             data-testid={`runtime-plan-diag-${t.targetId}`}
