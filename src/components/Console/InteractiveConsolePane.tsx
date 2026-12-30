@@ -680,16 +680,16 @@ export const InteractiveConsolePane: React.FC<InteractiveConsolePaneProps> = ({
               }}
               onKeyDown={(e) => {
                 if (handleHistoryKey(e, draft, setDraft)) return;
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  void submit();
+                } else if (e.key === 'Enter' && !e.shiftKey) {
                   if (isPython && draft.includes('\n') && isIncompletePythonBlock(draft)) {
                     return;
                   }
                   if (isPython && draft.trim().endsWith(':')) {
                     return;
                   }
-                  e.preventDefault();
-                  void submit();
-                } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
                   void submit();
                 } else if (e.key === 'l' && e.ctrlKey) {

@@ -210,17 +210,33 @@ try {
       const nodeOpt = page.getByTestId('terminal-profile-option-node-wc:frontend');
       await nodeOpt.click();
 
-      // Wait for real WebContainer jsh prompt
-      await page.locator('[data-testid="terminal-primary-viewport"] .xterm').waitFor({ state: 'visible', timeout: 60000 });
-      await page.waitForTimeout(3500);
+      // Wait for real WebContainer jsh session tab & prompt (NOT the lazy idle notice!)
+      await page.locator('[data-testid^="terminal-session-tab-"]').first().waitFor({ state: 'visible', timeout: 90000 });
+      await page.locator('[data-testid="terminal-primary-viewport"] .xterm').waitFor({ state: 'visible', timeout: 30000 });
+      await page.waitForFunction(
+        () => {
+          const txt = document.querySelector('[data-testid="terminal-primary-viewport"] .xterm-rows')?.textContent || '';
+          return txt.includes('❯') || txt.includes('/frontend') || /\$\s*$/.test(txt);
+        },
+        null,
+        { timeout: 30000 },
+      ).catch(() => {});
+      await page.waitForTimeout(1000);
       await page.locator('[data-testid="terminal-primary-viewport"] .xterm').click();
-      await page.keyboard.type('echo FEATURE012_NODE_OK && pwd', { delay: 10 });
+      await page.keyboard.type('echo F012_NODE_RESULT && pwd', { delay: 15 });
       await page.keyboard.press('Enter');
       await page.waitForFunction(
-        () => (document.querySelector('[data-testid="terminal-primary-viewport"]')?.textContent || '').includes('FEATURE012_NODE_OK'), null, { timeout: 25000 },
+        () => {
+          const rows = document.querySelector('[data-testid="terminal-primary-viewport"] .xterm-rows')?.textContent || '';
+          const count = rows.split('F012_NODE_RESULT').length - 1;
+          return count >= 2 || (rows.includes('F012_NODE_RESULT') && rows.includes('/frontend'));
+        },
+        null,
+        { timeout: 30000 },
       );
-      const nodeText = await page.locator('[data-testid="terminal-primary-viewport"]').textContent();
-      assert.ok(nodeText.includes('FEATURE012_NODE_OK'), 'Node stdout must contain FEATURE012_NODE_OK');
+      await page.waitForTimeout(400);
+      const nodeText = await page.locator('[data-testid="terminal-primary-viewport"] .xterm-rows').textContent();
+      assert.ok(nodeText.includes('F012_NODE_RESULT'), 'Node stdout must contain F012_NODE_RESULT');
       assert.ok(nodeText.includes('/frontend'), `Node cwd should be /frontend, saw: ${nodeText.slice(-300)}`);
 
       // Split right pane with Python console via visible profile dropdown
@@ -271,7 +287,7 @@ try {
 
       // Verify zero cross-pane leakage
       const pyLog = await pyPane.locator('[role="log"]').textContent();
-      assert.ok(!pyLog.includes('FEATURE012_NODE_OK'), 'Node output must not leak into Python console');
+      assert.ok(!pyLog.includes('F012_NODE_RESULT'), 'Node output must not leak into Python console');
       const nodeCheck = await page.locator('[data-testid="terminal-primary-viewport"]').textContent();
       assert.ok(!nodeCheck.includes('double_add'), 'Python output must not leak into Node shell');
 
