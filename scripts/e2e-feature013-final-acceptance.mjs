@@ -190,13 +190,14 @@ async function openExplorerFile(page, filePath) {
 }
 
 async function editActiveMonacoAndSave(page, content) {
+  await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), null, { timeout: 15000 });
   await page.evaluate((text) => {
     const ed = window.currentEditor;
     if (!ed) throw new Error('window.currentEditor unavailable');
     ed.getModel().setValue(text);
   }, content);
   await page.keyboard.press('Control+S');
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(350);
 }
 
 async function waitForSyncState(page, targetId, regex, timeoutMs = 90000) {
