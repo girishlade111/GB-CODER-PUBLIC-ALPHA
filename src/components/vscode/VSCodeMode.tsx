@@ -4102,8 +4102,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      // Escape: Close mobile sidebar
-      if (e.key === 'Escape') {
+      // Escape: Close mobile sidebar only when no dialog/listbox owns Escape
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !document.querySelector('[role="dialog"], [role="listbox"]')
+      ) {
         if (typeof window !== 'undefined' && window.innerWidth < 768) {
           window.dispatchEvent(new CustomEvent('workbench:close-mobile-sidebar'));
         }

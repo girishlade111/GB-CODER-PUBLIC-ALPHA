@@ -870,25 +870,7 @@ async function runMobileUx(browser) {
 
     // Dismiss mobile drawer via visible Close button and verify focus restoration
     const closeDrawerBtn = page.locator('[data-testid="runtime-manager-close-mobile-btn"]');
-    const preCloseDebug = await page.evaluate(() => {
-      const btn = document.querySelector('[data-testid="runtime-manager-close-mobile-btn"]');
-      const panelEl = document.querySelector('[data-testid="runtime-manager-panel"]');
-      const cs = btn ? getComputedStyle(btn) : null;
-      return {
-        panelExists: Boolean(panelEl),
-        panelRect: panelEl ? panelEl.getBoundingClientRect().toJSON() : null,
-        btnExists: Boolean(btn),
-        btnDisplay: cs?.display ?? null,
-        btnVisibility: cs?.visibility ?? null,
-        btnRect: btn ? btn.getBoundingClientRect().toJSON() : null,
-        activeEl: document.activeElement?.getAttribute('data-testid') || document.activeElement?.tagName,
-        innerWidth: window.innerWidth,
-      };
-    });
-    evidence.preCloseDebug = preCloseDebug;
-    await closeDrawerBtn.waitFor({ state: 'visible', timeout: 5000 }).catch((e) => {
-      throw new Error(`${e.message} | debug=${JSON.stringify(preCloseDebug)}`);
-    });
+    await closeDrawerBtn.waitFor({ state: 'visible', timeout: 5000 });
     await closeDrawerBtn.click();
     await page.waitForTimeout(250);
     const hiddenAfterClose = !(await panel.isVisible().catch(() => false));
