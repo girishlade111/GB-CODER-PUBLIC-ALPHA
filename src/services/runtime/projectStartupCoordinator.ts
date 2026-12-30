@@ -1286,8 +1286,15 @@ export class ProjectStartupCoordinator {
 
     // Hard browser blockers always apply
     const counts = countInstancesAndProcesses(this.getProjectTargets(projectId));
+    const wcLiveExternally =
+      t.plan.runtimeId !== 'webcontainer' &&
+      Boolean(req.webcontainer?.hasInstance?.()) &&
+      !this.getProjectTargets(projectId).some(
+        (other) => other.plan.runtimeId === 'webcontainer' && ACTIVE_TARGET_STAGES.has(other.stage),
+      );
+    const effectiveActiveCount = counts.activeRuntimeCount + (wcLiveExternally ? 1 : 0);
     const signals = await collectBrowserCapabilitySignals({
-      activeRuntimeCount: counts.activeRuntimeCount,
+      activeRuntimeCount: effectiveActiveCount,
       previousStartupFailures: this.failureCountByProject.get(projectId) ?? 0,
       overrideSignals: req.overrideCapabilitySignals,
     });
@@ -1310,8 +1317,8 @@ export class ProjectStartupCoordinator {
       lowResourceMode: execSettings.lowResourceMode,
       configuredMax: effConc.setting,
       activeInstanceCount: isAlreadySharingGroup
-        ? Math.max(0, counts.activeRuntimeCount - 1)
-        : counts.activeRuntimeCount,
+        ? Math.max(0, effectiveActiveCount - 1)
+        : effectiveActiveCount,
       isHeavyRuntime: t.plan.resource.heavy,
       isPrimary: t.plan.role === 'primary',
       requiresCrossOriginIsolation: t.plan.resource.requiresCrossOriginIsolation,
@@ -1330,10 +1337,10 @@ export class ProjectStartupCoordinator {
     }
 
     // Hard concurrency cap: never bypass configured resource limits, even on explicit start.
-    const hardCapReached = !isAlreadySharingGroup && counts.activeRuntimeCount >= effConc.limit;
+    const hardCapReached = !isAlreadySharingGroup && effectiveActiveCount >= effConc.limit;
     if (hardCapReached && !options?.allowExceedHardLimit) {
       return this.setTargetStage(projectId, targetId, 'queued', {
-        resourceReason: `Concurrency limit reached (${counts.activeRuntimeCount}/${effConc.limit}). Stop another runtime or increase the limit in Runtime Settings.`,
+        resourceReason: `Concurrency limit reached (${effectiveActiveCount}/${effConc.limit}). Stop another runtime or increase the limit in Runtime Settings.`,
       });
     }
 
@@ -1344,7 +1351,7 @@ export class ProjectStartupCoordinator {
       !budget.allowAutoStart
     ) {
       const targetStage: TargetLifecycleStage =
-        counts.activeRuntimeCount >= effConc.limit ? 'queued' : 'waiting_resources';
+        effectiveActiveCount >= effConc.limit ? 'queued' : 'waiting_resources';
       return this.setTargetStage(projectId, targetId, targetStage, {
         resourceReason: budget.deferReason,
       });
@@ -1813,8 +1820,15 @@ export class ProjectStartupCoordinator {
 
     for (const t of waiting) {
       const counts = countInstancesAndProcesses(this.getProjectTargets(projectId));
+      const wcLiveExternally =
+        t.plan.runtimeId !== 'webcontainer' &&
+        Boolean(req.webcontainer?.hasInstance?.()) &&
+        !this.getProjectTargets(projectId).some(
+          (other) => other.plan.runtimeId === 'webcontainer' && ACTIVE_TARGET_STAGES.has(other.stage),
+        );
+      const effectiveActiveCount = counts.activeRuntimeCount + (wcLiveExternally ? 1 : 0);
       const signals = await collectBrowserCapabilitySignals({
-        activeRuntimeCount: counts.activeRuntimeCount,
+        activeRuntimeCount: effectiveActiveCount,
         previousStartupFailures: this.failureCountByProject.get(projectId) ?? 0,
         overrideSignals: req.overrideCapabilitySignals,
       });
@@ -1836,8 +1850,8 @@ export class ProjectStartupCoordinator {
         lowResourceMode: execSettings.lowResourceMode,
         configuredMax: effConc.setting,
         activeInstanceCount: isAlreadySharingGroup
-          ? Math.max(0, counts.activeRuntimeCount - 1)
-          : counts.activeRuntimeCount,
+          ? Math.max(0, effectiveActiveCount - 1)
+          : effectiveActiveCount,
         isHeavyRuntime: t.plan.resource.heavy,
         isPrimary: t.plan.role === 'primary',
         requiresCrossOriginIsolation: t.plan.resource.requiresCrossOriginIsolation,
@@ -1855,10 +1869,10 @@ export class ProjectStartupCoordinator {
         continue;
       }
 
-      const overCapacity = !isAlreadySharingGroup && counts.activeRuntimeCount >= effConc.limit;
+      const overCapacity = !isAlreadySharingGroup && effectiveActiveCount >= effConc.limit;
       if (overCapacity) {
         this.setTargetStage(projectId, t.targetId, 'queued', {
-          resourceReason: `Waiting for capacity (${counts.activeRuntimeCount}/${effConc.limit} concurrent runtime instances active).`,
+          resourceReason: `Waiting for capacity (${effectiveActiveCount}/${effConc.limit} concurrent runtime instances active).`,
         });
         continue;
       }
