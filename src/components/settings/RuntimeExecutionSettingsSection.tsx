@@ -123,7 +123,7 @@ export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsS
         <div className="flex flex-wrap items-center gap-2">
           <VscBadge
             tone={MODE_TONES[effective.effectiveMode]}
-            data-testid="runtime-effective-mode-badge"
+            testId="runtime-effective-mode-badge"
           >
             Effective: {MODE_LABELS[effective.effectiveMode]}
             {effective.source === 'project-override' ? ' (Project override)' : ' (Global)'}
