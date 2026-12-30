@@ -2717,19 +2717,26 @@ class WebContainerManager {
       return { ok: false, exitCode: -1, error: errMsg };
     }
 
-    const owner = this.captureStartupOwner();
-    if (this.currentInstallPromise && this.currentInstallOwner && this.isStartupOwner(this.currentInstallOwner)) {
-      return this.currentInstallPromise;
-    }
-
     const pkgManager = options.command || 'npm';
     const rawArgs = options.args || getPackageManagerInstallArgs(pkgManager as 'npm' | 'pnpm' | 'yarn');
     const installArgs = [...rawArgs];
     if (options.ignoreScripts && !installArgs.includes('--ignore-scripts')) {
       installArgs.push('--ignore-scripts');
     }
-    const cwd = options.cwd || '/';
+    const cwd = (options.cwd || '/').replace(/\\/g, '/').replace(/\/+/g, '/') || '/';
     const timeoutMs = options.timeoutMs ?? 300000;
+
+    // Wait for any prior install in this container to settle so sequential/conflicting installs
+    // never race (deduplicating only when same owner AND identical cwd+command+args).
+    const sameActiveInstall =
+      this.currentInstallPromise &&
+      this.currentInstallOwner &&
+      this.isStartupOwner(this.currentInstallOwner) &&
+      this.currentInstallSignature === `${cwd}::${pkgManager}::${installArgs.join(' ')}`;
+    if (sameActiveInstall && this.currentInstallPromise) {
+      return this.currentInstallPromise;
+    }
+    const priorInstall = this.currentInstallPromise;
 
     const resolveProjectTerminalId = (): string | null => {
       const activeId = terminalSessionManager.getActiveSessionId();
@@ -2755,7 +2762,12 @@ class WebContainerManager {
       }
     };
 
+    const owner = this.captureStartupOwner();
+    const signature = `${cwd}::${pkgManager}::${installArgs.join(' ')}`;
     const runInstall = async (): Promise<{ ok: boolean; exitCode: number; error?: string }> => {
+      if (priorInstall) {
+        await priorInstall.catch(() => {});
+      }
       try {
         await container.fs.rm('/home/.npm', { recursive: true }).catch(() => {});
       } catch {}
@@ -2917,10 +2929,12 @@ class WebContainerManager {
       if (this.currentInstallPromise === installPromise) {
         this.currentInstallPromise = null;
         this.currentInstallOwner = null;
+        this.currentInstallSignature = null;
       }
     });
 
     this.currentInstallOwner = owner;
+    this.currentInstallSignature = signature;
     this.currentInstallPromise = installPromise;
 
     return installPromise;

@@ -211,10 +211,22 @@ export interface WebContainerRuntimeDriver {
   installDependencies: (options: {
     command: string;
     args: string[];
+    cwd?: string;
     ignoreScripts: boolean;
     signal?: AbortSignal;
   }) => Promise<{ ok: boolean; exitCode: number; error?: string }>;
-  recordInstallComplete: (fingerprint: string) => void;
+  recordInstallComplete: (
+    fingerprint: string,
+    meta?: {
+      projectId?: string;
+      targetId?: string;
+      workspaceRoot?: string;
+      files?: ProjectFile[];
+      extraDependencies?: Record<string, string>;
+      expectedFingerprint?: string;
+      verified?: boolean;
+    },
+  ) => void;
   isDevServerRunning: (projectId: string) => boolean;
   isDevServerStarting: (projectId: string) => boolean;
   startDevServer: (command: string, projectId: string, sessionId?: string | null) => Promise<boolean>;
@@ -1520,10 +1532,11 @@ export class ProjectStartupCoordinator {
           });
           metrics.installCount += 1;
           const args = t.plan.installArgs ?? ['install'];
-          const installArgs = t.plan.rootDir ? [...args, '--prefix', t.plan.rootDir] : args;
+          const installCwd = t.plan.rootDir ? `/${t.plan.rootDir.replace(/^\/+|\/+$/g, '')}` : '/';
           const installRes = await webcontainer.installDependencies({
             command: t.plan.packageManager ?? 'npm',
-            args: installArgs,
+            args,
+            cwd: installCwd,
             ignoreScripts: trustPolicy.useIgnoreScripts,
             signal,
           });
@@ -1533,7 +1546,15 @@ export class ProjectStartupCoordinator {
               installRes.error || `Dependency install exited with code ${installRes.exitCode}.`,
             );
           }
-          webcontainer.recordInstallComplete(depCheck.fingerprint);
+          webcontainer.recordInstallComplete(depCheck.fingerprint, {
+            projectId,
+            targetId,
+            workspaceRoot: t.plan.rootDir || '',
+            files,
+            extraDependencies: dependencies,
+            expectedFingerprint: depCheck.fingerprint,
+            verified: true,
+          });
         }
       }
 
@@ -2549,9 +2570,12 @@ export class ProjectStartupCoordinator {
           const installArgs =
             cmdInfo.installArgs ||
             getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion);
+          const selectedRoot = selectedTarget?.path ? selectedTarget.path.replace(/^\/+|\/+$/g, '') : '';
+          const installCwd = selectedRoot ? `/${selectedRoot}` : '/';
           const installRes = await webcontainer.installDependencies({
             command: cmdInfo.packageManager,
-            args: selectedTarget ? [...installArgs, '--prefix', selectedTarget.path] : installArgs,
+            args: installArgs,
+            cwd: installCwd,
             ignoreScripts: trustPolicy.useIgnoreScripts,
             signal,
           });
@@ -2586,7 +2610,15 @@ export class ProjectStartupCoordinator {
             return this.snapshot;
           }
 
-          webcontainer.recordInstallComplete(depCheck.fingerprint);
+          webcontainer.recordInstallComplete(depCheck.fingerprint, {
+            projectId,
+            targetId: selectedTarget?.id ?? primaryTargetId ?? 'wc:root',
+            workspaceRoot: selectedRoot,
+            files,
+            extraDependencies: dependencies,
+            expectedFingerprint: depCheck.fingerprint,
+            verified: true,
+          });
         }
       }
 
