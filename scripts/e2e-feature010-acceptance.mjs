@@ -501,9 +501,15 @@ async function main() {
       }
       assert.ok(src, 'Template auto-start must render preview-iframe');
       const frame = await (await page.locator('[data-testid="preview-iframe"]').first().elementHandle()).contentFrame();
-      await page.waitForTimeout(2000);
-      const text = await frame.evaluate(() => (document.body?.innerText || '').trim().slice(0, 120)).catch(() => '');
+      let text = '';
+      const renderDl = Date.now() + 45000;
+      while (Date.now() < renderDl) {
+        text = await frame.evaluate(() => (document.body?.innerText || '').trim().slice(0, 160)).catch(() => '');
+        if (text.length > 0 && !/connecting to/i.test(text)) break;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
       console.log(`  TEMPLATE_PREVIEW_URL=${src} TOTAL=${Math.round((Date.now() - t0) / 1000)}s TEXT=${JSON.stringify(text)}`);
+      assert.ok(text.length > 0, 'Template preview iframe must render non-empty application content');
       results.template = 'PASS';
       await ctx.close();
     }
@@ -521,22 +527,26 @@ async function main() {
       const ghModal = page.locator('[data-testid="new-project-modal"]');
       await ghModal.waitFor({ state: 'visible', timeout: 10000 });
       await ghModal.locator('[data-testid*="github"], button:has-text("GitHub")').first().click();
-      const urlInput = ghModal.locator('input[placeholder*="github.com"], input[type="url"], input[type="text"]').first();
+      const urlInput = page.locator('[data-testid="public-github-url-input"]');
       await urlInput.waitFor({ state: 'visible', timeout: 10000 });
       await urlInput.fill('https://github.com/girishlade111/webos');
-      const inspectBtn = ghModal.locator('button:has-text("Inspect"), button:has-text("Fetch"), button:has-text("Load"), button:has-text("Import")').first();
-      await inspectBtn.click();
-      const dl = Date.now() + 30000;
+      await page.locator('[data-testid="public-github-inspect-btn"]').click();
+      const dl = Date.now() + 35000;
       let sawTrust = false;
       let ghErr = null;
       while (Date.now() < dl) {
-        if (await page.locator('[data-testid="repository-trust-dialog"], [data-testid="trust-dialog-import-only"]').first().isVisible().catch(() => false)) {
+        const importBtn = page.locator('[data-testid="public-github-import-btn"], [data-testid="public-github-review-trust-btn"]').first();
+        if (await importBtn.isVisible().catch(() => false)) {
+          await importBtn.click();
+          await page.waitForSelector('[data-testid="repository-trust-dialog"], [data-testid="trust-dialog-import-only"]', { timeout: 25000 }).catch(() => {});
+        }
+        if (await page.locator('[data-testid="trust-dialog-import-only"]').isVisible().catch(() => false)) {
           sawTrust = true;
           break;
         }
-        const errText = await page.locator('[role="alert"]').first().innerText().catch(() => '');
-        if (/rate limit|failed|network|error|403|404/i.test(errText)) {
-          ghErr = errText.slice(0, 160);
+        const errBox = page.locator('[data-testid="public-github-error"]');
+        if (await errBox.isVisible().catch(() => false)) {
+          ghErr = (await errBox.innerText().catch(() => 'error')).slice(0, 180);
           break;
         }
         await new Promise((r) => setTimeout(r, 800));
@@ -588,12 +598,17 @@ async function main() {
       }
       console.log(`  INITIAL_IMPORT_PREVIEW=${Math.round((Date.now() - t0) / 1000)}s`);
 
-      // Explicit stop via Command Palette -> Stop Dev Server
+      // Explicit stop via Command Palette -> "Stop Development Server"
       await page.keyboard.press('Control+Shift+P');
       await page.waitForTimeout(400);
-      await page.keyboard.type('Stop Dev Server');
+      await page.keyboard.type('Stop Development Server');
+      await page.waitForTimeout(300);
       await page.keyboard.press('Enter');
-      await page.waitForTimeout(2500);
+      const stopDl = Date.now() + 8000;
+      while (Date.now() < stopDl) {
+        if (!(await page.locator('[data-testid="preview-iframe"]').isVisible().catch(() => false))) break;
+        await new Promise((r) => setTimeout(r, 400));
+      }
       const afterStopIframe = await page.locator('[data-testid="preview-iframe"]').isVisible().catch(() => false);
       // Trigger settings modal open/close rerender
       const settingsBtn = page.locator('[data-testid="loader-runtime-settings-btn"]');
