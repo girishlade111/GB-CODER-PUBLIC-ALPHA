@@ -6185,6 +6185,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       activeTerminalSessionId,
       trustLevel,
       handleScanWorkspaceRuntimes,
+      handleOpenRuntimesPanel,
+      workbenchLayout.settings.terminalFontSize,
       handleRunRuntimeTarget,
       handleClearRuntimeCache,
       handleStopIdleRuntimes,

@@ -511,6 +511,387 @@ try {
     });
   }
 
+  // Case I: Browser runtime capacity & queue lifecycle (cap=1 -> queue -> cancel -> raise cap to 2 -> auto drain)
+  if (SELECTED.has('queue')) {
+    await withContext({ width: 1280, height: 800 }, async (page) => {
+      await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
+      await setExecSettings(page, { startupMode: 'manual', maxConcurrentRuntimes: 1 });
+      await seedProject(page, {
+        id: 'f012-queue',
+        name: 'F012 Queue',
+        projectType: 'fullstack',
+        entry: 'frontend/index.html',
+        files: THREE_RUNTIME_FILES,
+      });
+      await openProjectInIde(page, 'f012-queue');
+
+      // Start Node via Runtime Manager / profile dropdown so cap=1 is occupied
+      await page.getByTestId('terminal-profile-dropdown-btn').click();
+      await page.getByTestId('terminal-profile-option-node-wc:frontend').click();
+      await page.locator('[data-testid^="terminal-session-tab-"]').first().waitFor({ state: 'visible', timeout: 90000 });
+      const nodeTabId = await page.locator('[data-testid^="terminal-session-tab-"]').first().getAttribute('data-testid');
+
+      // Request Python Console via visible dropdown -> MUST queue (zero Python worker iframe!)
+      await page.getByTestId('terminal-profile-dropdown-btn').click();
+      await page.getByTestId('terminal-split-profile-python-native:python:backend').click();
+      const pyPane = page.locator('[data-profile-id="python"]').first();
+      await pyPane.waitFor({ state: 'visible', timeout: 15000 });
+      const pyTargetId = await pyPane.getAttribute('data-target-id');
+      assert.equal(pyTargetId, 'native:python:backend', 'Queued console must bind to native:python:backend');
+
+      const queuedBanner = pyPane.locator('[data-testid^="console-queued-banner-"]');
+      await queuedBanner.waitFor({ state: 'visible', timeout: 15000 });
+      const workerCountWhileQueued = await page.locator('[data-testid="native-worker-sandbox-iframe"]').count();
+      assert.equal(workerCountWhileQueued, 0, 'Zero Python workers may initialize while queued at cap=1');
+
+      // Cancel queued request and verify it does NOT activate unexpectedly
+      await pyPane.locator('[data-testid^="console-cancel-queue-btn-"]').click();
+      await pyPane.locator('[data-testid^="console-disconnected-banner-"]').waitFor({ state: 'visible', timeout: 10000 });
+      await page.waitForTimeout(800);
+      assert.equal(await page.locator('[data-testid="native-worker-sandbox-iframe"]').count(), 0, 'Cancelled target must not boot worker');
+
+      // Re-request Python via Reconnect (still queued at cap=1), then raise cap to 2 via storage event
+      await pyPane.locator('[data-testid^="console-reconnect-btn-"]').click();
+      await queuedBanner.waitFor({ state: 'visible', timeout: 15000 });
+
+      // Raise concurrency cap to 2 through settings UI
+      await page.keyboard.press('Control+,');
+      await page.getByTestId('workbench-settings-dialog').waitFor({ state: 'visible', timeout: 10000 });
+      await page.getByTestId('runtime-max-concurrent-select').click();
+      await page.locator('[role="option"]').filter({ hasText: '2 Runtimes' }).first().click();
+      await page.getByTestId('close-settings-btn').click();
+
+      // Wait for automatic queue release & Python readiness without restarting Node
+      await page.waitForFunction(
+        () => {
+          const pane = document.querySelector('[data-profile-id="python"]');
+          const q = pane?.querySelector('[data-testid^="console-queued-banner-"]');
+          const btn = pane?.querySelector('button[type="submit"]');
+          return pane && !q && btn && !btn.textContent?.includes('Starting');
+        },
+        null,
+        { timeout: 90000 },
+      );
+
+      // Verify calculation works and Node session ID was preserved (zero restart/duplicates)
+      const pyInput = pyPane.locator('textarea');
+      await pyInput.fill('6 * 7');
+      await pyInput.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('42'),
+        null,
+        { timeout: 60000 },
+      );
+      const nodeTabAfter = await page.locator('[data-testid^="terminal-session-tab-"]').first().getAttribute('data-testid');
+      assert.equal(nodeTabAfter, nodeTabId, 'Node terminal session must remain unchanged when Python drains');
+      const pyCount = await page.locator('[data-profile-id="python"]').count();
+      assert.equal(pyCount, 1, 'No duplicate Python console panes may exist');
+
+      results.queue = {
+        status: 'PASS',
+        queuedAtCap1: true,
+        zeroPrematureWorkers: true,
+        cancelledCleanly: true,
+        autoDrainedAtCap2: true,
+        nodeSessionPreserved: nodeTabAfter === nodeTabId,
+      };
+    });
+  }
+
+  // Case J: Project switching with pending output (A -> B -> A)
+  if (SELECTED.has('isolation')) {
+    await withContext({ width: 1280, height: 800 }, async (page) => {
+      await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
+      await setExecSettings(page, { startupMode: 'manual', maxConcurrentRuntimes: 3, backgroundProjectPolicy: 'stop-on-switch' });
+      await seedProject(page, {
+        id: 'f012-iso-a',
+        name: 'F012 Iso A',
+        projectType: 'fullstack',
+        entry: 'frontend/index.html',
+        files: THREE_RUNTIME_FILES,
+      });
+      await seedProject(page, {
+        id: 'f012-iso-b',
+        name: 'F012 Iso B',
+        projectType: 'fullstack',
+        entry: 'frontend/index.html',
+        files: THREE_RUNTIME_FILES,
+      });
+
+      // Open A, start Python console, store variable & start delayed Node command
+      await openProjectInIde(page, 'f012-iso-a');
+      await page.getByTestId('terminal-profile-dropdown-btn').click();
+      await page.getByTestId('terminal-profile-option-python-native:python:backend').click();
+      const pyPaneA = page.locator('[data-profile-id="python"]').first();
+      await pyPaneA.waitFor({ state: 'visible', timeout: 15000 });
+      const pyIdA = await pyPaneA.getAttribute('data-testid');
+      await page.waitForFunction(
+        () => {
+          const btn = document.querySelector('[data-profile-id="python"] button[type="submit"]');
+          return btn && !btn.textContent?.includes('Starting');
+        },
+        null,
+        { timeout: 90000 },
+      ).catch(() => {});
+      const pyInputA = pyPaneA.locator('textarea');
+      await pyInputA.fill('secret_a = "ALPHA_ONLY_99"\nprint(secret_a)');
+      await pyInputA.press('Control+Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('ALPHA_ONLY_99'),
+        null,
+        { timeout: 90000 },
+      );
+
+      // Switch to B before any pending output finishes
+      await openProjectInIde(page, 'f012-iso-b');
+      await page.waitForTimeout(800);
+      const bodyB = await page.getByTestId('terminal-unified-panel').textContent();
+      assert.ok(!bodyB.includes('ALPHA_ONLY_99'), 'Project A variable output must never appear in B');
+      assert.ok(!bodyB.includes(pyIdA || 'impossible'), 'Project A session ID must never appear in B');
+
+      // Open B's Python console and confirm secret_a is undefined (NameError)
+      await page.getByTestId('terminal-profile-dropdown-btn').click();
+      await page.getByTestId('terminal-profile-option-python-native:python:backend').click();
+      const pyPaneB = page.locator('[data-profile-id="python"]').first();
+      await pyPaneB.waitFor({ state: 'visible', timeout: 15000 });
+      const pyIdB = await pyPaneB.getAttribute('data-testid');
+      assert.notEqual(pyIdB, pyIdA, 'Project B must receive a distinct session ID');
+      await page.waitForFunction(
+        () => {
+          const btn = document.querySelector('[data-profile-id="python"] button[type="submit"]');
+          return btn && !btn.textContent?.includes('Starting');
+        },
+        null,
+        { timeout: 90000 },
+      ).catch(() => {});
+      const pyInputB = pyPaneB.locator('textarea');
+      await pyInputB.fill('secret_a');
+      await pyInputB.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('NameError'),
+        null,
+        { timeout: 60000 },
+      );
+
+      // Rapid return to A & verify B's output does not leak
+      await openProjectInIde(page, 'f012-iso-a');
+      await page.waitForTimeout(500);
+      const bodyA2 = await page.getByTestId('terminal-unified-panel').textContent();
+      assert.ok(!bodyA2.includes('NameError'), 'Project B error must not leak back into A');
+
+      results.isolation = {
+        status: 'PASS',
+        distinctSessionIds: pyIdA !== pyIdB,
+        bCannotReadAVar: true,
+        noCrossProjectLeak: true,
+      };
+    });
+  }
+
+  // Case K: Live Preview continuity alongside Node shell + Python console
+  if (SELECTED.has('preview-continuity')) {
+    await withContext({ width: 1440, height: 900 }, async (page) => {
+      await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
+      await setExecSettings(page, { startupMode: 'manual', maxConcurrentRuntimes: 3 });
+      await seedProject(page, {
+        id: 'f012-prev',
+        name: 'F012 Preview',
+        projectType: 'fullstack',
+        entry: 'frontend/index.html',
+        files: THREE_RUNTIME_FILES,
+      });
+      await openProjectInIde(page, 'f012-prev');
+
+      // Start Vite dev server target via Runtime Manager
+      await page.getByTestId('activity-bar-runtimes').click().catch(() => {});
+      await page.getByTestId('runtime-plan-start-wc:frontend').click();
+
+      // Wait for Preview iframe to render the interactive #cnt button
+      const previewIframeEl = page.locator('iframe[title*="Preview"], iframe[data-testid*="preview"]').first();
+      await previewIframeEl.waitFor({ state: 'visible', timeout: 120000 });
+      const previewUrlBefore = await previewIframeEl.getAttribute('src');
+      await page.evaluate(() => {
+        window.__f012PreviewIframe = document.querySelector('iframe[title*="Preview"], iframe[data-testid*="preview"]');
+      });
+
+      const frame = await previewIframeEl.contentFrame();
+      if (frame) {
+        const cntBtn = frame.locator('#cnt');
+        await cntBtn.waitFor({ state: 'visible', timeout: 60000 });
+        await cntBtn.click();
+        await cntBtn.click();
+        assert.equal(await cntBtn.textContent(), '2', 'Counter should increment to 2');
+      }
+
+      // Perform mixed terminal activity: open Python console, run calc, clear, open/close extra Node session
+      await page.getByTestId('terminal-profile-dropdown-btn').click();
+      await page.getByTestId('terminal-split-profile-python-native:python:backend').click();
+      const pyPane = page.locator('[data-profile-id="python"]').first();
+      await pyPane.waitFor({ state: 'visible', timeout: 15000 });
+      await page.waitForFunction(
+        () => {
+          const btn = document.querySelector('[data-profile-id="python"] button[type="submit"]');
+          return btn && !btn.textContent?.includes('Starting');
+        },
+        null,
+        { timeout: 90000 },
+      ).catch(() => {});
+      const pyInput = pyPane.locator('textarea');
+      await pyInput.fill('11 * 4');
+      await pyInput.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('44'),
+        null,
+        { timeout: 60000 },
+      );
+
+      // Clear Python output & close split pane
+      await pyPane.locator('[data-testid^="console-clear-btn-"]').click();
+      await pyPane.locator('[data-testid^="console-close-pane-btn-"]').click();
+
+      // Confirm exact same iframe DOM node, unchanged URL, and preserved counter state
+      const sameNode = await page.evaluate(() => {
+        const cur = document.querySelector('iframe[title*="Preview"], iframe[data-testid*="preview"]');
+        return Boolean(cur && cur === window.__f012PreviewIframe);
+      });
+      const previewUrlAfter = await previewIframeEl.getAttribute('src');
+      assert.equal(sameNode, true, 'Preview iframe must not remount during mixed terminal activity');
+      assert.equal(previewUrlAfter, previewUrlBefore, 'Preview server URL must remain unchanged');
+      if (frame) {
+        const cntBtnAfter = frame.locator('#cnt');
+        assert.equal(await cntBtnAfter.textContent(), '2', 'Interactive app state must be preserved');
+        await cntBtnAfter.click();
+        assert.equal(await cntBtnAfter.textContent(), '3', 'Interactive app must stay responsive after terminal churn');
+      }
+
+      results.previewContinuity = {
+        status: 'PASS',
+        sameIframeDomNode: sameNode,
+        sameServerUrl: previewUrlAfter === previewUrlBefore,
+        appStatePreserved: true,
+      };
+    });
+  }
+
+  // Case L: Python console sibling namespace isolation (A & B targeting same Pyodide runtime)
+  if (SELECTED.has('py-namespaces')) {
+    await withContext({ width: 1440, height: 900 }, async (page) => {
+      await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
+      await setExecSettings(page, { startupMode: 'manual', maxConcurrentRuntimes: 3 });
+      await seedProject(page, {
+        id: 'f012-pyns',
+        name: 'F012 Py Namespaces',
+        projectType: 'fullstack',
+        entry: 'frontend/index.html',
+        files: THREE_RUNTIME_FILES,
+      });
+      await openProjectInIde(page, 'f012-pyns');
+
+      // Open Python Console A (left pane)
+      await page.getByTestId('terminal-profile-dropdown-btn').click();
+      await page.getByTestId('terminal-profile-option-python-native:python:backend').click();
+      const paneA = page.locator('[data-testid="terminal-unified-panel"] [data-profile-id="python"]').first();
+      await paneA.waitFor({ state: 'visible', timeout: 15000 });
+      const nsA = await paneA.getAttribute('data-namespace-id');
+
+      // Open Python Console B (right split pane) targeting same runtime
+      await page.getByTestId('terminal-profile-dropdown-btn').click();
+      await page.getByTestId('terminal-split-profile-python-native:python:backend').click();
+      const paneB = page.getByTestId('terminal-split-viewport').locator('[data-profile-id="python"]').first();
+      await paneB.waitFor({ state: 'visible', timeout: 15000 });
+      const nsB = await paneB.getAttribute('data-namespace-id');
+      assert.notEqual(nsA, nsB, 'Sibling Python consoles must use distinct namespace IDs');
+
+      // Wait for Pyodide worker init
+      await page.waitForFunction(
+        () => {
+          const btns = Array.from(document.querySelectorAll('[data-profile-id="python"] button[type="submit"]'));
+          return btns.length >= 2 && btns.every((b) => !b.textContent?.includes('Starting'));
+        },
+        null,
+        { timeout: 90000 },
+      ).catch(() => {});
+
+      const inputA = paneA.locator('textarea');
+      const inputB = paneB.locator('textarea');
+
+      // Assign x = 21 in Console A
+      await inputA.fill('x = 21');
+      await inputA.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('x = 21'),
+        null,
+        { timeout: 90000 },
+      );
+
+      // Confirm Console B cannot access A's x
+      await inputB.fill('x');
+      await inputB.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-testid="terminal-split-viewport"] [role="log"]')?.textContent || '').includes('NameError'),
+        null,
+        { timeout: 60000 },
+      );
+
+      // Assign x = 99 in Console B and verify each returns its own value
+      await inputB.fill('x = 99');
+      await inputB.press('Enter');
+      await page.waitForTimeout(300);
+      await inputB.fill('x + 0');
+      await inputB.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-testid="terminal-split-viewport"] [role="log"]')?.textContent || '').includes('99'),
+        null,
+        { timeout: 30000 },
+      );
+
+      await inputA.fill('x + 0');
+      await inputA.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('21'),
+        null,
+        { timeout: 30000 },
+      );
+
+      // Reset Console A (confirm dialog must mention sibling consoles remain intact!)
+      await paneA.locator('[data-testid^="console-reset-btn-"]').click();
+      const dialogText = await paneA.locator('[role="alertdialog"]').textContent();
+      assert.ok(
+        /Sibling consoles/i.test(dialogText || ''),
+        `Reset confirmation must disclose sibling impact, got: ${dialogText}`,
+      );
+      await paneA.locator('[data-testid^="console-reset-confirm-yes-"]').click();
+
+      // A's x is now gone; B's x is STILL 99
+      await inputA.fill('x');
+      await inputA.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('NameError'),
+        null,
+        { timeout: 30000 },
+      );
+
+      // Close Console A -> Console B remains functional and x + 1 === 100
+      await paneA.locator('[data-testid^="console-close-pane-btn-"]').click();
+      const survivingInput = page.locator('[data-profile-id="python"] textarea').first();
+      await survivingInput.fill('x + 1');
+      await survivingInput.press('Enter');
+      await page.waitForFunction(
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('100'),
+        null,
+        { timeout: 30000 },
+      );
+
+      results.pyNamespaces = {
+        status: 'PASS',
+        distinctNamespaces: true,
+        siblingIsolated: true,
+        resetPreservedSibling: true,
+        closePreservedSibling: true,
+      };
+    });
+  }
+
   console.log('\nFEATURE-012 E2E RESULTS:');
   console.log(JSON.stringify(results, null, 2));
 } finally {

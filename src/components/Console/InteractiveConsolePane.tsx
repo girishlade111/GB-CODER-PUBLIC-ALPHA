@@ -25,6 +25,8 @@ export interface InteractiveConsolePaneProps {
   activeFilePath?: string | null;
   fontSize?: number;
   isFocused?: boolean;
+  /** Number of other active console sessions sharing this target's runtime worker. */
+  siblingSessionCount?: number;
   onFocus?: () => void;
   onOpenProfile?: (profileId: TerminalProfileId) => void;
   onManageRuntimes?: () => void;
@@ -72,6 +74,7 @@ export const InteractiveConsolePane: React.FC<InteractiveConsolePaneProps> = ({
   activeFilePath,
   fontSize = 13,
   isFocused = false,
+  siblingSessionCount = 0,
   onFocus,
   onOpenProfile,
   onManageRuntimes,
@@ -349,8 +352,10 @@ export const InteractiveConsolePane: React.FC<InteractiveConsolePaneProps> = ({
         >
           <span>
             {confirmReset === 'namespace'
-              ? 'Reset this console interpreter? All variables and imports in this session will be cleared.'
-              : 'Restart worker runtime? Previous in-memory state does not survive worker restart.'}
+              ? `Reset this console interpreter namespace? Variables and imports in this console will be cleared.${siblingSessionCount > 0 ? ' Sibling consoles sharing this worker will remain intact.' : ''}`
+              : siblingSessionCount > 0
+                ? `Restart shared worker runtime? This will terminate the worker and clear in-memory state in this console AND ${siblingSessionCount} sibling session${siblingSessionCount === 1 ? '' : 's'} sharing ${session.targetId}.`
+                : 'Restart worker runtime? Previous in-memory state does not survive worker restart.'}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button

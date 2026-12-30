@@ -25,7 +25,10 @@ import {
   inferTerminalModeForEngine,
   type TerminalEntry,
 } from '../../services/runtime/terminalRouter';
-import { projectStartupCoordinator } from '../../services/runtime/projectStartupCoordinator';
+import {
+  projectStartupCoordinator,
+  type TargetLifecycleStage,
+} from '../../services/runtime/projectStartupCoordinator';
 import { buildProjectExecutionPlan } from '../../services/runtime/executionPlan';
 import {
   runtimeExecutionSettingsStore,
@@ -367,7 +370,7 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
   ]);
 
   const targetStages = useMemo(() => {
-    const map: Record<string, typeof coordSnapshot.targets[number]['stage']> = {};
+    const map: Record<string, TargetLifecycleStage> = {};
     if (coordSnapshot.projectId === effectiveProjectId) {
       for (const t of coordSnapshot.targets) {
         map[t.targetId] = t.stage;
@@ -399,6 +402,10 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
   const scrollbackLimit = execSettingsSnapshot.terminalScrollback || 3000;
   const resolvedFontSize = Math.min(22, Math.max(10, terminalFontSize || DEFAULT_FONT_SIZE));
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const fontSizeRef = useRef(resolvedFontSize);
+  fontSizeRef.current = resolvedFontSize;
 
   // Keep console session states accurately synced with FEATURE-011 coordinator target lifecycle
   useEffect(() => {
@@ -1440,11 +1447,11 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
     const term = new XTerm({
       cursorBlink: true,
-      fontSize: resolvedFontSize,
+      fontSize: fontSizeRef.current,
       fontFamily: FONT_FAMILY,
       convertEol: false,
       scrollback: scrollbackLimit,
-      theme: getXTermTheme(theme),
+      theme: getXTermTheme(themeRef.current),
     });
 
     const fitAddon = new FitAddon();
@@ -1609,11 +1616,11 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
 
     const term = new XTerm({
       cursorBlink: true,
-      fontSize: resolvedFontSize,
+      fontSize: fontSizeRef.current,
       fontFamily: FONT_FAMILY,
       convertEol: false,
       scrollback: scrollbackLimit,
-      theme: getXTermTheme(theme),
+      theme: getXTermTheme(themeRef.current),
     });
 
     const fitAddon = new FitAddon();
@@ -2579,6 +2586,11 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
               activeFilePath={activeFilePath}
               fontSize={resolvedFontSize}
               isFocused={paneLayout.focused === 'left'}
+              siblingSessionCount={
+                consoleSessions.filter(
+                  (cs) => cs.sessionId !== leftConsoleSession.sessionId && cs.targetId === leftConsoleSession.targetId,
+                ).length
+              }
               onFocus={() => terminalProfileSessionStore.setFocusedPane(effectiveProjectId, 'left')}
               onOpenProfile={(pid) => {
                 const match = detectedProfiles.find((p) => p.profileId === pid);
@@ -2691,6 +2703,11 @@ const TerminalTab: React.FC<TerminalTabProps> = ({
               activeFilePath={activeFilePath}
               fontSize={resolvedFontSize}
               isFocused={paneLayout.focused === 'right'}
+              siblingSessionCount={
+                consoleSessions.filter(
+                  (cs) => cs.sessionId !== rightConsoleSession.sessionId && cs.targetId === rightConsoleSession.targetId,
+                ).length
+              }
               onFocus={() => terminalProfileSessionStore.setFocusedPane(effectiveProjectId, 'right')}
               onOpenProfile={(pid) => {
                 const match = detectedProfiles.find((p) => p.profileId === pid);
