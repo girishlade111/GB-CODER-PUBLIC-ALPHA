@@ -135,12 +135,24 @@ async function openPackagesPanel(page) {
 }
 
 async function openExplorerFile(page, name) {
+  const item = page.locator(`[role="treeitem"]:has-text("${name}"), button:has-text("${name}")`).first();
+  if (await item.isVisible({ timeout: 500 }).catch(() => false)) {
+    await item.click();
+    await page.waitForTimeout(400);
+    return;
+  }
   const explorerBtn = page.getByTestId('activity-bar-explorer');
   if (await explorerBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
     await explorerBtn.click();
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(300);
   }
-  const item = page.locator(`[role="treeitem"]:has-text("${name}"), button:has-text("${name}")`).first();
+  if (!(await item.isVisible({ timeout: 1500 }).catch(() => false))) {
+    // Second click in case the first click toggled off
+    if (await explorerBtn.isVisible({ timeout: 500 }).catch(() => false)) {
+      await explorerBtn.click();
+      await page.waitForTimeout(300);
+    }
+  }
   await item.waitFor({ state: 'visible', timeout: 10000 });
   await item.click();
   await page.waitForTimeout(500);
