@@ -449,20 +449,23 @@ export class DependencySyncCoordinator {
   }
 
   /**
-   * Seeds the baseline installed snapshot after an initial startup install succeeds,
-   * avoiding an immediate redundant continuous sync pass.
+   * Records observed manifest baseline after mounting project files WITHOUT
+   * claiming dependencies are installed. Never sets state='up-to-date' or
+   * populates installedSnapshot.
    */
-  public recordInitialInstallComplete(options: {
+  public observeManifestBaseline(options: {
     projectId: string;
     files: ProjectFile[];
     workspaceRoot?: string;
+    targetId?: string;
     ecosystem?: 'node' | 'python';
     extraDependencies?: Record<string, string>;
-    durationMs?: number;
   }): void {
     const eco = options.ecosystem ?? 'node';
     const root = normalizeWorkspacePath(options.workspaceRoot || '').replace(/\/+$/, '');
-    const targetId = eco === 'python' ? resolvePythonTargetId(root) : resolveNodeTargetId(root);
+    const targetId =
+      options.targetId ||
+      (eco === 'python' ? resolvePythonTargetId(root) : resolveNodeTargetId(root));
     const snap =
       eco === 'python'
         ? buildPythonDependencySnapshot({ files: options.files, workspaceRoot: root, targetId })
@@ -473,6 +476,101 @@ export class DependencySyncCoordinator {
             extraDependencies: options.extraDependencies,
           });
     const entry = this.getOrCreateEntry(options.projectId, targetId, eco, root, snap);
+    // Preserve an already-verified matching installedSnapshot; never fabricate one.
+    if (entry.record.installedSnapshot && entry.record.installedSnapshot.fingerprint === snap.fingerprint) {
+      entry.record.observedSnapshot = snap;
+      entry.record.lastCheckedAt = Date.now();
+      return;
+    }
+    entry.record.observedSnapshot = snap;
+    entry.record.lastCheckedAt = Date.now();
+    if (!snap.valid) {
+      entry.record.state = 'failed';
+      entry.record.error = `Invalid manifest syntax: ${redactDependencyMessage(snap.parseError || 'Unable to parse manifest.')}`;
+    } else if (snap.ecosystem === 'other' || snap.ecosystem === 'unsupported') {
+      entry.record.state = 'unsupported';
+      entry.record.error = snap.unsupportedReason;
+    } else if (entry.record.state === 'up-to-date') {
+      // Observed manifest changed from installed baseline
+      entry.record.state = 'changes-detected';
+      entry.record.pendingSnapshot = snap;
+      entry.record.pendingRevision = entry.record.observedRevision;
+    }
+    this.emitSnapshot();
+  }
+
+  /**
+   * Seeds the baseline installed snapshot strictly AFTER a verified successful
+   * installation (exitCode === 0 + confirmed runtime evidence). Rejects stale
+   * project/revision/fingerprint completions so late installs never overwrite
+   * newer pending changes or cross-contaminate targets/projects.
+   */
+  public recordInitialInstallComplete(options: {
+    projectId: string;
+    files: ProjectFile[];
+    workspaceRoot?: string;
+    targetId?: string;
+    ecosystem?: 'node' | 'python';
+    extraDependencies?: Record<string, string>;
+    expectedFingerprint?: string;
+    expectedRevision?: number;
+    durationMs?: number;
+    verified?: boolean;
+  }): boolean {
+    if (options.verified === false) {
+      return false;
+    }
+    if (this.activeProjectId && this.activeProjectId !== options.projectId) {
+      return false;
+    }
+    const eco = options.ecosystem ?? 'node';
+    const root = normalizeWorkspacePath(options.workspaceRoot || '').replace(/\/+$/, '');
+    const targetId =
+      options.targetId ||
+      (eco === 'python' ? resolvePythonTargetId(root) : resolveNodeTargetId(root));
+    const snap =
+      eco === 'python'
+        ? buildPythonDependencySnapshot({ files: options.files, workspaceRoot: root, targetId })
+        : buildNodeDependencySnapshot({
+            files: options.files,
+            workspaceRoot: root,
+            targetId,
+            extraDependencies: options.extraDependencies,
+          });
+    if (!snap.valid || snap.ecosystem === 'unsupported' || snap.ecosystem === 'other') {
+      return false;
+    }
+    const entry = this.getOrCreateEntry(options.projectId, targetId, eco, root, snap);
+    // Do not let a late completion clear newer pending edits saved after install began.
+    if (
+      options.expectedRevision !== undefined &&
+      entry.record.observedRevision > options.expectedRevision
+    ) {
+      entry.record.installedSnapshot = snap;
+      entry.record.installedRevision = options.expectedRevision;
+      entry.record.lastInstalledAt = Date.now();
+      entry.record.installCount += 1;
+      entry.record.state = 'changes-detected';
+      entry.record.waitingReason = 'Newer manifest edits saved while installation finished; synchronization required.';
+      this.appendLog(entry, 'Recorded completed install snapshot while preserving newer pending revision.');
+      this.emitSnapshot();
+      return false;
+    }
+    if (
+      options.expectedFingerprint &&
+      entry.record.pendingSnapshot &&
+      entry.record.pendingSnapshot.fingerprint !== options.expectedFingerprint &&
+      entry.record.pendingSnapshot.fingerprint !== snap.fingerprint
+    ) {
+      entry.record.installedSnapshot = snap;
+      entry.record.lastInstalledAt = Date.now();
+      entry.record.installCount += 1;
+      entry.record.state = 'changes-detected';
+      entry.record.waitingReason = 'Pending manifest differs from completed install; synchronization required.';
+      this.appendLog(entry, 'Recorded completed install snapshot without clearing newer pending manifest.');
+      this.emitSnapshot();
+      return false;
+    }
     const now = Date.now();
     entry.record.observedSnapshot = snap;
     entry.record.installedSnapshot = snap;
@@ -493,6 +591,7 @@ export class DependencySyncCoordinator {
     entry.selfWriteUntil = now + SELF_WRITE_ECHO_WINDOW_MS;
     entry.selfWriteManifestHash = snap.manifestHash;
     this.emitSnapshot();
+    return true;
   }
 
   /**
@@ -515,11 +614,29 @@ export class DependencySyncCoordinator {
         buf = buf.slice(0, -1);
       } else if (ch === '\x03') {
         buf = '';
+        this.clearTerminalInstallActivity(projectId);
       } else if (ch.charCodeAt(0) >= 32) {
         buf = (buf + ch).slice(-240);
       }
     }
     this.terminalLineBuffers.set(key, buf);
+  }
+
+  /**
+   * Clears paused terminal install observation (e.g., Ctrl+C interrupt) without
+   * marking dependencies synchronized.
+   */
+  public clearTerminalInstallActivity(projectId: string, workspaceRoot = ''): void {
+    const cleanRoot = normalizeWorkspacePath(workspaceRoot).replace(/\/+$/, '');
+    const targetId = resolveNodeTargetId(cleanRoot);
+    const entry = this.entries.get(makeRecordKey(projectId, targetId));
+    if (!entry || entry.terminalInstallActiveUntil === 0) return;
+    entry.terminalInstallActiveUntil = 0;
+    entry.terminalInstallCommand = null;
+    if (entry.record.state !== 'up-to-date') {
+      entry.record.waitingReason = 'Terminal package command interrupted before completion. Verify or click Sync Now.';
+    }
+    this.emitSnapshot();
   }
 
   public markTerminalInstallActivity(projectId: string, command: string, workspaceRoot = ''): void {
@@ -737,19 +854,30 @@ export class DependencySyncCoordinator {
         continue;
       }
 
-      // Loop prevention 2: terminal-initiated package install already running
+      // Loop prevention 2: terminal-initiated package install is currently running.
+      // NEVER mark installedSnapshot/up-to-date purely from typed input or mid-command fs events!
+      // Wait for explicit exitCode === 0 via notifyTerminalInstallCompleted OR verified filesystem settle.
       if (origin === 'terminal' && now < entry.terminalInstallActiveUntil) {
         entry.record.observedSnapshot = snapshot;
-        if (snapshot.valid) {
-          entry.record.installedSnapshot = snapshot;
-          entry.record.pendingSnapshot = null;
-          entry.record.diff = null;
-          entry.record.state = 'up-to-date';
-          entry.record.waitingReason = null;
-          entry.selfWriteUntil = now + SELF_WRITE_ECHO_WINDOW_MS;
-          entry.selfWriteManifestHash = snapshot.manifestHash;
-          this.appendLog(entry, `Terminal install reconciled (${entry.terminalInstallCommand ?? 'package command'}).`);
+        if (!snapshot.valid) {
+          entry.record.state = 'failed';
+          entry.record.error = `Invalid manifest syntax: ${redactDependencyMessage(snapshot.parseError || 'Unable to parse manifest.')}`;
+          this.appendLog(entry, entry.record.error);
+          this.emitSnapshot();
+          continue;
         }
+        const diffWhileTerm = diffDependencySnapshots(entry.record.installedSnapshot, snapshot);
+        if (diffWhileTerm.hasMeaningfulChange) {
+          entry.record.pendingSnapshot = snapshot;
+          entry.record.pendingRevision = (entry.record.observedRevision += 1);
+          entry.record.diff = diffWhileTerm;
+          if (entry.record.state === 'up-to-date' || entry.record.state === 'idle') {
+            entry.record.state = 'changes-detected';
+          }
+          entry.record.waitingReason = `Terminal package command in progress (${entry.terminalInstallCommand ?? 'package command'}). Awaiting completion before reconciling.`;
+          this.appendLog(entry, `Deferred auto-sync during terminal command (${entry.terminalInstallCommand ?? 'package command'}).`);
+        }
+        this.emitSnapshot();
         continue;
       }
 
