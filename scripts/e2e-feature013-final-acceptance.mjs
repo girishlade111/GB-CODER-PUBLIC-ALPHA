@@ -259,6 +259,10 @@ async function run() {
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
+    page.on('pageerror', (err) => console.log('  [PAGEERROR]', err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') console.log('  [CONSOLE.ERR]', msg.text().slice(0, 200));
+    });
 
     const resp = await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
     const headers = resp?.headers() || {};
@@ -398,8 +402,10 @@ async function run() {
           }
         }
 
+        console.log(`  [DEBUG] After clsx@2.1.0 add: state=${addSync.actual}, renderedText="${renderedText}", previewFrame=${Boolean(previewFrame)}`);
         // Verify resolved version 2.1.0 in logs or manifest, then update to 2.1.1
         await openExplorerFile(page, 'package.json');
+        console.log(`  [DEBUG] Active model before 2.1.1 edit: ${await page.evaluate(() => window.currentEditor?.getModel?.()?.uri?.toString?.() || 'none')}`);
         await editActiveMonacoAndSave(
           page,
           JSON.stringify(
