@@ -295,6 +295,9 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   const isAssistDockedRight = assistDockLocation === 'right';
 
   const handleOpenRuntimes = () => {
+    if (isMobile) {
+      setResponsivePrimaryOverride(true);
+    }
     onUpdateLayout((prev) => ({
       ...prev,
       primarySidebar: { ...prev.primarySidebar, visible: true, activeViewId: 'runtimes' },
