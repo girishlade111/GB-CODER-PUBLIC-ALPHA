@@ -861,8 +861,12 @@ async function runMobileUx(browser) {
     assert.ok(listboxBox && listboxBox.y >= -2 && listboxBox.y + listboxBox.height <= vp.height + 2, `Dropdown overflows vertically: ${JSON.stringify(listboxBox)}`);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(200);
+    const dialogStillOpen = await page.locator('[role="dialog"]').isVisible().catch(() => false);
+    if (dialogStillOpen) {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+    }
+    evidence.dialogStillOpenAfterFirstEsc = dialogStillOpen;
 
     // Verify mobile drawer covers full width without dead left rail gutter (390px viewport)
     assert.ok(mobileMetrics.asideBox.x <= 8, `Mobile drawer left gutter too large (expected <=8, got ${mobileMetrics.asideBox.x})`);
