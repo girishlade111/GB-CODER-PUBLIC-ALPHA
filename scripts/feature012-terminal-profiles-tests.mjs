@@ -388,6 +388,10 @@ await test('Coordinator enforces hard concurrency cap even on explicit user cons
     },
   });
 
+  // Explicitly start primary WebContainer target so cap=1 is occupied
+  const wcStarted = await coord.startTarget('p-cap12', 'wc:frontend', { explicitUser: true });
+  assert.ok(wcStarted && (wcStarted.stage === 'running' || wcStarted.stage === 'ready'), `Expected wc:frontend active, got ${wcStarted?.stage}`);
+
   // Explicit request for Python when cap=1 MUST queue (never bypass cap!)
   const queued = await coord.startTarget('p-cap12', 'native:python:backend', { explicitUser: true });
   assert.equal(queued.stage, 'queued');
