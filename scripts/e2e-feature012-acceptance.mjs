@@ -723,12 +723,43 @@ try {
       }
 
       // Wait for Preview iframe to render the interactive #cnt button (case-insensitive match)
-      const previewIframeEl = page.locator('iframe[title*="Preview" i], iframe[data-testid*="preview" i]').first();
+      const previewIframeEl = page.locator('[data-testid="preview-iframe"], iframe[title*="Preview" i], iframe[data-testid*="preview" i]').first();
       await previewIframeEl.waitFor({ state: 'visible', timeout: 60000 }).catch(async (err) => {
-        const stageText = await page.getByTestId('runtime-plan-stage-wc:frontend').textContent().catch(() => '');
-        const diagText = await page.getByTestId('runtime-manager-summary').textContent().catch(() => '');
-        const portVisible = await portBtn.isVisible().catch(() => false);
-        console.error('PREVIEW_TIMEOUT_DUMP:', { stageText, diagText, portVisible });
+        const diag = await page.evaluate(() => {
+          const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+          const wcState = wc ? wc.getState() : null;
+          const iframes = Array.from(document.querySelectorAll('iframe')).map((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              title: el.title,
+              testId: el.getAttribute('data-testid'),
+              src: el.getAttribute('src'),
+              w: Math.round(r.width),
+              h: Math.round(r.height),
+              display: getComputedStyle(el).display,
+            };
+          });
+          const panelRoot = document.querySelector('[data-testid="preview-panel-root"]');
+          const panelText = panelRoot?.textContent?.slice(0, 300) || null;
+          const addr = document.querySelector('[data-testid="preview-address-bar"]')?.textContent || null;
+          const layout = JSON.parse(window.localStorage.getItem('gb-coder-workbench-layout-v2') || 'null');
+          return {
+            wcStartupStage: wcState?.startupStage,
+            wcServerPort: wcState?.serverPort,
+            wcServerUrl: wcState?.serverUrl,
+            wcActiveProjectId: wcState?.activeProjectId,
+            wcError: wcState?.runtimeError?.message || null,
+            verifiedOrigins: wc?.getVerifiedPreviewOrigins?.() || [],
+            stageText: document.querySelector('[data-testid="runtime-plan-stage-wc:frontend"]')?.textContent || null,
+            portVisible: Boolean(document.querySelector('[data-testid="runtime-plan-port-wc:frontend"]')),
+            panelRootExists: Boolean(panelRoot),
+            panelText,
+            addr,
+            secondarySidebar: layout?.secondarySidebar || null,
+            iframes,
+          };
+        });
+        console.error('PREVIEW_DIAG:', JSON.stringify(diag, null, 2));
         throw err;
       });
       const previewUrlBefore = await previewIframeEl.getAttribute('src');
