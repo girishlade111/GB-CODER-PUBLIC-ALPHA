@@ -1245,7 +1245,11 @@ export class ProjectStartupCoordinator {
   public async startTarget(
     projectId: string,
     targetId: string,
-    options?: { explicitUser?: boolean; ignoreResourceRecommendation?: boolean },
+    options?: {
+      explicitUser?: boolean;
+      ignoreResourceRecommendation?: boolean;
+      allowExceedHardLimit?: boolean;
+    },
   ): Promise<TargetRuntimeState | null> {
     const req = this.lastRequestByProject.get(projectId);
     const t = this.targetsByProject.get(projectId)?.get(targetId);
@@ -1322,6 +1326,14 @@ export class ProjectStartupCoordinator {
           recoverable: false,
         },
         resourceReason: null,
+      });
+    }
+
+    // Hard concurrency cap: never bypass configured resource limits, even on explicit start.
+    const hardCapReached = !isAlreadySharingGroup && counts.activeRuntimeCount >= effConc.limit;
+    if (hardCapReached && !options?.allowExceedHardLimit) {
+      return this.setTargetStage(projectId, targetId, 'queued', {
+        resourceReason: `Concurrency limit reached (${counts.activeRuntimeCount}/${effConc.limit}). Stop another runtime or increase the limit in Runtime Settings.`,
       });
     }
 
@@ -1616,17 +1628,24 @@ export class ProjectStartupCoordinator {
 
     if (!ACTIVE_TARGET_STAGES.has(t.stage)) {
       const started = await this.startTarget(projectId, targetId, { explicitUser: true });
-      if (!started || started.stage === 'failed') {
+      if (!started || started.stage === 'failed' || started.stage === 'queued' || started.stage === 'waiting_resources' || started.stage === 'awaiting_trust' || started.stage === 'cancelled') {
+        const fallbackMsg =
+          started?.stage === 'queued' || started?.stage === 'waiting_resources'
+            ? (started.resourceReason || 'Runtime initialization queued awaiting capacity.')
+            : started?.stage === 'awaiting_trust'
+              ? (started.error?.message || 'Trust approval required before execution.')
+              : (started?.error?.message || 'Failed to initialize native runtime.');
         return {
           ok: false,
           stdout: '',
-          stderr: started?.error?.message || 'Failed to initialize native runtime.',
+          stderr: fallbackMsg,
           exitCode: 1,
           durationMs: 0,
         };
       }
     }
 
+    const beforeGen = t.generation;
     this.setTargetStage(projectId, targetId, 'running', {
       lastActivityAt: Date.now(),
       error: null,
@@ -1640,6 +1659,9 @@ export class ProjectStartupCoordinator {
           exitCode: 1,
           durationMs: 0,
         };
+    if (this.targetsByProject.get(projectId)?.get(targetId) !== t || t.generation !== beforeGen) {
+      return res;
+    }
     this.setTargetStage(projectId, targetId, 'ready', {
       lastActivityAt: Date.now(),
       lastResult: {

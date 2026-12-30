@@ -25,12 +25,32 @@ export type MaxConcurrentRuntimesSetting = 'auto' | number;
 export type ProjectConcurrencyOverride = 'inherit' | MaxConcurrentRuntimesSetting;
 export type LowResourceMode = 'auto' | 'on' | 'off';
 export type BackgroundProjectPolicy = 'stop-on-switch' | 'keep-until-idle';
+export type TerminalProfilePreference =
+  | 'auto'
+  | 'node'
+  | 'python'
+  | 'jq'
+  | 'micropython'
+  | 'quickjs'
+  | 'wasmoon'
+  | 'fengari'
+  | 'webr'
+  | 'swi-prolog'
+  | 'ruby'
+  | 'workspace';
+export type ProjectTerminalProfileOverride = 'inherit' | TerminalProfilePreference;
 
 export const MIN_CONCURRENT_RUNTIMES = 1;
 export const MAX_CONCURRENT_RUNTIMES = 6;
 export const DEFAULT_IDLE_TIMEOUT_MINUTES = 15;
 export const MIN_IDLE_TIMEOUT_MINUTES = 1;
 export const MAX_IDLE_TIMEOUT_MINUTES = 120;
+export const DEFAULT_TERMINAL_HISTORY_LIMIT = 100;
+export const MIN_TERMINAL_HISTORY_LIMIT = 10;
+export const MAX_TERMINAL_HISTORY_LIMIT = 500;
+export const DEFAULT_TERMINAL_SCROLLBACK = 3000;
+export const MIN_TERMINAL_SCROLLBACK = 500;
+export const MAX_TERMINAL_SCROLLBACK = 20000;
 
 export interface GlobalRuntimeExecutionSettings {
   startupMode: RuntimeStartupMode;
@@ -42,13 +62,24 @@ export interface GlobalRuntimeExecutionSettings {
   autoStopIdleRuntimes: boolean;
   idleTimeoutMinutes: number;
   backgroundProjectPolicy: BackgroundProjectPolicy;
+  defaultTerminalProfile: TerminalProfilePreference;
+  terminalHistoryLimit: number;
+  terminalScrollback: number;
 }
 
 export interface PersistedRuntimeExecutionState extends GlobalRuntimeExecutionSettings {
   schemaVersion: 1;
   projectOverrides: Record<string, ProjectStartupModeOverride>;
   projectConcurrencyOverrides: Record<string, ProjectConcurrencyOverride>;
+  projectTerminalProfileOverrides: Record<string, ProjectTerminalProfileOverride>;
   updatedAt: number;
+}
+
+export interface EffectiveTerminalProfileResult {
+  effectiveProfile: TerminalProfilePreference;
+  globalProfile: TerminalProfilePreference;
+  projectOverride: ProjectTerminalProfileOverride;
+  source: 'project-override' | 'global';
 }
 
 export interface EffectiveStartupModeResult {
@@ -76,9 +107,26 @@ export const DEFAULT_RUNTIME_EXECUTION_SETTINGS: Readonly<GlobalRuntimeExecution
   autoStopIdleRuntimes: true,
   idleTimeoutMinutes: DEFAULT_IDLE_TIMEOUT_MINUTES,
   backgroundProjectPolicy: 'stop-on-switch',
+  defaultTerminalProfile: 'auto',
+  terminalHistoryLimit: DEFAULT_TERMINAL_HISTORY_LIMIT,
+  terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK,
 };
 
 const VALID_STARTUP_MODES = new Set<RuntimeStartupMode>(['smart-auto', 'automatic', 'manual']);
+const VALID_TERMINAL_PROFILES = new Set<TerminalProfilePreference>([
+  'auto',
+  'node',
+  'python',
+  'jq',
+  'micropython',
+  'quickjs',
+  'wasmoon',
+  'fengari',
+  'webr',
+  'swi-prolog',
+  'ruby',
+  'workspace',
+]);
 const VALID_PROJECT_OVERRIDES = new Set<ProjectStartupModeOverride>([
   'inherit',
   'smart-auto',
@@ -164,6 +212,52 @@ export function sanitizeBackgroundProjectPolicy(
   return typeof value === 'string' && VALID_BACKGROUND_POLICIES.has(value as BackgroundProjectPolicy)
     ? (value as BackgroundProjectPolicy)
     : fallback;
+}
+
+export function sanitizeTerminalProfilePreference(
+  value: unknown,
+  fallback: TerminalProfilePreference = DEFAULT_RUNTIME_EXECUTION_SETTINGS.defaultTerminalProfile,
+): TerminalProfilePreference {
+  return typeof value === 'string' && VALID_TERMINAL_PROFILES.has(value as TerminalProfilePreference)
+    ? (value as TerminalProfilePreference)
+    : fallback;
+}
+
+export function sanitizeProjectTerminalProfileOverride(
+  value: unknown,
+): ProjectTerminalProfileOverride {
+  if (value === 'inherit') return 'inherit';
+  return typeof value === 'string' && VALID_TERMINAL_PROFILES.has(value as TerminalProfilePreference)
+    ? (value as TerminalProfilePreference)
+    : 'inherit';
+}
+
+export function sanitizeTerminalHistoryLimit(
+  value: unknown,
+  fallback: number = DEFAULT_TERMINAL_HISTORY_LIMIT,
+): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value.trim())
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(MAX_TERMINAL_HISTORY_LIMIT, Math.max(MIN_TERMINAL_HISTORY_LIMIT, Math.round(num)));
+}
+
+export function sanitizeTerminalScrollback(
+  value: unknown,
+  fallback: number = DEFAULT_TERMINAL_SCROLLBACK,
+): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value.trim())
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(MAX_TERMINAL_SCROLLBACK, Math.max(MIN_TERMINAL_SCROLLBACK, Math.round(num)));
 }
 
 export function estimateAutoConcurrencyLimit(options?: {
@@ -255,8 +349,12 @@ export function sanitizeRuntimeExecutionState(
       autoStopIdleRuntimes: DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoStopIdleRuntimes,
       idleTimeoutMinutes: DEFAULT_RUNTIME_EXECUTION_SETTINGS.idleTimeoutMinutes,
       backgroundProjectPolicy: DEFAULT_RUNTIME_EXECUTION_SETTINGS.backgroundProjectPolicy,
+      defaultTerminalProfile: DEFAULT_RUNTIME_EXECUTION_SETTINGS.defaultTerminalProfile,
+      terminalHistoryLimit: DEFAULT_RUNTIME_EXECUTION_SETTINGS.terminalHistoryLimit,
+      terminalScrollback: DEFAULT_RUNTIME_EXECUTION_SETTINGS.terminalScrollback,
       projectOverrides: {},
       projectConcurrencyOverrides: {},
+      projectTerminalProfileOverrides: {},
       updatedAt: 0,
     };
   }
@@ -286,6 +384,23 @@ export function sanitizeRuntimeExecutionState(
       const sanitized = sanitizeProjectConcurrencyOverride(override);
       if (sanitized !== 'inherit') {
         projectConcurrencyOverrides[projectId] = sanitized;
+      }
+    }
+  }
+
+  const projectTerminalProfileOverrides: Record<string, ProjectTerminalProfileOverride> = {};
+  if (
+    obj.projectTerminalProfileOverrides &&
+    typeof obj.projectTerminalProfileOverrides === 'object' &&
+    !Array.isArray(obj.projectTerminalProfileOverrides)
+  ) {
+    for (const [projectId, override] of Object.entries(
+      obj.projectTerminalProfileOverrides as Record<string, unknown>,
+    )) {
+      if (!projectId || typeof projectId !== 'string' || isGuestProjectId(projectId)) continue;
+      const sanitized = sanitizeProjectTerminalProfileOverride(override);
+      if (sanitized !== 'inherit') {
+        projectTerminalProfileOverrides[projectId] = sanitized;
       }
     }
   }
@@ -325,8 +440,21 @@ export function sanitizeRuntimeExecutionState(
       obj.backgroundProjectPolicy,
       DEFAULT_RUNTIME_EXECUTION_SETTINGS.backgroundProjectPolicy,
     ),
+    defaultTerminalProfile: sanitizeTerminalProfilePreference(
+      obj.defaultTerminalProfile,
+      DEFAULT_RUNTIME_EXECUTION_SETTINGS.defaultTerminalProfile,
+    ),
+    terminalHistoryLimit: sanitizeTerminalHistoryLimit(
+      obj.terminalHistoryLimit,
+      DEFAULT_RUNTIME_EXECUTION_SETTINGS.terminalHistoryLimit,
+    ),
+    terminalScrollback: sanitizeTerminalScrollback(
+      obj.terminalScrollback,
+      DEFAULT_RUNTIME_EXECUTION_SETTINGS.terminalScrollback,
+    ),
     projectOverrides,
     projectConcurrencyOverrides,
+    projectTerminalProfileOverrides,
     updatedAt: typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
   };
 }
@@ -347,6 +475,7 @@ export class RuntimeExecutionSettingsStore {
   private state: PersistedRuntimeExecutionState = sanitizeRuntimeExecutionState(null);
   private guestOverrides = new Map<string, ProjectStartupModeOverride>();
   private guestConcurrencyOverrides = new Map<string, ProjectConcurrencyOverride>();
+  private guestTerminalProfileOverrides = new Map<string, ProjectTerminalProfileOverride>();
   private listeners = new Set<() => void>();
   private hydrated = false;
   private storageListenerAttached = false;
@@ -403,10 +532,16 @@ export class RuntimeExecutionSettingsStore {
         if (isGuestProjectId(id) || val === 'inherit') continue;
         safeConcurrencyOverrides[id] = val;
       }
+      const safeTerminalProfileOverrides: Record<string, ProjectTerminalProfileOverride> = {};
+      for (const [id, val] of Object.entries(this.state.projectTerminalProfileOverrides)) {
+        if (isGuestProjectId(id) || val === 'inherit') continue;
+        safeTerminalProfileOverrides[id] = val;
+      }
       const payload: PersistedRuntimeExecutionState = {
         ...this.state,
         projectOverrides: safeOverrides,
         projectConcurrencyOverrides: safeConcurrencyOverrides,
+        projectTerminalProfileOverrides: safeTerminalProfileOverrides,
       };
       window.localStorage.setItem(RUNTIME_EXECUTION_SETTINGS_KEY, JSON.stringify(payload));
       return true;
@@ -459,6 +594,38 @@ export class RuntimeExecutionSettingsStore {
       autoStopIdleRuntimes: this.state.autoStopIdleRuntimes,
       idleTimeoutMinutes: this.state.idleTimeoutMinutes,
       backgroundProjectPolicy: this.state.backgroundProjectPolicy,
+      defaultTerminalProfile: this.state.defaultTerminalProfile,
+      terminalHistoryLimit: this.state.terminalHistoryLimit,
+      terminalScrollback: this.state.terminalScrollback,
+    };
+  }
+
+  public getProjectTerminalProfileOverride(projectId?: string | null): ProjectTerminalProfileOverride {
+    this.ensureHydrated();
+    if (!projectId) return 'inherit';
+    if (isGuestProjectId(projectId)) {
+      return this.guestTerminalProfileOverrides.get(projectId) ?? 'inherit';
+    }
+    return this.state.projectTerminalProfileOverrides[projectId] ?? 'inherit';
+  }
+
+  public resolveEffectiveTerminalProfile(projectId?: string | null): EffectiveTerminalProfileResult {
+    this.ensureHydrated();
+    const globalProfile = this.state.defaultTerminalProfile;
+    const projectOverride = this.getProjectTerminalProfileOverride(projectId);
+    if (projectOverride !== 'inherit') {
+      return {
+        effectiveProfile: projectOverride,
+        globalProfile,
+        projectOverride,
+        source: 'project-override',
+      };
+    }
+    return {
+      effectiveProfile: globalProfile,
+      globalProfile,
+      projectOverride: 'inherit',
+      source: 'global',
     };
   }
 
@@ -587,6 +754,27 @@ export class RuntimeExecutionSettingsStore {
               this.state.backgroundProjectPolicy,
             )
           : this.state.backgroundProjectPolicy,
+      defaultTerminalProfile:
+        partial.defaultTerminalProfile !== undefined
+          ? sanitizeTerminalProfilePreference(
+              partial.defaultTerminalProfile,
+              this.state.defaultTerminalProfile,
+            )
+          : this.state.defaultTerminalProfile,
+      terminalHistoryLimit:
+        partial.terminalHistoryLimit !== undefined
+          ? sanitizeTerminalHistoryLimit(
+              partial.terminalHistoryLimit,
+              this.state.terminalHistoryLimit,
+            )
+          : this.state.terminalHistoryLimit,
+      terminalScrollback:
+        partial.terminalScrollback !== undefined
+          ? sanitizeTerminalScrollback(
+              partial.terminalScrollback,
+              this.state.terminalScrollback,
+            )
+          : this.state.terminalScrollback,
       updatedAt: Date.now(),
     };
     this.persist();
@@ -664,12 +852,51 @@ export class RuntimeExecutionSettingsStore {
     return sanitized;
   }
 
+  public setProjectTerminalProfileOverride(
+    projectId: string,
+    override: ProjectTerminalProfileOverride,
+  ): ProjectTerminalProfileOverride {
+    this.ensureHydrated();
+    const sanitized = sanitizeProjectTerminalProfileOverride(override);
+    if (!projectId) return 'inherit';
+
+    if (isGuestProjectId(projectId)) {
+      if (sanitized === 'inherit') {
+        this.guestTerminalProfileOverrides.delete(projectId);
+      } else {
+        this.guestTerminalProfileOverrides.set(projectId, sanitized);
+      }
+      this.state = { ...this.state, updatedAt: Date.now() };
+      this.notify();
+      return sanitized;
+    }
+
+    const nextOverrides = { ...this.state.projectTerminalProfileOverrides };
+    if (sanitized === 'inherit') {
+      delete nextOverrides[projectId];
+    } else {
+      nextOverrides[projectId] = sanitized;
+    }
+    this.state = {
+      ...this.state,
+      projectTerminalProfileOverrides: nextOverrides,
+      updatedAt: Date.now(),
+    };
+    this.persist();
+    this.notify();
+    return sanitized;
+  }
+
   public clearProjectOverride(projectId: string): void {
     this.setProjectOverride(projectId, 'inherit');
   }
 
   public clearProjectConcurrencyOverride(projectId: string): void {
     this.setProjectConcurrencyOverride(projectId, 'inherit');
+  }
+
+  public clearProjectTerminalProfileOverride(projectId: string): void {
+    this.setProjectTerminalProfileOverride(projectId, 'inherit');
   }
 
   public resetDefaults(options?: {
@@ -683,19 +910,25 @@ export class RuntimeExecutionSettingsStore {
     const nextConcurrencyOverrides = options?.clearAllOverrides
       ? {}
       : { ...this.state.projectConcurrencyOverrides };
+    const nextTerminalProfileOverrides = options?.clearAllOverrides
+      ? {}
+      : { ...this.state.projectTerminalProfileOverrides };
 
     if (options?.projectId) {
       if (isGuestProjectId(options.projectId)) {
         this.guestOverrides.delete(options.projectId);
         this.guestConcurrencyOverrides.delete(options.projectId);
+        this.guestTerminalProfileOverrides.delete(options.projectId);
       } else {
         delete nextOverrides[options.projectId];
         delete nextConcurrencyOverrides[options.projectId];
+        delete nextTerminalProfileOverrides[options.projectId];
       }
     }
     if (options?.clearAllOverrides) {
       this.guestOverrides.clear();
       this.guestConcurrencyOverrides.clear();
+      this.guestTerminalProfileOverrides.clear();
     }
 
     this.state = {
@@ -703,6 +936,7 @@ export class RuntimeExecutionSettingsStore {
       ...DEFAULT_RUNTIME_EXECUTION_SETTINGS,
       projectOverrides: nextOverrides,
       projectConcurrencyOverrides: nextConcurrencyOverrides,
+      projectTerminalProfileOverrides: nextTerminalProfileOverrides,
       updatedAt: Date.now(),
     };
     this.persist();
@@ -715,6 +949,7 @@ export class RuntimeExecutionSettingsStore {
     this.hydrated = true;
     this.guestOverrides.clear();
     this.guestConcurrencyOverrides.clear();
+    this.guestTerminalProfileOverrides.clear();
     this.loadFromStorage();
     this.notify(false);
     return this.state;

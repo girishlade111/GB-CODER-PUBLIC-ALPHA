@@ -79,7 +79,10 @@ export interface NativeExecutionRequest {
   exportPaths?: string[];
   jqFilter?: string;
   jqInputPath?: string;
+  jqInputJson?: string;
   jqFlags?: string[];
+  /** Optional isolated namespace ID for multi-session REPL state (e.g. Python consoles). */
+  namespaceId?: string;
 }
 
 export interface NativePlotImage {

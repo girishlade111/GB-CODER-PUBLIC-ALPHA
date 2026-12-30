@@ -209,6 +209,7 @@ export interface NativeTargetSessionSnapshot extends NativeRuntimeSnapshot {
   workerActive: boolean;
   lastActivityAt: number;
   isBusy: boolean;
+  generation: number;
 }
 
 interface NativeSessionRecord {
@@ -269,6 +270,7 @@ class NativeRuntimeManager {
       workerActive: Boolean(rec.adapter),
       lastActivityAt: rec.lastActivityAt,
       isBusy: rec.snapshot.status === 'initializing' || rec.snapshot.status === 'running',
+      generation: rec.activeEpoch,
     };
   }
 
@@ -283,6 +285,7 @@ class NativeRuntimeManager {
         workerActive: Boolean(rec.adapter),
         lastActivityAt: rec.lastActivityAt,
         isBusy: rec.snapshot.status === 'initializing' || rec.snapshot.status === 'running',
+        generation: rec.activeEpoch,
       });
     }
     return list;
@@ -298,6 +301,7 @@ class NativeRuntimeManager {
         workerActive: Boolean(rec.adapter),
         lastActivityAt: rec.lastActivityAt,
         isBusy: rec.snapshot.status === 'initializing' || rec.snapshot.status === 'running',
+        generation: rec.activeEpoch,
       });
     }
     return list;
@@ -709,6 +713,24 @@ class NativeRuntimeManager {
     if (!rec?.adapter) return null;
     const py = rec.adapter as PyodideWorkerAdapter;
     return py.inspectDataset(path);
+  }
+
+  public async resetPythonNamespace(
+    projectId: string,
+    targetId: string,
+    namespaceId: string,
+  ): Promise<boolean> {
+    const rec = this.sessions.get(makeNativeSessionKey(projectId, targetId));
+    if (!rec?.adapter || rec.runtimeId !== 'python') return false;
+    const py = rec.adapter as PyodideWorkerAdapter;
+    if (typeof py.resetNamespace !== 'function') return false;
+    await py.resetNamespace(namespaceId);
+    return true;
+  }
+
+  public getTargetGeneration(projectId: string, targetId: string): number {
+    const rec = this.sessions.get(makeNativeSessionKey(projectId, targetId));
+    return rec?.activeEpoch ?? 0;
   }
 
   public async exportWordPressSnapshot(projectId?: string): Promise<WordPressSnapshot | null> {

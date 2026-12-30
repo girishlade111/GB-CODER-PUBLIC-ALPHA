@@ -171,11 +171,14 @@ export class JqWorkerAdapter implements NativeRuntimeAdapter {
       files.find((f) => f.path.toLowerCase().endsWith('.json') && f.path !== 'package.json');
 
     const filterExpr = request.jqFilter ?? filterFile?.content ?? '.';
-    const inputJson = inputFile?.content ?? '{}';
+    const inputJson =
+      typeof request.jqInputJson === 'string'
+        ? request.jqInputJson
+        : (inputFile?.content ?? '{}');
 
     onLog({
       level: 'info',
-      message: `jq ${request.jqFlags?.join(' ') || ''} '${filterExpr.trim().split('\n')[0]}' ${inputFile?.path || '<input>'}`,
+      message: `jq ${request.jqFlags?.join(' ') || ''} '${filterExpr.trim().split('\n')[0]}' ${typeof request.jqInputJson === 'string' ? '<inline-json>' : (inputFile?.path || '<input>')}`,
     });
 
     try {

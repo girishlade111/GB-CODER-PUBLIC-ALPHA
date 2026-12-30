@@ -3810,6 +3810,11 @@ class WebContainerManager {
     rows?: number;
     projectId?: string | null;
     epoch?: number;
+    cwd?: string;
+    targetId?: string;
+    runtimeId?: string;
+    profileId?: string;
+    executionType?: 'pty-shell' | 'task-output';
     onData?: (data: string) => void;
   }) {
     const effectiveProjectId = options?.projectId !== undefined ? options.projectId : this.activeProjectId;

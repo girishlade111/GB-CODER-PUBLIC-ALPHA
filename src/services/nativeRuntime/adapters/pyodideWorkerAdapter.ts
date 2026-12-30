@@ -318,7 +318,7 @@ self.onmessage = async (event) => {
         stdout: (line) => pushChunk(stdoutChunks, line),
         stderr: (line) => pushChunk(stderrChunks, line),
       });
-      await pyodide.runPythonAsync("import os; os.environ['MPLBACKEND'] = 'Agg'; globals().setdefault('__gb_cell_ns__', {'__name__': '__main__'})");
+      await pyodide.runPythonAsync("import os; os.environ['MPLBACKEND'] = 'Agg'; globals().setdefault('__gb_cell_ns__', {'__name__': '__main__'}); globals().setdefault('__gb_repl_namespaces__', {})");
       writeWorkspace(payload && payload.files, false);
       await ensureRequirements(payload && payload.files);
       self.postMessage({ kind: 'response', id, ok: true, result: { ready: true, packagesLoaded: Array.from(loadedPackages).sort() } });
@@ -401,6 +401,21 @@ json.dumps(_res)
       return;
     }
 
+    if (method === 'resetNamespace') {
+      if (!pyodide) throw new Error('Pyodide runtime not initialized.');
+      const nsId = String((payload && payload.namespaceId) || '').trim();
+      await pyodide.runPythonAsync(\`
+_ns_map = globals().setdefault('__gb_repl_namespaces__', {})
+_ns_id = \${JSON.stringify(nsId)}
+if _ns_id:
+    _ns_map[_ns_id] = {'__name__': '__main__'}
+else:
+    globals()['__gb_cell_ns__'] = {'__name__': '__main__'}
+\`);
+      self.postMessage({ kind: 'response', id, ok: true, result: { reset: true, namespaceId: nsId || '__default__' } });
+      return;
+    }
+
     if (method === 'execute') {
       if (!pyodide) throw new Error('Pyodide runtime not initialized.');
       const t0 = performance.now();
@@ -422,31 +437,40 @@ json.dumps(_res)
 
       if (mode === 'repl' || mode === 'cell') {
         const code = String((payload && payload.code) || '');
+        const namespaceId = String((payload && payload.namespaceId) || '').trim();
         const rawJson = await pyodide.runPythonAsync(\`
 import ast, io, json, os, sys, traceback
 os.makedirs(\${JSON.stringify(fullCwd)}, exist_ok=True)
 os.chdir(\${JSON.stringify(fullCwd)})
 if '/workspace' not in sys.path:
     sys.path.insert(0, '/workspace')
-_ns = globals().setdefault('__gb_cell_ns__', {'__name__': '__main__'})
+_ns_id = \${JSON.stringify(namespaceId)}
+if _ns_id:
+    _ns_map = globals().setdefault('__gb_repl_namespaces__', {})
+    _ns = _ns_map.setdefault(_ns_id, {'__name__': '__main__'})
+else:
+    _ns = globals().setdefault('__gb_cell_ns__', {'__name__': '__main__'})
 _orig_stdin = sys.stdin
 sys.stdin = io.StringIO(\${JSON.stringify(stdinText)})
 _expr_repr = None
 _exit_code = 0
 try:
-    _tree = ast.parse(\${JSON.stringify(code)}, filename='<cell>', mode='exec')
+    _tree = ast.parse(\${JSON.stringify(code)}, filename='<console>', mode='exec')
     if _tree.body and isinstance(_tree.body[-1], ast.Expr):
         _last = _tree.body.pop()
         if _tree.body:
-            exec(compile(_tree, '<cell>', 'exec'), _ns)
-        _val = eval(compile(ast.Expression(_last.value), '<cell>', 'eval'), _ns)
+            exec(compile(_tree, '<console>', 'exec'), _ns)
+        _val = eval(compile(ast.Expression(_last.value), '<console>', 'eval'), _ns)
         if _val is not None:
             _expr_repr = repr(_val)
     else:
-        exec(compile(_tree, '<cell>', 'exec'), _ns)
+        exec(compile(_tree, '<console>', 'exec'), _ns)
 except SystemExit as _exc:
     _c = _exc.code
     _exit_code = int(_c) if isinstance(_c, int) else (0 if _c is None else 1)
+except SyntaxError:
+    traceback.print_exc()
+    _exit_code = 1
 except Exception:
     traceback.print_exc()
     _exit_code = 1
@@ -790,6 +814,11 @@ export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
     return this.client.call('removePackage', { name }, 10_000);
   }
 
+  public async resetNamespace(namespaceId?: string): Promise<void> {
+    if (!this.client.isAlive()) return;
+    await this.client.call('resetNamespace', { namespaceId: namespaceId ?? '' }, 10_000);
+  }
+
   public async inspectDataset(path: string): Promise<NativeDataFrameSummary> {
     const clean = sanitizeNativeEntryPath(path, '');
     return this.client.call<NativeDataFrameSummary>('inspectDataset', { path: clean }, 30_000);
@@ -852,6 +881,7 @@ export class PyodideWorkerAdapter implements NativeRuntimeAdapter {
           args: request.args,
           stdin: request.stdin,
           code: request.code,
+          namespaceId: request.namespaceId,
           pytestArgs: request.pytestArgs,
           env: sanitizePythonEnv(request.env),
           exportPaths: request.exportPaths,
