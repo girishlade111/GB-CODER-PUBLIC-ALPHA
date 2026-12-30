@@ -24,6 +24,8 @@ import {
 import { normalizeOrigin } from './previewProvenance';
 import { runtimeTrustRegistry } from './runtimeTrust';
 import { redactRuntimeSecrets, sanitizeRuntimeEnv } from '../runtime/executionPolicy';
+import { verifyInstalledDependencyScope } from '../runtime/installedDependencyVerification';
+import { dependencySyncCoordinator } from '../runtime/dependencySyncCoordinator';
 export { detectProjectCommands, type ProjectCommandInfo };
 export { FileSyncCoordinator, type FlushResult };
 
@@ -89,6 +91,17 @@ export const OPTIMIZED_NPMRC = [
   'cache=/tmp/.npm-cache',
   '',
 ].join('\n');
+
+export interface PackageProcessEvent {
+  phase: 'start' | 'complete';
+  operationId: string;
+  projectId: string;
+  cwd: string;
+  command: string;
+  exitCode?: number;
+}
+const packageProcessListeners = new Set<(event: PackageProcessEvent) => void>();
+let packageOperationSequence = 0;
 
 /**
  * Computes a deterministic dependency fingerprint from project manifest and lockfiles.
@@ -2688,6 +2701,29 @@ class WebContainerManager {
     }
   }
 
+  public async verifyInstalledDependencies(
+    workspaceRoot: string,
+    files: ProjectFile[],
+    extraDependencies?: Record<string, string>,
+  ) {
+    const owner = this.captureStartupOwner();
+    const container = this.instance;
+    const check = await verifyInstalledDependencyScope({
+      workspaceRoot, files, extraDependencies,
+      readFile: async (path) => {
+        if (!container || !this.isStartupOwner(owner)) return null;
+        try { return await container.fs.readFile(path, 'utf-8'); } catch { return null; }
+      },
+    });
+    if (!this.isStartupOwner(owner)) return { ...check, installed: false, reason: 'Runtime generation changed during verification' };
+    return check;
+  }
+
+  public subscribePackageProcesses(listener: (event: PackageProcessEvent) => void): () => void {
+    packageProcessListeners.add(listener);
+    return () => { packageProcessListeners.delete(listener); };
+  }
+
   /**
    * Dedicated, observable package manager installation process execution.
    * Spawns real container process, captures exit codes, streams logs, and handles cancellation.
@@ -2732,14 +2768,6 @@ class WebContainerManager {
 
     // Wait for any prior install in this container to settle so sequential/conflicting installs
     // never race (deduplicating only when same owner AND identical cwd+command+args).
-    const sameActiveInstall =
-      this.currentInstallPromise &&
-      this.currentInstallOwner &&
-      this.isStartupOwner(this.currentInstallOwner) &&
-      this.currentInstallSignature === `${cwd}::${pkgManager}::${installArgs.join(' ')}`;
-    if (sameActiveInstall && this.currentInstallPromise) {
-      return this.currentInstallPromise;
-    }
     const priorInstall = this.currentInstallPromise;
 
     const resolveProjectTerminalId = (): string | null => {
@@ -2775,7 +2803,7 @@ class WebContainerManager {
         await container.fs.rm('/home/.npm', { recursive: true }).catch(() => {});
       } catch {}
 
-      if (!this.isStartupOwner(owner)) {
+      if (!this.isStartupOwner(owner) || options.signal?.aborted) {
         return { ok: false, exitCode: -1, error: 'Project switched before install started' };
       }
 
@@ -2839,25 +2867,12 @@ class WebContainerManager {
         }),
       ).catch(() => {});
 
-      if (options.signal) {
-        if (options.signal.aborted) {
-          try {
-            installProcess.kill();
-          } catch {}
-        } else {
-          options.signal.addEventListener(
-            'abort',
-            () => {
-              try {
-                installProcess.kill();
-              } catch {}
-            },
-            { once: true },
-          );
-        }
-      }
+      const abortInstall = () => { try { installProcess.kill(); } catch { /* Already exited. */ } };
+      options.signal?.addEventListener('abort', abortInstall, { once: true });
+      if (options.signal?.aborted) abortInstall();
 
       const clearAllTimers = () => {
+        options.signal?.removeEventListener('abort', abortInstall);
         clearTimeout(maxTimer);
         if (idleTimer) {
           clearTimeout(idleTimer);
@@ -2888,6 +2903,7 @@ class WebContainerManager {
           return { ok: false, exitCode: -1, error: timeoutMsg };
         }
 
+        if (options.signal?.aborted) return { ok: false, exitCode: -1, error: 'Installation cancelled' };
         if (exitCode === 0) {
           const successMsg = `\r\n\x1b[32m[GB Coder] Dependencies installed successfully.\x1b[0m\r\n`;
           emitInstallOutput(successMsg);
@@ -2932,7 +2948,6 @@ class WebContainerManager {
       if (this.currentInstallPromise === installPromise) {
         this.currentInstallPromise = null;
         this.currentInstallOwner = null;
-    this.currentInstallSignature = null;
         this.currentInstallSignature = null;
       }
     });
@@ -2980,6 +2995,20 @@ class WebContainerManager {
    * Prevents redundant `npm install` cycles when reopening the same project with unchanged dependencies.
    */
   public async needsDependencyInstall(
+    files: ProjectFile[],
+    extraDependencies?: Record<string, string>,
+    projectType?: ProjectType,
+    workspaceRoot = '',
+  ): Promise<{ needsInstall: boolean; reason: string; fingerprint: string }> {
+    const verified = await this.verifyInstalledDependencies(workspaceRoot, files, extraDependencies);
+    return {
+      needsInstall: !verified.installed,
+      reason: verified.reason,
+      fingerprint: computeDependencyFingerprint(files, extraDependencies, projectType),
+    };
+  }
+
+  private async legacyNeedsDependencyInstall(
     files: ProjectFile[],
     extraDependencies?: Record<string, string>,
     projectType?: ProjectType,

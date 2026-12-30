@@ -629,7 +629,7 @@ export function buildNodeDependencySnapshot(options: {
   const lockfiles: string[] = [];
   for (const f of scopedFiles) {
     const base = f.path.split('/').pop()?.toLowerCase() || '';
-    if (NODE_LOCKFILE_BASENAMES.has(base)) {
+    if (!f.path.includes('/') && NODE_LOCKFILE_BASENAMES.has(base)) {
       const fullPath = `${prefix}${f.path}`;
       lockfiles.push(fullPath);
       lockfileEntries.push([fullPath, normalizeLockfileContent(fullPath, f.content || '')]);
@@ -718,7 +718,7 @@ export function buildNodeDependencySnapshot(options: {
   const cfgEntries: Array<[string, string]> = [];
   for (const f of scopedFiles) {
     const base = f.path.split('/').pop()?.toLowerCase() || '';
-    if (NODE_WORKSPACE_CONFIG_BASENAMES.has(base)) {
+    if (!f.path.includes('/') && NODE_WORKSPACE_CONFIG_BASENAMES.has(base)) {
       cfgEntries.push([`${prefix}${f.path}`, normalizeTextForHash(f.content || '')]);
     }
   }
