@@ -130,31 +130,57 @@ async function openPackagesPanel(page) {
   const pkgBtn = page.getByTestId('activity-bar-packages');
   await pkgBtn.waitFor({ state: 'visible', timeout: 15000 });
   await pkgBtn.click();
+  if (await card.isVisible({ timeout: 2500 }).catch(() => false)) return card;
+  // Retry once in case sidebar visibility toggle closed it
+  await pkgBtn.click();
   await card.waitFor({ state: 'visible', timeout: 15000 });
   return card;
 }
 
-async function openExplorerFile(page, name) {
-  const item = page.locator(`[role="treeitem"]:has-text("${name}"), button:has-text("${name}")`).first();
-  if (await item.isVisible({ timeout: 500 }).catch(() => false)) {
-    await item.click();
-    await page.waitForTimeout(400);
-    return;
-  }
-  const explorerBtn = page.getByTestId('activity-bar-explorer');
-  if (await explorerBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-    await explorerBtn.click();
-    await page.waitForTimeout(300);
-  }
-  if (!(await item.isVisible({ timeout: 1500 }).catch(() => false))) {
-    // Second click in case the first click toggled off
-    if (await explorerBtn.isVisible({ timeout: 500 }).catch(() => false)) {
+async function openExplorerFile(page, filePath) {
+  const base = filePath.split('/').pop();
+  const tree = page.getByTestId('vscode-file-tree');
+  const ensureTree = async () => {
+    if (await tree.isVisible({ timeout: 500 }).catch(() => false)) return true;
+    const explorerBtn = page.getByTestId('activity-bar-explorer');
+    if (await explorerBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
+      await explorerBtn.click();
+      await page.waitForTimeout(300);
+      if (await tree.isVisible({ timeout: 1000 }).catch(() => false)) return true;
       await explorerBtn.click();
       await page.waitForTimeout(300);
     }
+    return tree.isVisible({ timeout: 500 }).catch(() => false);
+  };
+  await ensureTree();
+  const direct = tree.locator(`text="${base}"`).first();
+  if (await direct.isVisible({ timeout: 1500 }).catch(() => false)) {
+    await direct.click();
+    await page.waitForTimeout(450);
+    return;
   }
-  await item.waitFor({ state: 'visible', timeout: 10000 });
-  await item.click();
+  // Expand parent directory if nested (e.g. src/main.js)
+  const parts = filePath.split('/');
+  if (parts.length > 1) {
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      const folder = tree.locator(`text="${parts[i]}"`).first();
+      if (await folder.isVisible({ timeout: 1000 }).catch(() => false)) {
+        await folder.click();
+        await page.waitForTimeout(250);
+      }
+    }
+  }
+  if (await direct.isVisible({ timeout: 1500 }).catch(() => false)) {
+    await direct.click();
+    await page.waitForTimeout(450);
+    return;
+  }
+  // Fallback: Quick Open (Ctrl+P)
+  await page.keyboard.press('Control+P');
+  await page.waitForTimeout(300);
+  await page.keyboard.type(filePath, { delay: 10 });
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Enter');
   await page.waitForTimeout(500);
 }
 
