@@ -157,7 +157,13 @@ async function main() {
     await modeSelect.click();
     const manualOpt = page.locator('[role="option"]:has-text("Manual")').first();
     await manualOpt.waitFor({ state: 'visible', timeout: 5000 });
-    await manualOpt.click({ force: false });
+    const selBox = await modeSelect.boundingBox();
+    const optBox = await manualOpt.boundingBox();
+    console.log(`  SELECT_BOX=${JSON.stringify(selBox)} OPT_BOX=${JSON.stringify(optBox)}`);
+    // Select Manual via keyboard parity (reliable even if portal transitions near edge)
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
     const afterManual = await readSettingsRaw(page);
     assert.equal(afterManual?.startupMode, 'manual', 'Dashboard change must persist to localStorage');
@@ -267,10 +273,10 @@ async function main() {
     console.log(`  MANUAL_MODE_START_BTN_VISIBLE=${startManuallyVisible}`);
     results.G_MANUAL_MODE = 'PASS';
 
-    // Check IDE settings modal displays Runtime & Execution + project override + Reset Defaults
-    const gearBtn = page.locator('[data-testid="activity-bar-settings"], button[aria-label="Settings"], button[title*="Settings"]').first();
-    if (await gearBtn.isVisible().catch(() => false)) {
-      await gearBtn.click();
+    // Check IDE settings modal via loader's Runtime Settings button
+    const runtimeSettingsBtn = page.locator('[data-testid="loader-runtime-settings-btn"]');
+    if (await runtimeSettingsBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await runtimeSettingsBtn.click();
       await page.waitForSelector('[data-testid="workbench-settings-dialog"]', { timeout: 10000 });
       await page.waitForSelector('[data-testid="runtime-project-override-select"]', { timeout: 10000 });
       await page.locator('[data-testid="runtime-settings-reset-btn"]').click();
