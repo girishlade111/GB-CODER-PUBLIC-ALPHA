@@ -165,8 +165,12 @@ export class JqWorkerAdapter implements NativeRuntimeAdapter {
       files.find((f) => f.path === request.entryFile) ||
       files.find((f) => f.path.toLowerCase() === 'filter.jq') ||
       files.find((f) => f.path.toLowerCase().endsWith('.jq'));
+    const reqInputClean = (request.jqInputPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const reqInputBase = reqInputClean.split('/').pop() || '';
     const inputFile =
       files.find((f) => f.path === request.jqInputPath) ||
+      (reqInputClean ? files.find((f) => f.path === reqInputClean || reqInputClean.endsWith(`/${f.path}`)) : undefined) ||
+      (reqInputBase ? files.find((f) => f.path.split('/').pop() === reqInputBase) : undefined) ||
       files.find((f) => f.path.toLowerCase() === 'input.json') ||
       files.find((f) => f.path.toLowerCase().endsWith('.json') && f.path !== 'package.json');
 

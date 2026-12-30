@@ -217,8 +217,7 @@ try {
       await page.keyboard.type('echo FEATURE012_NODE_OK && pwd', { delay: 10 });
       await page.keyboard.press('Enter');
       await page.waitForFunction(
-        () => (document.querySelector('[data-testid="terminal-primary-viewport"]')?.textContent || '').includes('FEATURE012_NODE_OK'),
-        { timeout: 25000 },
+        () => (document.querySelector('[data-testid="terminal-primary-viewport"]')?.textContent || '').includes('FEATURE012_NODE_OK'), null, { timeout: 25000 },
       );
       const nodeText = await page.locator('[data-testid="terminal-primary-viewport"]').textContent();
       assert.ok(nodeText.includes('FEATURE012_NODE_OK'), 'Node stdout must contain FEATURE012_NODE_OK');
@@ -238,26 +237,22 @@ try {
         () => {
           const pane = document.querySelector('[data-profile-id="python"]');
           return pane && !pane.textContent?.includes('Initializing');
-        },
-        { timeout: 90000 },
+        }, null, { timeout: 90000 },
       ).catch(() => {});
 
       await pyInput.fill('x = 21');
       await pyInput.press('Enter');
       await page.waitForFunction(
-        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('x = 21'),
-        { timeout: 90000 },
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('x = 21'), null, { timeout: 90000 },
       );
 
       await pyInput.fill('print(x * 2)');
       await page.waitForFunction(
-        () => !document.querySelector('[data-profile-id="python"] button[type="submit"]')?.hasAttribute('disabled'),
-        { timeout: 90000 },
+        () => !document.querySelector('[data-profile-id="python"] button[type="submit"]')?.hasAttribute('disabled'), null, { timeout: 90000 },
       );
       await pyInput.press('Enter');
       await page.waitForFunction(
-        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('42'),
-        { timeout: 60000 },
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('42'), null, { timeout: 60000 },
       );
 
       // Multi-line function definition & call
@@ -265,14 +260,12 @@ try {
       await pyInput.press('Control+Enter');
       await page.waitForTimeout(400);
       await page.waitForFunction(
-        () => !document.querySelector('[data-profile-id="python"] button[type="submit"]')?.textContent?.includes('Running'),
-        { timeout: 30000 },
+        () => !document.querySelector('[data-profile-id="python"] button[type="submit"]')?.textContent?.includes('Running'), null, { timeout: 30000 },
       );
       await pyInput.fill('double_add(x, 4)');
       await pyInput.press('Enter');
       await page.waitForFunction(
-        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('50'),
-        { timeout: 30000 },
+        () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('50'), null, { timeout: 30000 },
       );
 
       // Verify zero cross-pane leakage
@@ -295,8 +288,7 @@ try {
         await pyInput.fill('x + 9');
         await pyInput.press('Enter');
         await page.waitForFunction(
-          () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('30'),
-          { timeout: 30000 },
+          () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('30'), null, { timeout: 30000 },
         );
 
         // Explicit Reset Interpreter with confirmation clears state
@@ -306,8 +298,7 @@ try {
         await pyInput.fill('x');
         await pyInput.press('Enter');
         await page.waitForFunction(
-          () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('NameError'),
-          { timeout: 30000 },
+          () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('NameError'), null, { timeout: 30000 },
         );
 
         // Long-running Node command interrupted without affecting Python
@@ -322,8 +313,7 @@ try {
         await pyInput.fill('100 + 23');
         await pyInput.press('Enter');
         await page.waitForFunction(
-          () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('123'),
-          { timeout: 30000 },
+          () => (document.querySelector('[data-profile-id="python"] [role="log"]')?.textContent || '').includes('123'), null, { timeout: 30000 },
         );
 
         // Close right pane, verify left Node pane survives
@@ -363,15 +353,19 @@ try {
           const txt = document.querySelector('[data-profile-id="jq"] [role="log"]')?.textContent || '';
           return txt.includes('alpha') && txt.includes('beta');
         },
+        null,
         { timeout: 45000 },
-      );
+      ).catch(async (err) => {
+        const dump = await jqPane.textContent().catch(() => '');
+        console.error('JQ_TIMEOUT_DUMP:', dump);
+        throw err;
+      });
 
       // Invalid filter error
       await jqInput.fill('.items[[[');
       await jqInput.press('Enter');
       await page.waitForFunction(
-        () => /error|syntax|unexpected/i.test(document.querySelector('[data-profile-id="jq"] [role="log"]')?.textContent || ''),
-        { timeout: 20000 },
+        () => /error|syntax|unexpected/i.test(document.querySelector('[data-profile-id="jq"] [role="log"]')?.textContent || ''), null, { timeout: 20000 },
       );
 
       // Invalid inline JSON error
@@ -380,8 +374,7 @@ try {
       await jqInput.fill('.');
       await jqInput.press('Enter');
       await page.waitForFunction(
-        () => (document.querySelector('[data-profile-id="jq"] [role="log"]')?.textContent || '').includes('Invalid JSON input'),
-        { timeout: 10000 },
+        () => (document.querySelector('[data-profile-id="jq"] [role="log"]')?.textContent || '').includes('Invalid JSON input'), null, { timeout: 10000 },
       );
 
       // Recovery with valid inline JSON
@@ -389,8 +382,7 @@ try {
       await jqInput.fill('.msg');
       await jqInput.press('Enter');
       await page.waitForFunction(
-        () => (document.querySelector('[data-profile-id="jq"] [role="log"]')?.textContent || '').includes('"ok"'),
-        { timeout: 20000 },
+        () => (document.querySelector('[data-profile-id="jq"] [role="log"]')?.textContent || '').includes('"ok"'), null, { timeout: 20000 },
       );
 
       results.jq = { status: 'PASS' };
