@@ -85,6 +85,12 @@ import {
   detectNativeRuntimeFromFiles,
   nativeRuntimeManager,
 } from '../../services/nativeRuntime/nativeRuntimeManager';
+import {
+  projectStartupCoordinator,
+  type NativeRuntimeDriver,
+  type WebContainerRuntimeDriver,
+} from '../../services/runtime/projectStartupCoordinator';
+import { runtimeExecutionSettingsStore } from '../../services/runtime/executionSettings';
 import type { NativeExecutionRequest } from '../../services/nativeRuntime/types';
 import { livePreviewChannel } from '../../services/preview/livePreviewChannel';
 import { previewReloadService } from '../../services/preview/previewReloadService';
@@ -387,6 +393,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     nativeRuntimeManager.subscribe,
     nativeRuntimeManager.getSnapshot,
     nativeRuntimeManager.getSnapshot,
+  );
+  const startupCoordinatorState = useSyncExternalStore(
+    projectStartupCoordinator.subscribe,
+    projectStartupCoordinator.getSnapshot,
+    projectStartupCoordinator.getSnapshot,
+  );
+  const executionSettingsState = useSyncExternalStore(
+    runtimeExecutionSettingsStore.subscribe,
+    runtimeExecutionSettingsStore.getSnapshot,
+    runtimeExecutionSettingsStore.getSnapshot,
+  );
+  const effectiveStartupMode = useMemo(
+    () =>
+      runtimeExecutionSettingsStore.resolveEffectiveStartupMode(
+        activeProjectId || (project as { id?: string }).id || 'default-project',
+      ).effectiveMode,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeProjectId, project, executionSettingsState],
   );
   const detectedNativeRuntime = useMemo(() => {
     const fw = detectFramework(project.files);
@@ -2514,135 +2538,186 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     [project.dependencies, project.projectType, runManagedProjectStartup],
   );
 
-  // WebContainer boot & watcher & auto-start (single coordinated lifecycle)
+  // Project-aware automatic startup (single authoritative coordinator)
   const hasProjectFiles = project.files.length > 0;
   const projectDependenciesRef = useRef(project.dependencies);
   projectDependenciesRef.current = project.dependencies;
+  const projectTypeRef = useRef(project.projectType);
+  projectTypeRef.current = project.projectType;
   const evaluateProjectTrustRef = useRef(evaluateProjectTrust);
   evaluateProjectTrustRef.current = evaluateProjectTrust;
-  useEffect(() => {
-    let isCancelled = false;
-    const currentFiles = projectFilesMirrorRef.current;
 
-    const bootAndMount = async () => {
-      if (isGuestSession) {
-        webcontainerService.setStartupStage('idle');
-        return;
-      }
-      try {
-        // MR-06: Opening/importing/editing projects remains passive unless previously authorized auto-start applies.
-        const trustPolicy = evaluateProjectTrustRef.current(effectiveProjectId, currentFiles);
-        const trustState = runtimeTrustRegistry.getTrust(effectiveProjectId);
-        if (currentFiles.length === 0 || !trustState.userConsented || !trustPolicy.canAutoStart || trustPolicy.requiresConsent) {
-          webcontainerService.setStartupStage('idle');
-          return;
-        }
-        if (detectedNativeRuntime) {
-          if (devServerManager.getState().projectId) {
-            await devServerManager.stop();
-          }
-          mountedProjectIdRef.current = null;
-          await nativeRuntimeManager.activateProject({
-            projectId: effectiveProjectId,
-            runtimeId: detectedNativeRuntime,
-            files: currentFiles,
-            trustLevel: trustLevelRef.current,
-            importSource: importSourceRef.current,
-            autoRun: true,
+  const buildCoordinatorDrivers = useCallback((): {
+    webcontainer: WebContainerRuntimeDriver;
+    nativeRuntime: NativeRuntimeDriver;
+  } => {
+    const wcDriver: WebContainerRuntimeDriver = {
+      attachProject: (pid) => webcontainerService.attachProject(pid),
+      boot: () => webcontainerService.boot(),
+      hasInstance: () => Boolean(webcontainerService.getInstance()),
+      isProjectMounted: (pid) => webcontainerService.isProjectMounted(pid),
+      mountProject: async (files, deps, pType, pid) => {
+        const filesToMount = files
+          .filter((file) => {
+            const conflict = editorConflictService.getConflict(pid, file.path);
+            if (
+              conflict &&
+              (conflict.conflictType === 'file_deleted' ||
+                conflict.conflictType === 'directory_deleted')
+            ) {
+              return false;
+            }
+            return true;
+          })
+          .map((file) => {
+            const conflict = editorConflictService.getConflict(pid, file.path);
+            if (conflict && conflict.externalContent) {
+              return { ...file, content: conflict.externalContent };
+            }
+            return file;
           });
-          return;
-        }
-        nativeRuntimeManager.dispose();
-        if (devServerManager.getState().projectId && devServerManager.getState().projectId !== effectiveProjectId) {
-          await devServerManager.stop();
-        }
-        webcontainerService.attachProject(effectiveProjectId);
-        const container = await webcontainerService.boot();
-        if (isCancelled) return;
-
-        if (currentFiles.length > 0) {
-          const filesToMount = currentFiles
-            .filter((file) => {
-              const conflict = editorConflictService.getConflict(effectiveProjectId, file.path);
-              if (
-                conflict &&
-                (conflict.conflictType === 'file_deleted' ||
-                  conflict.conflictType === 'directory_deleted')
-              ) {
-                return false;
-              }
-              return true;
-            })
-            .map((file) => {
-              const conflict = editorConflictService.getConflict(effectiveProjectId, file.path);
-              if (conflict && conflict.externalContent) {
-                return { ...file, content: conflict.externalContent };
-              }
-              return file;
-            });
-          await webcontainerService.mountProject(
-            filesToMount,
-            projectDependenciesRef.current,
-            project.projectType,
-            effectiveProjectId,
-          );
-          mountedProjectIdRef.current = effectiveProjectId;
-        } else {
-          mountedProjectIdRef.current = null;
-        }
-
-        if (isCancelled) return;
-
-        if (currentFiles.length > 0) {
+        const ok = await webcontainerService.mountProject(filesToMount, deps, pType, pid);
+        if (ok !== false) {
+          mountedProjectIdRef.current = pid;
           prevFingerprintRef.current = webcontainerService.computeDependencyFingerprint(
-            currentFiles,
-            projectDependenciesRef.current,
-            project.projectType,
+            files,
+            deps,
+            pType,
           );
         }
-
-        // 1. Ensure primary terminal session is ready and matches current project (atomic deduplicated creation)
-        const session = await terminalSessionManager.getOrCreateSession(container, {
-          title: 'Terminal 1',
-          projectId: effectiveProjectId,
-          epoch: webcontainerService.getSessionEpoch(),
-        });
-        if (isCancelled) return;
+        return ok;
+      },
+      flushFileSync: async () => { await webcontainerService.flushFileSync(); },
+      ensureTerminalSession: async (container, pid) => {
+        if (!container) return null;
+        const session = await terminalSessionManager.getOrCreateSession(
+          container as NonNullable<ReturnType<typeof webcontainerService.getInstance>>,
+          {
+            title: 'Terminal 1',
+            projectId: pid,
+            epoch: webcontainerService.getSessionEpoch(),
+          },
+        );
         terminalSessionManager.setActiveSessionId(session.id);
-
-        // 2. Auto-run dependencies install & dev server if package.json or static previewable files exist
-        await runManagedProjectStartup({
-          container,
-          files: currentFiles,
-          dependencies: projectDependenciesRef.current,
-          projectType: project.projectType,
-          targetProjectId: effectiveProjectId,
-          mode: 'auto',
-          isCancelled: () => isCancelled,
-          sessionId: session.id,
-        });
-
-        if (isCancelled) return;
-
-        // 3. Start webcontainer watcher for subsequent user/external changes
-        attachWebContainerWatcher(container, effectiveProjectId, () => isCancelled);
-      } catch (err) {
-        console.warn('[VSCodeMode] WebContainer auto-boot or workspace mount error:', err);
-      }
+        return session.id;
+      },
+      needsDependencyInstall: (files, deps, pType) =>
+        webcontainerService.needsDependencyInstall(files, deps, pType),
+      installDependencies: (opts) => webcontainerService.installDependencies(opts),
+      recordInstallComplete: (fp) => {
+        webcontainerService.recordInstallComplete(fp);
+      },
+      isDevServerRunning: (pid) => devServerManager.isRunning(pid),
+      isDevServerStarting: (pid) => devServerManager.isStarting(pid),
+      startDevServer: async (command, pid) =>
+        devServerManager.start(command, undefined, pid, webcontainerService.getSessionEpoch()),
+      restartDevServer: async (command, pid) => devServerManager.restart(command, pid),
+      hasActivePreviewUrl: (pid) => {
+        const st = webcontainerService.getState();
+        return Boolean(st.serverUrl && (!st.activeProjectId || st.activeProjectId === pid));
+      },
+      onAttachWatcher: (container, pid, isStaleFn) => {
+        if (!container) return;
+        attachWebContainerWatcher(
+          container as NonNullable<ReturnType<typeof webcontainerService.getInstance>>,
+          pid,
+          isStaleFn,
+        );
+      },
+      setWebContainerStage: (stage, errorMsg) => {
+        if (stage === 'error' && errorMsg) {
+          webcontainerService.setStartupStage('error', {
+            phase: 'general',
+            message: errorMsg,
+            timestamp: Date.now(),
+            recoverable: false,
+          });
+        } else {
+          webcontainerService.setStartupStage(stage);
+        }
+      },
+      getActiveRuntimeCount: () =>
+        (devServerManager.isRunning() || devServerManager.isStarting() ? 1 : 0) +
+        (nativeRuntimeManager.getSnapshot().status === 'ready' ||
+        nativeRuntimeManager.getSnapshot().status === 'running'
+          ? 1
+          : 0),
     };
 
-    void bootAndMount();
+    const nativeDriver: NativeRuntimeDriver = {
+      stopOtherRuntimes: async () => {
+        if (devServerManager.getState().projectId) {
+          await devServerManager.stop();
+        }
+        mountedProjectIdRef.current = null;
+      },
+      activateProject: async (opts) => {
+        await nativeRuntimeManager.activateProject(opts);
+        const snap = nativeRuntimeManager.getSnapshot();
+        if (snap.status === 'error') {
+          return { ok: false, error: snap.error || 'Native runtime initialization failed.' };
+        }
+        return { ok: true };
+      },
+    };
+
+    return { webcontainer: wcDriver, nativeRuntime: nativeDriver };
+  }, [attachWebContainerWatcher]);
+
+  // Keep coordinator notified of project switching and server-listening transitions
+  useEffect(() => {
+    projectStartupCoordinator.notifyProjectSwitch(effectiveProjectId);
+  }, [effectiveProjectId]);
+
+  useEffect(() => {
+    if (webcontainer.serverUrl && webcontainer.activeProjectId === effectiveProjectId) {
+      projectStartupCoordinator.notifyServerListening(effectiveProjectId);
+    }
+  }, [webcontainer.serverUrl, webcontainer.activeProjectId, effectiveProjectId]);
+
+  // Single authoritative automatic activation trigger (does NOT fire on editor tab/file edits)
+  useEffect(() => {
+    const currentFiles = projectFilesMirrorRef.current;
+    const { webcontainer: wcDriver, nativeRuntime: nativeDriver } = buildCoordinatorDrivers();
+
+    const configHash = computeExecutionConfigHash(currentFiles);
+    const activationKey = `${effectiveProjectId}::${hasProjectFiles ? 'files' : 'empty'}::${configHash}::t${trustRevision}::${effectiveStartupMode}`;
+
+    void projectStartupCoordinator.start({
+      projectId: effectiveProjectId,
+      files: currentFiles,
+      dependencies: projectDependenciesRef.current,
+      projectType: projectTypeRef.current,
+      trustLevel: trustLevelRef.current,
+      importSource: importSourceRef.current
+        ? {
+            repoFullName: importSourceRef.current.repoFullName,
+            commitSha: importSourceRef.current.commitSha,
+          }
+        : undefined,
+      isGuestSession,
+      trigger: 'auto',
+      activationKey,
+      webcontainer: wcDriver,
+      nativeRuntime: nativeDriver,
+      evaluateTrust: (pid, files) => evaluateProjectTrustRef.current(pid, files),
+      onRequireTrustPrompt: () => setIsTrustDialogOpen(true),
+    });
 
     return () => {
-      isCancelled = true;
       watcherAttachedRef.current = null;
       webcontainerWatcher.stop();
       void webcontainerService.flushFileSync();
-      if (detectedNativeRuntime) {
-        nativeRuntimeManager.dispose();
-      }
     };
-  }, [effectiveProjectId, project.projectType, hasProjectFiles, detectedNativeRuntime, runManagedProjectStartup, attachWebContainerWatcher, isGuestSession]);
+  }, [
+    effectiveProjectId,
+    project.projectType,
+    hasProjectFiles,
+    trustRevision,
+    effectiveStartupMode,
+    isGuestSession,
+    buildCoordinatorDrivers,
+  ]);
 
   // Ensure file watcher also attaches after explicit lazy runtime boot (MR-06)
   useEffect(() => {
@@ -4394,6 +4469,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   const handleIframeLoad = useCallback(() => {
     webcontainerService.setPreviewStatus('ready');
+    projectStartupCoordinator.notifyPreviewReady(effectiveProjectIdRef.current);
     setPreviewLoadError(null);
     setPreviewRevision((n) => n + 1);
   }, []);
@@ -4622,27 +4698,25 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     runtimeActionPendingRef.current = true;
     try {
       openTerminal();
-      const container = await webcontainerService.boot();
-
-      if (webcontainerService.isProjectMounted(effectiveProjectId)) {
-        await webcontainerService.flushFileSync();
-      } else {
-        await webcontainerService.mountProject(
-          project.files,
-          project.dependencies,
-          project.projectType,
-          effectiveProjectId,
-        );
-        mountedProjectIdRef.current = effectiveProjectId;
-      }
-
-      await runManagedProjectStartup({
-        container,
+      const { webcontainer: wcDriver, nativeRuntime: nativeDriver } = buildCoordinatorDrivers();
+      await projectStartupCoordinator.start({
+        projectId: effectiveProjectId,
         files: project.files,
         dependencies: project.dependencies,
         projectType: project.projectType,
-        targetProjectId: effectiveProjectId,
-        mode: 'manual_start',
+        trustLevel: trustLevelRef.current,
+        importSource: importSourceRef.current
+          ? {
+              repoFullName: importSourceRef.current.repoFullName,
+              commitSha: importSourceRef.current.commitSha,
+            }
+          : undefined,
+        trigger: 'manual-start',
+        ignoreResourceRecommendation: true,
+        webcontainer: wcDriver,
+        nativeRuntime: nativeDriver,
+        evaluateTrust: (pid, files) => evaluateProjectTrust(pid, files),
+        onRequireTrustPrompt: () => setIsTrustDialogOpen(true),
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -4650,7 +4724,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     } finally {
       runtimeActionPendingRef.current = false;
     }
-  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, runManagedProjectStartup, evaluateProjectTrust]);
+  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, buildCoordinatorDrivers, evaluateProjectTrust]);
 
   // MR-06: Subscribe to IDE Runtime Bridge + passively hydrate/scan workspace (zero runtime boot)
   useEffect(() => {
@@ -4791,6 +4865,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, []);
 
   const handleStopAllRuntimes = useCallback(async () => {
+    projectStartupCoordinator.markStopped(effectiveProjectId);
     if (devServerManager.getState().projectId === effectiveProjectId &&
         (devServerManager.isRunning(effectiveProjectId) || devServerManager.isStarting(effectiveProjectId))) {
       if (!(await devServerManager.stop())) {
@@ -5565,6 +5640,33 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onRestartDevServer={handleRestartDevServer}
               onRetryBoot={handleRetryBoot}
               onReloadPage={handleReloadPageWithConfirm}
+              coordinatorSnapshot={startupCoordinatorState}
+              onCancelStartup={() => {
+                projectStartupCoordinator.cancel(effectiveProjectId, 'Startup cancelled by user.');
+                if (devServerManager.isStarting(effectiveProjectId)) {
+                  void devServerManager.stop();
+                }
+              }}
+              onRetryFailedStage={() => {
+                const { webcontainer: wcDriver, nativeRuntime: nativeDriver } = buildCoordinatorDrivers();
+                void projectStartupCoordinator.retry(effectiveProjectId, {
+                  files: project.files,
+                  dependencies: project.dependencies,
+                  projectType: project.projectType,
+                  webcontainer: wcDriver,
+                  nativeRuntime: nativeDriver,
+                  evaluateTrust: (pid, files) => evaluateProjectTrust(pid, files),
+                  onRequireTrustPrompt: () => setIsTrustDialogOpen(true),
+                });
+              }}
+              onStartManually={() => void handleStartDevServer()}
+              onOpenRuntimeSettings={() => setIsSettingsOpen(true)}
+              onOpenRestrictedMode={() => {
+                runtimeTrustRegistry.revokeConsent(effectiveProjectId);
+                setTrustRevision((n) => n + 1);
+                setIsTrustDialogOpen(false);
+                toast('Opened in Restricted Mode (edit-only).');
+              }}
               onMaximizeWidth={handleTogglePreviewWidth}
               onFullscreen={enterPreviewOnlyMode}
               onOpenWebsiteAudit={() => setIsWebsiteAuditOpen(true)}
@@ -5807,7 +5909,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void devServerManager.stop()}
+                                  onClick={() => {
+                                    projectStartupCoordinator.markStopped(effectiveProjectId);
+                                    void devServerManager.stop();
+                                  }}
                                   title="Stop Server Process"
                                   className="p-1 rounded text-[#858585] hover:text-rose-400 hover:bg-white/10"
                                 >
@@ -5888,6 +5993,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       handleInstallDependencies,
       handleRestartDevServer,
       handleRetryBoot,
+      startupCoordinatorState,
+      buildCoordinatorDrivers,
+      evaluateProjectTrust,
       handleReloadPageWithConfirm,
       handleTogglePreviewWidth,
       staticFallbackDoc,
@@ -6483,6 +6591,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         onStartDevServer: () => handleStartDevServer(),
         onRestartDevServer: () => handleRestartDevServer(),
         onStopDevServer: async () => {
+          projectStartupCoordinator.markStopped(effectiveProjectId);
           if (!devServerManager.isRunning(effectiveProjectId) && !devServerManager.isStarting(effectiveProjectId)) return;
           if (await devServerManager.stop()) {
             webcontainerService.setStartupStage('idle');
@@ -7158,6 +7267,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       <WorkbenchSettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        projectId={effectiveProjectId}
+        projectName={projectName}
         settings={workbenchLayout.settings}
         onUpdateSettings={(newSettings) => {
           setWorkbenchLayout((prev) => ({
@@ -8024,18 +8135,25 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               });
               setTrustRevision((n) => n + 1);
               setIsTrustDialogOpen(false);
-              if (detectedNativeRuntime) {
-                void nativeRuntimeManager.activateProject({
-                  projectId: effectiveProjectId,
-                  runtimeId: detectedNativeRuntime,
-                  files: project.files,
-                  trustLevel: trustLevelRef.current,
-                  importSource: importSourceRef.current,
-                  autoRun: true,
-                });
-              } else {
-                void handleStartDevServer();
-              }
+              const { webcontainer: wcDriver, nativeRuntime: nativeDriver } = buildCoordinatorDrivers();
+              void projectStartupCoordinator.start({
+                projectId: effectiveProjectId,
+                files: project.files,
+                dependencies: project.dependencies,
+                projectType: project.projectType,
+                trustLevel: trustLevelRef.current,
+                importSource: importSourceRef.current
+                  ? {
+                      repoFullName: importSourceRef.current.repoFullName,
+                      commitSha: importSourceRef.current.commitSha,
+                    }
+                  : undefined,
+                trigger: 'manual-start',
+                ignoreResourceRecommendation: true,
+                webcontainer: wcDriver,
+                nativeRuntime: nativeDriver,
+                evaluateTrust: (pid, files) => evaluateProjectTrust(pid, files),
+              });
             }}
           />
         );

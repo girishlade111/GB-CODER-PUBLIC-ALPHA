@@ -340,6 +340,10 @@ export class ProjectStartupCoordinator {
     this.failureCountByProject.delete(projectId);
   }
 
+  private getCurrentStage(): StartupCoordinatorStage {
+    return this.currentStage;
+  }
+
   private getOrCreateMetrics(projectId: string): StartupMetrics {
     let m = this.metricsByProject.get(projectId);
     if (!m) {
@@ -773,8 +777,22 @@ export class ProjectStartupCoordinator {
       return this.snapshot;
     }
 
-    // 6. Manual mode check (applies to automatic triggers only)
+    // 6. Manual mode check (applies to automatic triggers only; never terminate running processes)
     if (trigger === 'auto' && effective.effectiveMode === 'manual') {
+      const alreadyActive =
+        webcontainer.isDevServerRunning(projectId) || webcontainer.isDevServerStarting(projectId);
+      if (alreadyActive) {
+        if (this.snapshot.projectId === projectId) {
+          this.snapshot = {
+            ...this.snapshot,
+            effectiveMode: effective.effectiveMode,
+            modeSource: effective.source,
+          };
+          this.notify();
+        }
+        this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
+        return this.snapshot;
+      }
       webcontainer.setWebContainerStage?.('idle');
       this.commitStage(projectId, gen, 'awaiting_manual', {
         selectedRuntimeId,
@@ -1177,11 +1195,12 @@ export class ProjectStartupCoordinator {
     } catch (err) {
       if (isStale()) return this.snapshot;
       const msg = sanitizeMessage(err instanceof Error ? err.message : String(err));
+      const stageAtError = this.getCurrentStage();
       const failedStage =
-        this.currentStage === 'mounting_workspace' ||
-        this.currentStage === 'installing_dependencies' ||
-        this.currentStage === 'starting_server'
-          ? this.currentStage
+        stageAtError === 'mounting_workspace' ||
+        stageAtError === 'installing_dependencies' ||
+        stageAtError === 'starting_server'
+          ? stageAtError
           : 'preparing_runtime';
       this.recordFailure(projectId);
       webcontainer.setWebContainerStage?.('error', msg);
