@@ -152,8 +152,12 @@ async function main() {
     assert.ok(/Smart Auto/i.test(defaultBadge), `Expected Smart Auto default, got ${defaultBadge}`);
 
     // Change global mode to Manual in Dashboard Settings
-    await page.locator('[data-testid="runtime-startup-mode-select"]').click();
-    await page.locator('[role="option"]:has-text("Manual")').first().click();
+    const modeSelect = page.locator('[data-testid="runtime-startup-mode-select"]');
+    await modeSelect.scrollIntoViewIfNeeded();
+    await modeSelect.click();
+    const manualOpt = page.locator('[role="option"]:has-text("Manual")').first();
+    await manualOpt.waitFor({ state: 'visible', timeout: 5000 });
+    await manualOpt.click({ force: false });
     await page.waitForTimeout(300);
     const afterManual = await readSettingsRaw(page);
     assert.equal(afterManual?.startupMode, 'manual', 'Dashboard change must persist to localStorage');
