@@ -763,20 +763,27 @@ try {
         throw err;
       });
       const previewUrlBefore = await previewIframeEl.getAttribute('src');
-      await page.evaluate(() => {
-        window.__f012PreviewIframe = document.querySelector('iframe[title*="Preview" i], iframe[data-testid*="preview" i]');
+      const baseline = await page.evaluate(() => {
+        const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+        window.__f012PreviewIframe = document.querySelector('[data-testid="preview-iframe"], iframe[title*="Preview" i], iframe[data-testid*="preview" i]');
+        window.__f012WcInstance = wc?.getInstance?.() ?? null;
+        return {
+          bootCount: wc?.getBootDiagnostics?.().bootCallCount ?? null,
+          serverUrl: wc?.getState?.().serverUrl ?? null,
+          serverPort: wc?.getState?.().serverPort ?? null,
+          startupStage: wc?.getState?.().startupStage ?? null,
+        };
       });
 
       const frame = await previewIframeEl.contentFrame();
-      if (frame) {
-        const cntBtn = frame.locator('#cnt');
-        await cntBtn.waitFor({ state: 'visible', timeout: 60000 });
-        await cntBtn.click();
-        await cntBtn.click();
-        assert.equal(await cntBtn.textContent(), '2', 'Counter should increment to 2');
-      }
+      assert.ok(frame, 'Preview iframe contentFrame must be accessible');
+      const cntBtn = frame.locator('#cnt');
+      await cntBtn.waitFor({ state: 'visible', timeout: 60000 });
+      await cntBtn.click();
+      await cntBtn.click();
+      assert.equal(await cntBtn.textContent(), '2', 'Counter should increment to 2');
 
-      // Perform mixed terminal activity: open Python console, run calc, clear, open/close extra Node session
+      // Perform mixed terminal activity: open Python console, run calc, clear, open & close extra Node session
       await page.getByTestId('terminal-profile-dropdown-btn').click();
       await page.getByTestId('terminal-split-profile-python-native:python:backend').click();
       const pyPane = page.locator('[data-profile-id="python"]').first();
@@ -802,26 +809,37 @@ try {
       await pyPane.locator('[data-testid^="console-clear-btn-"]').click();
       await pyPane.locator('[data-testid^="console-close-pane-btn-"]').click();
 
-      // Confirm exact same iframe DOM node, unchanged URL, and preserved counter state
-      const sameNode = await page.evaluate(() => {
-        const cur = document.querySelector('iframe[title*="Preview" i], iframe[data-testid*="preview" i]');
-        return Boolean(cur && cur === window.__f012PreviewIframe);
+      // Confirm exact same iframe DOM node, same WebContainer instance, unchanged URL/bootCount, and preserved counter state
+      const after = await page.evaluate(() => {
+        const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+        const curIframe = document.querySelector('[data-testid="preview-iframe"], iframe[title*="Preview" i], iframe[data-testid*="preview" i]');
+        return {
+          sameIframeDomNode: Boolean(curIframe && curIframe === window.__f012PreviewIframe),
+          sameWcInstance: wc ? wc.getInstance() === window.__f012WcInstance : null,
+          bootCount: wc?.getBootDiagnostics?.().bootCallCount ?? null,
+          serverUrl: wc?.getState?.().serverUrl ?? null,
+          serverPort: wc?.getState?.().serverPort ?? null,
+          startupStage: wc?.getState?.().startupStage ?? null,
+        };
       });
       const previewUrlAfter = await previewIframeEl.getAttribute('src');
-      assert.equal(sameNode, true, 'Preview iframe must not remount during mixed terminal activity');
+      assert.equal(after.sameIframeDomNode, true, 'Preview iframe must not remount during mixed terminal activity');
+      assert.equal(after.sameWcInstance, true, 'WebContainer instance identity must stay unchanged');
+      assert.equal(after.bootCount, baseline.bootCount, 'WebContainer must not reboot during mixed terminal activity');
       assert.equal(previewUrlAfter, previewUrlBefore, 'Preview server URL must remain unchanged');
-      if (frame) {
-        const cntBtnAfter = frame.locator('#cnt');
-        assert.equal(await cntBtnAfter.textContent(), '2', 'Interactive app state must be preserved');
-        await cntBtnAfter.click();
-        assert.equal(await cntBtnAfter.textContent(), '3', 'Interactive app must stay responsive after terminal churn');
-      }
+      const cntBtnAfter = frame.locator('#cnt');
+      assert.equal(await cntBtnAfter.textContent(), '2', 'Interactive app state must be preserved');
+      await cntBtnAfter.click();
+      assert.equal(await cntBtnAfter.textContent(), '3', 'Interactive app must stay responsive after terminal churn');
 
       results.previewContinuity = {
         status: 'PASS',
-        sameIframeDomNode: sameNode,
+        baseline,
+        after,
+        sameIframeDomNode: after.sameIframeDomNode,
         sameServerUrl: previewUrlAfter === previewUrlBefore,
-        appStatePreserved: true,
+        counterBefore: '2',
+        counterAfter: '3',
       };
     });
   }

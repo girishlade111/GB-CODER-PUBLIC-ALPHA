@@ -969,7 +969,12 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
               onReloadRuntime={onReloadPreview}
             />
           </Suspense>
-        ) : nativeRuntimeActive && nativeRuntimeState && onRunNative && onCancelNative && onResetNative ? (
+        ) : nativeRuntimeActive &&
+          !(safePreviewUrl && (!activeRoutedPreview || activeRoutedPreview.runtimeId === 'webcontainer')) &&
+          nativeRuntimeState &&
+          onRunNative &&
+          onCancelNative &&
+          onResetNative ? (
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center text-xs text-[#858585]">

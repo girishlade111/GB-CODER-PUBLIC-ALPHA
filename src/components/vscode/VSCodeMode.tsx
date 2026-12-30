@@ -212,6 +212,7 @@ import {
 import { WorkbenchShell } from '../workbench/WorkbenchShell';
 import { WorkbenchSettingsModal } from '../workbench/WorkbenchSettingsModal';
 import { WorkbenchLivePreview } from '../workbench/WorkbenchLivePreview';
+import { defaultPreviewRouter } from '../../services/orchestration/previewRouter';
 import { GitSourceControlPanel } from '../workbench/GitSourceControlPanel';
 import { RuntimeManagerPanel } from '../workbench/RuntimeManagerPanel';
 const LazyDatabasePanel = React.lazy(() =>
@@ -5603,6 +5604,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               }}
               onSelectPreviewPort={(port) => {
                 devServerManager.selectPort(port);
+                defaultPreviewRouter.selectActive(effectiveProjectId, `${effectiveProjectId}:wc:${port}`);
                 setWorkbenchLayout((prev) => showLivePreview(prev));
               }}
               onOpenRuntimeSettings={() => setIsSettingsOpen(true)}
@@ -5909,7 +5911,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               trustRequired={currentTrustPolicy.requiresConsent}
               trustReason={currentTrustPolicy.reason}
               onReviewTrust={() => setIsTrustDialogOpen(true)}
-              nativeRuntimeActive={Boolean(detectedNativeRuntime)}
+              nativeRuntimeActive={Boolean(detectedNativeRuntime) && !activePreview?.url}
               nativeRuntimeState={nativeRuntimeState}
               projectFiles={project.files}
               activeFilePath={activePath}
