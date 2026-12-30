@@ -59,10 +59,10 @@ export const WorkbenchPrimarySidebar: React.FC<WorkbenchPrimarySidebarProps> = (
     <aside
       role="region"
       aria-label="Primary Sidebar"
-      style={isOverlay ? { width: 'min(320px, calc(100vw - 56px))' } : { width: `${width}px` }}
+      style={isOverlay ? undefined : { width: `${width}px` }}
       className={`group flex shrink-0 flex-col overflow-hidden rounded-lg border border-[#2b2b2b] bg-[#181818] text-xs select-none shadow-sm z-10 ${
         isOverlay
-          ? 'fixed top-1 bottom-6 left-[52px] z-40 max-w-[calc(100vw-56px)] shadow-2xl border-[#3c3c3c]'
+          ? 'fixed top-1 bottom-12 left-1 right-1 sm:bottom-6 sm:left-[52px] sm:right-auto sm:w-[min(320px,calc(100vw-56px))] z-40 shadow-2xl border-[#3c3c3c]'
           : 'relative h-full'
       }`}
       data-testid="vscode-explorer"

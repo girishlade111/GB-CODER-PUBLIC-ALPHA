@@ -144,15 +144,24 @@ async function openProjectInIde(page, projectId) {
   await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(projectId)}`, {
     waitUntil: 'domcontentloaded',
   });
-  await page.waitForSelector('[data-testid="workbench-activity-bar"], [data-testid="vscode-mode"], [data-testid="runtime-manager-panel"]', {
+  await page.waitForSelector('[data-testid="vscode-activity-bar"], [data-testid="vscode-mode"], [data-testid="runtime-manager-panel"]', {
     timeout: 25000,
   }).catch(() => {});
   await dismissToasts(page);
-  // Open Runtimes sidebar view if visible
-  const runtimesBtn = page.locator('[data-testid="activity-bar-runtimes"], button[aria-label*="Runtime" i], button[title*="Runtime" i]').first();
-  if (await runtimesBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-    await runtimesBtn.click();
-    await page.waitForSelector('[data-testid="runtime-manager-panel"]', { timeout: 10000 }).catch(() => {});
+  // Open Runtimes sidebar view if visible and panel is not already visible
+  const panelVisible = await page.locator('[data-testid="runtime-manager-panel"]').isVisible().catch(() => false);
+  if (!panelVisible) {
+    const runtimesBtn = page.locator('[data-testid="activity-bar-runtimes"]').first();
+    if (await runtimesBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await dismissToasts(page);
+      try {
+        await runtimesBtn.click({ timeout: 4000 });
+      } catch {
+        await dismissToasts(page);
+        await runtimesBtn.click({ timeout: 10000 });
+      }
+      await page.waitForSelector('[data-testid="runtime-manager-panel"]', { timeout: 10000 }).catch(() => {});
+    }
   }
 }
 
@@ -757,6 +766,437 @@ async function runSecurity(browser) {
   }
 }
 
+async function runMobileUx(browser) {
+  const ctx = await newIsolatedContext(browser, { width: 390, height: 844 });
+  const page = await ctx.newPage();
+  const evidence = {};
+  try {
+    await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
+    await setExecSettings(page, { startupMode: 'manual', maxConcurrentRuntimes: 2, lowResourceMode: 'auto' });
+    await seedProject(page, {
+      id: 'f011-mobile-1',
+      name: 'F011 Mobile',
+      projectType: 'react',
+      entry: 'index.html',
+      files: MIXED_VITE_PYTHON_FILES,
+      trustLevel: 'trusted',
+    });
+
+    await openProjectInIde(page, 'f011-mobile-1');
+    const panel = page.locator('[data-testid="runtime-manager-panel"]');
+    await panel.waitFor({ state: 'visible', timeout: 15000 });
+    await page.waitForSelector('[data-testid="runtime-plan-target-wc:root"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="runtime-plan-target-native:python:backend"]', { timeout: 10000 });
+
+    const mobileMetrics = await page.evaluate(() => {
+      const aside = document.querySelector('[data-testid="vscode-explorer"]');
+      const panelEl = document.querySelector('[data-testid="runtime-manager-panel"]');
+      const asideRect = aside?.getBoundingClientRect();
+      const panelRect = panelEl?.getBoundingClientRect();
+      const scrollBody = panelEl?.querySelector('.overflow-y-auto');
+      const cards = Array.from(panelEl?.querySelectorAll('article') || []);
+      const clippedButtons = [];
+      for (const btn of Array.from(panelEl?.querySelectorAll('button') || [])) {
+        const r = btn.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        if (panelRect && r.right > panelRect.right + 2) {
+          clippedButtons.push({ text: btn.textContent?.trim(), right: r.right, panelRight: panelRect.right });
+        }
+      }
+      return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        asideBox: asideRect
+          ? { x: Math.round(asideRect.x), y: Math.round(asideRect.y), width: Math.round(asideRect.width), height: Math.round(asideRect.height) }
+          : null,
+        panelBox: panelRect
+          ? { x: Math.round(panelRect.x), y: Math.round(panelRect.y), width: Math.round(panelRect.width), height: Math.round(panelRect.height) }
+          : null,
+        panelScrollWidth: panelEl?.scrollWidth ?? 0,
+        panelClientWidth: panelEl?.clientWidth ?? 0,
+        bodyScrollWidth: scrollBody?.scrollWidth ?? 0,
+        bodyClientWidth: scrollBody?.clientWidth ?? 0,
+        cardCount: cards.length,
+        hasHorizontalOverflow: (panelEl?.scrollWidth ?? 0) > (panelEl?.clientWidth ?? 0) + 1,
+        bodyHorizontalOverflow: (scrollBody?.scrollWidth ?? 0) > (scrollBody?.clientWidth ?? 0) + 1,
+        clippedButtons,
+      };
+    });
+    evidence.mobile390 = mobileMetrics;
+    assert.ok(mobileMetrics.panelBox && mobileMetrics.panelBox.width > 200, `Expected open mobile drawer, got ${JSON.stringify(mobileMetrics.panelBox)}`);
+    assert.equal(mobileMetrics.cardCount >= 2, true, 'Expected at least 2 runtime cards');
+    assert.equal(mobileMetrics.hasHorizontalOverflow, false, `Panel horizontal overflow: ${JSON.stringify(mobileMetrics)}`);
+    assert.equal(mobileMetrics.bodyHorizontalOverflow, false, `Body horizontal overflow: ${JSON.stringify(mobileMetrics)}`);
+    assert.equal(mobileMetrics.clippedButtons.length, 0, `Clipped buttons: ${JSON.stringify(mobileMetrics.clippedButtons)}`);
+
+    // Open Diagnostics on Python target and verify vertical scrollability
+    await page.locator('[data-testid="runtime-plan-diag-native:python:backend"]').click();
+    const diagBody = page.locator('[data-testid="runtime-plan-diag-body-native:python:backend"]');
+    await diagBody.waitFor({ state: 'visible', timeout: 5000 });
+    const diagText = await diagBody.textContent();
+    assert.match(diagText || '', /native:python:backend/);
+
+    // Verify vertical scroll works inside panel
+    const scrollInfo = await page.evaluate(() => {
+      const panelEl = document.querySelector('[data-testid="runtime-manager-panel"]');
+      const scrollBody = panelEl?.querySelector('.overflow-y-auto');
+      if (!scrollBody) return null;
+      const before = scrollBody.scrollTop;
+      scrollBody.scrollTop = 200;
+      return { before, after: scrollBody.scrollTop, scrollHeight: scrollBody.scrollHeight, clientHeight: scrollBody.clientHeight };
+    });
+    evidence.mobileScroll = scrollInfo;
+
+    // Verify Settings button opens modal cleanly on 390x844 and dropdowns stay in viewport
+    const settingsBtn = page.locator('[data-testid="runtime-manage-settings-btn"]');
+    await settingsBtn.click();
+    const maxSelect = page.locator('[data-testid="runtime-max-concurrent-select"]');
+    await maxSelect.waitFor({ state: 'visible', timeout: 10000 });
+    await maxSelect.click();
+    const listboxBox = await page.locator('[role="listbox"]').last().boundingBox();
+    const vp = page.viewportSize();
+    evidence.mobileSettingsDropdown = listboxBox
+      ? { x: Math.round(listboxBox.x), y: Math.round(listboxBox.y), width: Math.round(listboxBox.width), height: Math.round(listboxBox.height), vp }
+      : null;
+    assert.ok(listboxBox && listboxBox.x >= -2 && listboxBox.x + listboxBox.width <= vp.width + 2, `Dropdown overflows horizontally: ${JSON.stringify(listboxBox)}`);
+    assert.ok(listboxBox && listboxBox.y >= -2 && listboxBox.y + listboxBox.height <= vp.height + 2, `Dropdown overflows vertically: ${JSON.stringify(listboxBox)}`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+
+    // Verify mobile drawer covers full width without dead left rail gutter (390px viewport)
+    assert.ok(mobileMetrics.asideBox.x <= 8, `Mobile drawer left gutter too large (expected <=8, got ${mobileMetrics.asideBox.x})`);
+    assert.ok(mobileMetrics.asideBox.width >= 360, `Mobile drawer should use full mobile width (got ${mobileMetrics.asideBox.width})`);
+
+    // Dismiss mobile drawer via visible Close button and verify focus restoration
+    const closeDrawerBtn = page.locator('[data-testid="runtime-manager-close-mobile-btn"]');
+    await closeDrawerBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await closeDrawerBtn.click();
+    await page.waitForTimeout(250);
+    const hiddenAfterClose = !(await panel.isVisible().catch(() => false));
+    const focusedTestId = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? null);
+    evidence.dismissedOnClose = hiddenAfterClose;
+    evidence.focusRestoredTo = focusedTestId;
+    assert.equal(hiddenAfterClose, true, 'Mobile drawer should dismiss cleanly via Close control');
+
+    // Narrow desktop sidebar check (960x720, non-overlay)
+    await page.setViewportSize({ width: 960, height: 720 });
+    await page.waitForTimeout(300);
+    await page.locator('[data-testid="activity-bar-runtimes"]').click();
+    await panel.waitFor({ state: 'visible', timeout: 10000 });
+    const narrowDesktop = await page.evaluate(() => {
+      const panelEl = document.querySelector('[data-testid="runtime-manager-panel"]');
+      const rect = panelEl?.getBoundingClientRect();
+      const scrollBody = panelEl?.querySelector('.overflow-y-auto');
+      return {
+        panelWidth: rect ? Math.round(rect.width) : 0,
+        panelScrollWidth: panelEl?.scrollWidth ?? 0,
+        panelClientWidth: panelEl?.clientWidth ?? 0,
+        bodyOverflow: (scrollBody?.scrollWidth ?? 0) > (scrollBody?.clientWidth ?? 0) + 1,
+        hasOverflow: (panelEl?.scrollWidth ?? 0) > (panelEl?.clientWidth ?? 0) + 1,
+      };
+    });
+    evidence.narrowDesktop960 = narrowDesktop;
+    assert.equal(narrowDesktop.hasOverflow, false, `Narrow desktop overflow: ${JSON.stringify(narrowDesktop)}`);
+    assert.equal(narrowDesktop.bodyOverflow, false, `Narrow desktop body overflow: ${JSON.stringify(narrowDesktop)}`);
+
+    return { status: 'PASS', evidence };
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function runQueueDrain(browser) {
+  const ctx = await newIsolatedContext(browser);
+  const page = await ctx.newPage();
+  const evidence = {};
+  try {
+    await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
+    // Cap = 1, Automatic mode, Low Resource Off
+    await setExecSettings(page, { startupMode: 'automatic', maxConcurrentRuntimes: 1, lowResourceMode: 'off' });
+    await seedProject(page, {
+      id: 'f011-queue-1',
+      name: 'F011 Queue Drain',
+      projectType: 'react',
+      entry: 'index.html',
+      files: MIXED_VITE_PYTHON_FILES,
+      trustLevel: 'trusted',
+    });
+
+    await openProjectInIde(page, 'f011-queue-1');
+
+    // Wait until WebContainer starts and Python is queued due to 1/1 cap
+    await page.waitForFunction(
+      () => {
+        const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+        const pyStage = document.querySelector('[data-testid="runtime-plan-stage-native:python:backend"]')?.textContent;
+        return Boolean(wc?.getState?.().serverUrl && pyStage === 'Queued');
+      },
+      undefined,
+      { timeout: 180000 },
+    );
+
+    const beforeDrain = await page.evaluate(() => {
+      const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+      window.__F011_Q_WC__ = wc.getInstance();
+      return {
+        wcBootCount: wc.getBootDiagnostics().bootCallCount,
+        nativeActiveCount: window.__GBCODER_NATIVE_RUNTIME__?.getActiveRuntimeCount?.('f011-queue-1') ?? 0,
+        pyStage: document.querySelector('[data-testid="runtime-plan-stage-native:python:backend"]')?.textContent,
+        summary: document.querySelector('[data-testid="runtime-manager-summary"]')?.textContent,
+      };
+    });
+    evidence.beforeDrain = beforeDrain;
+    assert.equal(beforeDrain.nativeActiveCount, 0);
+    assert.equal(beforeDrain.pyStage, 'Queued');
+
+    // Increase concurrency cap from 1 -> 2 via real IDE Settings UI
+    await page.locator('[data-testid="runtime-manage-settings-btn"]').click();
+    await page.locator('[data-testid="runtime-max-concurrent-select"]').click();
+    await page.locator('[role="option"]:has-text("2 Runtimes")').click();
+    await page.keyboard.press('Escape');
+
+    // Verify queued Python drains and initializes automatically WITHOUT restarting WebContainer
+    await page.waitForFunction(
+      () => {
+        const nr = window.__GBCODER_NATIVE_RUNTIME__;
+        const pySnap = nr?.getTargetSnapshot?.('f011-queue-1', 'native:python:backend');
+        return Boolean(pySnap?.status === 'ready' && pySnap?.workerActive);
+      },
+      undefined,
+      { timeout: 120000 },
+    );
+
+    const afterDrain = await page.evaluate(() => {
+      const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+      return {
+        sameInstance: wc.getInstance() === window.__F011_Q_WC__,
+        wcBootCount: wc.getBootDiagnostics().bootCallCount,
+        nativeActiveCount: window.__GBCODER_NATIVE_RUNTIME__?.getActiveRuntimeCount?.('f011-queue-1') ?? 0,
+        pyStage: document.querySelector('[data-testid="runtime-plan-stage-native:python:backend"]')?.textContent,
+        summary: document.querySelector('[data-testid="runtime-manager-summary"]')?.textContent,
+      };
+    });
+    evidence.afterDrain = afterDrain;
+    assert.equal(afterDrain.sameInstance, true, 'Primary WebContainer must not restart when draining queue');
+    assert.equal(afterDrain.wcBootCount, beforeDrain.wcBootCount);
+    assert.equal(afterDrain.nativeActiveCount, 1);
+
+    // Lower concurrency cap back to 1 while both runtimes are active -> active workloads stay running!
+    await page.locator('[data-testid="runtime-manage-settings-btn"]').click();
+    await page.locator('[data-testid="runtime-max-concurrent-select"]').click();
+    await page.locator('[role="option"]:has-text("1 Runtime")').click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(800);
+
+    const afterLowerCap = await page.evaluate(() => ({
+      wcUrl: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.().serverUrl,
+      nativeActiveCount: window.__GBCODER_NATIVE_RUNTIME__?.getActiveRuntimeCount?.('f011-queue-1') ?? 0,
+      summary: document.querySelector('[data-testid="runtime-manager-summary"]')?.textContent,
+    }));
+    evidence.afterLowerCap = afterLowerCap;
+    assert.ok(afterLowerCap.wcUrl, 'Active WebContainer preview must be preserved when lowering cap');
+    assert.equal(afterLowerCap.nativeActiveCount, 1, 'Active Python runtime must be preserved when lowering cap');
+
+    // Now test Cancel on a queued target prevents unexpected auto-start when cap is raised
+    await setExecSettings(page, { startupMode: 'automatic', maxConcurrentRuntimes: 1, lowResourceMode: 'off' });
+    await seedProject(page, {
+      id: 'f011-queue-cancel',
+      name: 'F011 Queue Cancel',
+      projectType: 'react',
+      entry: 'index.html',
+      files: MIXED_VITE_PYTHON_FILES,
+      trustLevel: 'trusted',
+    });
+    await openProjectInIde(page, 'f011-queue-cancel');
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="runtime-plan-stage-native:python:backend"]')?.textContent === 'Queued',
+      undefined,
+      { timeout: 120000 },
+    );
+    await page.locator('[data-testid="runtime-plan-cancel-native:python:backend"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="runtime-plan-stage-native:python:backend"]')?.textContent === 'Cancelled',
+      undefined,
+      { timeout: 5000 },
+    );
+    await page.locator('[data-testid="runtime-manage-settings-btn"]').click();
+    await page.locator('[data-testid="runtime-max-concurrent-select"]').click();
+    await page.locator('[role="option"]:has-text("3 Runtimes")').click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(1500);
+    const afterCancelRaise = await page.evaluate(() => ({
+      pyStage: document.querySelector('[data-testid="runtime-plan-stage-native:python:backend"]')?.textContent,
+      nativeActiveCount: window.__GBCODER_NATIVE_RUNTIME__?.getActiveRuntimeCount?.('f011-queue-cancel') ?? 0,
+    }));
+    evidence.afterCancelRaise = afterCancelRaise;
+    assert.equal(afterCancelRaise.nativeActiveCount, 0, 'Cancelled queued target must not auto-start when cap increases');
+    assert.equal(afterCancelRaise.pyStage, 'Cancelled');
+
+    return { status: 'PASS', evidence };
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function runSwitchRace(browser) {
+  const ctx = await newIsolatedContext(browser);
+  const page = await ctx.newPage();
+  const evidence = {};
+  let releaseDelayed = null;
+  let heldCount = 0;
+  try {
+    await page.route('https://cdn.jsdelivr.net/pyodide/**', async (route) => {
+      heldCount += 1;
+      if (heldCount === 1) {
+        await new Promise((resolve) => {
+          releaseDelayed = resolve;
+          setTimeout(resolve, 6000);
+        });
+      }
+      await route.abort('failed').catch(() => {});
+    });
+
+    await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
+    await setExecSettings(page, {
+      startupMode: 'automatic',
+      maxConcurrentRuntimes: 3,
+      lowResourceMode: 'off',
+      backgroundProjectPolicy: 'stop-on-switch',
+    });
+
+    await seedProject(page, {
+      id: 'f011-race-a',
+      name: 'Race A',
+      projectType: 'plain',
+      entry: 'index.html',
+      files: [
+        { path: 'index.html', language: 'html', content: '<h1>RACE_A</h1>' },
+        { path: 'backend/requirements.txt', language: 'plaintext', content: '\n' },
+        { path: 'backend/app.py', language: 'python', content: 'print("RACE_A")\n' },
+      ],
+    });
+    await seedProject(page, {
+      id: 'f011-race-b',
+      name: 'Race B',
+      projectType: 'plain',
+      entry: 'index.html',
+      files: [{ path: 'index.html', language: 'html', content: '<h1>RACE_B</h1>' }],
+    });
+
+    // Enter A (Pyodide starts and hangs on delayed route)
+    await openProjectInIde(page, 'f011-race-a');
+    await page.waitForTimeout(1000);
+    // Rapidly switch to B while A is pending
+    await openProjectInIde(page, 'f011-race-b');
+    await page.waitForTimeout(500);
+    // Release A's delayed network response while we are on B
+    if (releaseDelayed) releaseDelayed();
+    await page.waitForTimeout(1200);
+
+    const inB = await page.evaluate(() => ({
+      hasPyInB: document.querySelectorAll('[data-testid="runtime-plan-target-native:python:backend"]').length,
+      wcBootCount: window.__GBCODER_WEBCONTAINER_SERVICE__?.getBootDiagnostics?.().bootCallCount ?? 0,
+      nativeCountA: window.__GBCODER_NATIVE_RUNTIME__?.getActiveRuntimeCount?.('f011-race-a') ?? 0,
+      nativeCountTotal: window.__GBCODER_NATIVE_RUNTIME__?.getActiveRuntimeCount?.() ?? 0,
+      serverUrl: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.().serverUrl ?? null,
+    }));
+    evidence.inB = inB;
+    assert.equal(inB.hasPyInB, 0, 'Project A target must not leak into B');
+    assert.equal(inB.nativeCountA, 0, 'Stale Project A worker must not stay active');
+    assert.equal(inB.wcBootCount, 0, 'Static A->B must not boot WebContainer');
+
+    // Return to A and confirm clean state
+    await openProjectInIde(page, 'f011-race-a');
+    await page.waitForSelector('[data-testid="runtime-plan-target-native:python:backend"]', { timeout: 10000 });
+    const backInA = await page.evaluate(() => ({
+      pyVisible: document.querySelectorAll('[data-testid="runtime-plan-target-native:python:backend"]').length,
+      wcBootCount: window.__GBCODER_WEBCONTAINER_SERVICE__?.getBootDiagnostics?.().bootCallCount ?? 0,
+    }));
+    evidence.backInA = backInA;
+    assert.equal(backInA.pyVisible, 1);
+    assert.equal(backInA.wcBootCount, 0);
+
+    return { status: 'PASS', evidence };
+  } finally {
+    if (releaseDelayed) releaseDelayed();
+    await ctx.close();
+  }
+}
+
+async function runThreeRuntime(browser) {
+  const ctx = await newIsolatedContext(browser);
+  const page = await ctx.newPage();
+  const evidence = {};
+  try {
+    await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
+    await setExecSettings(page, { startupMode: 'automatic', maxConcurrentRuntimes: 3, lowResourceMode: 'off' });
+    const THREE_RUNTIME_FILES = [
+      ...MIXED_VITE_PYTHON_FILES,
+      { path: 'tools/data.json', language: 'json', content: JSON.stringify({ items: [10, 20, 30], tag: 'F011_3RT' }) },
+      { path: 'tools/filter.jq', language: 'plaintext', content: '.items | add' },
+    ];
+    await seedProject(page, {
+      id: 'f011-3rt-1',
+      name: 'F011 3-Runtime',
+      projectType: 'react',
+      entry: 'index.html',
+      files: THREE_RUNTIME_FILES,
+      trustLevel: 'trusted',
+    });
+
+    await openProjectInIde(page, 'f011-3rt-1');
+    await page.waitForFunction(
+      () => {
+        const wc = window.__GBCODER_WEBCONTAINER_SERVICE__;
+        const nr = window.__GBCODER_NATIVE_RUNTIME__;
+        const py = nr?.getTargetSnapshot?.('f011-3rt-1', 'native:python:backend');
+        const jq = nr?.getTargetSnapshot?.('f011-3rt-1', 'native:jq:tools');
+        return Boolean(wc?.getState?.().serverUrl && py?.status === 'ready' && jq?.status === 'ready');
+      },
+      undefined,
+      { timeout: 180000 },
+    );
+
+    const [pyRes, jqRes, summary] = await Promise.all([
+      page.evaluate(() =>
+        window.__GBCODER_NATIVE_RUNTIME__.executeTarget(
+          'f011-3rt-1',
+          'native:python:backend',
+          { mode: 'cell', code: 'print(21 * 21)' },
+        ),
+      ),
+      page.evaluate(() =>
+        window.__GBCODER_NATIVE_RUNTIME__.executeTarget(
+          'f011-3rt-1',
+          'native:jq:tools',
+          { jqFilter: '.items | add', jqInputPath: 'data.json' },
+        ),
+      ),
+      page.locator('[data-testid="runtime-manager-summary"]').textContent().catch(() => ''),
+    ]);
+    evidence.pyRes = { ok: pyRes.ok, stdout: pyRes.stdout.trim(), durationMs: pyRes.durationMs };
+    evidence.jqRes = { ok: jqRes.ok, stdout: jqRes.stdout.trim(), stderr: jqRes.stderr, durationMs: jqRes.durationMs };
+    evidence.summary = summary;
+    assert.equal(pyRes.ok, true);
+    assert.equal(pyRes.stdout.trim(), '441');
+    assert.equal(jqRes.ok, true);
+    assert.equal(jqRes.stdout.trim(), '60');
+
+    // Confirm Vite Preview still responds
+    const previewFrame = page.frameLocator('iframe[title*="Preview" i], iframe[data-testid*="preview" i]').first();
+    const incBtn = previewFrame.locator('[data-testid="vite-inc-btn"]');
+    await incBtn.waitFor({ state: 'visible', timeout: 30000 });
+    await incBtn.click();
+    evidence.viteBtn = await incBtn.textContent();
+    assert.match(evidence.viteBtn || '', /Count:\s*1/);
+
+    return { status: 'PASS', evidence };
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function main() {
   let server = null;
   let browser = null;
@@ -775,6 +1215,10 @@ async function main() {
       isolation: runIsolation,
       'ux-settings': runUxSettings,
       security: runSecurity,
+      'mobile-ux': runMobileUx,
+      'queue-drain': runQueueDrain,
+      'switch-race': runSwitchRace,
+      'three-runtime': runThreeRuntime,
     };
     let failed = false;
     for (const [name, fn] of Object.entries(cases)) {

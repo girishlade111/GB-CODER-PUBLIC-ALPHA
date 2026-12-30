@@ -657,4 +657,64 @@ await test('A -> B -> A switching aborts stale secondary target completion', asy
   assert.ok(dA.events.nativeStops.some((s) => s.pid === 'proj-A'));
 });
 
+// 11. Comprehensive idle integration: activity reset, keep-until-idle retirement, timer disposal, reinit
+await test('idle integration: recent activity resets eligibility, keep-until-idle retires worker, timer disposes, reinit works', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({
+    startupMode: 'automatic',
+    maxConcurrentRuntimes: 3,
+    autoStopIdleRuntimes: true,
+    idleTimeoutMinutes: 15,
+    backgroundProjectPolicy: 'keep-until-idle',
+  });
+  const coord = new ProjectStartupCoordinator();
+  const dA = makeDrivers();
+  await coord.start({
+    projectId: 'idle-a',
+    files: MIXED_REACT_PYTHON_FILES,
+    trigger: 'auto',
+    webcontainer: dA.webcontainer,
+    nativeRuntime: dA.nativeRuntime,
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  coord.notifyPreviewReady('idle-a', 5173, 'http://127.0.0.1:5173');
+
+  // Timer should exist while active targets exist
+  assert.ok(coord.idleSweepTimer !== null, 'Idle sweep timer must be armed when targets are active');
+
+  // Switch to project B with keep-until-idle: Python worker in A stays alive initially
+  const dB = makeDrivers();
+  coord.notifyProjectSwitch('idle-b');
+  await coord.start({
+    projectId: 'idle-b',
+    files: MIXED_REACT_PYTHON_FILES.filter((f) => !f.path.startsWith('backend/')),
+    trigger: 'auto',
+    webcontainer: dB.webcontainer,
+    nativeRuntime: dB.nativeRuntime,
+  });
+  const pyA = coord.getProjectTargets('idle-a').find((t) => t.targetId === 'native:python:backend');
+  assert.equal(pyA.stage, 'ready', 'keep-until-idle should retain independent worker on switch');
+
+  // Recent activity resets idle eligibility
+  coord.recordTargetActivity('idle-a', 'native:python:backend', 'user calc');
+  const soon = Date.now() + 10 * 60 * 1000;
+  assert.deepEqual(await coord.evaluateIdleSweep(undefined, soon), []);
+
+  // After 16m past activity, background idle worker retires while B's Preview stays protected
+  const later = Date.now() + 16 * 60 * 1000;
+  coord.notifyPreviewReady('idle-b', 5173, 'http://127.0.0.1:5173');
+  const evicted = await coord.evaluateIdleSweep(undefined, later);
+  assert.deepEqual(evicted, ['native:python:backend']);
+  assert.equal(coord.getProjectTargets('idle-a').find((t) => t.targetId === 'native:python:backend').stage, 'stopped');
+
+  // Stopping remaining target disposes idle sweep timer
+  await coord.stopTarget('idle-b', 'wc:root');
+  assert.equal(coord.idleSweepTimer, null, 'Idle sweep timer must be cleared when no active targets remain');
+
+  // Stopped target can be intentionally reinitialized
+  await coord.startTarget('idle-a', 'native:python:backend', { explicitUser: true });
+  assert.equal(coord.getProjectTargets('idle-a').find((t) => t.targetId === 'native:python:backend').stage, 'ready');
+  await coord.stopTarget('idle-a', 'native:python:backend');
+  assert.equal(coord.idleSweepTimer, null, 'Idle sweep timer must clear again after stopping reinitialized target');
+});
+
 console.log(`\nALL ${passed} FEATURE-011 UNIT TESTS PASSED`);

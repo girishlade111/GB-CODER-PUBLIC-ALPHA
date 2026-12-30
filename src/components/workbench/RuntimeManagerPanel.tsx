@@ -1029,6 +1029,22 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
           >
             Advanced
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent('workbench:close-mobile-sidebar'));
+              requestAnimationFrame(() => {
+                const trigger = document.querySelector<HTMLElement>('[data-testid="activity-bar-runtimes"]');
+                trigger?.focus();
+              });
+            }}
+            title="Close Runtime Manager"
+            aria-label="Close Runtime Manager"
+            data-testid="runtime-manager-close-mobile-btn"
+            className="md:hidden rounded p-1 hover:bg-white/10 cursor-pointer"
+          >
+            <Codicon name="close" className="text-[13px]" />
+          </button>
         </div>
       </div>
 
