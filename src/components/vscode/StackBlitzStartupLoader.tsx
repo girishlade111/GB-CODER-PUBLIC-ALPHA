@@ -5,6 +5,7 @@ import {
   WebContainerRuntimeError,
   WebContainerBootDiagnostics,
 } from '../../services/webcontainer/webcontainerService';
+import type { ProjectStartupSnapshot } from '../../services/runtime/projectStartupCoordinator';
 
 export const SLOW_STARTUP_NOTICE_MS = 30_000;
 
@@ -15,6 +16,7 @@ interface StackBlitzStartupLoaderProps {
   bootDiagnostics?: WebContainerBootDiagnostics | null;
   activeProjectId?: string | null;
   sessionEpoch?: number;
+  coordinatorSnapshot?: ProjectStartupSnapshot | null;
   onOpenTerminal?: () => void;
   onRestart?: () => void;
   onRetryBoot?: () => void;
@@ -22,10 +24,23 @@ interface StackBlitzStartupLoaderProps {
   onRetryInstall?: () => void;
   onStartDevServer?: () => void;
   onInstallDependencies?: () => void;
+  onCancel?: () => void;
+  onRetryFailedStage?: () => void;
+  onStartManually?: () => void;
+  onOpenRuntimeSettings?: () => void;
+  onOpenRestrictedMode?: () => void;
   operationPending?: boolean;
   trustRequired?: boolean;
   trustReason?: string;
   onReviewTrust?: () => void;
+}
+
+function formatElapsed(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
 }
 
 export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = ({
@@ -35,6 +50,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   bootDiagnostics,
   activeProjectId,
   sessionEpoch,
+  coordinatorSnapshot,
   onOpenTerminal,
   onRestart,
   onRetryBoot,
@@ -42,6 +58,11 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   onRetryInstall,
   onStartDevServer,
   onInstallDependencies,
+  onCancel,
+  onRetryFailedStage,
+  onStartManually,
+  onOpenRuntimeSettings,
+  onOpenRestrictedMode,
   operationPending = false,
   trustRequired = false,
   trustReason,
@@ -49,6 +70,32 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
 }) => {
   const [slowNoticeVisible, setSlowNoticeVisible] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [liveElapsedMs, setLiveElapsedMs] = useState(0);
+
+  const coordStage =
+    coordinatorSnapshot && (!activeProjectId || coordinatorSnapshot.projectId === activeProjectId)
+      ? coordinatorSnapshot.stage
+      : null;
+
+  const isCoordWorking =
+    coordStage === 'detecting_project' ||
+    coordStage === 'preparing_runtime' ||
+    coordStage === 'mounting_workspace' ||
+    coordStage === 'installing_dependencies' ||
+    coordStage === 'starting_server' ||
+    coordStage === 'opening_preview';
+
+  useEffect(() => {
+    const startedAt = coordinatorSnapshot?.startedAt;
+    if (!startedAt || !isCoordWorking) {
+      setLiveElapsedMs(coordinatorSnapshot?.elapsedMs ?? 0);
+      return;
+    }
+    const tick = () => setLiveElapsedMs(Math.max(0, Date.now() - startedAt));
+    tick();
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
+  }, [coordinatorSnapshot?.startedAt, coordinatorSnapshot?.elapsedMs, isCoordWorking]);
 
   useEffect(() => {
     setSlowNoticeVisible(false);
@@ -57,7 +104,8 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
       (stage === 'booting' ||
         stage === 'mounting_files' ||
         stage === 'installing' ||
-        stage === 'starting_server');
+        stage === 'starting_server' ||
+        isCoordWorking);
     if (!trackSlow) return;
 
     const timer = setTimeout(() => {
@@ -67,7 +115,8 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
     return () => {
       clearTimeout(timer);
     };
-  }, [stage, activeProjectId, sessionEpoch, trustRequired]);
+  }, [stage, activeProjectId, sessionEpoch, trustRequired, isCoordWorking]);
+
   if (trustRequired) {
     return (
       <div
@@ -96,6 +145,17 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
               Review &amp; Trust Project
             </button>
           )}
+          {onOpenRestrictedMode && (
+            <button
+              type="button"
+              onClick={onOpenRestrictedMode}
+              className="flex items-center gap-1.5 rounded-[2px] bg-[#313131] hover:bg-[#3c3c3c] border border-[#3c3c3c] px-3 py-1.5 text-[11px] font-normal text-[#cccccc] transition-colors"
+              data-testid="loader-restricted-mode-btn"
+            >
+              <Codicon name="lock" className="text-[12px]" />
+              Restricted Mode
+            </button>
+          )}
           {onOpenTerminal && (
             <button
               type="button"
@@ -111,28 +171,45 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
       </div>
     );
   }
-  const isBooting = stage === 'booting';
-  const isMounting = stage === 'mounting_files';
+
+  const isBooting = stage === 'booting' || coordStage === 'preparing_runtime';
+  const isDetecting = coordStage === 'detecting_project';
+  const isMounting = stage === 'mounting_files' || coordStage === 'mounting_workspace';
   const isRuntimeReady = stage === 'runtime_ready';
-  const isInstalling = stage === 'installing';
-  const isStarting = stage === 'starting_server';
-  const isReady = stage === 'ready';
-  const isError = stage === 'error';
+  const isInstalling = stage === 'installing' || coordStage === 'installing_dependencies';
+  const isStarting = stage === 'starting_server' || coordStage === 'starting_server';
+  const isOpeningPreview = coordStage === 'opening_preview';
+  const isReady = stage === 'ready' || coordStage === 'ready';
+  const isError = stage === 'error' || coordStage === 'error' || coordStage === 'unsupported';
+  const isAwaitingManual = coordStage === 'awaiting_manual';
+  const isAwaitingTarget = coordStage === 'awaiting_target';
+  const isCancelled = coordStage === 'cancelled';
 
-  // Distinguish unsupported native/edit-only toolchains from COOP/COEP boot failures.
   const isNonRecoverableError =
-    isError && runtimeError?.recoverable === false && runtimeError?.phase !== 'boot';
+    coordStage === 'unsupported' ||
+    coordinatorSnapshot?.error?.recoverable === false ||
+    (isError && runtimeError?.recoverable === false && runtimeError?.phase !== 'boot');
 
-  const isWorking = isBooting || isMounting || isInstalling || isStarting || operationPending;
+  const isWorking =
+    isDetecting ||
+    isBooting ||
+    isMounting ||
+    isInstalling ||
+    isStarting ||
+    isOpeningPreview ||
+    operationPending;
 
-  // Step state calculations
   const errorPhase = runtimeError?.phase;
-  const isBootError = isError && errorPhase === 'boot';
-  const isMountError = isError && errorPhase === 'mount';
-  const canRetryBoot = isBootError && runtimeError?.recoverable !== false;
-  const isStarted = stage !== 'idle';
+  const failedCoordStage = coordinatorSnapshot?.failedStage;
+  const isBootError = isError && (errorPhase === 'boot' || failedCoordStage === 'preparing_runtime');
+  const isMountError = isError && (errorPhase === 'mount' || failedCoordStage === 'mounting_workspace');
+  const isInstallError = isError && (errorPhase === 'install' || failedCoordStage === 'installing_dependencies');
+  const isServerError = isError && (errorPhase === 'server' || failedCoordStage === 'starting_server');
+  const canRetryBoot = isBootError && !isNonRecoverableError && runtimeError?.recoverable !== false;
+  const isStarted = stage !== 'idle' || (coordStage !== null && coordStage !== 'idle' && !isAwaitingManual);
 
   const errorHeading = (() => {
+    if (coordStage === 'unsupported') return 'Unsupported Browser Runtime';
     if (isNonRecoverableError) return 'Native / Edit-Only Workspace';
     if (isBootError) {
       switch (runtimeError?.code) {
@@ -153,28 +230,75 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
     return 'WebContainer Runtime Notice';
   })();
 
-  const step1Done = isStarted && !isBooting && !(isError && errorPhase === 'boot');
+  const stepDetectDone =
+    coordStage !== null
+      ? coordStage !== 'idle' && coordStage !== 'detecting_project'
+      : isStarted;
+  const stepDetectActive = isDetecting;
+
+  const step1Done =
+    isStarted &&
+    !isDetecting &&
+    !isBooting &&
+    !isBootError &&
+    !isAwaitingManual &&
+    !isAwaitingTarget &&
+    !isCancelled;
   const step1Active = isBooting;
-  const step1Error = isError && errorPhase === 'boot';
+  const step1Error = isBootError;
 
   const step2Done =
     step1Done &&
     !isMounting &&
-    !(isError && (errorPhase === 'mount' || errorPhase === 'boot'));
+    !isMountError &&
+    !isBootError;
   const step2Active = isMounting;
-  const step2Error = isError && errorPhase === 'mount';
+  const step2Error = isMountError;
 
   const step3Done =
     step2Done &&
     !isInstalling &&
-    (stage === 'starting_server' || stage === 'ready') &&
-    !(isError && errorPhase === 'install');
+    (isStarting || isOpeningPreview || isReady) &&
+    !isInstallError;
   const step3Active = isInstalling;
-  const step3Error = isError && errorPhase === 'install';
+  const step3Error = isInstallError;
 
-  const step4Done = isStarted && isReady;
+  const step4Done = isStarted && (isOpeningPreview || isReady) && !isServerError;
   const step4Active = isStarting;
-  const step4Error = isError && errorPhase === 'server';
+  const step4Error = isServerError;
+
+  const stepPreviewDone = isStarted && isReady && !isOpeningPreview;
+  const stepPreviewActive = isOpeningPreview;
+
+  const runtimeLabel = coordinatorSnapshot?.runtimeLabel && coordinatorSnapshot.runtimeLabel !== 'None'
+    ? coordinatorSnapshot.runtimeLabel
+    : null;
+  const frameworkLabel = coordinatorSnapshot?.frameworkLabel && coordinatorSnapshot.frameworkLabel !== 'Unknown'
+    ? coordinatorSnapshot.frameworkLabel
+    : null;
+  const modeLabel = coordinatorSnapshot?.effectiveMode === 'smart-auto'
+    ? 'Smart Auto'
+    : coordinatorSnapshot?.effectiveMode === 'automatic'
+      ? 'Automatic'
+      : coordinatorSnapshot?.effectiveMode === 'manual'
+        ? 'Manual'
+        : null;
+
+  const renderStepIcon = (err: boolean, active: boolean, done: boolean) => {
+    if (err) return <Codicon name="error" className="text-[#f14c4c] text-[13px] shrink-0" />;
+    if (active) return <Codicon name="loading" className="text-[#0078d4] text-[13px] shrink-0 animate-spin" />;
+    if (done) return <Codicon name="pass-filled" className="text-[#4ec9b0] text-[13px] shrink-0" />;
+    return <Codicon name="circle-outline" className="text-[#6e7681] text-[13px] shrink-0" />;
+  };
+
+  const stepTextClass = (err: boolean, active: boolean, done: boolean) =>
+    active
+      ? 'font-medium text-[#cccccc]'
+      : err
+      ? 'font-medium text-[#f14c4c]'
+      : done
+      ? 'text-[#999999]'
+      : 'text-[#6e7681]';
 
   return (
     <div
@@ -189,30 +313,75 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
       )}
 
       {/* VS Code Clean Simple Browser Icon */}
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-md bg-[#252526] border border-[#2b2b2b]">
+      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-md bg-[#252526] border border-[#2b2b2b]">
         {isError ? (
           <Codicon name="error" className="text-[#f14c4c] text-[28px]" />
         ) : isWorking ? (
           <Codicon name="loading" className="text-[#0078d4] text-[28px] animate-spin" />
+        ) : isAwaitingManual || isAwaitingTarget ? (
+          <Codicon name="play-circle" className="text-[#cca700] text-[28px]" />
         ) : (
           <Codicon name="browser" className="text-[#999999] text-[28px]" />
         )}
       </div>
 
-      {/* Main Title matching VS Code Simple Browser & WebContainer status */}
+      {/* Metadata pills */}
+      {(runtimeLabel || frameworkLabel || modeLabel || liveElapsedMs > 0) && (
+        <div
+          className="mb-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px]"
+          data-testid="loader-runtime-meta"
+        >
+          {frameworkLabel && (
+            <span className="rounded-[2px] border border-[#3c3c3c] bg-[#252526] px-1.5 py-0.5 text-[#cccccc]">
+              {frameworkLabel}
+            </span>
+          )}
+          {runtimeLabel && (
+            <span className="rounded-[2px] border border-[#3c3c3c] bg-[#252526] px-1.5 py-0.5 text-[#9cdcfe]">
+              {runtimeLabel}
+            </span>
+          )}
+          {modeLabel && (
+            <span className="rounded-[2px] border border-[#3c3c3c] bg-[#252526] px-1.5 py-0.5 text-[#999999]">
+              {modeLabel}
+            </span>
+          )}
+          {liveElapsedMs > 0 && (
+            <span className="rounded-[2px] border border-[#3c3c3c] bg-[#252526] px-1.5 py-0.5 font-mono text-[#999999]">
+              {formatElapsed(liveElapsedMs)}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Main Title */}
       <h2 className="text-[13px] font-semibold text-[#cccccc] tracking-normal">
         {isReady
           ? 'Development Server Live'
           : isError
           ? errorHeading
+          : isCancelled
+          ? 'Startup Cancelled'
+          : isAwaitingTarget
+          ? 'Select Runnable Target'
+          : isAwaitingManual
+          ? coordinatorSnapshot?.explicitlyStopped
+            ? 'Runtime Stopped'
+            : coordinatorSnapshot?.resourceEvaluation?.decision === 'recommend-manual'
+            ? 'Manual Start Recommended'
+            : 'Manual Startup Mode'
+          : isOpeningPreview
+          ? 'Opening Preview...'
           : isStarting
           ? 'Starting Development Server...'
           : isInstalling
           ? 'Installing Dependencies...'
           : isMounting
           ? 'Mounting Project Files...'
+          : isDetecting
+          ? 'Detecting Project...'
           : isBooting
-          ? 'Initializing WebContainer Runtime...'
+          ? 'Preparing Runtime...'
           : isRuntimeReady
           ? 'WebContainer Runtime Ready'
           : 'Simple Browser Standby'}
@@ -222,123 +391,93 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
         {isReady
           ? serverPort
             ? `Listening for connections on port ${serverPort}.`
-            : 'Listening for connections.'
+            : coordinatorSnapshot?.message || 'Listening for connections.'
           : isError
-          ? runtimeError?.details || runtimeError?.message || 'Check terminal output for details or retry the operation.'
+          ? coordinatorSnapshot?.error?.message || runtimeError?.details || runtimeError?.message || 'Check terminal output for details or retry the operation.'
+          : isAwaitingManual || isAwaitingTarget || isCancelled
+          ? coordinatorSnapshot?.message || 'Automatic startup paused. Start manually when ready.'
+          : isOpeningPreview
+          ? 'Server is listening. Loading rendered application...'
           : isStarting
-          ? 'Spawning development process inside WebContainer...'
+          ? 'Spawning development process inside runtime...'
           : isInstalling
-          ? 'Running npm install in background...'
+          ? coordinatorSnapshot?.message || 'Installing dependencies in background...'
           : isMounting
           ? 'Synchronizing workspace files to container filesystem...'
+          : isDetecting
+          ? 'Inspecting project manifests, frameworks, and runtime capabilities...'
           : isBooting
-          ? 'Booting virtual container environment...'
+          ? coordinatorSnapshot?.message || 'Booting virtual container environment...'
           : isRuntimeReady
-          ? 'Environment mounted. Start development server or edit source files.'
-          : 'No active dev server. Launch a preview below or run npm run dev in Terminal.'}
+          ? coordinatorSnapshot?.missingDependencies
+            ? 'Dependencies are missing and Auto Install is disabled. Install dependencies to continue.'
+            : 'Environment mounted. Start development server or edit source files.'
+          : 'No active dev server. Launch a preview below or open Terminal.'}
       </p>
 
-      {/* VS Code Compact Steps List */}
-      <div className="mt-6 flex w-full max-w-[280px] flex-col gap-2 rounded border border-[#2b2b2b] bg-[#181818] p-3 text-left">
-        {/* Step 1: Boot WebContainer */}
-        <div className="flex items-center gap-2 text-[11px]">
-          {step1Error ? (
-            <Codicon name="error" className="text-[#f14c4c] text-[13px] shrink-0" />
-          ) : step1Active ? (
-            <Codicon name="loading" className="text-[#0078d4] text-[13px] shrink-0 animate-spin" />
-          ) : step1Done ? (
-            <Codicon name="pass-filled" className="text-[#4ec9b0] text-[13px] shrink-0" />
-          ) : (
-            <Codicon name="circle-outline" className="text-[#6e7681] text-[13px] shrink-0" />
-          )}
-          <span
-            className={
-              step1Active
-                ? 'font-medium text-[#cccccc]'
-                : step1Error
-                ? 'font-medium text-[#f14c4c]'
-                : step1Done
-                ? 'text-[#999999]'
-                : 'text-[#6e7681]'
-            }
+      {/* Advisory resource estimate notice */}
+      {isAwaitingManual &&
+        coordinatorSnapshot?.resourceEvaluation?.decision === 'recommend-manual' &&
+        coordinatorSnapshot.resourceEvaluation.advisoryRisks.length > 0 && (
+          <div
+            data-testid="loader-resource-advisory"
+            className="mt-3 w-full max-w-sm rounded border border-[#cca700]/40 bg-[#252526] px-3 py-2 text-left text-[10.5px] leading-relaxed text-[#cccccc]"
           >
-            Boot WebContainer
+            <div className="font-medium text-[#cca700] mb-1">
+              Browser resource estimate advisory
+            </div>
+            <ul className="list-disc pl-4 space-y-0.5 text-[#bbbbbb]">
+              {coordinatorSnapshot.resourceEvaluation.advisoryRisks.map((risk, i) => (
+                <li key={i}>{risk}</li>
+              ))}
+            </ul>
+            <div className="mt-1 text-[10px] text-[#888888]">
+              Values are conservative browser estimates, not exact free RAM. You can still start manually.
+            </div>
+          </div>
+        )}
+
+      {/* Compact Real Stage Checklist (no fabricated percentages) */}
+      <div className="mt-5 flex w-full max-w-[290px] flex-col gap-2 rounded border border-[#2b2b2b] bg-[#181818] p-3 text-left">
+        <div className="flex items-center gap-2 text-[11px]">
+          {renderStepIcon(false, stepDetectActive, stepDetectDone)}
+          <span className={stepTextClass(false, stepDetectActive, stepDetectDone)}>
+            Detecting project
           </span>
         </div>
 
-        {/* Step 2: Mount project files */}
         <div className="flex items-center gap-2 text-[11px]">
-          {step2Error ? (
-            <Codicon name="error" className="text-[#f14c4c] text-[13px] shrink-0" />
-          ) : step2Active ? (
-            <Codicon name="loading" className="text-[#0078d4] text-[13px] shrink-0 animate-spin" />
-          ) : step2Done ? (
-            <Codicon name="pass-filled" className="text-[#4ec9b0] text-[13px] shrink-0" />
-          ) : (
-            <Codicon name="circle-outline" className="text-[#6e7681] text-[13px] shrink-0" />
-          )}
-          <span
-            className={
-              step2Active
-                ? 'font-medium text-[#cccccc]'
-                : step2Error
-                ? 'font-medium text-[#f14c4c]'
-                : step2Done
-                ? 'text-[#999999]'
-                : 'text-[#6e7681]'
-            }
-          >
-            Mount workspace files
+          {renderStepIcon(step1Error, step1Active, step1Done)}
+          <span className={stepTextClass(step1Error, step1Active, step1Done)}>
+            Preparing runtime
           </span>
         </div>
 
-        {/* Step 3: Install dependencies */}
         <div className="flex items-center gap-2 text-[11px]">
-          {step3Error ? (
-            <Codicon name="error" className="text-[#f14c4c] text-[13px] shrink-0" />
-          ) : step3Active ? (
-            <Codicon name="loading" className="text-[#0078d4] text-[13px] shrink-0 animate-spin" />
-          ) : step3Done ? (
-            <Codicon name="pass-filled" className="text-[#4ec9b0] text-[13px] shrink-0" />
-          ) : (
-            <Codicon name="circle-outline" className="text-[#6e7681] text-[13px] shrink-0" />
-          )}
-          <span
-            className={
-              step3Active
-                ? 'font-medium text-[#cccccc]'
-                : step3Error
-                ? 'font-medium text-[#f14c4c]'
-                : step3Done
-                ? 'text-[#999999]'
-                : 'text-[#6e7681]'
-            }
-          >
-            Dependencies (npm install)
+          {renderStepIcon(step2Error, step2Active, step2Done)}
+          <span className={stepTextClass(step2Error, step2Active, step2Done)}>
+            Mounting workspace
           </span>
         </div>
 
-        {/* Step 4: Running dev server */}
         <div className="flex items-center gap-2 text-[11px]">
-          {step4Error ? (
-            <Codicon name="error" className="text-[#f14c4c] text-[13px] shrink-0" />
-          ) : step4Active ? (
-            <Codicon name="loading" className="text-[#0078d4] text-[13px] shrink-0 animate-spin" />
-          ) : step4Done ? (
-            <Codicon name="pass-filled" className="text-[#4ec9b0] text-[13px] shrink-0" />
-          ) : (
-            <Codicon name="circle-outline" className="text-[#6e7681] text-[13px] shrink-0" />
-          )}
-          <span
-            className={
-              step4Active || step4Done
-                ? 'font-medium text-[#cccccc]'
-                : step4Error
-                ? 'font-medium text-[#f14c4c]'
-                : 'text-[#6e7681]'
-            }
-          >
-            Dev server (npm run dev)
+          {renderStepIcon(step3Error, step3Active, step3Done)}
+          <span className={stepTextClass(step3Error, step3Active, step3Done)}>
+            Installing dependencies
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 text-[11px]">
+          {renderStepIcon(step4Error, step4Active, step4Done)}
+          <span className={stepTextClass(step4Error, step4Active, step4Done)}>
+            Starting development server
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 text-[11px]">
+          {renderStepIcon(false, stepPreviewActive, stepPreviewDone)}
+          <span className={stepTextClass(false, stepPreviewActive, stepPreviewDone)}>
+            Opening Preview
           </span>
         </div>
       </div>
@@ -361,7 +500,41 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
 
       {/* Stage-Aware Action Buttons */}
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-        {(canRetryBoot || isMountError) && (onRetryBoot || onRestart) && (
+        {isWorking && onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex items-center gap-1.5 rounded-[2px] bg-[#313131] hover:bg-[#3c3c3c] border border-[#3c3c3c] px-3 py-1 text-[11px] font-normal text-[#cccccc] transition-colors shadow-none"
+            data-testid="loader-cancel-btn"
+          >
+            <Codicon name="debug-stop" className="text-[12px]" />
+            Cancel
+          </button>
+        )}
+        {(isAwaitingManual || isCancelled) && onStartManually && (
+          <button
+            type="button"
+            onClick={onStartManually}
+            className="flex items-center gap-1.5 rounded-[2px] bg-[#0078d4] hover:bg-[#026ec1] px-3 py-1 text-[11px] font-medium text-white transition-colors shadow-none"
+            data-testid="loader-start-manually-btn"
+          >
+            <Codicon name="play" className="text-[12px]" />
+            Start Manually
+          </button>
+        )}
+        {isError && !isNonRecoverableError && onRetryFailedStage && coordinatorSnapshot?.failedStage && (
+          <button
+            type="button"
+            onClick={onRetryFailedStage}
+            disabled={operationPending || isBooting}
+            className="flex items-center gap-1.5 rounded-[2px] bg-[#0078d4] hover:bg-[#026ec1] px-3 py-1 text-[11px] font-normal text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-none"
+            data-testid="loader-retry-stage-btn"
+          >
+            <Codicon name="refresh" className="text-[12px]" />
+            Retry Failed Stage
+          </button>
+        )}
+        {(canRetryBoot || isMountError) && (onRetryBoot || onRestart) && !onRetryFailedStage && (
           <button
             type="button"
             onClick={onRetryBoot ?? onRestart}
@@ -445,6 +618,17 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             {showDiagnostics ? 'Hide Diagnostics' : 'View Diagnostics'}
           </button>
         )}
+        {onOpenRuntimeSettings && (
+          <button
+            type="button"
+            onClick={onOpenRuntimeSettings}
+            className="flex items-center gap-1.5 rounded-[2px] bg-[#313131] hover:bg-[#3c3c3c] border border-[#3c3c3c] px-3 py-1 text-[11px] font-normal text-[#cccccc] transition-colors shadow-none"
+            data-testid="loader-runtime-settings-btn"
+          >
+            <Codicon name="settings-gear" className="text-[12px]" />
+            Runtime Settings
+          </button>
+        )}
         {onOpenTerminal && (
           <button
             type="button"
@@ -463,9 +647,15 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
           data-testid="loader-diagnostics-panel"
           className="mt-4 w-full max-w-sm rounded border border-[#2b2b2b] bg-[#181818] p-3 text-left font-mono text-[10px] leading-relaxed text-[#cccccc] select-text overflow-x-auto"
         >
-          <div>phase: {runtimeError?.phase ?? 'unknown'}</div>
-          <div>code: {runtimeError?.code ?? 'unknown'}</div>
-          <div>message: {runtimeError?.message ?? 'n/a'}</div>
+          <div>phase: {coordinatorSnapshot?.error?.stage ?? runtimeError?.phase ?? 'unknown'}</div>
+          <div>code: {coordinatorSnapshot?.error?.code ?? runtimeError?.code ?? 'unknown'}</div>
+          <div>message: {coordinatorSnapshot?.error?.message ?? runtimeError?.message ?? 'n/a'}</div>
+          {coordinatorSnapshot && (
+            <>
+              <div>runtime: {coordinatorSnapshot.selectedRuntimeId} | mode: {coordinatorSnapshot.effectiveMode} ({coordinatorSnapshot.modeSource})</div>
+              <div>boots: {coordinatorSnapshot.metrics.bootCount} | installs: {coordinatorSnapshot.metrics.installCount} | servers: {coordinatorSnapshot.metrics.serverStartCount}</div>
+            </>
+          )}
           {bootDiagnostics && (
             <>
               <div>stage: {bootDiagnostics.startupStage} | status: {bootDiagnostics.status}</div>

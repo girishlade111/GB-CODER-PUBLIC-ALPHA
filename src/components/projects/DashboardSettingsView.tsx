@@ -36,6 +36,8 @@ import {
 } from '../../services/storagePersistenceService';
 import { openStorageOfflineModal } from '../../services/storage/openStorageOfflineEvent';
 import { VscBadge, VscButton, VscCard, VscInput, VscSelect } from '../ui/vscPrimitives';
+import { RuntimeExecutionSettingsSection } from '../settings/RuntimeExecutionSettingsSection';
+import { runtimeExecutionSettingsStore } from '../../services/runtime/executionSettings';
 
 const AiProviderSettingsModal = React.lazy(() =>
   import('../vscode/AiProviderSettingsModal').then((m) => ({ default: m.AiProviderSettingsModal })),
@@ -518,6 +520,7 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
           size="sm"
           onClick={() => {
             resetSettings();
+            runtimeExecutionSettingsStore.resetDefaults({ clearAllOverrides: false });
             keyManager.clearApiKey('inception');
             keyManager.clearApiKey('atria');
             keyManager.clearApiKey('nvidia');
@@ -556,6 +559,11 @@ export const DashboardSettingsView: React.FC<DashboardSettingsViewProps> = ({
             ]}
           />
         </div>
+      </VscCard>
+
+      {/* Runtime & Execution */}
+      <VscCard className="p-4 bg-surface-base">
+        <RuntimeExecutionSettingsSection />
       </VscCard>
 
       {/* Editor Preferences */}

@@ -17,6 +17,7 @@ import type {
   NativeExecutionRequest,
   NativeRuntimeSnapshot,
 } from '../../services/nativeRuntime/types';
+import type { ProjectStartupSnapshot } from '../../services/runtime/projectStartupCoordinator';
 
 const NativeRuntimePreview = lazy(() => import('../vscode/NativeRuntimePreview'));
 const MultiDevicePreview = lazy(() => import('./MultiDevicePreview'));
@@ -52,6 +53,12 @@ interface WorkbenchLivePreviewProps {
   onReloadPage?: () => void;
   onMaximizeWidth?: () => void;
   onFullscreen?: () => void;
+  coordinatorSnapshot?: ProjectStartupSnapshot | null;
+  onCancelStartup?: () => void;
+  onRetryFailedStage?: () => void;
+  onStartManually?: () => void;
+  onOpenRuntimeSettings?: () => void;
+  onOpenRestrictedMode?: () => void;
   trustRequired?: boolean;
   trustReason?: string;
   onReviewTrust?: () => void;
@@ -94,6 +101,12 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   onReloadPage,
   onMaximizeWidth,
   onFullscreen,
+  coordinatorSnapshot,
+  onCancelStartup,
+  onRetryFailedStage,
+  onStartManually,
+  onOpenRuntimeSettings,
+  onOpenRestrictedMode,
   trustRequired = false,
   trustReason,
   onReviewTrust,
@@ -987,6 +1000,8 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             trustRequired={true}
             trustReason={trustReason}
             onReviewTrust={onReviewTrust}
+            onOpenRestrictedMode={onOpenRestrictedMode}
+            coordinatorSnapshot={coordinatorSnapshot}
           />
         ) : safePreviewUrl ? (
           <div
@@ -1109,11 +1124,16 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             serverPort={webcontainerState.serverPort}
             runtimeError={webcontainerState.runtimeError}
             bootDiagnostics={webcontainerService.getBootDiagnostics()}
+            coordinatorSnapshot={coordinatorSnapshot}
             onOpenTerminal={onOpenTerminal}
             onStartDevServer={onStartDevServer}
             onInstallDependencies={onInstallDependencies}
             onRetryBoot={onRetryBoot}
             onReloadPage={onReloadPage}
+            onCancel={onCancelStartup}
+            onRetryFailedStage={onRetryFailedStage}
+            onStartManually={onStartManually}
+            onOpenRuntimeSettings={onOpenRuntimeSettings}
             onRestart={() => void onRestartDevServer()}
             onRetryInstall={() => {
               onOpenTerminal();

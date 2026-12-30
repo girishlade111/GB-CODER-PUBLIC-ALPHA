@@ -8,10 +8,13 @@ import {
   Type,
   Trash2,
   RotateCcw,
+  Cpu,
 } from 'lucide-react';
 import { useSettings, EditorFontFamily, AI_PROVIDERS } from '../../hooks/useSettings';
 import { useTheme } from '../../hooks/useTheme';
 import { VscSelect } from '../ui/vscPrimitives';
+import { RuntimeExecutionSettingsSection } from '../settings/RuntimeExecutionSettingsSection';
+import { runtimeExecutionSettingsStore } from '../../services/runtime/executionSettings';
 import { VOICE_LANGUAGES } from '../../services/voiceCommandService';
 import { formatBytes } from '../../services/projectArchiveService';
 import { useSnapshots } from '../../hooks/useSnapshots';
@@ -20,11 +23,18 @@ import toast from 'react-hot-toast';
 interface IDESettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  projectId?: string | null;
+  projectName?: string | null;
 }
 
-type SettingsSection = 'editor' | 'ai' | 'voice' | 'storage';
+type SettingsSection = 'editor' | 'runtime' | 'ai' | 'voice' | 'storage';
 
-export const IDESettingsModal: React.FC<IDESettingsModalProps> = ({ isOpen, onClose }) => {
+export const IDESettingsModal: React.FC<IDESettingsModalProps> = ({
+  isOpen,
+  onClose,
+  projectId,
+  projectName,
+}) => {
   const { settings, updateSettings, resetSettings } = useSettings();
   const { theme, setTheme } = useTheme();
   const { storageUsage, cleanUpOldSnapshots } = useSnapshots();
@@ -106,6 +116,19 @@ export const IDESettingsModal: React.FC<IDESettingsModalProps> = ({ isOpen, onCl
 
             <button
               type="button"
+              onClick={() => setActiveSection('runtime')}
+              className={`flex w-full items-center gap-2 rounded-[4px] px-2.5 py-2 text-xs font-medium transition-colors ${
+                activeSection === 'runtime'
+                  ? 'bg-accent text-accent-fg'
+                  : 'text-content-secondary hover:bg-surface-hover hover:text-content-primary'
+              }`}
+            >
+              <Cpu className="h-4 w-4" />
+              <span>Runtime &amp; Execution</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveSection('ai')}
               className={`flex w-full items-center gap-2 rounded-[4px] px-2.5 py-2 text-xs font-medium transition-colors ${
                 activeSection === 'ai'
@@ -149,6 +172,7 @@ export const IDESettingsModal: React.FC<IDESettingsModalProps> = ({ isOpen, onCl
             onClick={() => {
               if (window.confirm('Reset all IDE settings to default?')) {
                 resetSettings();
+                runtimeExecutionSettingsStore.resetDefaults({ projectId: projectId || undefined });
                 toast.success('Settings reset to defaults');
               }
             }}
@@ -165,6 +189,7 @@ export const IDESettingsModal: React.FC<IDESettingsModalProps> = ({ isOpen, onCl
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-stroke-subtle px-6">
             <h3 className="font-semibold text-sm text-content-primary capitalize">
               {activeSection === 'editor' && 'Editor Preferences'}
+              {activeSection === 'runtime' && 'Runtime & Execution'}
               {activeSection === 'ai' && 'AI Providers & Credentials'}
               {activeSection === 'voice' && 'Voice Recognition Settings'}
               {activeSection === 'storage' && 'Storage & Maintenance'}
@@ -248,6 +273,14 @@ export const IDESettingsModal: React.FC<IDESettingsModalProps> = ({ isOpen, onCl
                   />
                 </div>
               </>
+            )}
+
+            {activeSection === 'runtime' && (
+              <RuntimeExecutionSettingsSection
+                projectId={projectId}
+                projectName={projectName}
+                compact
+              />
             )}
 
             {activeSection === 'ai' && (

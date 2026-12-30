@@ -6,6 +6,7 @@ import Codicon from '../ui/Codicon';
 import { VscSelect } from '../ui/vscPrimitives';
 import { useTheme } from '../../hooks/useTheme';
 import { WorkbenchSettings } from '../../services/workbench/workbenchTypes';
+import { RuntimeExecutionSettingsSection } from '../settings/RuntimeExecutionSettingsSection';
 
 interface WorkbenchSettingsModalProps {
   isOpen: boolean;
@@ -13,6 +14,8 @@ interface WorkbenchSettingsModalProps {
   settings: WorkbenchSettings;
   onUpdateSettings: (newSettings: Partial<WorkbenchSettings>) => void;
   onResetLayout: () => void;
+  projectId?: string | null;
+  projectName?: string | null;
 }
 
 const SHORTCUTS = [
@@ -32,6 +35,8 @@ export const WorkbenchSettingsModal: React.FC<WorkbenchSettingsModalProps> = ({
   settings,
   onUpdateSettings,
   onResetLayout,
+  projectId,
+  projectName,
 }) => {
   const { theme, setTheme } = useTheme();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -243,6 +248,15 @@ export const WorkbenchSettingsModal: React.FC<WorkbenchSettingsModalProps> = ({
                 />
               </div>
             </div>
+          </div>
+
+          {/* Runtime & Execution */}
+          <div className="border-t border-[var(--vscode-sideBar-border)] pt-4">
+            <RuntimeExecutionSettingsSection
+              projectId={projectId}
+              projectName={projectName}
+              compact
+            />
           </div>
 
           {/* Keyboard Shortcuts */}
