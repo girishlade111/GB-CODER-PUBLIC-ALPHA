@@ -19,7 +19,7 @@ export interface ResourceSchedulerLimits {
 export const DEFAULT_SCHEDULER_LIMITS: Readonly<ResourceSchedulerLimits> = {
   maxActiveSessions: 4,
   maxConcurrentWorkers: 3,
-  idleTimeoutMs: 10 * 60 * 1000,
+  idleTimeoutMs: 15 * 60 * 1000,
   maxEstimatedMemoryMb: 1536,
   singletonEngineIds: ['webcontainer'],
 };
@@ -40,10 +40,16 @@ export interface ScheduledSessionEntry {
   isEstimate: true;
   lastActiveAt: number;
   isWorkerIsolated: boolean;
+  /** True when this session shares an already-acquired singleton engine instance (e.g. same-project WebContainer targets). */
+  sharedInstance?: boolean;
+  /** Non-empty when automatic idle eviction must NOT stop this session. */
+  protectionReason?: string | null;
 }
 
 export interface ResourceSnapshot {
   activeCount: number;
+  activeInstanceCount: number;
+  sharedProcessCount: number;
   idleCount: number;
   suspendedCount: number;
   workerCount: number;
@@ -54,8 +60,17 @@ export interface ResourceSnapshot {
   warnings: string[];
 }
 
+export interface IdleEligibilityEntry {
+  sessionId: string;
+  projectId: string;
+  engineId: string;
+  eligible: boolean;
+  idleMs: number;
+  reason: string;
+}
+
 export class ResourceScheduler {
-  private readonly limits: ResourceSchedulerLimits;
+  private limits: ResourceSchedulerLimits;
   private readonly sessions = new Map<string, ScheduledSessionEntry>();
 
   constructor(limits?: Partial<ResourceSchedulerLimits>) {
@@ -70,6 +85,15 @@ export class ResourceScheduler {
     return this.limits;
   }
 
+  public configure(limits: Partial<ResourceSchedulerLimits>): Readonly<ResourceSchedulerLimits> {
+    this.limits = {
+      ...this.limits,
+      ...limits,
+      singletonEngineIds: limits.singletonEngineIds ?? this.limits.singletonEngineIds,
+    };
+    return this.limits;
+  }
+
   public estimateMemoryMb(descriptor: RuntimeDescriptor): number {
     return TIER_MEMORY_ESTIMATE_MB[descriptor.resourceCost.memoryTier];
   }
@@ -77,20 +101,35 @@ export class ResourceScheduler {
   /**
    * Checks whether a session can be scheduled without exceeding limits or
    * violating singleton engine constraints. Throws typed `RuntimeError` on
-   * hard limit violation.
+   * hard limit violation. Same-project targets may safely share a singleton
+   * container (tracking distinct processes separately from instances).
    */
-  public acquire(sessionId: string, projectId: string, descriptor: RuntimeDescriptor): ScheduledSessionEntry {
+  public acquire(
+    sessionId: string,
+    projectId: string,
+    descriptor: RuntimeDescriptor,
+    options?: { allowSameProjectShare?: boolean; protectionReason?: string | null },
+  ): ScheduledSessionEntry {
     const existing = this.sessions.get(sessionId);
     if (existing) {
       existing.state = 'active';
       existing.lastActiveAt = Date.now();
+      if (options?.protectionReason !== undefined) {
+        existing.protectionReason = options.protectionReason;
+      }
       return { ...existing };
     }
 
-    // Singleton constraint (e.g. WebContainer cannot run two projects simultaneously)
+    let sharedInstance = false;
+    // Singleton constraint (e.g. WebContainer cannot run two DIFFERENT projects simultaneously,
+    // while compatible same-project targets can share the single booted instance).
     if (this.limits.singletonEngineIds.includes(descriptor.id)) {
       for (const entry of this.sessions.values()) {
         if (entry.engineId === descriptor.id && entry.state !== 'suspended') {
+          if (entry.projectId === projectId && options?.allowSameProjectShare !== false) {
+            sharedInstance = true;
+            continue;
+          }
           throw new RuntimeError(
             `Singleton runtime "${descriptor.id}" is already held by session "${entry.sessionId}" (project "${entry.projectId}"). Stop or switch it before starting another.`,
             {
@@ -105,16 +144,17 @@ export class ResourceScheduler {
       }
     }
 
-    const activeCount = Array.from(this.sessions.values()).filter((s) => s.state === 'active').length;
-    if (activeCount >= this.limits.maxActiveSessions) {
+    const activeEntries = Array.from(this.sessions.values()).filter((s) => s.state === 'active');
+    const activeInstanceCount = activeEntries.filter((s) => !s.sharedInstance).length;
+    if (!sharedInstance && activeInstanceCount >= this.limits.maxActiveSessions) {
       throw new RuntimeError(
-        `Active runtime session limit reached (${activeCount}/${this.limits.maxActiveSessions}).`,
+        `Active runtime session limit reached (${activeInstanceCount}/${this.limits.maxActiveSessions}).`,
         {
           code: 'RUNTIME_UNAVAILABLE',
           runtimeId: descriptor.id,
           operation: 'scheduler.acquire',
           recoverable: true,
-          userAction: 'Stop or suspend an idle runtime session to free capacity.',
+          userAction: 'Stop an idle runtime session to free capacity.',
         },
       );
     }
@@ -124,9 +164,9 @@ export class ResourceScheduler {
       descriptor.isolation === 'dedicated-worker' ||
       descriptor.isolation === 'cross-origin-isolated-worker';
 
-    if (isWorkerIsolated) {
+    if (isWorkerIsolated && !sharedInstance) {
       const workerCount = Array.from(this.sessions.values()).filter(
-        (s) => s.isWorkerIsolated && s.state !== 'suspended',
+        (s) => s.isWorkerIsolated && !s.sharedInstance && s.state !== 'suspended',
       ).length;
       if (workerCount >= this.limits.maxConcurrentWorkers) {
         throw new RuntimeError(
@@ -142,7 +182,10 @@ export class ResourceScheduler {
       }
     }
 
-    const estimatedMemoryMb = this.estimateMemoryMb(descriptor);
+    // Shared process within an existing container adds minimal incremental memory overhead estimate.
+    const estimatedMemoryMb = sharedInstance
+      ? Math.min(32, this.estimateMemoryMb(descriptor))
+      : this.estimateMemoryMb(descriptor);
     const currentEstimated = Array.from(this.sessions.values())
       .filter((s) => s.state !== 'suspended')
       .reduce((sum, s) => sum + s.estimatedMemoryMb, 0);
@@ -169,9 +212,18 @@ export class ResourceScheduler {
       isEstimate: true,
       lastActiveAt: Date.now(),
       isWorkerIsolated,
+      sharedInstance,
+      protectionReason: options?.protectionReason ?? null,
     };
     this.sessions.set(sessionId, record);
     return { ...record };
+  }
+
+  public setProtected(sessionId: string, reason: string | null): void {
+    const entry = this.sessions.get(sessionId);
+    if (entry) {
+      entry.protectionReason = reason;
+    }
   }
 
   public markIdle(sessionId: string): void {
@@ -202,9 +254,64 @@ export class ResourceScheduler {
     return this.sessions.delete(sessionId);
   }
 
+  public getIdleEligibility(now: number = Date.now()): IdleEligibilityEntry[] {
+    const results: IdleEligibilityEntry[] = [];
+    for (const entry of this.sessions.values()) {
+      const idleMs = Math.max(0, now - entry.lastActiveAt);
+      if (entry.state === 'suspended') {
+        results.push({
+          sessionId: entry.sessionId,
+          projectId: entry.projectId,
+          engineId: entry.engineId,
+          eligible: false,
+          idleMs,
+          reason: 'Already suspended.',
+        });
+      } else if (entry.protectionReason) {
+        results.push({
+          sessionId: entry.sessionId,
+          projectId: entry.projectId,
+          engineId: entry.engineId,
+          eligible: false,
+          idleMs,
+          reason: entry.protectionReason,
+        });
+      } else if (entry.state !== 'idle') {
+        results.push({
+          sessionId: entry.sessionId,
+          projectId: entry.projectId,
+          engineId: entry.engineId,
+          eligible: false,
+          idleMs,
+          reason: 'Active execution in progress.',
+        });
+      } else if (idleMs < this.limits.idleTimeoutMs) {
+        const remainingMin = Math.ceil((this.limits.idleTimeoutMs - idleMs) / 60000);
+        results.push({
+          sessionId: entry.sessionId,
+          projectId: entry.projectId,
+          engineId: entry.engineId,
+          eligible: false,
+          idleMs,
+          reason: `Idle below timeout (${remainingMin}m remaining).`,
+        });
+      } else {
+        results.push({
+          sessionId: entry.sessionId,
+          projectId: entry.projectId,
+          engineId: entry.engineId,
+          eligible: true,
+          idleMs,
+          reason: `Idle for ${Math.floor(idleMs / 60000)}m (exceeds timeout).`,
+        });
+      }
+    }
+    return results;
+  }
+
   /**
-   * Safely shuts down ONLY idle sessions exceeding `idleTimeoutMs`.
-   * Never touches `active` sessions or workspace data.
+   * Safely shuts down ONLY idle, unprotected sessions exceeding `idleTimeoutMs`.
+   * Never touches `active` sessions, protected sessions, or workspace data.
    */
   public async evictIdleSessions(
     stopSession: (sessionId: string) => Promise<void>,
@@ -213,6 +320,7 @@ export class ResourceScheduler {
     const evicted: string[] = [];
     for (const entry of Array.from(this.sessions.values())) {
       if (entry.state !== 'idle') continue;
+      if (entry.protectionReason) continue;
       if (now - entry.lastActiveAt < this.limits.idleTimeoutMs) continue;
       await stopSession(entry.sessionId);
       this.sessions.delete(entry.sessionId);
@@ -224,9 +332,13 @@ export class ResourceScheduler {
   public getSnapshot(): ResourceSnapshot {
     const entries = Array.from(this.sessions.values());
     const activeCount = entries.filter((e) => e.state === 'active').length;
+    const activeInstanceCount = entries.filter((e) => e.state !== 'suspended' && !e.sharedInstance).length;
+    const sharedProcessCount = entries.filter((e) => e.state !== 'suspended' && Boolean(e.sharedInstance)).length;
     const idleCount = entries.filter((e) => e.state === 'idle').length;
     const suspendedCount = entries.filter((e) => e.state === 'suspended').length;
-    const workerCount = entries.filter((e) => e.isWorkerIsolated && e.state !== 'suspended').length;
+    const workerCount = entries.filter(
+      (e) => e.isWorkerIsolated && !e.sharedInstance && e.state !== 'suspended',
+    ).length;
     const estimatedTotalMemoryMb = entries
       .filter((e) => e.state !== 'suspended')
       .reduce((sum, e) => sum + e.estimatedMemoryMb, 0);
@@ -249,6 +361,8 @@ export class ResourceScheduler {
 
     return {
       activeCount,
+      activeInstanceCount,
+      sharedProcessCount,
       idleCount,
       suspendedCount,
       workerCount,

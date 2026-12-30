@@ -21,17 +21,33 @@ export const RUNTIME_EXECUTION_SETTINGS_EVENT = 'gb-coder:runtime-execution-sett
 
 export type RuntimeStartupMode = 'smart-auto' | 'automatic' | 'manual';
 export type ProjectStartupModeOverride = 'inherit' | RuntimeStartupMode;
+export type MaxConcurrentRuntimesSetting = 'auto' | number;
+export type ProjectConcurrencyOverride = 'inherit' | MaxConcurrentRuntimesSetting;
+export type LowResourceMode = 'auto' | 'on' | 'off';
+export type BackgroundProjectPolicy = 'stop-on-switch' | 'keep-until-idle';
+
+export const MIN_CONCURRENT_RUNTIMES = 1;
+export const MAX_CONCURRENT_RUNTIMES = 6;
+export const DEFAULT_IDLE_TIMEOUT_MINUTES = 15;
+export const MIN_IDLE_TIMEOUT_MINUTES = 1;
+export const MAX_IDLE_TIMEOUT_MINUTES = 120;
 
 export interface GlobalRuntimeExecutionSettings {
   startupMode: RuntimeStartupMode;
   autoInstallDependencies: boolean;
   autoStartDevServer: boolean;
   reuseHealthyRuntime: boolean;
+  maxConcurrentRuntimes: MaxConcurrentRuntimesSetting;
+  lowResourceMode: LowResourceMode;
+  autoStopIdleRuntimes: boolean;
+  idleTimeoutMinutes: number;
+  backgroundProjectPolicy: BackgroundProjectPolicy;
 }
 
 export interface PersistedRuntimeExecutionState extends GlobalRuntimeExecutionSettings {
   schemaVersion: 1;
   projectOverrides: Record<string, ProjectStartupModeOverride>;
+  projectConcurrencyOverrides: Record<string, ProjectConcurrencyOverride>;
   updatedAt: number;
 }
 
@@ -42,11 +58,24 @@ export interface EffectiveStartupModeResult {
   source: 'project-override' | 'global';
 }
 
+export interface EffectiveConcurrencyResult {
+  setting: MaxConcurrentRuntimesSetting;
+  limit: number;
+  source: 'project-override' | 'global' | 'auto';
+  lowResourceActive: boolean;
+  reason: string;
+}
+
 export const DEFAULT_RUNTIME_EXECUTION_SETTINGS: Readonly<GlobalRuntimeExecutionSettings> = {
   startupMode: 'smart-auto',
   autoInstallDependencies: true,
   autoStartDevServer: true,
   reuseHealthyRuntime: true,
+  maxConcurrentRuntimes: 'auto',
+  lowResourceMode: 'auto',
+  autoStopIdleRuntimes: true,
+  idleTimeoutMinutes: DEFAULT_IDLE_TIMEOUT_MINUTES,
+  backgroundProjectPolicy: 'stop-on-switch',
 };
 
 const VALID_STARTUP_MODES = new Set<RuntimeStartupMode>(['smart-auto', 'automatic', 'manual']);
@@ -55,6 +84,11 @@ const VALID_PROJECT_OVERRIDES = new Set<ProjectStartupModeOverride>([
   'smart-auto',
   'automatic',
   'manual',
+]);
+const VALID_LOW_RESOURCE_MODES = new Set<LowResourceMode>(['auto', 'on', 'off']);
+const VALID_BACKGROUND_POLICIES = new Set<BackgroundProjectPolicy>([
+  'stop-on-switch',
+  'keep-until-idle',
 ]);
 
 export function sanitizeStartupMode(
@@ -72,6 +106,135 @@ export function sanitizeProjectStartupOverride(value: unknown): ProjectStartupMo
     : 'inherit';
 }
 
+export function sanitizeMaxConcurrentRuntimes(
+  value: unknown,
+  fallback: MaxConcurrentRuntimesSetting = DEFAULT_RUNTIME_EXECUTION_SETTINGS.maxConcurrentRuntimes,
+): MaxConcurrentRuntimesSetting {
+  if (value === 'auto') return 'auto';
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value.trim())
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(MAX_CONCURRENT_RUNTIMES, Math.max(MIN_CONCURRENT_RUNTIMES, Math.round(num)));
+}
+
+export function sanitizeProjectConcurrencyOverride(value: unknown): ProjectConcurrencyOverride {
+  if (value === 'inherit') return 'inherit';
+  if (value === 'auto') return 'auto';
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value.trim())
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return 'inherit';
+  return Math.min(MAX_CONCURRENT_RUNTIMES, Math.max(MIN_CONCURRENT_RUNTIMES, Math.round(num)));
+}
+
+export function sanitizeLowResourceMode(
+  value: unknown,
+  fallback: LowResourceMode = DEFAULT_RUNTIME_EXECUTION_SETTINGS.lowResourceMode,
+): LowResourceMode {
+  return typeof value === 'string' && VALID_LOW_RESOURCE_MODES.has(value as LowResourceMode)
+    ? (value as LowResourceMode)
+    : fallback;
+}
+
+export function sanitizeIdleTimeoutMinutes(
+  value: unknown,
+  fallback: number = DEFAULT_IDLE_TIMEOUT_MINUTES,
+): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value.trim())
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(MAX_IDLE_TIMEOUT_MINUTES, Math.max(MIN_IDLE_TIMEOUT_MINUTES, Math.round(num)));
+}
+
+export function sanitizeBackgroundProjectPolicy(
+  value: unknown,
+  fallback: BackgroundProjectPolicy = DEFAULT_RUNTIME_EXECUTION_SETTINGS.backgroundProjectPolicy,
+): BackgroundProjectPolicy {
+  return typeof value === 'string' && VALID_BACKGROUND_POLICIES.has(value as BackgroundProjectPolicy)
+    ? (value as BackgroundProjectPolicy)
+    : fallback;
+}
+
+export function estimateAutoConcurrencyLimit(options?: {
+  deviceMemoryGb?: number | null;
+  hardwareConcurrency?: number | null;
+  lowResourceMode?: LowResourceMode;
+}): { limit: number; lowResourceActive: boolean; reason: string } {
+  const lowMode = options?.lowResourceMode ?? 'auto';
+  if (lowMode === 'on') {
+    return {
+      limit: 1,
+      lowResourceActive: true,
+      reason: 'Low Resource Mode is On: limiting automatic concurrency to 1 runtime instance.',
+    };
+  }
+  const nav =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { deviceMemory?: number })
+      : undefined;
+  const mem =
+    options?.deviceMemoryGb !== undefined
+      ? options.deviceMemoryGb
+      : typeof nav?.deviceMemory === 'number' && Number.isFinite(nav.deviceMemory)
+        ? nav.deviceMemory
+        : null;
+  const cores =
+    options?.hardwareConcurrency !== undefined
+      ? options.hardwareConcurrency
+      : typeof nav?.hardwareConcurrency === 'number' && Number.isFinite(nav.hardwareConcurrency)
+        ? nav.hardwareConcurrency
+        : null;
+
+  if (lowMode === 'auto') {
+    if (mem !== null && mem <= 2) {
+      return {
+        limit: 1,
+        lowResourceActive: true,
+        reason: `Estimated browser deviceMemory <= ${mem} GB (coarse estimate): limiting automatic concurrency to 1 runtime.`,
+      };
+    }
+    if ((mem !== null && mem <= 4) || (cores !== null && cores <= 2)) {
+      return {
+        limit: 2,
+        lowResourceActive: true,
+        reason: 'Browser capability estimates suggest moderate/limited capacity: limiting automatic concurrency to 2 runtimes.',
+      };
+    }
+  }
+
+  if (lowMode === 'off') {
+    return {
+      limit: cores !== null && cores >= 8 ? 4 : 3,
+      lowResourceActive: false,
+      reason: 'Low Resource Mode is Off: auto concurrency budget allows up to 3-4 runtime instances.',
+    };
+  }
+
+  if (mem !== null && mem >= 8 && cores !== null && cores >= 4) {
+    return {
+      limit: 3,
+      lowResourceActive: false,
+      reason: 'Estimated device capabilities support up to 3 concurrent runtime instances.',
+    };
+  }
+  return {
+    limit: 2,
+    lowResourceActive: false,
+    reason: 'Using conservative default of 2 concurrent runtime instances (optional browser signals unavailable or moderate).',
+  };
+}
+
 export function sanitizeRuntimeExecutionState(
   raw: unknown,
   options?: { legacyManualFallback?: boolean },
@@ -87,7 +250,13 @@ export function sanitizeRuntimeExecutionState(
       autoInstallDependencies: DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoInstallDependencies,
       autoStartDevServer: DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoStartDevServer,
       reuseHealthyRuntime: DEFAULT_RUNTIME_EXECUTION_SETTINGS.reuseHealthyRuntime,
+      maxConcurrentRuntimes: DEFAULT_RUNTIME_EXECUTION_SETTINGS.maxConcurrentRuntimes,
+      lowResourceMode: DEFAULT_RUNTIME_EXECUTION_SETTINGS.lowResourceMode,
+      autoStopIdleRuntimes: DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoStopIdleRuntimes,
+      idleTimeoutMinutes: DEFAULT_RUNTIME_EXECUTION_SETTINGS.idleTimeoutMinutes,
+      backgroundProjectPolicy: DEFAULT_RUNTIME_EXECUTION_SETTINGS.backgroundProjectPolicy,
       projectOverrides: {},
+      projectConcurrencyOverrides: {},
       updatedAt: 0,
     };
   }
@@ -100,6 +269,23 @@ export function sanitizeRuntimeExecutionState(
       const sanitized = sanitizeProjectStartupOverride(override);
       if (sanitized !== 'inherit') {
         projectOverrides[projectId] = sanitized;
+      }
+    }
+  }
+
+  const projectConcurrencyOverrides: Record<string, ProjectConcurrencyOverride> = {};
+  if (
+    obj.projectConcurrencyOverrides &&
+    typeof obj.projectConcurrencyOverrides === 'object' &&
+    !Array.isArray(obj.projectConcurrencyOverrides)
+  ) {
+    for (const [projectId, override] of Object.entries(
+      obj.projectConcurrencyOverrides as Record<string, unknown>,
+    )) {
+      if (!projectId || typeof projectId !== 'string' || isGuestProjectId(projectId)) continue;
+      const sanitized = sanitizeProjectConcurrencyOverride(override);
+      if (sanitized !== 'inherit') {
+        projectConcurrencyOverrides[projectId] = sanitized;
       }
     }
   }
@@ -119,7 +305,28 @@ export function sanitizeRuntimeExecutionState(
       typeof obj.reuseHealthyRuntime === 'boolean'
         ? obj.reuseHealthyRuntime
         : DEFAULT_RUNTIME_EXECUTION_SETTINGS.reuseHealthyRuntime,
+    maxConcurrentRuntimes: sanitizeMaxConcurrentRuntimes(
+      obj.maxConcurrentRuntimes,
+      DEFAULT_RUNTIME_EXECUTION_SETTINGS.maxConcurrentRuntimes,
+    ),
+    lowResourceMode: sanitizeLowResourceMode(
+      obj.lowResourceMode,
+      DEFAULT_RUNTIME_EXECUTION_SETTINGS.lowResourceMode,
+    ),
+    autoStopIdleRuntimes:
+      typeof obj.autoStopIdleRuntimes === 'boolean'
+        ? obj.autoStopIdleRuntimes
+        : DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoStopIdleRuntimes,
+    idleTimeoutMinutes: sanitizeIdleTimeoutMinutes(
+      obj.idleTimeoutMinutes,
+      DEFAULT_RUNTIME_EXECUTION_SETTINGS.idleTimeoutMinutes,
+    ),
+    backgroundProjectPolicy: sanitizeBackgroundProjectPolicy(
+      obj.backgroundProjectPolicy,
+      DEFAULT_RUNTIME_EXECUTION_SETTINGS.backgroundProjectPolicy,
+    ),
     projectOverrides,
+    projectConcurrencyOverrides,
     updatedAt: typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
   };
 }
@@ -139,6 +346,7 @@ function detectLegacyManualPreference(): boolean {
 export class RuntimeExecutionSettingsStore {
   private state: PersistedRuntimeExecutionState = sanitizeRuntimeExecutionState(null);
   private guestOverrides = new Map<string, ProjectStartupModeOverride>();
+  private guestConcurrencyOverrides = new Map<string, ProjectConcurrencyOverride>();
   private listeners = new Set<() => void>();
   private hydrated = false;
   private storageListenerAttached = false;
@@ -190,9 +398,15 @@ export class RuntimeExecutionSettingsStore {
         if (isGuestProjectId(id) || val === 'inherit') continue;
         safeOverrides[id] = val;
       }
+      const safeConcurrencyOverrides: Record<string, ProjectConcurrencyOverride> = {};
+      for (const [id, val] of Object.entries(this.state.projectConcurrencyOverrides)) {
+        if (isGuestProjectId(id) || val === 'inherit') continue;
+        safeConcurrencyOverrides[id] = val;
+      }
       const payload: PersistedRuntimeExecutionState = {
         ...this.state,
         projectOverrides: safeOverrides,
+        projectConcurrencyOverrides: safeConcurrencyOverrides,
       };
       window.localStorage.setItem(RUNTIME_EXECUTION_SETTINGS_KEY, JSON.stringify(payload));
       return true;
@@ -240,6 +454,11 @@ export class RuntimeExecutionSettingsStore {
       autoInstallDependencies: this.state.autoInstallDependencies,
       autoStartDevServer: this.state.autoStartDevServer,
       reuseHealthyRuntime: this.state.reuseHealthyRuntime,
+      maxConcurrentRuntimes: this.state.maxConcurrentRuntimes,
+      lowResourceMode: this.state.lowResourceMode,
+      autoStopIdleRuntimes: this.state.autoStopIdleRuntimes,
+      idleTimeoutMinutes: this.state.idleTimeoutMinutes,
+      backgroundProjectPolicy: this.state.backgroundProjectPolicy,
     };
   }
 
@@ -250,6 +469,15 @@ export class RuntimeExecutionSettingsStore {
       return this.guestOverrides.get(projectId) ?? 'inherit';
     }
     return this.state.projectOverrides[projectId] ?? 'inherit';
+  }
+
+  public getProjectConcurrencyOverride(projectId?: string | null): ProjectConcurrencyOverride {
+    this.ensureHydrated();
+    if (!projectId) return 'inherit';
+    if (isGuestProjectId(projectId)) {
+      return this.guestConcurrencyOverrides.get(projectId) ?? 'inherit';
+    }
+    return this.state.projectConcurrencyOverrides[projectId] ?? 'inherit';
   }
 
   public resolveEffectiveStartupMode(projectId?: string | null): EffectiveStartupModeResult {
@@ -269,6 +497,45 @@ export class RuntimeExecutionSettingsStore {
       globalMode,
       projectOverride: 'inherit',
       source: 'global',
+    };
+  }
+
+  public resolveEffectiveConcurrencyLimit(
+    projectId?: string | null,
+    signals?: { deviceMemoryGb?: number | null; hardwareConcurrency?: number | null },
+  ): EffectiveConcurrencyResult {
+    this.ensureHydrated();
+    const projOverride = this.getProjectConcurrencyOverride(projectId);
+    const chosen: MaxConcurrentRuntimesSetting =
+      projOverride !== 'inherit' ? projOverride : this.state.maxConcurrentRuntimes;
+    const sourceBase: 'project-override' | 'global' =
+      projOverride !== 'inherit' ? 'project-override' : 'global';
+
+    const autoEstimate = estimateAutoConcurrencyLimit({
+      deviceMemoryGb: signals?.deviceMemoryGb,
+      hardwareConcurrency: signals?.hardwareConcurrency,
+      lowResourceMode: this.state.lowResourceMode,
+    });
+
+    if (chosen === 'auto') {
+      return {
+        setting: 'auto',
+        limit: autoEstimate.limit,
+        source: sourceBase === 'project-override' ? 'project-override' : 'auto',
+        lowResourceActive: autoEstimate.lowResourceActive,
+        reason: autoEstimate.reason,
+      };
+    }
+
+    return {
+      setting: chosen,
+      limit: chosen,
+      source: sourceBase,
+      lowResourceActive: autoEstimate.lowResourceActive,
+      reason:
+        sourceBase === 'project-override'
+          ? `Project override limits concurrency to ${chosen} runtime instance(s).`
+          : `Global setting limits concurrency to ${chosen} runtime instance(s).`,
     };
   }
 
@@ -294,6 +561,32 @@ export class RuntimeExecutionSettingsStore {
         typeof partial.reuseHealthyRuntime === 'boolean'
           ? partial.reuseHealthyRuntime
           : this.state.reuseHealthyRuntime,
+      maxConcurrentRuntimes:
+        partial.maxConcurrentRuntimes !== undefined
+          ? sanitizeMaxConcurrentRuntimes(
+              partial.maxConcurrentRuntimes,
+              this.state.maxConcurrentRuntimes,
+            )
+          : this.state.maxConcurrentRuntimes,
+      lowResourceMode:
+        partial.lowResourceMode !== undefined
+          ? sanitizeLowResourceMode(partial.lowResourceMode, this.state.lowResourceMode)
+          : this.state.lowResourceMode,
+      autoStopIdleRuntimes:
+        typeof partial.autoStopIdleRuntimes === 'boolean'
+          ? partial.autoStopIdleRuntimes
+          : this.state.autoStopIdleRuntimes,
+      idleTimeoutMinutes:
+        partial.idleTimeoutMinutes !== undefined
+          ? sanitizeIdleTimeoutMinutes(partial.idleTimeoutMinutes, this.state.idleTimeoutMinutes)
+          : this.state.idleTimeoutMinutes,
+      backgroundProjectPolicy:
+        partial.backgroundProjectPolicy !== undefined
+          ? sanitizeBackgroundProjectPolicy(
+              partial.backgroundProjectPolicy,
+              this.state.backgroundProjectPolicy,
+            )
+          : this.state.backgroundProjectPolicy,
       updatedAt: Date.now(),
     };
     this.persist();
@@ -315,7 +608,6 @@ export class RuntimeExecutionSettingsStore {
       } else {
         this.guestOverrides.set(projectId, sanitized);
       }
-      // Re-create top-level object reference so useSyncExternalStore notifies consumers
       this.state = { ...this.state, updatedAt: Date.now() };
       this.notify();
       return sanitized;
@@ -337,8 +629,47 @@ export class RuntimeExecutionSettingsStore {
     return sanitized;
   }
 
+  public setProjectConcurrencyOverride(
+    projectId: string,
+    override: ProjectConcurrencyOverride,
+  ): ProjectConcurrencyOverride {
+    this.ensureHydrated();
+    const sanitized = sanitizeProjectConcurrencyOverride(override);
+    if (!projectId) return 'inherit';
+
+    if (isGuestProjectId(projectId)) {
+      if (sanitized === 'inherit') {
+        this.guestConcurrencyOverrides.delete(projectId);
+      } else {
+        this.guestConcurrencyOverrides.set(projectId, sanitized);
+      }
+      this.state = { ...this.state, updatedAt: Date.now() };
+      this.notify();
+      return sanitized;
+    }
+
+    const nextOverrides = { ...this.state.projectConcurrencyOverrides };
+    if (sanitized === 'inherit') {
+      delete nextOverrides[projectId];
+    } else {
+      nextOverrides[projectId] = sanitized;
+    }
+    this.state = {
+      ...this.state,
+      projectConcurrencyOverrides: nextOverrides,
+      updatedAt: Date.now(),
+    };
+    this.persist();
+    this.notify();
+    return sanitized;
+  }
+
   public clearProjectOverride(projectId: string): void {
     this.setProjectOverride(projectId, 'inherit');
+  }
+
+  public clearProjectConcurrencyOverride(projectId: string): void {
+    this.setProjectConcurrencyOverride(projectId, 'inherit');
   }
 
   public resetDefaults(options?: {
@@ -349,22 +680,29 @@ export class RuntimeExecutionSettingsStore {
     const nextOverrides = options?.clearAllOverrides
       ? {}
       : { ...this.state.projectOverrides };
+    const nextConcurrencyOverrides = options?.clearAllOverrides
+      ? {}
+      : { ...this.state.projectConcurrencyOverrides };
 
     if (options?.projectId) {
       if (isGuestProjectId(options.projectId)) {
         this.guestOverrides.delete(options.projectId);
+        this.guestConcurrencyOverrides.delete(options.projectId);
       } else {
         delete nextOverrides[options.projectId];
+        delete nextConcurrencyOverrides[options.projectId];
       }
     }
     if (options?.clearAllOverrides) {
       this.guestOverrides.clear();
+      this.guestConcurrencyOverrides.clear();
     }
 
     this.state = {
       schemaVersion: 1,
       ...DEFAULT_RUNTIME_EXECUTION_SETTINGS,
       projectOverrides: nextOverrides,
+      projectConcurrencyOverrides: nextConcurrencyOverrides,
       updatedAt: Date.now(),
     };
     this.persist();
@@ -376,6 +714,7 @@ export class RuntimeExecutionSettingsStore {
   public reloadFromStorage(): PersistedRuntimeExecutionState {
     this.hydrated = true;
     this.guestOverrides.clear();
+    this.guestConcurrencyOverrides.clear();
     this.loadFromStorage();
     this.notify(false);
     return this.state;

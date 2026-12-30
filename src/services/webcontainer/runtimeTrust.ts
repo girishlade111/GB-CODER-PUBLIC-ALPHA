@@ -102,13 +102,32 @@ export function computeExecutionConfigHash(files: ProjectFile[]): string {
       lower === 'package.json' ||
       lower.endsWith('/package.json') ||
       lower === 'package-lock.json' ||
+      lower.endsWith('/package-lock.json') ||
       lower === 'pnpm-lock.yaml' ||
+      lower.endsWith('/pnpm-lock.yaml') ||
       lower === 'pnpm-lock.yml' ||
+      lower.endsWith('/pnpm-lock.yml') ||
       lower === 'yarn.lock' ||
+      lower.endsWith('/yarn.lock') ||
       lower === '.npmrc' ||
       lower === '.yarnrc.yml' ||
-      /^(vite|next|astro|svelte)\.config\.(js|mjs|cjs|ts)$/i.test(lower) ||
-      lower === 'angular.json'
+      lower === 'pyproject.toml' ||
+      lower.endsWith('/pyproject.toml') ||
+      lower === 'requirements.txt' ||
+      lower.endsWith('/requirements.txt') ||
+      lower === 'pipfile' ||
+      lower.endsWith('/pipfile') ||
+      lower === 'setup.py' ||
+      lower.endsWith('/setup.py') ||
+      lower === 'composer.json' ||
+      lower.endsWith('/composer.json') ||
+      lower === 'gemfile' ||
+      lower.endsWith('/gemfile') ||
+      lower === 'blueprint.json' ||
+      lower === 'micropython.json' ||
+      lower.endsWith('/micropython.json') ||
+      /^(?:[^/]+\/)*(?:vite|next|astro|svelte)\.config\.(js|mjs|cjs|ts)$/i.test(lower) ||
+      /(?:^|\/)angular\.json$/i.test(lower)
     ) {
       relevantEntries.push([clean, file.content || '']);
     }

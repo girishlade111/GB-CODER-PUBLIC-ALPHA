@@ -261,3 +261,141 @@ export function evaluateSmartAutoPolicy(
     signalsAreEstimates: true,
   };
 }
+
+export interface MultiRuntimeBudgetInput {
+  signals: BrowserCapabilitySignals;
+  lowResourceMode: 'auto' | 'on' | 'off';
+  configuredMax: 'auto' | number;
+  activeInstanceCount: number;
+  isHeavyRuntime: boolean;
+  isPrimary: boolean;
+  requiresCrossOriginIsolation: boolean;
+  runtimeId: string;
+}
+
+export interface MultiRuntimeBudgetResult {
+  allowAutoStart: boolean;
+  deferReason: string | null;
+  effectiveLimit: number;
+  lowResourceActive: boolean;
+  hardBlocked: boolean;
+  hardBlockerMessage: string | null;
+  evaluation: SmartAutoEvaluation;
+  signalsAreEstimates: true;
+}
+
+export function evaluateMultiRuntimeBudget(
+  input: MultiRuntimeBudgetInput,
+): MultiRuntimeBudgetResult {
+  const evaluation = evaluateSmartAutoPolicy(input.signals, {
+    runtimeId: input.runtimeId,
+    requiresCrossOriginIsolation: input.requiresCrossOriginIsolation,
+    isHeavyRuntime: input.isHeavyRuntime,
+  });
+
+  if (evaluation.hardBlocked) {
+    return {
+      allowAutoStart: false,
+      deferReason: evaluation.hardBlockerMessage,
+      effectiveLimit: 0,
+      lowResourceActive: input.lowResourceMode === 'on',
+      hardBlocked: true,
+      hardBlockerMessage: evaluation.hardBlockerMessage,
+      evaluation,
+      signalsAreEstimates: true,
+    };
+  }
+
+  let effectiveLimit: number;
+  let lowResourceActive = input.lowResourceMode === 'on';
+  if (typeof input.configuredMax === 'number' && Number.isFinite(input.configuredMax)) {
+    effectiveLimit = Math.max(1, Math.min(6, Math.round(input.configuredMax)));
+    if (input.lowResourceMode === 'auto') {
+      lowResourceActive =
+        (input.signals.deviceMemoryGb !== null && input.signals.deviceMemoryGb <= 2) ||
+        (input.signals.hardwareConcurrency !== null && input.signals.hardwareConcurrency <= 2);
+    }
+  } else if (input.lowResourceMode === 'on') {
+    effectiveLimit = 1;
+    lowResourceActive = true;
+  } else if (input.lowResourceMode === 'off') {
+    effectiveLimit =
+      input.signals.hardwareConcurrency !== null && input.signals.hardwareConcurrency >= 8 ? 4 : 3;
+    lowResourceActive = false;
+  } else {
+    const mem = input.signals.deviceMemoryGb;
+    const cores = input.signals.hardwareConcurrency;
+    if (mem !== null && mem <= 2) {
+      effectiveLimit = 1;
+      lowResourceActive = true;
+    } else if ((mem !== null && mem <= 4) || (cores !== null && cores <= 2)) {
+      effectiveLimit = 2;
+      lowResourceActive = true;
+    } else if (mem !== null && mem >= 8 && cores !== null && cores >= 4) {
+      effectiveLimit = 3;
+      lowResourceActive = false;
+    } else {
+      effectiveLimit = 2;
+      lowResourceActive = false;
+    }
+  }
+
+  // Primary runtime on constrained devices still honors Smart Auto advisory checks
+  if (input.activeInstanceCount >= effectiveLimit) {
+    return {
+      allowAutoStart: false,
+      deferReason: `Waiting for capacity (${input.activeInstanceCount}/${effectiveLimit} concurrent runtime instances active).`,
+      effectiveLimit,
+      lowResourceActive,
+      hardBlocked: false,
+      hardBlockerMessage: null,
+      evaluation,
+      signalsAreEstimates: true,
+    };
+  }
+
+  if (
+    !input.isPrimary &&
+    lowResourceActive &&
+    input.isHeavyRuntime &&
+    input.activeInstanceCount >= 1
+  ) {
+    return {
+      allowAutoStart: false,
+      deferReason:
+        input.lowResourceMode === 'on'
+          ? 'Deferred in Low Resource Mode (On). Start manually or turn Low Resource Mode Off.'
+          : 'Deferred by Smart Auto due to limited browser capability estimates. Start manually if needed.',
+      effectiveLimit,
+      lowResourceActive,
+      hardBlocked: false,
+      hardBlockerMessage: null,
+      evaluation,
+      signalsAreEstimates: true,
+    };
+  }
+
+  if (!input.isPrimary && evaluation.decision === 'recommend-manual' && input.activeInstanceCount >= 1) {
+    return {
+      allowAutoStart: false,
+      deferReason: evaluation.summary,
+      effectiveLimit,
+      lowResourceActive,
+      hardBlocked: false,
+      hardBlockerMessage: null,
+      evaluation,
+      signalsAreEstimates: true,
+    };
+  }
+
+  return {
+    allowAutoStart: true,
+    deferReason: null,
+    effectiveLimit,
+    lowResourceActive,
+    hardBlocked: false,
+    hardBlockerMessage: null,
+    evaluation,
+    signalsAreEstimates: true,
+  };
+}
