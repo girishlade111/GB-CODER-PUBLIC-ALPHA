@@ -27,6 +27,7 @@ interface StackBlitzStartupLoaderProps {
   onCancel?: () => void;
   onRetryFailedStage?: () => void;
   onStartManually?: () => void;
+  onSelectTarget?: (targetId: string) => void;
   onOpenRuntimeSettings?: () => void;
   onOpenRestrictedMode?: () => void;
   operationPending?: boolean;
@@ -61,6 +62,7 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
   onCancel,
   onRetryFailedStage,
   onStartManually,
+  onSelectTarget,
   onOpenRuntimeSettings,
   onOpenRestrictedMode,
   operationPending = false,
@@ -497,6 +499,34 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
           Heavy frameworks (such as Slidev, Docusaurus, or Next.js) may need extra time on first cold install/compile. Inspect live progress in Terminal or restart if stalled.
         </div>
       )}
+
+      {/* Monorepo / Multi-Target Picker */}
+      {isAwaitingTarget &&
+        onSelectTarget &&
+        (coordinatorSnapshot?.candidateTargets?.length ?? 0) > 0 && (
+          <div
+            data-testid="loader-target-picker"
+            className="mt-3 w-full max-w-sm rounded border border-[#2b2b2b] bg-[#181818] p-2.5 text-left space-y-1.5"
+          >
+            <div className="text-[10.5px] font-medium text-[#cccccc]">
+              Choose target to launch:
+            </div>
+            {coordinatorSnapshot!.candidateTargets.map((target) => (
+              <button
+                key={target.id}
+                type="button"
+                onClick={() => onSelectTarget(target.id)}
+                data-testid={`loader-target-${target.path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
+                className="flex w-full items-center justify-between gap-2 rounded-[2px] border border-[#3c3c3c] bg-[#252526] hover:bg-[#313131] px-2.5 py-1.5 text-left text-[11px] text-[#cccccc] transition-colors"
+              >
+                <span className="truncate font-medium">{target.label}</span>
+                <span className="shrink-0 font-mono text-[10px] text-[#9cdcfe]">
+                  {target.command || target.runtimeId}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
       {/* Stage-Aware Action Buttons */}
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">

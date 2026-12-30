@@ -57,6 +57,7 @@ interface WorkbenchLivePreviewProps {
   onCancelStartup?: () => void;
   onRetryFailedStage?: () => void;
   onStartManually?: () => void;
+  onSelectTarget?: (targetId: string) => void;
   onOpenRuntimeSettings?: () => void;
   onOpenRestrictedMode?: () => void;
   trustRequired?: boolean;
@@ -105,6 +106,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
   onCancelStartup,
   onRetryFailedStage,
   onStartManually,
+  onSelectTarget,
   onOpenRuntimeSettings,
   onOpenRestrictedMode,
   trustRequired = false,
@@ -1133,6 +1135,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
             onCancel={onCancelStartup}
             onRetryFailedStage={onRetryFailedStage}
             onStartManually={onStartManually}
+            onSelectTarget={onSelectTarget}
             onOpenRuntimeSettings={onOpenRuntimeSettings}
             onRestart={() => void onRestartDevServer()}
             onRetryInstall={() => {

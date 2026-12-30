@@ -4907,42 +4907,30 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     runtimeActionPendingRef.current = true;
     try {
       openTerminal();
-      await webcontainerService.boot();
-      if (webcontainerService.isProjectMounted(effectiveProjectId)) {
-        await webcontainerService.flushFileSync();
-      } else {
-        await webcontainerService.mountProject(
-          project.files,
-          project.dependencies,
-          project.projectType,
-          effectiveProjectId,
-        );
-        mountedProjectIdRef.current = effectiveProjectId;
-      }
-
-      const cmdInfo = webcontainerService.detectCommands(project.files);
-      if (cmdInfo.compatibilityStatus === 'unsupported_version' || cmdInfo.executionKind === 'unsupported') {
-        const warnMsg = cmdInfo.runtimeWarning || 'Unsupported package manager version.';
-        toast.error(warnMsg);
-        return;
-      }
-      toast.success(`Running ${cmdInfo.packageManager} install...`);
-      const installRes = await webcontainerService.installDependencies({
-        command: cmdInfo.packageManager,
-        args: cmdInfo.installArgs || getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
-        ignoreScripts: trustPolicy.useIgnoreScripts,
+      const { webcontainer: wcDriver, nativeRuntime: nativeDriver } = buildCoordinatorDrivers();
+      const result = await projectStartupCoordinator.start({
+        projectId: effectiveProjectId,
+        files: project.files,
+        dependencies: project.dependencies,
+        projectType: project.projectType,
+        trustLevel: trustLevelRef.current,
+        importSource: importSourceRef.current
+          ? {
+              repoFullName: importSourceRef.current.repoFullName,
+              commitSha: importSourceRef.current.commitSha,
+            }
+          : undefined,
+        trigger: 'install-only',
+        ignoreResourceRecommendation: true,
+        webcontainer: wcDriver,
+        nativeRuntime: nativeDriver,
+        evaluateTrust: (pid, files) => evaluateProjectTrust(pid, files),
+        onRequireTrustPrompt: () => setIsTrustDialogOpen(true),
       });
-      if (installRes.ok) {
-        const depCheck = await webcontainerService.needsDependencyInstall(
-          project.files,
-          project.dependencies,
-          project.projectType,
-        );
-        webcontainerService.recordInstallComplete(depCheck.fingerprint);
-        webcontainerService.setStartupStage('runtime_ready');
-        toast.success(`${cmdInfo.packageManager} install completed successfully!`);
-      } else {
-        toast.error(`${cmdInfo.packageManager} install failed. Check terminal for error logs.`);
+      if (result.stage === 'ready') {
+        toast.success('Dependencies installed successfully.');
+      } else if (result.error) {
+        toast.error(result.error.message);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -4950,7 +4938,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     } finally {
       runtimeActionPendingRef.current = false;
     }
-  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, evaluateProjectTrust]);
+  }, [hasFiles, openTerminal, project.files, project.dependencies, project.projectType, effectiveProjectId, buildCoordinatorDrivers, evaluateProjectTrust]);
 
   const handleRestartDevServer = useCallback(async () => {
     if (runtimeActionPendingRef.current) return;
@@ -5660,6 +5648,29 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                 });
               }}
               onStartManually={() => void handleStartDevServer()}
+              onSelectTarget={(targetId) => {
+                const { webcontainer: wcDriver, nativeRuntime: nativeDriver } = buildCoordinatorDrivers();
+                void projectStartupCoordinator.start({
+                  projectId: effectiveProjectId,
+                  files: project.files,
+                  dependencies: project.dependencies,
+                  projectType: project.projectType,
+                  trustLevel: trustLevelRef.current,
+                  importSource: importSourceRef.current
+                    ? {
+                        repoFullName: importSourceRef.current.repoFullName,
+                        commitSha: importSourceRef.current.commitSha,
+                      }
+                    : undefined,
+                  targetId,
+                  trigger: 'manual-start',
+                  ignoreResourceRecommendation: true,
+                  webcontainer: wcDriver,
+                  nativeRuntime: nativeDriver,
+                  evaluateTrust: (pid, files) => evaluateProjectTrust(pid, files),
+                  onRequireTrustPrompt: () => setIsTrustDialogOpen(true),
+                });
+              }}
               onOpenRuntimeSettings={() => setIsSettingsOpen(true)}
               onOpenRestrictedMode={() => {
                 runtimeTrustRegistry.revokeConsent(effectiveProjectId);

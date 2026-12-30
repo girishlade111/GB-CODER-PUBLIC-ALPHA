@@ -151,7 +151,14 @@ export const VscSelect: React.FC<VscSelectProps> = ({
     highlightedIndexRef.current = idx;
     setHighlightedIndex(idx);
   };
-  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    visibility: 'hidden',
+    pointerEvents: 'none',
+    zIndex: 100010,
+  });
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listboxRef = useRef<HTMLUListElement>(null);
@@ -163,49 +170,103 @@ export const VscSelect: React.FC<VscSelectProps> = ({
 
   useLayoutEffect(() => {
     if (!isOpen) return;
-    const updatePosition = () => {
+    let mountedCheck = true;
+    const updatePosition = (isInitial = false) => {
       const btn = triggerRef.current;
-      if (!btn) return;
+      if (!btn || !btn.isConnected) {
+        setIsOpen(false);
+        return;
+      }
       const rect = btn.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const spaceBelow = vh - rect.bottom - 8;
-      const spaceAbove = rect.top - 8;
+      const triggerOffscreen =
+        rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw;
+      if (triggerOffscreen) {
+        if (!isInitial) {
+          setIsOpen(false);
+          return;
+        }
+        // On initial open, ensure trigger is visible in its own scroll container
+        btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      const r = isInitial && triggerOffscreen ? btn.getBoundingClientRect() : rect;
+      if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) {
+        setIsOpen(false);
+        return;
+      }
+      const margin = 8;
+      const gap = 4;
+      const spaceBelow = Math.max(0, vh - r.bottom - margin - gap);
+      const spaceAbove = Math.max(0, r.top - margin - gap);
       const openUpward = spaceBelow < 180 && spaceAbove > spaceBelow;
-      const maxH = Math.max(120, Math.min(240, openUpward ? spaceAbove : spaceBelow));
-      const desiredWidth = Math.min(Math.max(rect.width, 160), vw - 16);
-      const left = Math.max(8, Math.min(rect.left, vw - desiredWidth - 8));
-      setMenuStyle({
-        position: 'fixed',
-        left,
-        width: desiredWidth,
-        maxHeight: maxH,
-        top: openUpward ? undefined : rect.bottom + 4,
-        bottom: openUpward ? vh - rect.top + 4 : undefined,
-        zIndex: 100010,
-        visibility: 'visible',
-      });
+      const availableVertical = openUpward ? spaceAbove : spaceBelow;
+      const maxH = Math.max(72, Math.min(240, availableVertical));
+      const desiredWidth = Math.min(Math.max(r.width, 160), vw - margin * 2);
+      const left = Math.max(margin, Math.min(r.left, vw - desiredWidth - margin));
+
+      let top: number | undefined;
+      let bottom: number | undefined;
+      if (openUpward) {
+        bottom = Math.max(margin, vh - r.top + gap);
+      } else {
+        const rawTop = r.bottom + gap;
+        top = Math.max(margin, Math.min(rawTop, Math.max(margin, vh - margin - maxH)));
+      }
+
+      if (mountedCheck) {
+        setMenuStyle({
+          position: 'fixed',
+          left,
+          width: desiredWidth,
+          maxHeight: maxH,
+          top,
+          bottom,
+          zIndex: 100010,
+          visibility: 'visible',
+          pointerEvents: 'auto',
+        });
+      }
     };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && listboxRef.current && listboxRef.current.contains(target)) {
+        return;
+      }
+      updatePosition(false);
+    };
+    const handleResize = () => updatePosition(false);
+
+    updatePosition(true);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('scroll', handleScroll, true);
     return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      mountedCheck = false;
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', handleScroll, true);
     };
   }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const activeEl = listboxRef.current?.querySelector<HTMLElement>(
+    const list = listboxRef.current;
+    const activeEl = list?.querySelector<HTMLElement>(
       `[id="${listboxId}-opt-${highlightedIndex}"]`,
     );
-    activeEl?.scrollIntoView({ block: 'nearest' });
+    if (!list || !activeEl) return;
+    // Scroll ONLY the listbox itself; never call scrollIntoView() which jumps ancestor/window scroll.
+    const optTop = activeEl.offsetTop;
+    const optBottom = optTop + activeEl.offsetHeight;
+    if (optTop < list.scrollTop) {
+      list.scrollTop = optTop;
+    } else if (optBottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = optBottom - list.clientHeight;
+    }
   }, [isOpen, highlightedIndex, listboxId]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const handleOutsideClick = (event: MouseEvent) => {
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node;
       if (
         containerRef.current &&
@@ -216,7 +277,11 @@ export const VscSelect: React.FC<VscSelectProps> = ({
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+    };
   }, [isOpen]);
 
   const moveHighlight = (step: number) => {

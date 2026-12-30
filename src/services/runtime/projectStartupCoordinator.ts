@@ -566,6 +566,10 @@ export class ProjectStartupCoordinator {
     } = request;
 
     const isStale = () => signal.aborted || gen !== this.generation;
+    const isAutoBlockedByManualMode = () =>
+      trigger === 'auto' &&
+      runtimeExecutionSettingsStore.resolveEffectiveStartupMode(projectId).effectiveMode === 'manual' &&
+      !webcontainer.isDevServerRunning(projectId);
     const metrics = this.getOrCreateMetrics(projectId);
     const effective = runtimeExecutionSettingsStore.resolveEffectiveStartupMode(projectId);
     const execSettings = runtimeExecutionSettingsStore.getGlobalSettings();
@@ -1003,10 +1007,28 @@ export class ProjectStartupCoordinator {
       webcontainer.onAttachWatcher?.(container, projectId, isStale);
 
       // Stage: installing_dependencies
+      if (isAutoBlockedByManualMode()) {
+        this.commitStage(projectId, gen, 'awaiting_manual', {
+          message: 'Switched to Manual mode. Automatic dependency install paused.',
+        });
+        return this.snapshot;
+      }
+      const selectedTarget = request.targetId
+        ? nestedCandidates.find((c) => c.id === request.targetId) ?? null
+        : null;
+      const targetPrefix = selectedTarget ? `${selectedTarget.path}/` : '';
       const hasManifest =
-        cmdInfo.hasManifest || Boolean(dependencies && Object.keys(dependencies).length > 0);
+        Boolean(selectedTarget) ||
+        cmdInfo.hasManifest ||
+        Boolean(dependencies && Object.keys(dependencies).length > 0);
       if (hasManifest && retryFromStage !== 'starting_server') {
-        const depCheck = await webcontainer.needsDependencyInstall(files, dependencies, projectType);
+        const scopedFiles = selectedTarget
+          ? files.filter((f) => (f.path || '').replace(/^\/+/, '').startsWith(targetPrefix)).map((f) => ({
+              ...f,
+              path: (f.path || '').replace(/^\/+/, '').slice(targetPrefix.length),
+            }))
+          : files;
+        const depCheck = await webcontainer.needsDependencyInstall(scopedFiles, dependencies, projectType);
         if (isStale()) return this.snapshot;
 
         if (depCheck.needsInstall) {
@@ -1032,6 +1054,13 @@ export class ProjectStartupCoordinator {
             return this.snapshot;
           }
 
+          if (isAutoBlockedByManualMode()) {
+            this.commitStage(projectId, gen, 'awaiting_manual', {
+              message: 'Switched to Manual mode. Automatic dependency install paused.',
+            });
+            return this.snapshot;
+          }
+
           this.commitStage(projectId, gen, 'installing_dependencies', {
             missingDependencies: true,
             message: `Installing dependencies with ${cmdInfo.packageManager}...`,
@@ -1042,7 +1071,7 @@ export class ProjectStartupCoordinator {
             getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion);
           const installRes = await webcontainer.installDependencies({
             command: cmdInfo.packageManager,
-            args: installArgs,
+            args: selectedTarget ? [...installArgs, '--prefix', selectedTarget.path] : installArgs,
             ignoreScripts: trustPolicy.useIgnoreScripts,
             signal,
           });
@@ -1105,7 +1134,13 @@ export class ProjectStartupCoordinator {
         return this.snapshot;
       }
 
-      if (!cmdInfo.devCommand) {
+      const resolvedDevCommand = selectedTarget
+        ? selectedTarget.command
+          ? `${selectedTarget.command} --prefix ${selectedTarget.path}`
+          : null
+        : cmdInfo.devCommand;
+
+      if (!resolvedDevCommand) {
         const msg =
           'No dev, start, or serve script found in package.json. Run commands manually in Terminal.';
         webcontainer.setWebContainerStage?.('runtime_ready');
@@ -1118,6 +1153,13 @@ export class ProjectStartupCoordinator {
         if (trigger === 'auto') {
           this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
         }
+        return this.snapshot;
+      }
+
+      if (isAutoBlockedByManualMode()) {
+        this.commitStage(projectId, gen, 'awaiting_manual', {
+          message: 'Switched to Manual mode. Automatic dev server start paused.',
+        });
         return this.snapshot;
       }
 
@@ -1159,24 +1201,24 @@ export class ProjectStartupCoordinator {
         missingDependencies: false,
         error: null,
         failedStage: null,
-        message: `Starting development server (${cmdInfo.devCommand})...`,
+        message: `Starting development server (${resolvedDevCommand})...`,
       });
       webcontainer.setWebContainerStage?.('starting_server');
 
       let started = false;
       if (trigger === 'restart') {
         metrics.serverStartCount += 1;
-        started = await webcontainer.restartDevServer(cmdInfo.devCommand, projectId);
+        started = await webcontainer.restartDevServer(resolvedDevCommand, projectId);
       } else if (!webcontainer.isDevServerStarting(projectId)) {
         metrics.serverStartCount += 1;
-        started = await webcontainer.startDevServer(cmdInfo.devCommand, projectId, sessionId);
+        started = await webcontainer.startDevServer(resolvedDevCommand, projectId, sessionId);
       } else {
         started = true;
       }
 
       if (isStale()) return this.snapshot;
       if (!started) {
-        throw new Error(`Failed to start development server (${cmdInfo.devCommand}).`);
+        throw new Error(`Failed to start development server (${resolvedDevCommand}).`);
       }
 
       this.failureCountByProject.delete(projectId);

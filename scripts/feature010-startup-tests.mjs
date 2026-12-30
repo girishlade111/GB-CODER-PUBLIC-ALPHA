@@ -582,4 +582,93 @@ await test('controlled install failure retries cleanly from failed stage', async
   assert.equal(d.calls.serverStart, 1);
 });
 
+await test('Auto Install OFF proceeds to dev server when valid deps already installed', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({
+    startupMode: 'automatic',
+    autoInstallDependencies: false,
+    autoStartDevServer: true,
+  });
+  const coord = new ProjectStartupCoordinator();
+  const d = makeMockDriver({ needsInstall: { needsInstall: false, reason: 'cached', fingerprint: 'fp-ok' } });
+  const snap = await coord.start({
+    projectId: 'p-cached-deps',
+    files: REACT_VITE_FILES,
+    trigger: 'auto',
+    webcontainer: d.webcontainer,
+    nativeRuntime: d.nativeRuntime,
+  });
+  assert.equal(snap.stage, 'starting_server');
+  assert.equal(d.calls.install, 0);
+  assert.equal(d.calls.serverStart, 1);
+});
+
+await test('mid-flight switch to Manual blocks downstream install and dev server', async () => {
+  const coord = new ProjectStartupCoordinator();
+  const d = makeMockDriver({
+    bootFn: async () => {
+      runtimeExecutionSettingsStore.updateGlobalSettings({ startupMode: 'manual' });
+      return { mock: true };
+    },
+  });
+  const snap = await coord.start({
+    projectId: 'p-mid-manual',
+    files: REACT_VITE_FILES,
+    trigger: 'auto',
+    webcontainer: d.webcontainer,
+    nativeRuntime: d.nativeRuntime,
+  });
+  assert.equal(snap.stage, 'awaiting_manual');
+  assert.equal(d.calls.install, 0);
+  assert.equal(d.calls.serverStart, 0);
+});
+
+await test('stale executionConfigHash trust invalidation blocks even in Automatic mode', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({ startupMode: 'automatic' });
+  runtimeTrustRegistry.setTrust('p-stale-trust', 'untrusted', {
+    executionConfigHash: 'old-hash-123',
+    userConsented: true,
+  });
+  const coord = new ProjectStartupCoordinator();
+  const d = makeMockDriver();
+  const snap = await coord.start({
+    projectId: 'p-stale-trust',
+    files: REACT_VITE_FILES,
+    trustLevel: 'untrusted',
+    trigger: 'auto',
+    webcontainer: d.webcontainer,
+    nativeRuntime: d.nativeRuntime,
+  });
+  assert.equal(snap.stage, 'awaiting_trust');
+  assert.equal(snap.trustRequired, true);
+  assert.equal(d.calls.boot, 0);
+  assert.equal(d.calls.install, 0);
+  assert.equal(d.calls.serverStart, 0);
+});
+
+await test('monorepo targetId selection proceeds cleanly with scoped prefix', async () => {
+  const coord = new ProjectStartupCoordinator();
+  let lastCmd = null;
+  const d = makeMockDriver({
+    webcontainer: {
+      startDevServer: async (cmd) => {
+        lastCmd = cmd;
+        return true;
+      },
+    },
+  });
+  const snap = await coord.start({
+    projectId: 'p-mono-run',
+    files: [
+      { path: 'apps/web/package.json', language: 'json', content: JSON.stringify({ name: 'web', scripts: { dev: 'vite' } }) },
+      { path: 'apps/api/package.json', language: 'json', content: JSON.stringify({ name: 'api', scripts: { start: 'node index.js' } }) },
+    ],
+    targetId: 'webcontainer:apps/web',
+    trigger: 'manual-start',
+    webcontainer: d.webcontainer,
+    nativeRuntime: d.nativeRuntime,
+  });
+  assert.equal(snap.stage, 'starting_server');
+  assert.equal(lastCmd, 'npm run dev --prefix apps/web');
+});
+
 console.log(`\nALL ${passed} FEATURE-010 UNIT TESTS PASSED`);
