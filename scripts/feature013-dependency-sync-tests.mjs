@@ -56,6 +56,7 @@ buildSync({
       export * from './src/services/runtime/dependencySyncCoordinator.ts';
       export * from './src/services/runtime/executionSettings.ts';
       export * from './src/services/webcontainer/runtimeTrust.ts';
+      export { isRuntimePackage } from './src/services/packageResolver.ts';
     `,
     resolveDir: process.cwd(),
     loader: 'ts',
@@ -82,6 +83,7 @@ const {
   MAX_DEPENDENCY_SYNC_DELAY_MS,
   computeExecutionConfigHash,
   runtimeTrustRegistry,
+  isRuntimePackage,
 } = await import(pathToFileURL(outFile).href);
 
 let passed = 0;
@@ -737,6 +739,15 @@ await test('20. syncNow uses newest files argument instead of stale pendingFiles
   assert.equal(res[0].state, 'up-to-date');
   assert.ok('nanoid' in res[0].installedSnapshot.nodeSections.dependencies, 'syncNow must reconcile newest passed files');
   coord.clearProject('proj-syncnow');
+});
+
+await test('21. isRuntimePackage handles non-plain/react/vue projectType values without throwing', () => {
+  assert.equal(isRuntimePackage('react', 'react'), true);
+  assert.equal(isRuntimePackage('vue', 'vue'), true);
+  assert.equal(isRuntimePackage('clsx', 'plain'), false);
+  assert.equal(isRuntimePackage('clsx', 'vite'), false);
+  assert.equal(isRuntimePackage('clsx', 'node'), false);
+  assert.equal(isRuntimePackage('clsx', undefined), false);
 });
 
 console.log(`\nPASS: ${passed}/${passed} FEATURE-013 dependency sync tests succeeded.`);

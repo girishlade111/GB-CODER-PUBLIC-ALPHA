@@ -133,15 +133,15 @@ export const RUNTIME_VERSIONS: Record<string, string> = {
   vue: '3.5.40',
 };
 
-const RUNTIME_PACKAGES: Record<Exclude<ProjectType, 'plain'>, string[]> = {
+const RUNTIME_PACKAGES: Partial<Record<ProjectType, string[]>> = {
   react: ['react', 'react-dom'],
   vue: ['vue'],
 };
 
 /** True when the specifier is a framework runtime (or a subpath of one). */
 export const isRuntimePackage = (name: string, projectType: ProjectType): boolean => {
-  if (projectType === 'plain') return false;
-  return RUNTIME_PACKAGES[projectType].includes(name);
+  const packages = RUNTIME_PACKAGES[projectType];
+  return Array.isArray(packages) ? packages.includes(name) : false;
 };
 
 /**

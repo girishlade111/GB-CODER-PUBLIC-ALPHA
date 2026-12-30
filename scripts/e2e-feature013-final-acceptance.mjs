@@ -266,8 +266,11 @@ async function run() {
     const page = await context.newPage();
     page.on('pageerror', (err) => console.log('  [PAGEERROR]', err.stack || err.message));
     page.on('console', (msg) => {
-      if (msg.type() === 'error' || /caught|ErrorBoundary|TypeError|ReferenceError/i.test(msg.text())) {
-        console.log('  [CONSOLE]', msg.type(), msg.text().slice(0, 800));
+      if (msg.type() === 'error' || /Uncaught|TypeError|ReferenceError|Minified React|error/i.test(msg.text())) {
+        void (async () => {
+          const args = await Promise.all(msg.args().map((a) => a.jsonValue().catch(() => a.toString())));
+          console.log('  [CONSOLE]', msg.type(), msg.text().slice(0, 400), JSON.stringify(args).slice(0, 400));
+        })();
       }
     });
 
@@ -431,17 +434,42 @@ async function run() {
         );
         await openPackagesPanel(page);
         const updSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
+        // Remove usage in src/main.js and remove clsx from package.json
+        await openExplorerFile(page, 'src/main.js');
+        await editActiveMonacoAndSave(
+          page,
+          `document.getElementById('app').innerHTML = '<button id="ctr">CLSX_REMOVED</button>';\n`,
+        );
+        await openExplorerFile(page, 'package.json');
+        await editActiveMonacoAndSave(
+          page,
+          JSON.stringify(
+            {
+              name: 'f013-final-vite',
+              private: true,
+              version: '0.0.0',
+              type: 'module',
+              scripts: { dev: 'vite --port 5173 --host' },
+              dependencies: {},
+              devDependencies: { vite: '^5.4.11' },
+            },
+            null,
+            2,
+          ),
+        );
+        await openPackagesPanel(page);
+        const remSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
         const previewSrcAfter = await page.evaluate(() => {
           const f = Array.from(document.querySelectorAll('iframe')).find((el) => (el.src || '').includes('webcontainer-api.io'));
           return f?.src || '';
         });
 
         record(
-          '3. Real Node exec (clsx add/render/click/update)',
-          addSync.ok && updSync.ok && renderedText.includes('CLSX_OK:f013-btn:0 -> CLSX_OK:f013-btn f013-active:1')
+          '3. Real Node exec (clsx add/render/click/update/remove)',
+          addSync.ok && updSync.ok && remSync.ok && renderedText.includes('CLSX_OK:f013-btn:0 -> CLSX_OK:f013-btn f013-active:1')
             ? 'PASS'
             : 'PARTIAL',
-          `preview="${renderedText}", sameOrigin=${previewSrcBefore === previewSrcAfter}, upd=${updSync.actual}`,
+          `preview="${renderedText}", sameOrigin=${previewSrcBefore === previewSrcAfter}, upd=${updSync.actual}, rem=${remSync.actual}`,
         );
       }
     }
