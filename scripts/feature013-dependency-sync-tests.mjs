@@ -366,13 +366,15 @@ await test('8. Loop prevention suppresses lockfile echoes and terminal-initiated
   await delay(400);
   assert.equal(node.state.installCalls.length, 0, 'Lockfile echo must not trigger reinstall');
 
-  // Terminal-initiated npm install foo
+  // Terminal-initiated npm install foo: defers auto-sync WITHOUT fabricating up-to-date before exit 0
   coord.notifyTerminalInput('proj-a', 'term-1', 'npm install nanoid\r');
   const afterTerm = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0', nanoid: '5.0.7' } }) }];
   coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], files: afterTerm, origin: 'terminal' });
   await delay(400);
   assert.equal(node.state.installCalls.length, 0, 'Terminal-initiated install must not duplicate');
-  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'up-to-date');
+  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'changes-detected', 'Must not claim up-to-date before exit 0');
+  coord.notifyTerminalInstallCompleted('proj-a', '', afterTerm, 0);
+  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'up-to-date', 'Explicit exit 0 reconciles state');
   coord.clearProject('proj-a');
 });
 
@@ -622,6 +624,119 @@ await test('16. Shared scope lock serializes concurrent install operations', asy
   const [r1, r2] = await Promise.all([p1, p2]);
   assert.deepEqual([r1, r2], [1, 2]);
   assert.deepEqual(events, ['p1-start', 'p1-end', 'p2-start', 'p2-end']);
+});
+
+await test('17. observeManifestBaseline never fabricates installedSnapshot or up-to-date', () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.1.1' } }) }];
+  coord.observeManifestBaseline({ projectId: 'proj-mount', files, ecosystem: 'node' });
+  const rec = coord.getTargetRecord('proj-mount', 'wc:root');
+  assert.ok(rec, 'Expected record to exist');
+  assert.equal(rec.installedSnapshot, null, 'Mount baseline must not fabricate installedSnapshot');
+  assert.notEqual(rec.state, 'up-to-date', 'Mount baseline must not mark state up-to-date');
+  assert.equal(rec.installCount, 0);
+  coord.clearProject('proj-mount');
+});
+
+await test('18. recordInitialInstallComplete enforces verified flag, project/revision/fingerprint, and nested root isolation', () => {
+  const coord = new DependencySyncCoordinator();
+  const filesV1 = [
+    { path: 'package.json', content: JSON.stringify({ name: 'root-app', dependencies: {} }) },
+    { path: 'frontend/package.json', content: JSON.stringify({ name: 'fe', dependencies: { clsx: '2.1.0' } }) },
+  ];
+  const filesV2 = [
+    { path: 'package.json', content: JSON.stringify({ name: 'root-app', dependencies: {} }) },
+    { path: 'frontend/package.json', content: JSON.stringify({ name: 'fe', dependencies: { clsx: '2.1.0', nanoid: '5.0.7' } }) },
+  ];
+  coord.setContext({ projectId: 'proj-nested', files: filesV1 });
+
+  // Unverified rejected
+  assert.equal(
+    coord.recordInitialInstallComplete({ projectId: 'proj-nested', files: filesV1, verified: false }),
+    false,
+  );
+  // Wrong project rejected
+  assert.equal(
+    coord.recordInitialInstallComplete({ projectId: 'proj-other', files: filesV1, verified: true }),
+    false,
+  );
+  // Nested target records strictly on wc:frontend, never wc:root
+  assert.equal(
+    coord.recordInitialInstallComplete({
+      projectId: 'proj-nested',
+      targetId: 'wc:frontend',
+      workspaceRoot: 'frontend',
+      files: filesV1,
+      verified: true,
+    }),
+    true,
+  );
+  assert.equal(coord.getTargetRecord('proj-nested', 'wc:root'), null, 'Nested install must not populate wc:root');
+  assert.equal(coord.getTargetRecord('proj-nested', 'wc:frontend').state, 'up-to-date');
+
+  // Pending newer edit must NOT be cleared by stale completion
+  coord.notifyFilesChanged({ projectId: 'proj-nested', changedPaths: ['frontend/package.json'], files: filesV2, origin: 'monaco-save' });
+  const feBefore = coord.getTargetRecord('proj-nested', 'wc:frontend');
+  const staleAccepted = coord.recordInitialInstallComplete({
+    projectId: 'proj-nested',
+    targetId: 'wc:frontend',
+    workspaceRoot: 'frontend',
+    files: filesV1,
+    expectedRevision: feBefore.observedRevision - 1,
+    verified: true,
+  });
+  assert.equal(staleAccepted, false, 'Stale revision completion must not clear newer pending changes');
+  assert.equal(coord.getTargetRecord('proj-nested', 'wc:frontend').state, 'changes-detected');
+  assert.ok(coord.getTargetRecord('proj-nested', 'wc:frontend').pendingSnapshot, 'pendingSnapshot must stay intact');
+  coord.clearProject('proj-nested');
+});
+
+await test('19. Terminal input typing and Ctrl+C interrupt never fabricate up-to-date state', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 300 });
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const base = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
+  coord.recordInitialInstallComplete({ projectId: 'proj-term', files: base, ecosystem: 'node', verified: true });
+  coord.setContext({ projectId: 'proj-term', files: base, node });
+
+  // User types npm install nanoid, package.json changes mid-command, then Ctrl+C interrupts
+  coord.notifyTerminalInput('proj-term', 'term-1', 'npm install nanoid\r');
+  const afterEdit = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0', nanoid: '5.0.7' } }) }];
+  coord.notifyFilesChanged({ projectId: 'proj-term', changedPaths: ['package.json'], files: afterEdit, origin: 'terminal' });
+  assert.notEqual(coord.getTargetRecord('proj-term', 'wc:root').state, 'up-to-date', 'Mid-command fs event must not mark up-to-date');
+
+  coord.notifyTerminalInput('proj-term', 'term-1', '\x03');
+  assert.notEqual(coord.getTargetRecord('proj-term', 'wc:root').state, 'up-to-date', 'Interrupted command must not mark up-to-date');
+  assert.equal(node.state.installCalls.length, 0);
+
+  // Explicit failed exit code marks failed
+  coord.notifyTerminalInstallCompleted('proj-term', '', afterEdit, 1);
+  assert.equal(coord.getTargetRecord('proj-term', 'wc:root').state, 'failed');
+
+  // Only exit code 0 marks up-to-date
+  coord.notifyTerminalInstallCompleted('proj-term', '', afterEdit, 0);
+  assert.equal(coord.getTargetRecord('proj-term', 'wc:root').state, 'up-to-date');
+  coord.clearProject('proj-term');
+});
+
+await test('20. syncNow uses newest files argument instead of stale pendingFiles', async () => {
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const base = [{ path: 'package.json', content: JSON.stringify({ dependencies: {} }) }];
+  const stale = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
+  const fresh = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.1.1', nanoid: '5.0.7' } }) }];
+  coord.recordInitialInstallComplete({ projectId: 'proj-syncnow', files: base, ecosystem: 'node', verified: true });
+  coord.setContext({ projectId: 'proj-syncnow', files: base, node });
+
+  // Turn auto-sync off so stale files sit in entry.pendingFiles
+  runtimeExecutionSettingsStore.updateGlobalSettings({ autoSyncDependencies: false });
+  coord.notifyFilesChanged({ projectId: 'proj-syncnow', changedPaths: ['package.json'], files: stale, origin: 'monaco-save' });
+
+  // Manual syncNow passes newer fresh files directly
+  const res = await coord.syncNow({ projectId: 'proj-syncnow', files: fresh });
+  assert.equal(res[0].state, 'up-to-date');
+  assert.ok('nanoid' in res[0].installedSnapshot.nodeSections.dependencies, 'syncNow must reconcile newest passed files');
+  coord.clearProject('proj-syncnow');
 });
 
 console.log(`\nPASS: ${passed}/${passed} FEATURE-013 dependency sync tests succeeded.`);

@@ -1482,7 +1482,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         setSplitActivePath((prev) => (prev && removedSet.has(prev) ? null : prev));
       }
     },
-    [onChangeFile, onCreateFile, onDeleteFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
+    [isGuestSession, onChangeFile, onCreateFile, onDeleteFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   // Opt-in interval auto-checkpointing (disabled by default in Settings > Project Checkpoints > Advanced).
@@ -1929,7 +1929,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       }
     },
-    [onChangeFile, onCreateFile, onDeleteFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
+    [isGuestSession, onChangeFile, onCreateFile, onDeleteFile, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
   );
 
   const handleFlushEditor = useCallback(async () => {
@@ -2671,7 +2671,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             deps,
             pType,
           );
-          dependencySyncCoordinator.recordInitialInstallComplete({
+          // Observe manifest baseline only; mounting files never proves dependencies are installed.
+          dependencySyncCoordinator.observeManifestBaseline({
             projectId: pid,
             files,
             ecosystem: 'node',
@@ -2696,14 +2697,28 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       },
       needsDependencyInstall: (files, deps, pType) =>
         webcontainerService.needsDependencyInstall(files, deps, pType),
-      installDependencies: (opts) => webcontainerService.installDependencies(opts),
-      recordInstallComplete: (fp) => {
+      installDependencies: (opts) => {
+        const cleanRoot = (opts.cwd || '/').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+        const pid = effectiveProjectIdRef.current;
+        return dependencySyncCoordinator.withScopeLock(pid, 'node', cleanRoot, () =>
+          webcontainerService.installDependencies(opts),
+        );
+      },
+      recordInstallComplete: (fp, meta) => {
         webcontainerService.recordInstallComplete(fp);
+        // Only record verified install completion for the exact initiating project/target/root/fingerprint.
+        if (!meta?.verified || !meta.projectId || !meta.files) {
+          return;
+        }
         dependencySyncCoordinator.recordInitialInstallComplete({
-          projectId: effectiveProjectIdRef.current,
-          files: projectFilesMirrorRef.current,
+          projectId: meta.projectId,
+          targetId: meta.targetId,
+          workspaceRoot: meta.workspaceRoot ?? '',
+          files: meta.files,
           ecosystem: 'node',
-          extraDependencies: projectDependenciesRef.current,
+          extraDependencies: meta.extraDependencies,
+          expectedFingerprint: meta.expectedFingerprint ?? fp,
+          verified: meta.verified,
         });
       },
       isDevServerRunning: (pid) => devServerManager.isRunning(pid),
@@ -3050,6 +3065,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         nativeRuntimeManager.resetTarget(pid, targetId, files, { autoRun: false }),
     },
   }), [effectiveProjectId, isGuestSession, evaluateProjectTrust]);
+
+  const buildDependencySyncContextRef = useRef(buildDependencySyncContext);
+  buildDependencySyncContextRef.current = buildDependencySyncContext;
 
   useEffect(() => {
     projectFilesMirrorRef.current = project.files;
@@ -5715,7 +5733,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                   files: projectFilesMirrorRef.current,
                   approveTrust: opts?.approveTrust,
                   confirmReinit: opts?.confirmReinit,
-                  context: buildDependencySyncContext(),
+                  context: buildDependencySyncContextRef.current(),
                 });
               }}
               onCancelDependencySync={(targetId) => {
@@ -5874,7 +5892,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                     changedPaths: [path],
                     files: nextFiles,
                     origin: 'package-ui',
-                    context: buildDependencySyncContext(),
+                    context: buildDependencySyncContextRef.current(),
                   });
                 }}
               />
@@ -6897,7 +6915,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           void dependencySyncCoordinator.syncNow({
             projectId: effectiveProjectId,
             files: projectFilesMirrorRef.current,
-            context: buildDependencySyncContext(),
+            context: buildDependencySyncContextRef.current(),
           });
         },
         onRunScriptTask: (scriptName) => void handleRunScriptTask(scriptName),

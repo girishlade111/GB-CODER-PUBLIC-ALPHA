@@ -828,6 +828,7 @@ class WebContainerManager {
   private currentInstallProcess: WebContainerProcess | null = null;
   private currentInstallPromise: Promise<{ ok: boolean; exitCode: number; error?: string }> | null = null;
   private currentInstallOwner: StartupOwner | null = null;
+  private currentInstallSignature: string | null = null;
   private lastMountedProjectId: string | null = null;
   private mountedGeneration: number | null = null;
   private verifiedPreviewOrigins = new Set<string>();
@@ -1310,6 +1311,7 @@ class WebContainerManager {
     }
     this.currentInstallPromise = null;
     this.currentInstallOwner = null;
+    this.currentInstallSignature = null;
     this.mountedGeneration = null;
     this.verifiedPreviewOrigins.clear();
     this.clearAutomaticStartup();
@@ -1392,6 +1394,7 @@ class WebContainerManager {
     this.mountedGeneration = null;
     this.currentInstallPromise = null;
     this.currentInstallOwner = null;
+    this.currentInstallSignature = null;
     this.verifiedPreviewOrigins.clear();
     this.isExplicitlyTornDown = true;
     shared.__GBCODER_WEBCONTAINER_INSTANCE__ = null;
@@ -2717,6 +2720,7 @@ class WebContainerManager {
       return { ok: false, exitCode: -1, error: errMsg };
     }
 
+    const owner = this.captureStartupOwner();
     const pkgManager = options.command || 'npm';
     const rawArgs = options.args || getPackageManagerInstallArgs(pkgManager as 'npm' | 'pnpm' | 'yarn');
     const installArgs = [...rawArgs];
@@ -2762,7 +2766,6 @@ class WebContainerManager {
       }
     };
 
-    const owner = this.captureStartupOwner();
     const signature = `${cwd}::${pkgManager}::${installArgs.join(' ')}`;
     const runInstall = async (): Promise<{ ok: boolean; exitCode: number; error?: string }> => {
       if (priorInstall) {
@@ -2929,6 +2932,7 @@ class WebContainerManager {
       if (this.currentInstallPromise === installPromise) {
         this.currentInstallPromise = null;
         this.currentInstallOwner = null;
+    this.currentInstallSignature = null;
         this.currentInstallSignature = null;
       }
     });
