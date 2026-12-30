@@ -886,7 +886,9 @@ async function runMobileUx(browser) {
     // Narrow desktop sidebar check (960x720, non-overlay)
     await page.setViewportSize({ width: 960, height: 720 });
     await page.waitForTimeout(300);
-    await page.locator('[data-testid="activity-bar-runtimes"]').click();
+    if (!(await panel.isVisible().catch(() => false))) {
+      await page.locator('[data-testid="activity-bar-runtimes"]').click();
+    }
     await panel.waitFor({ state: 'visible', timeout: 10000 });
     const narrowDesktop = await page.evaluate(() => {
       const panelEl = document.querySelector('[data-testid="runtime-manager-panel"]');
