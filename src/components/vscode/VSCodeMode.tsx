@@ -415,6 +415,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const detectedNativeRuntime = useMemo(() => {
     const fw = detectFramework(project.files);
     if (fw.runtimeSupport === 'unsupported') return null;
+    const hasRootNodeManifest = project.files.some(
+      (f) => (f.path || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json',
+    );
+    if (hasRootNodeManifest && fw.primaryFramework !== 'python' && fw.primaryFramework !== 'php' && fw.primaryFramework !== 'wordpress' && fw.primaryFramework !== 'jq' && fw.primaryFramework !== 'ruby') {
+      return null;
+    }
     return detectNativeRuntimeFromFiles(project.files, fw.primaryFramework);
   }, [project.files]);
 
@@ -2637,27 +2643,56 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       },
       getActiveRuntimeCount: () =>
-        (devServerManager.isRunning() || devServerManager.isStarting() ? 1 : 0) +
-        (nativeRuntimeManager.getSnapshot().status === 'ready' ||
-        nativeRuntimeManager.getSnapshot().status === 'running'
-          ? 1
-          : 0),
+        (devServerManager.getActiveTargetCount() > 0 || devServerManager.isRunning() || devServerManager.isStarting() ? 1 : 0) +
+        nativeRuntimeManager.getActiveRuntimeCount(),
+      stopDevServer: async (pid) => {
+        if (devServerManager.getState().projectId === pid || !devServerManager.getState().projectId) {
+          return devServerManager.stop();
+        }
+        return true;
+      },
+      startTargetServer: (opts) => devServerManager.startTarget(opts),
+      stopTargetServer: (targetId) => devServerManager.stopTarget(targetId),
+      restartTargetServer: (targetId, command) => devServerManager.restartTarget(targetId, command),
+      isTargetRunning: (targetId, pid) => devServerManager.isTargetRunning(targetId, pid),
+      isTargetStarting: (targetId, pid) => devServerManager.isTargetStarting(targetId, pid),
+      getTargetPort: (targetId) => devServerManager.getTarget(targetId)?.port ?? null,
+      getTargetPreviewUrl: (targetId) => devServerManager.getTarget(targetId)?.url ?? null,
+      selectTargetPreview: (targetId) => devServerManager.selectTargetPreview(targetId),
     };
 
     const nativeDriver: NativeRuntimeDriver = {
-      stopOtherRuntimes: async () => {
-        if (devServerManager.getState().projectId) {
-          await devServerManager.stop();
-        }
-        mountedProjectIdRef.current = null;
-      },
+      hasExclusiveAccess: () => false,
+      getActiveRuntimeCount: (pid) => nativeRuntimeManager.getActiveRuntimeCount(pid),
       activateProject: async (opts) => {
         await nativeRuntimeManager.activateProject(opts);
-        const snap = nativeRuntimeManager.getSnapshot();
+        const snap = opts.targetId
+          ? nativeRuntimeManager.getTargetSnapshot(opts.projectId, opts.targetId)
+          : nativeRuntimeManager.getSnapshot();
+        if (snap?.status === 'error') {
+          return { ok: false, error: snap.error || 'Native runtime initialization failed.' };
+        }
+        return { ok: true };
+      },
+      activateTarget: async (opts) => {
+        const snap = await nativeRuntimeManager.activateTarget(opts);
         if (snap.status === 'error') {
           return { ok: false, error: snap.error || 'Native runtime initialization failed.' };
         }
         return { ok: true };
+      },
+      executeTarget: (pid, targetId, request, filesOverride) =>
+        nativeRuntimeManager.executeTarget(pid, targetId, request, filesOverride),
+      stopTarget: (pid, targetId) => {
+        nativeRuntimeManager.stopTarget(pid, targetId);
+      },
+      cancelTarget: (pid, targetId) => {
+        nativeRuntimeManager.cancelTarget(pid, targetId);
+      },
+      resetTarget: (pid, targetId, filesOverride) =>
+        nativeRuntimeManager.resetTarget(pid, targetId, filesOverride, { autoRun: false }),
+      disposeProject: (pid) => {
+        nativeRuntimeManager.disposeProject(pid);
       },
     };
 
@@ -2671,9 +2706,35 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   useEffect(() => {
     if (webcontainer.serverUrl && webcontainer.activeProjectId === effectiveProjectId) {
-      projectStartupCoordinator.notifyServerListening(effectiveProjectId);
+      projectStartupCoordinator.notifyServerListening(
+        effectiveProjectId,
+        webcontainer.serverPort ?? undefined,
+        webcontainer.serverUrl,
+      );
     }
-  }, [webcontainer.serverUrl, webcontainer.activeProjectId, effectiveProjectId]);
+  }, [webcontainer.serverUrl, webcontainer.serverPort, webcontainer.activeProjectId, effectiveProjectId]);
+
+  useEffect(() => {
+    return devServerManager.subscribe(() => {
+      const ds = devServerManager.getState();
+      if (ds.projectId && ds.projectId !== effectiveProjectId) return;
+      for (const t of devServerManager.listTargets(effectiveProjectId)) {
+        if (t.status === 'running' && t.port !== null && t.url) {
+          projectStartupCoordinator.notifyTargetServerReady(effectiveProjectId, t.targetId, t.port, t.url);
+        }
+      }
+    });
+  }, [effectiveProjectId]);
+
+  useEffect(() => {
+    void projectStartupCoordinator.onConcurrencySettingsChanged(effectiveProjectId);
+  }, [
+    effectiveProjectId,
+    executionSettingsState.maxConcurrentRuntimes,
+    executionSettingsState.lowResourceMode,
+    executionSettingsState.autoStopIdleRuntimes,
+    executionSettingsState.idleTimeoutMinutes,
+  ]);
 
   // Single authoritative automatic activation trigger (does NOT fire on editor tab/file edits)
   useEffect(() => {
@@ -2742,14 +2803,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     );
   }, [effectiveProjectId, detectedNativeRuntime, webcontainer.startupStage, attachWebContainerWatcher]);
 
-  // Sync edits cleanly into active native WASM runtime without rebuilding workers
+  // Sync edits cleanly into all initialized native WASM runtimes for active project without rebuilding workers
   useEffect(() => {
-    if (!detectedNativeRuntime) return;
+    if (nativeRuntimeManager.listProjectSessions(effectiveProjectId).length === 0) return;
     const timer = setTimeout(() => {
-      void nativeRuntimeManager.syncFiles(effectiveProjectId, project.files);
+      void nativeRuntimeManager.syncProjectFiles(effectiveProjectId, project.files);
     }, 350);
     return () => clearTimeout(timer);
-  }, [effectiveProjectId, project.files, detectedNativeRuntime]);
+  }, [effectiveProjectId, project.files]);
 
   // Execute requested restarts / retries (from Retry Installation, Container Reset, App restore, etc.)
   useEffect(() => {
@@ -4864,9 +4925,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   );
 
   const handleStopIdleRuntimes = useCallback(async () => {
-    const stopped = await defaultIdeRuntimeBridge.stopIdle();
-    toast(stopped.length > 0 ? `Stopped ${stopped.length} idle runtime(s).` : 'No idle runtimes to stop.');
-  }, []);
+    const [bridgeStopped, planStopped] = await Promise.all([
+      defaultIdeRuntimeBridge.stopIdle(),
+      projectStartupCoordinator.stopIdleTargets(effectiveProjectId),
+    ]);
+    const total = bridgeStopped.length + planStopped.length;
+    toast(total > 0 ? `Stopped ${total} idle runtime(s).` : 'No idle runtimes to stop.');
+  }, [effectiveProjectId]);
 
   const handleStopAllRuntimes = useCallback(async () => {
     projectStartupCoordinator.markStopped(effectiveProjectId);
@@ -4877,6 +4942,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
     }
+    await projectStartupCoordinator.stopAllTargets(effectiveProjectId);
+    nativeRuntimeManager.disposeProject(effectiveProjectId);
     await defaultIdeRuntimeBridge.stopAll(effectiveProjectId);
     for (const session of terminalSessionManager.listSessions(effectiveProjectId)) {
       defaultTerminalRouter.unregisterSession(session.id);
@@ -5487,9 +5554,47 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           return (
             <RuntimeManagerPanel
               snapshot={runtimeSnapshot}
+              coordinatorSnapshot={startupCoordinatorState}
               isScanning={isRuntimeScanning}
               isBusyTargetId={busyRuntimeTargetId}
               errorMessage={runtimePanelError}
+              onStartPlanTarget={(targetId) => {
+                void projectStartupCoordinator.startTarget(effectiveProjectId, targetId, {
+                  explicitUser: true,
+                  ignoreResourceRecommendation: true,
+                });
+              }}
+              onStopPlanTarget={(targetId) => {
+                void projectStartupCoordinator.stopTarget(effectiveProjectId, targetId);
+              }}
+              onRestartPlanTarget={(targetId) => {
+                void projectStartupCoordinator.restartTarget(effectiveProjectId, targetId);
+              }}
+              onRetryPlanTarget={(targetId) => {
+                void projectStartupCoordinator.retryTarget(effectiveProjectId, targetId);
+              }}
+              onCancelPlanTarget={(targetId) => {
+                projectStartupCoordinator.cancelTarget(effectiveProjectId, targetId);
+              }}
+              onToggleRetainPlanTarget={(targetId, retained) => {
+                projectStartupCoordinator.setTargetRetained(effectiveProjectId, targetId, retained);
+              }}
+              onStartAllEligible={() => {
+                void projectStartupCoordinator.startAllEligible(effectiveProjectId);
+              }}
+              onSelectPrimaryPlanTarget={(targetId) => {
+                void projectStartupCoordinator.selectPrimaryTarget(effectiveProjectId, targetId, {
+                  persist: true,
+                });
+              }}
+              onSelectPreviewPort={(port) => {
+                devServerManager.selectPort(port);
+                setWorkbenchLayout((prev) => showLivePreview(prev));
+              }}
+              onOpenRuntimeSettings={() => setIsSettingsOpen(true)}
+              onInspectTargetDiagnostics={(targetId) =>
+                projectStartupCoordinator.getTargetDiagnostics(effectiveProjectId, targetId)
+              }
               onScanWorkspace={handleScanWorkspaceRuntimes}
               onRunTarget={(targetId, options) => {
                 void handleRunRuntimeTarget(targetId, options);
@@ -5776,10 +5881,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                       snap.projectId !== effectiveProjectId ||
                       snap.runtimeId !== detectedNativeRuntime);
                   if (needsActivation && detectedNativeRuntime) {
-                    if (devServerManager.getState().projectId) {
-                      await devServerManager.stop();
-                    }
-                    mountedProjectIdRef.current = null;
                     await nativeRuntimeManager.activateProject({
                       projectId: effectiveProjectId,
                       runtimeId: detectedNativeRuntime,
@@ -7469,7 +7570,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               projectId={effectiveProjectId}
               projectName={projectName}
               previewElementRef={previewIframeRef}
-              previewMode={detectedNativeRuntime ? 'native' : activePreview?.url ? 'webcontainer' : 'static'}
+              previewMode={activePreview?.url ? 'webcontainer' : detectedNativeRuntime ? 'native' : 'static'}
               previewRevision={previewRevision}
               onClose={() => setIsVisualRegressionOpen(false)}
               onRestoreFocus={() => {

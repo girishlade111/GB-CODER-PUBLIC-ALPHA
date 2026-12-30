@@ -1,11 +1,12 @@
 /**
- * Authoritative Project-Aware Startup Coordinator (FEATURE-010).
+ * Authoritative Project-Aware Multi-Runtime Startup & Lifecycle Coordinator (FEATURE-010 + FEATURE-011).
  *
- * Single idempotent orchestrator for both automatic and manual project startup.
- * Reuses existing services (webcontainerService, devServerManager,
- * nativeRuntimeManager, runtimeTrustRegistry, runtimePreferencesStore,
- * runtimeExecutionSettingsStore, detectFramework, detectProjectCommands).
- * Never duplicates runtime managers, settings stores, or boot promises.
+ * Single idempotent orchestrator for automatic and manual multi-runtime startup,
+ * resource-aware scheduling, independent per-target lifecycles, idle cleanup,
+ * and project isolation. Reuses existing services (webcontainerService,
+ * devServerManager, nativeRuntimeManager, runtimeTrustRegistry,
+ * runtimePreferencesStore, runtimeExecutionSettingsStore, detectFramework,
+ * detectProjectCommands, buildProjectExecutionPlan).
  */
 
 import type { ProjectFile, ProjectType } from '../../types/files.ts';
@@ -24,7 +25,7 @@ import {
 import { detectFramework, FRAMEWORK_LABELS } from '../import/projectDetection.ts';
 import { isStaticPreviewable } from '../webcontainer/staticServerAdapter.ts';
 import { detectNativeRuntimeFromFiles } from '../nativeRuntime/nativeRuntimeManager.ts';
-import type { NativeRuntimeId } from '../nativeRuntime/types.ts';
+import type { NativeExecutionRequest, NativeExecutionResult, NativeRuntimeId } from '../nativeRuntime/types.ts';
 import { runtimePreferencesStore } from './runtimePreferences.ts';
 import {
   runtimeExecutionSettingsStore,
@@ -32,10 +33,17 @@ import {
 } from './executionSettings.ts';
 import {
   collectBrowserCapabilitySignals,
+  evaluateMultiRuntimeBudget,
   evaluateSmartAutoPolicy,
   type BrowserCapabilitySignals,
   type SmartAutoEvaluation,
 } from './smartAutoPolicy.ts';
+import {
+  buildProjectExecutionPlan,
+  persistPrimaryTargetChoice,
+  type ProjectExecutionPlan,
+  type ProjectExecutionTarget,
+} from './executionPlan.ts';
 
 export type StartupCoordinatorStage =
   | 'idle'
@@ -51,6 +59,21 @@ export type StartupCoordinatorStage =
   | 'opening_preview'
   | 'ready'
   | 'error'
+  | 'cancelled';
+
+export type TargetLifecycleStage =
+  | 'detected'
+  | 'awaiting_trust'
+  | 'queued'
+  | 'waiting_resources'
+  | 'preparing'
+  | 'installing'
+  | 'ready'
+  | 'running'
+  | 'stopping'
+  | 'stopped'
+  | 'failed'
+  | 'unsupported'
   | 'cancelled';
 
 export type StartupTrigger = 'auto' | 'manual-start' | 'retry' | 'restart' | 'install-only';
@@ -79,12 +102,52 @@ export interface StartupCoordinatorError {
   retryFromStage: StartupCoordinatorStage | null;
 }
 
+export interface TargetRuntimeError {
+  code: string;
+  message: string;
+  details?: string;
+  recoverable: boolean;
+}
+
 export interface StartupMetrics {
   bootCount: number;
   mountCount: number;
   installCount: number;
   serverStartCount: number;
   nativeInitCount: number;
+}
+
+export interface TargetRuntimeState {
+  targetId: string;
+  projectId: string;
+  generation: number;
+  plan: ProjectExecutionTarget;
+  stage: TargetLifecycleStage;
+  startedAt: number | null;
+  completedAt: number | null;
+  elapsedMs: number;
+  lastActivityAt: number;
+  stageHistory: TargetLifecycleStage[];
+  error: TargetRuntimeError | null;
+  resourceReason: string | null;
+  idleReason: string | null;
+  protectedReason: string | null;
+  explicitlyStopped: boolean;
+  retained: boolean;
+  port: number | null;
+  previewUrl: string | null;
+  workerCount: number;
+  processCount: number;
+  sharedInstance: boolean;
+  trustApproved: boolean;
+  lastResult: {
+    ok: boolean;
+    stdout?: string;
+    stderr?: string;
+    exitCode?: number;
+    durationMs?: number;
+  } | null;
+  logs: string[];
 }
 
 export interface ProjectStartupSnapshot {
@@ -115,6 +178,16 @@ export interface ProjectStartupSnapshot {
   candidateTargets: CandidateTargetSummary[];
   /** Stage history recorded in chronological order for diagnostics and tests. */
   stageHistory: StartupCoordinatorStage[];
+  /** Multi-runtime execution plan and independent target state (FEATURE-011). */
+  executionPlan: ProjectExecutionPlan | null;
+  targets: TargetRuntimeState[];
+  activeRuntimeCount: number;
+  activeProcessCount: number;
+  queuedTargetCount: number;
+  concurrencyLimit: number;
+  concurrencySource: 'project-override' | 'global' | 'auto';
+  lowResourceActive: boolean;
+  primaryTargetId: string | null;
 }
 
 export interface WebContainerRuntimeDriver {
@@ -148,8 +221,36 @@ export interface WebContainerRuntimeDriver {
   restartDevServer: (command: string, projectId: string) => Promise<boolean>;
   hasActivePreviewUrl: (projectId: string) => boolean;
   onAttachWatcher?: (container: unknown, projectId: string, isCancelled: () => boolean) => void;
-  setWebContainerStage?: (stage: 'idle' | 'booting' | 'mounting_files' | 'runtime_ready' | 'installing' | 'starting_server' | 'ready' | 'error', errorMsg?: string) => void;
+  setWebContainerStage?: (
+    stage:
+      | 'idle'
+      | 'booting'
+      | 'mounting_files'
+      | 'runtime_ready'
+      | 'installing'
+      | 'starting_server'
+      | 'ready'
+      | 'error',
+    errorMsg?: string,
+  ) => void;
   getActiveRuntimeCount?: () => number;
+  /** Optional multi-target same-project server operations (FEATURE-011). */
+  stopDevServer?: (projectId: string) => Promise<boolean>;
+  startTargetServer?: (options: {
+    targetId: string;
+    command: string;
+    cwd: string;
+    projectId: string;
+    isPrimary: boolean;
+    preferredPort?: number | null;
+  }) => Promise<{ ok: boolean; error?: string; conflictPort?: number }>;
+  stopTargetServer?: (targetId: string, projectId: string) => Promise<boolean>;
+  restartTargetServer?: (targetId: string, command?: string) => Promise<{ ok: boolean; error?: string }>;
+  isTargetRunning?: (targetId: string, projectId: string) => boolean;
+  isTargetStarting?: (targetId: string, projectId: string) => boolean;
+  getTargetPort?: (targetId: string) => number | null;
+  getTargetPreviewUrl?: (targetId: string) => string | null;
+  selectTargetPreview?: (targetId: string) => boolean;
 }
 
 export interface NativeRuntimeDriver {
@@ -160,8 +261,34 @@ export interface NativeRuntimeDriver {
     trustLevel?: ProjectTrustLevel;
     importSource?: { repoFullName?: string; commitSha?: string };
     autoRun: boolean;
+    targetId?: string;
+    rootDir?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
+  /** Legacy callback; invoked ONLY when an adapter declares exclusiveAccess. */
   stopOtherRuntimes?: () => Promise<void>;
+  /** Optional concurrent multi-target operations (FEATURE-011). */
+  activateTarget?: (options: {
+    projectId: string;
+    targetId: string;
+    runtimeId: NativeRuntimeId;
+    files: ProjectFile[];
+    rootDir?: string;
+    trustLevel?: ProjectTrustLevel;
+    importSource?: { repoFullName?: string; commitSha?: string };
+    autoRun: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  executeTarget?: (
+    projectId: string,
+    targetId: string,
+    request: NativeExecutionRequest,
+    files?: ProjectFile[],
+  ) => Promise<NativeExecutionResult>;
+  stopTarget?: (projectId: string, targetId: string) => Promise<void> | void;
+  cancelTarget?: (projectId: string, targetId: string) => Promise<void> | void;
+  resetTarget?: (projectId: string, targetId: string, files?: ProjectFile[]) => Promise<void>;
+  disposeProject?: (projectId: string) => Promise<void> | void;
+  hasExclusiveAccess?: (runtimeId: NativeRuntimeId) => boolean;
+  getActiveRuntimeCount?: (projectId?: string) => number;
 }
 
 export interface StartProjectRequest {
@@ -225,6 +352,15 @@ const INITIAL_SNAPSHOT: ProjectStartupSnapshot = {
   metrics: { ...INITIAL_METRICS },
   candidateTargets: [],
   stageHistory: [],
+  executionPlan: null,
+  targets: [],
+  activeRuntimeCount: 0,
+  activeProcessCount: 0,
+  queuedTargetCount: 0,
+  concurrencyLimit: 2,
+  concurrencySource: 'auto',
+  lowResourceActive: false,
+  primaryTargetId: null,
 };
 
 const HEAVY_NATIVE_RUNTIMES = new Set<NativeRuntimeId>([
@@ -236,12 +372,20 @@ const HEAVY_NATIVE_RUNTIMES = new Set<NativeRuntimeId>([
   'wasmer',
 ]);
 
+const ACTIVE_TARGET_STAGES = new Set<TargetLifecycleStage>([
+  'preparing',
+  'installing',
+  'ready',
+  'running',
+]);
+
 function extractNestedCandidates(files: ProjectFile[]): CandidateTargetSummary[] {
   const candidates: CandidateTargetSummary[] = [];
   for (const file of files) {
     const clean = (file.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (clean === 'package.json' || !clean.endsWith('/package.json')) continue;
     if (clean.split('/').length > 4) continue;
+    if (/(?:^|\/)(?:node_modules|dist|build|\.next|vendor|coverage|\.cache)\//i.test(clean)) continue;
     const dir = clean.slice(0, -'/package.json'.length);
     try {
       const parsed = JSON.parse(file.content || '{}') as {
@@ -304,6 +448,93 @@ function sanitizeMessage(msg: string): string {
     .slice(0, 600);
 }
 
+function makeTargetState(plan: ProjectExecutionTarget, trustApproved: boolean): TargetRuntimeState {
+  const now = Date.now();
+  const initialStage: TargetLifecycleStage =
+    plan.runtimeId === 'unsupported'
+      ? 'unsupported'
+      : plan.trustRequired && !trustApproved
+        ? 'awaiting_trust'
+        : 'detected';
+  return {
+    targetId: plan.targetId,
+    projectId: plan.projectId,
+    generation: plan.generation,
+    plan,
+    stage: initialStage,
+    startedAt: null,
+    completedAt: null,
+    elapsedMs: 0,
+    lastActivityAt: now,
+    stageHistory: [initialStage],
+    error: null,
+    resourceReason: null,
+    idleReason: null,
+    protectedReason: null,
+    explicitlyStopped: false,
+    retained: false,
+    port: null,
+    previewUrl: null,
+    workerCount: 0,
+    processCount: 0,
+    sharedInstance: false,
+    trustApproved,
+    lastResult: null,
+    logs: [],
+  };
+}
+
+function countInstancesAndProcesses(targets: TargetRuntimeState[]): {
+  activeRuntimeCount: number;
+  activeProcessCount: number;
+  queuedTargetCount: number;
+} {
+  const activeShareGroups = new Set<string>();
+  let activeRuntimeCount = 0;
+  let activeProcessCount = 0;
+  let queuedTargetCount = 0;
+
+  for (const t of targets) {
+    if (t.stage === 'queued' || t.stage === 'waiting_resources') {
+      queuedTargetCount += 1;
+      continue;
+    }
+    if (!ACTIVE_TARGET_STAGES.has(t.stage)) continue;
+    if (t.plan.runtimeId === 'static-preview') continue;
+    activeProcessCount += 1;
+    if (t.plan.resource.shareGroup) {
+      if (!activeShareGroups.has(t.plan.resource.shareGroup)) {
+        activeShareGroups.add(t.plan.resource.shareGroup);
+        activeRuntimeCount += 1;
+      }
+    } else {
+      activeRuntimeCount += 1;
+    }
+  }
+  return { activeRuntimeCount, activeProcessCount, queuedTargetCount };
+}
+
+function cloneTarget(t: TargetRuntimeState): TargetRuntimeState {
+  return {
+    ...t,
+    stageHistory: [...t.stageHistory],
+    error: t.error ? { ...t.error } : null,
+    lastResult: t.lastResult ? { ...t.lastResult } : null,
+    logs: [...t.logs],
+  };
+}
+
+function isTargetBusyOrProtected(t: TargetRuntimeState): string | null {
+  if (t.retained) return 'Retained by user.';
+  if (t.stage === 'preparing') return 'Runtime initialization in progress.';
+  if (t.stage === 'installing') return 'Dependency installation in progress.';
+  if (t.stage === 'running') return 'Process or calculation actively running.';
+  if (t.stage === 'ready' && t.previewUrl && t.plan.capabilities.devServer) {
+    return 'Serving active Preview.';
+  }
+  return null;
+}
+
 export class ProjectStartupCoordinator {
   private snapshot: ProjectStartupSnapshot = { ...INITIAL_SNAPSHOT, metrics: { ...INITIAL_METRICS } };
   private listeners = new Set<() => void>();
@@ -316,8 +547,13 @@ export class ProjectStartupCoordinator {
   private failureCountByProject = new Map<string, number>();
   private lastRequestByProject = new Map<string, StartProjectRequest>();
   private metricsByProject = new Map<string, StartupMetrics>();
+  private plansByProject = new Map<string, ProjectExecutionPlan>();
+  private targetsByProject = new Map<string, Map<string, TargetRuntimeState>>();
+  private targetAbortByKey = new Map<string, AbortController>();
+  private targetInFlightByKey = new Map<string, Promise<TargetRuntimeState | null>>();
   private stageStartAt = 0;
   private currentStage: StartupCoordinatorStage = 'idle';
+  private idleSweepTimer: ReturnType<typeof setInterval> | null = null;
 
   public subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -330,6 +566,48 @@ export class ProjectStartupCoordinator {
 
   public getMetrics(projectId: string): StartupMetrics {
     return { ...(this.metricsByProject.get(projectId) ?? INITIAL_METRICS) };
+  }
+
+  public getExecutionPlan(projectId: string): ProjectExecutionPlan | null {
+    return this.plansByProject.get(projectId) ?? null;
+  }
+
+  public getProjectTargets(projectId: string): TargetRuntimeState[] {
+    const map = this.targetsByProject.get(projectId);
+    return map ? Array.from(map.values(), cloneTarget) : [];
+  }
+
+  public getTargetDiagnostics(projectId: string, targetId: string): Record<string, unknown> | null {
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return null;
+    return {
+      targetId: t.targetId,
+      projectId: t.projectId,
+      runtimeId: t.plan.runtimeId,
+      adapter: t.plan.adapter,
+      role: t.plan.role,
+      kind: t.plan.kind,
+      rootDir: t.plan.rootDir || '/',
+      stage: t.stage,
+      generation: t.generation,
+      capabilities: t.plan.capabilities,
+      resource: t.plan.resource,
+      port: t.port,
+      previewUrl: t.previewUrl,
+      workerCount: t.workerCount,
+      processCount: t.processCount,
+      sharedInstance: t.sharedInstance,
+      trustApproved: t.trustApproved,
+      explicitlyStopped: t.explicitlyStopped,
+      retained: t.retained,
+      resourceReason: t.resourceReason,
+      idleReason: t.idleReason,
+      protectedReason: t.protectedReason,
+      error: t.error,
+      lastActivityAt: t.lastActivityAt,
+      stageHistory: t.stageHistory,
+      logs: t.logs.slice(-40),
+    };
   }
 
   public isExplicitlyStopped(projectId: string): boolean {
@@ -351,6 +629,114 @@ export class ProjectStartupCoordinator {
       this.metricsByProject.set(projectId, m);
     }
     return m;
+  }
+
+  private getOrCreateTargetMap(projectId: string): Map<string, TargetRuntimeState> {
+    let map = this.targetsByProject.get(projectId);
+    if (!map) {
+      map = new Map();
+      this.targetsByProject.set(projectId, map);
+    }
+    return map;
+  }
+
+  private targetKey(projectId: string, targetId: string): string {
+    return `${projectId}::${targetId}`;
+  }
+
+  private appendTargetLog(target: TargetRuntimeState, line: string): void {
+    const clean = sanitizeMessage(line);
+    if (!clean) return;
+    target.logs = [...target.logs.slice(-49), clean];
+  }
+
+  private ensureIdleSweepTimer(): void {
+    if (this.idleSweepTimer || typeof setInterval !== 'function') return;
+    this.idleSweepTimer = setInterval(() => {
+      void this.evaluateIdleSweep();
+    }, 30_000);
+    const maybeUnref = this.idleSweepTimer as unknown as { unref?: () => void };
+    if (typeof maybeUnref.unref === 'function') {
+      maybeUnref.unref();
+    }
+  }
+
+  private maybeStopIdleSweepTimer(): void {
+    if (!this.idleSweepTimer) return;
+    let hasAnyActive = false;
+    for (const map of this.targetsByProject.values()) {
+      for (const t of map.values()) {
+        if (ACTIVE_TARGET_STAGES.has(t.stage)) {
+          hasAnyActive = true;
+          break;
+        }
+      }
+      if (hasAnyActive) break;
+    }
+    if (!hasAnyActive) {
+      clearInterval(this.idleSweepTimer);
+      this.idleSweepTimer = null;
+    }
+  }
+
+  private syncSnapshotTargets(projectId: string): void {
+    if (this.snapshot.projectId !== projectId) return;
+    const targets = this.getProjectTargets(projectId);
+    const plan = this.plansByProject.get(projectId) ?? null;
+    const counts = countInstancesAndProcesses(targets);
+    const effConc = runtimeExecutionSettingsStore.resolveEffectiveConcurrencyLimit(projectId);
+    this.snapshot = {
+      ...this.snapshot,
+      executionPlan: plan,
+      targets,
+      activeRuntimeCount: counts.activeRuntimeCount,
+      activeProcessCount: counts.activeProcessCount,
+      queuedTargetCount: counts.queuedTargetCount,
+      concurrencyLimit: effConc.limit,
+      concurrencySource: effConc.source,
+      lowResourceActive: effConc.lowResourceActive,
+      primaryTargetId: plan?.primaryTargetId ?? null,
+    };
+    this.notify();
+  }
+
+  private setTargetStage(
+    projectId: string,
+    targetId: string,
+    stage: TargetLifecycleStage,
+    patch: Partial<TargetRuntimeState> = {},
+  ): TargetRuntimeState | null {
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return null;
+    const now = Date.now();
+    t.stage = stage;
+    if (t.stageHistory[t.stageHistory.length - 1] !== stage) {
+      t.stageHistory = [...t.stageHistory.slice(-24), stage];
+    }
+    const isTerminal =
+      stage === 'ready' ||
+      stage === 'stopped' ||
+      stage === 'failed' ||
+      stage === 'unsupported' ||
+      stage === 'cancelled' ||
+      stage === 'awaiting_trust';
+    if (stage === 'preparing' || stage === 'installing' || stage === 'running') {
+      if (!t.startedAt) t.startedAt = now;
+      t.completedAt = null;
+      t.lastActivityAt = now;
+    } else if (isTerminal) {
+      t.completedAt = now;
+      t.elapsedMs = t.startedAt ? Math.max(0, now - t.startedAt) : 0;
+    }
+    Object.assign(t, patch);
+    t.protectedReason = isTargetBusyOrProtected(t);
+    if (ACTIVE_TARGET_STAGES.has(stage)) {
+      this.ensureIdleSweepTimer();
+    } else {
+      this.maybeStopIdleSweepTimer();
+    }
+    this.syncSnapshotTargets(projectId);
+    return cloneTarget(t);
   }
 
   private notify(): void {
@@ -395,6 +781,11 @@ export class ProjectStartupCoordinator {
       stage === 'unsupported' ||
       stage === 'idle';
 
+    const targets = this.getProjectTargets(projectId);
+    const plan = this.plansByProject.get(projectId) ?? this.snapshot.executionPlan;
+    const counts = countInstancesAndProcesses(targets);
+    const effConc = runtimeExecutionSettingsStore.resolveEffectiveConcurrencyLimit(projectId);
+
     this.snapshot = {
       ...this.snapshot,
       ...patch,
@@ -407,25 +798,120 @@ export class ProjectStartupCoordinator {
       completedAt: isTerminal ? now : null,
       elapsedMs: Math.max(0, now - startedAt),
       metrics: this.getMetrics(projectId),
+      executionPlan: plan,
+      targets,
+      activeRuntimeCount: counts.activeRuntimeCount,
+      activeProcessCount: counts.activeProcessCount,
+      queuedTargetCount: counts.queuedTargetCount,
+      concurrencyLimit: effConc.limit,
+      concurrencySource: effConc.source,
+      lowResourceActive: effConc.lowResourceActive,
+      primaryTargetId: plan?.primaryTargetId ?? null,
     };
     this.notify();
   }
 
+  private evaluateTrustForProject(request: StartProjectRequest): AutoExecutionPolicy {
+    if (request.evaluateTrust) {
+      return request.evaluateTrust(request.projectId, request.files);
+    }
+    const synced = runtimeTrustRegistry.syncProjectTrust({
+      projectId: request.projectId,
+      recordTrustLevel: request.trustLevel,
+      source: request.importSource?.repoFullName,
+      sourceRevision: request.importSource?.commitSha,
+      files: request.files,
+    });
+    return evaluateAutoExecutionPolicy({
+      files: request.files,
+      trustLevel: synced.level,
+      userConsented: synced.userConsented,
+      expectedSourceRevision: request.importSource?.commitSha,
+      consentedSourceRevision: synced.sourceRevision,
+      expectedExecutionConfigHash: computeExecutionConfigHash(request.files),
+      consentedExecutionConfigHash: synced.executionConfigHash,
+    });
+  }
+
+  private reconcileTargetsForPlan(
+    projectId: string,
+    plan: ProjectExecutionPlan,
+    trustAllowed: boolean,
+    reuseHealthy: boolean,
+  ): Map<string, TargetRuntimeState> {
+    const existingMap = this.getOrCreateTargetMap(projectId);
+    const nextMap = new Map<string, TargetRuntimeState>();
+
+    for (const targetPlan of plan.targets) {
+      const prev = existingMap.get(targetPlan.targetId);
+      if (prev && reuseHealthy && (ACTIVE_TARGET_STAGES.has(prev.stage) || prev.explicitlyStopped)) {
+        prev.plan = targetPlan;
+        prev.trustApproved = !targetPlan.trustRequired || trustAllowed;
+        if (targetPlan.trustRequired && !trustAllowed && ACTIVE_TARGET_STAGES.has(prev.stage)) {
+          prev.stage = 'awaiting_trust';
+          prev.protectedReason = null;
+        }
+        nextMap.set(targetPlan.targetId, prev);
+      } else {
+        const fresh = makeTargetState(targetPlan, !targetPlan.trustRequired || trustAllowed);
+        if (prev?.retained) fresh.retained = true;
+        if (prev?.explicitlyStopped) fresh.explicitlyStopped = true;
+        nextMap.set(targetPlan.targetId, fresh);
+      }
+    }
+
+    this.plansByProject.set(projectId, plan);
+    this.targetsByProject.set(projectId, nextMap);
+    return nextMap;
+  }
+
   public markStopped(projectId: string): void {
     this.stoppedProjects.add(projectId);
+    const map = this.targetsByProject.get(projectId);
+    if (map) {
+      for (const t of map.values()) {
+        if (t.plan.role === 'primary' || ACTIVE_TARGET_STAGES.has(t.stage)) {
+          t.explicitlyStopped = true;
+          t.stage = 'stopped';
+          t.port = null;
+          t.previewUrl = null;
+          t.workerCount = 0;
+          t.processCount = 0;
+          t.protectedReason = null;
+          t.idleReason = 'Stopped by user.';
+        }
+      }
+    }
     if (this.snapshot.projectId === projectId) {
       this.cancel(projectId, 'Stopped by user.');
+      const targets = this.getProjectTargets(projectId);
+      const counts = countInstancesAndProcesses(targets);
       this.snapshot = {
         ...this.snapshot,
         stage: 'awaiting_manual',
         explicitlyStopped: true,
         message: 'Runtime stopped. Automatic restart paused until you start it again.',
+        targets,
+        activeRuntimeCount: counts.activeRuntimeCount,
+        activeProcessCount: counts.activeProcessCount,
+        queuedTargetCount: counts.queuedTargetCount,
       };
       this.notify();
     }
   }
 
-  public notifyPreviewReady(projectId: string): void {
+  public notifyPreviewReady(projectId: string, port?: number, url?: string): void {
+    const map = this.targetsByProject.get(projectId);
+    const plan = this.plansByProject.get(projectId);
+    if (map && plan?.primaryTargetId) {
+      const primary = map.get(plan.primaryTargetId);
+      if (primary && primary.plan.runtimeId === 'webcontainer') {
+        if (port !== undefined) primary.port = port;
+        if (url !== undefined) primary.previewUrl = url;
+        primary.lastActivityAt = Date.now();
+        primary.protectedReason = isTargetBusyOrProtected(primary);
+      }
+    }
     if (this.snapshot.projectId !== projectId) return;
     if (this.snapshot.stage === 'starting_server' || this.snapshot.stage === 'opening_preview') {
       this.commitStage(projectId, this.generation, 'ready', {
@@ -433,26 +919,115 @@ export class ProjectStartupCoordinator {
         error: null,
         failedStage: null,
       });
+    } else {
+      this.syncSnapshotTargets(projectId);
     }
   }
 
-  public notifyServerListening(projectId: string): void {
+  public notifyServerListening(projectId: string, port?: number, url?: string): void {
+    const map = this.targetsByProject.get(projectId);
+    const plan = this.plansByProject.get(projectId);
+    if (map && plan?.primaryTargetId) {
+      const primary = map.get(plan.primaryTargetId);
+      if (primary && primary.plan.runtimeId === 'webcontainer') {
+        if (port !== undefined) primary.port = port;
+        if (url !== undefined) primary.previewUrl = url;
+        if (primary.stage === 'preparing' || primary.stage === 'installing' || primary.stage === 'running') {
+          primary.stage = 'ready';
+        }
+        primary.protectedReason = isTargetBusyOrProtected(primary);
+      }
+    }
     if (this.snapshot.projectId !== projectId) return;
     if (this.snapshot.stage === 'starting_server') {
       this.commitStage(projectId, this.generation, 'opening_preview', {
         message: 'Server listening. Opening preview...',
       });
+    } else {
+      this.syncSnapshotTargets(projectId);
+    }
+  }
+
+  public notifyTargetServerReady(projectId: string, targetId: string, port: number, url: string): void {
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return;
+    this.setTargetStage(projectId, targetId, 'ready', {
+      port,
+      previewUrl: url,
+      processCount: 1,
+      error: null,
+      resourceReason: null,
+      idleReason: null,
+      lastActivityAt: Date.now(),
+    });
+  }
+
+  public notifyTargetPortClosed(projectId: string, port: number): void {
+    const map = this.targetsByProject.get(projectId);
+    if (!map) return;
+    for (const t of map.values()) {
+      if (t.port === port) {
+        this.setTargetStage(projectId, t.targetId, 'stopped', {
+          port: null,
+          previewUrl: null,
+          processCount: 0,
+        });
+      }
     }
   }
 
   public notifyProjectSwitch(nextProjectId: string | null): void {
-    if (this.snapshot.projectId && this.snapshot.projectId !== nextProjectId) {
+    const prevProjectId = this.snapshot.projectId;
+    if (prevProjectId && prevProjectId !== nextProjectId) {
       this.generation += 1;
       this.activeAbort?.abort();
       this.activeAbort = null;
       this.inFlightPromise = null;
       this.inFlightKey = null;
       this.lastCompletedAutoKey = null;
+
+      // Abort any pending in-flight target activations belonging to the previous project
+      for (const [key, ac] of Array.from(this.targetAbortByKey.entries())) {
+        if (key.startsWith(`${prevProjectId}::`)) {
+          ac.abort();
+          this.targetAbortByKey.delete(key);
+        }
+      }
+
+      const settings = runtimeExecutionSettingsStore.getGlobalSettings();
+      const prevReq = this.lastRequestByProject.get(prevProjectId);
+      if (settings.backgroundProjectPolicy === 'stop-on-switch') {
+        void prevReq?.nativeRuntime?.disposeProject?.(prevProjectId);
+        const prevMap = this.targetsByProject.get(prevProjectId);
+        if (prevMap) {
+          for (const t of prevMap.values()) {
+            if (ACTIVE_TARGET_STAGES.has(t.stage) || t.stage === 'queued' || t.stage === 'waiting_resources') {
+              t.stage = 'stopped';
+              t.workerCount = 0;
+              t.processCount = 0;
+              t.port = null;
+              t.previewUrl = null;
+              t.protectedReason = null;
+              t.idleReason = 'Stopped on project switch.';
+            }
+          }
+        }
+      } else {
+        // Under keep-until-idle, WebContainer singleton servers still belong strictly to active project
+        const prevMap = this.targetsByProject.get(prevProjectId);
+        if (prevMap) {
+          for (const t of prevMap.values()) {
+            if (t.plan.runtimeId === 'webcontainer' && ACTIVE_TARGET_STAGES.has(t.stage)) {
+              t.stage = 'stopped';
+              t.processCount = 0;
+              t.port = null;
+              t.previewUrl = null;
+              t.protectedReason = null;
+              t.idleReason = 'WebContainer singleton reassigned to active project.';
+            }
+          }
+        }
+      }
     }
   }
 
@@ -469,6 +1044,12 @@ export class ProjectStartupCoordinator {
 
     const targetPid = projectId ?? this.snapshot.projectId;
     if (targetPid) {
+      for (const [key, ac] of Array.from(this.targetAbortByKey.entries())) {
+        if (key.startsWith(`${targetPid}::`)) {
+          ac.abort();
+          this.targetAbortByKey.delete(key);
+        }
+      }
       this.snapshot = {
         ...this.snapshot,
         projectId: targetPid,
@@ -482,7 +1063,77 @@ export class ProjectStartupCoordinator {
     }
   }
 
-  public async retry(projectId: string, overrideRequest?: Partial<StartProjectRequest>): Promise<ProjectStartupSnapshot> {
+  public cancelTarget(projectId: string, targetId: string): void {
+    const key = this.targetKey(projectId, targetId);
+    const ac = this.targetAbortByKey.get(key);
+    if (ac) {
+      ac.abort();
+      this.targetAbortByKey.delete(key);
+    }
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return;
+    t.generation += 1;
+    const req = this.lastRequestByProject.get(projectId);
+    if (t.plan.nativeRuntimeId && req?.nativeRuntime?.cancelTarget) {
+      void req.nativeRuntime.cancelTarget(projectId, targetId);
+    }
+    this.setTargetStage(projectId, targetId, 'cancelled', {
+      workerCount: 0,
+      processCount: 0,
+      resourceReason: null,
+      idleReason: 'Cancelled by user.',
+    });
+  }
+
+  public setTargetRetained(projectId: string, targetId: string, retained: boolean): void {
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return;
+    t.retained = retained;
+    t.protectedReason = isTargetBusyOrProtected(t);
+    this.syncSnapshotTargets(projectId);
+  }
+
+  public recordTargetActivity(projectId: string, targetId: string, reason?: string): void {
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return;
+    t.lastActivityAt = Date.now();
+    if (reason) this.appendTargetLog(t, reason);
+    this.syncSnapshotTargets(projectId);
+  }
+
+  public async selectPrimaryTarget(
+    projectId: string,
+    targetId: string,
+    options?: { persist?: boolean; startIfNeeded?: boolean },
+  ): Promise<void> {
+    const req = this.lastRequestByProject.get(projectId);
+    const plan = this.plansByProject.get(projectId);
+    const map = this.targetsByProject.get(projectId);
+    if (!plan || !map || !map.has(targetId)) return;
+
+    if (options?.persist !== false && req) {
+      persistPrimaryTargetChoice(projectId, targetId, req.files);
+    }
+    plan.primaryTargetId = targetId;
+    plan.ambiguousPrimary = false;
+    for (const t of map.values()) {
+      const isPrimary = t.targetId === targetId;
+      t.plan = {
+        ...t.plan,
+        role: isPrimary ? 'primary' : t.plan.role === 'optional' ? 'optional' : 'secondary',
+        priority: isPrimary ? 1 : t.plan.role === 'optional' ? 4 : 3,
+      };
+    }
+    this.syncSnapshotTargets(projectId);
+    if (options?.startIfNeeded) {
+      await this.startTarget(projectId, targetId, { explicitUser: true });
+    }
+  }
+
+  public async retry(
+    projectId: string,
+    overrideRequest?: Partial<StartProjectRequest>,
+  ): Promise<ProjectStartupSnapshot> {
     const prev = this.lastRequestByProject.get(projectId);
     if (!prev && !overrideRequest?.webcontainer) {
       return this.snapshot;
@@ -509,24 +1160,29 @@ export class ProjectStartupCoordinator {
 
     const activationKey = request.activationKey ?? `${projectId}::${trigger}`;
 
-    // Deduplicate identical concurrent calls (handles StrictMode double-mount & repeated effects)
     if (this.inFlightPromise && this.inFlightKey === activationKey) {
       return this.inFlightPromise;
     }
 
-    // Do not restart an already-completed identical automatic activation
-    if (trigger === 'auto' && this.lastCompletedAutoKey === activationKey && this.snapshot.projectId === projectId) {
-      if (this.snapshot.stage === 'ready' || this.snapshot.stage === 'awaiting_trust' || this.snapshot.stage === 'awaiting_manual' || this.snapshot.stage === 'unsupported') {
+    if (
+      trigger === 'auto' &&
+      this.lastCompletedAutoKey === activationKey &&
+      this.snapshot.projectId === projectId
+    ) {
+      if (
+        this.snapshot.stage === 'ready' ||
+        this.snapshot.stage === 'awaiting_trust' ||
+        this.snapshot.stage === 'awaiting_manual' ||
+        this.snapshot.stage === 'unsupported'
+      ) {
         return Promise.resolve(this.snapshot);
       }
     }
 
-    // Explicit stop guard: never resurrect automatically after user explicitly stopped
     if (trigger === 'auto' && this.stoppedProjects.has(projectId)) {
       return Promise.resolve(this.snapshot);
     }
 
-    // Cancel any prior in-flight operation for a different generation
     if (this.activeAbort) {
       this.activeAbort.abort();
     }
@@ -547,6 +1203,701 @@ export class ProjectStartupCoordinator {
 
     this.inFlightPromise = promise;
     return promise;
+  }
+
+  public async onConcurrencySettingsChanged(projectId?: string): Promise<void> {
+    const pid = projectId ?? this.snapshot.projectId;
+    if (!pid) return;
+    this.syncSnapshotTargets(pid);
+    await this.drainQueue(pid);
+  }
+
+  public async startAllEligible(projectId: string): Promise<TargetRuntimeState[]> {
+    const req = this.lastRequestByProject.get(projectId);
+    const map = this.targetsByProject.get(projectId);
+    if (!req || !map) return [];
+    const trustPolicy = this.evaluateTrustForProject(req);
+    if (trustPolicy.requiresConsent || !trustPolicy.canAutoStart) {
+      req.onRequireTrustPrompt?.();
+      return this.getProjectTargets(projectId);
+    }
+    this.stoppedProjects.delete(projectId);
+    const eligible = Array.from(map.values())
+      .filter(
+        (t) =>
+          t.plan.runtimeId !== 'unsupported' &&
+          t.plan.runtimeId !== 'static-preview' &&
+          !ACTIVE_TARGET_STAGES.has(t.stage),
+      )
+      .sort((a, b) => a.plan.priority - b.plan.priority || a.targetId.localeCompare(b.targetId));
+
+    for (const t of eligible) {
+      t.explicitlyStopped = false;
+      t.trustApproved = true;
+      t.error = null;
+      t.resourceReason = null;
+      this.setTargetStage(projectId, t.targetId, 'queued');
+    }
+    await this.drainQueue(projectId, { bypassSmartAutoAdvisory: true });
+    return this.getProjectTargets(projectId);
+  }
+
+  public async startTarget(
+    projectId: string,
+    targetId: string,
+    options?: { explicitUser?: boolean; ignoreResourceRecommendation?: boolean },
+  ): Promise<TargetRuntimeState | null> {
+    const req = this.lastRequestByProject.get(projectId);
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!req || !t) return null;
+
+    const key = this.targetKey(projectId, targetId);
+    const existing = this.targetInFlightByKey.get(key);
+    if (existing) return existing;
+
+    if (t.plan.runtimeId === 'unsupported') {
+      return this.setTargetStage(projectId, targetId, 'unsupported');
+    }
+
+    if (t.plan.trustRequired) {
+      const trustPolicy = this.evaluateTrustForProject(req);
+      if (trustPolicy.requiresConsent || !trustPolicy.canAutoStart) {
+        req.onRequireTrustPrompt?.();
+        return this.setTargetStage(projectId, targetId, 'awaiting_trust', {
+          trustApproved: false,
+          error: {
+            code: 'trust_required',
+            message: trustPolicy.reason || 'Trust review required before execution.',
+            recoverable: true,
+          },
+        });
+      }
+      t.trustApproved = true;
+    }
+
+    if (options?.explicitUser) {
+      t.explicitlyStopped = false;
+      this.stoppedProjects.delete(projectId);
+    }
+
+    // Hard browser blockers always apply
+    const counts = countInstancesAndProcesses(this.getProjectTargets(projectId));
+    const signals = await collectBrowserCapabilitySignals({
+      activeRuntimeCount: counts.activeRuntimeCount,
+      previousStartupFailures: this.failureCountByProject.get(projectId) ?? 0,
+      overrideSignals: req.overrideCapabilitySignals,
+    });
+    const execSettings = runtimeExecutionSettingsStore.getGlobalSettings();
+    const effConc = runtimeExecutionSettingsStore.resolveEffectiveConcurrencyLimit(
+      projectId,
+      signals,
+    );
+    const isAlreadySharingGroup = Boolean(
+      t.plan.resource.shareGroup &&
+        this.getProjectTargets(projectId).some(
+          (other) =>
+            other.targetId !== targetId &&
+            other.plan.resource.shareGroup === t.plan.resource.shareGroup &&
+            ACTIVE_TARGET_STAGES.has(other.stage),
+        ),
+    );
+    const budget = evaluateMultiRuntimeBudget({
+      signals,
+      lowResourceMode: execSettings.lowResourceMode,
+      configuredMax: effConc.setting,
+      activeInstanceCount: isAlreadySharingGroup
+        ? Math.max(0, counts.activeRuntimeCount - 1)
+        : counts.activeRuntimeCount,
+      isHeavyRuntime: t.plan.resource.heavy,
+      isPrimary: t.plan.role === 'primary',
+      requiresCrossOriginIsolation: t.plan.resource.requiresCrossOriginIsolation,
+      runtimeId: t.plan.runtimeId,
+    });
+
+    if (budget.hardBlocked) {
+      return this.setTargetStage(projectId, targetId, 'failed', {
+        error: {
+          code: budget.evaluation.hardBlockerCode || 'unsupported_browser',
+          message: budget.hardBlockerMessage || 'Browser does not meet runtime requirements.',
+          recoverable: false,
+        },
+        resourceReason: null,
+      });
+    }
+
+    if (
+      !options?.explicitUser &&
+      !options?.ignoreResourceRecommendation &&
+      !isAlreadySharingGroup &&
+      !budget.allowAutoStart
+    ) {
+      const targetStage: TargetLifecycleStage =
+        counts.activeRuntimeCount >= effConc.limit ? 'queued' : 'waiting_resources';
+      return this.setTargetStage(projectId, targetId, targetStage, {
+        resourceReason: budget.deferReason,
+      });
+    }
+
+    const abortController = new AbortController();
+    this.targetAbortByKey.set(key, abortController);
+    const targetGen = ++t.generation;
+
+    const promise = this.runSingleTarget(req, targetId, targetGen, abortController.signal).finally(() => {
+      if (this.targetInFlightByKey.get(key) === promise) {
+        this.targetInFlightByKey.delete(key);
+      }
+      if (this.targetAbortByKey.get(key) === abortController) {
+        this.targetAbortByKey.delete(key);
+      }
+    });
+    this.targetInFlightByKey.set(key, promise);
+    return promise;
+  }
+
+  private async runSingleTarget(
+    request: StartProjectRequest,
+    targetId: string,
+    targetGen: number,
+    signal: AbortSignal,
+  ): Promise<TargetRuntimeState | null> {
+    const { projectId, files, dependencies, projectType, webcontainer, nativeRuntime } = request;
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return null;
+    const isStale = () => signal.aborted || t.generation !== targetGen;
+    const metrics = this.getOrCreateMetrics(projectId);
+    const execSettings = runtimeExecutionSettingsStore.getGlobalSettings();
+    const trustPolicy = this.evaluateTrustForProject(request);
+
+    // 1. Static preview target
+    if (t.plan.runtimeId === 'static-preview') {
+      return this.setTargetStage(projectId, targetId, 'ready', {
+        workerCount: 0,
+        processCount: 0,
+        error: null,
+        resourceReason: null,
+      });
+    }
+
+    // 2. Native worker runtime target (Pyodide, jq-wasm, PHP, WordPress, etc.)
+    if (t.plan.runtimeId.startsWith('native:') && t.plan.nativeRuntimeId) {
+      const nativeId = t.plan.nativeRuntimeId;
+      if (!nativeRuntime) {
+        return this.setTargetStage(projectId, targetId, 'stopped', {
+          resourceReason: 'Native runtime adapter is unavailable in this context.',
+        });
+      }
+      if (nativeRuntime.hasExclusiveAccess?.(nativeId)) {
+        await nativeRuntime.stopOtherRuntimes?.();
+        if (isStale()) return cloneTarget(t);
+      }
+
+      this.setTargetStage(projectId, targetId, 'preparing', {
+        error: null,
+        resourceReason: null,
+        idleReason: null,
+        workerCount: 1,
+        processCount: 1,
+        sharedInstance: false,
+      });
+      this.appendTargetLog(t, `Initializing ${t.plan.label} worker...`);
+      metrics.nativeInitCount += 1;
+
+      try {
+        const res = nativeRuntime.activateTarget
+          ? await nativeRuntime.activateTarget({
+              projectId,
+              targetId,
+              runtimeId: nativeId,
+              files,
+              rootDir: t.plan.rootDir,
+              trustLevel: request.trustLevel,
+              importSource: request.importSource,
+              autoRun: false,
+            })
+          : await nativeRuntime.activateProject({
+              projectId,
+              runtimeId: nativeId,
+              files,
+              trustLevel: request.trustLevel,
+              importSource: request.importSource,
+              autoRun: false,
+              targetId,
+              rootDir: t.plan.rootDir,
+            });
+        if (isStale()) return cloneTarget(t);
+        if (!res.ok) {
+          throw new Error(res.error || `${t.plan.label} initialization failed.`);
+        }
+        this.appendTargetLog(t, `${t.plan.label} worker ready (compute only).`);
+        return this.setTargetStage(projectId, targetId, 'ready', {
+          workerCount: 1,
+          processCount: 1,
+          error: null,
+          resourceReason: null,
+          idleReason: null,
+          lastActivityAt: Date.now(),
+        });
+      } catch (err) {
+        if (isStale()) return cloneTarget(t);
+        const msg = sanitizeMessage(err instanceof Error ? err.message : String(err));
+        this.appendTargetLog(t, `Error: ${msg}`);
+        return this.setTargetStage(projectId, targetId, 'failed', {
+          workerCount: 0,
+          processCount: 0,
+          error: {
+            code: 'native_init_failed',
+            message: msg,
+            recoverable: true,
+          },
+        });
+      }
+    }
+
+    // 3. WebContainer target (shared singleton container across same-project targets!)
+    const canReuseHealthy = execSettings.reuseHealthyRuntime;
+    const hadInstance = webcontainer.hasInstance();
+    this.setTargetStage(projectId, targetId, 'preparing', {
+      error: null,
+      resourceReason: null,
+      idleReason: null,
+      sharedInstance: hadInstance,
+      workerCount: 0,
+      processCount: 1,
+    });
+
+    try {
+      webcontainer.attachProject(projectId);
+      if (!hadInstance) metrics.bootCount += 1;
+      const container = await webcontainer.boot();
+      if (isStale()) return cloneTarget(t);
+
+      const alreadyMounted = canReuseHealthy && webcontainer.isProjectMounted(projectId);
+      if (alreadyMounted) {
+        await webcontainer.flushFileSync();
+      } else {
+        metrics.mountCount += 1;
+        await webcontainer.mountProject(files, dependencies, projectType, projectId);
+      }
+      if (isStale()) return cloneTarget(t);
+
+      const sessionId = await webcontainer.ensureTerminalSession(container, projectId);
+      if (isStale()) return cloneTarget(t);
+      webcontainer.onAttachWatcher?.(container, projectId, isStale);
+
+      if (t.plan.installRequired) {
+        const prefix = t.plan.rootDir ? `${t.plan.rootDir}/` : '';
+        const scopedFiles = t.plan.rootDir
+          ? files
+              .filter((f) => (f.path || '').replace(/^\/+/, '').startsWith(prefix))
+              .map((f) => ({ ...f, path: (f.path || '').replace(/^\/+/, '').slice(prefix.length) }))
+          : files;
+        const depCheck = await webcontainer.needsDependencyInstall(scopedFiles, dependencies, projectType);
+        if (isStale()) return cloneTarget(t);
+        if (depCheck.needsInstall && execSettings.autoInstallDependencies) {
+          this.setTargetStage(projectId, targetId, 'installing', {
+            sharedInstance: hadInstance,
+          });
+          metrics.installCount += 1;
+          const args = t.plan.installArgs ?? ['install'];
+          const installArgs = t.plan.rootDir ? [...args, '--prefix', t.plan.rootDir] : args;
+          const installRes = await webcontainer.installDependencies({
+            command: t.plan.packageManager ?? 'npm',
+            args: installArgs,
+            ignoreScripts: trustPolicy.useIgnoreScripts,
+            signal,
+          });
+          if (isStale()) return cloneTarget(t);
+          if (!installRes.ok) {
+            throw new Error(
+              installRes.error || `Dependency install exited with code ${installRes.exitCode}.`,
+            );
+          }
+          webcontainer.recordInstallComplete(depCheck.fingerprint);
+        }
+      }
+
+      if (!t.plan.command) {
+        return this.setTargetStage(projectId, targetId, 'ready', {
+          processCount: 1,
+          sharedInstance: true,
+          lastActivityAt: Date.now(),
+        });
+      }
+
+      if (webcontainer.startTargetServer) {
+        const startRes = await webcontainer.startTargetServer({
+          targetId,
+          command: t.plan.command,
+          cwd: t.plan.rootDir,
+          projectId,
+          isPrimary: t.plan.role === 'primary',
+          preferredPort: t.plan.preferredPort,
+        });
+        if (isStale()) return cloneTarget(t);
+        if (!startRes.ok) {
+          return this.setTargetStage(projectId, targetId, 'failed', {
+            processCount: 0,
+            error: {
+              code: startRes.conflictPort ? 'port_conflict' : 'server_start_failed',
+              message: startRes.error || `Failed to start target "${targetId}".`,
+              recoverable: true,
+            },
+          });
+        }
+        metrics.serverStartCount += 1;
+        const knownPort = webcontainer.getTargetPort?.(targetId) ?? null;
+        const knownUrl = webcontainer.getTargetPreviewUrl?.(targetId) ?? null;
+        return this.setTargetStage(projectId, targetId, knownUrl ? 'ready' : 'running', {
+          port: knownPort,
+          previewUrl: knownUrl,
+          processCount: 1,
+          sharedInstance: true,
+          lastActivityAt: Date.now(),
+        });
+      }
+
+      const fullCmd = t.plan.rootDir
+        ? `${t.plan.command} --prefix ${t.plan.rootDir}`
+        : t.plan.command;
+      metrics.serverStartCount += 1;
+      const started = await webcontainer.startDevServer(fullCmd, projectId, sessionId);
+      if (isStale()) return cloneTarget(t);
+      if (!started) {
+        throw new Error(`Failed to start server (${fullCmd}).`);
+      }
+      return this.setTargetStage(projectId, targetId, 'running', {
+        processCount: 1,
+        sharedInstance: hadInstance,
+        lastActivityAt: Date.now(),
+      });
+    } catch (err) {
+      if (isStale()) return cloneTarget(t);
+      const msg = sanitizeMessage(err instanceof Error ? err.message : String(err));
+      this.appendTargetLog(t, `Error: ${msg}`);
+      return this.setTargetStage(projectId, targetId, 'failed', {
+        processCount: 0,
+        error: {
+          code: 'target_start_failed',
+          message: msg,
+          recoverable: true,
+        },
+      });
+    }
+  }
+
+  public async executeNativeTarget(
+    projectId: string,
+    targetId: string,
+    request: NativeExecutionRequest,
+  ): Promise<NativeExecutionResult> {
+    const req = this.lastRequestByProject.get(projectId);
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!req?.nativeRuntime || !t || !t.plan.nativeRuntimeId) {
+      return {
+        ok: false,
+        stdout: '',
+        stderr: `Target "${targetId}" is not an executable native runtime.`,
+        exitCode: 1,
+        durationMs: 0,
+      };
+    }
+
+    const trustPolicy = this.evaluateTrustForProject(req);
+    if (trustPolicy.requiresConsent || !trustPolicy.canAutoStart) {
+      req.onRequireTrustPrompt?.();
+      return {
+        ok: false,
+        stdout: '',
+        stderr: trustPolicy.reason || 'Trust approval required before execution.',
+        exitCode: 1,
+        durationMs: 0,
+      };
+    }
+
+    if (!ACTIVE_TARGET_STAGES.has(t.stage)) {
+      const started = await this.startTarget(projectId, targetId, { explicitUser: true });
+      if (!started || started.stage === 'failed') {
+        return {
+          ok: false,
+          stdout: '',
+          stderr: started?.error?.message || 'Failed to initialize native runtime.',
+          exitCode: 1,
+          durationMs: 0,
+        };
+      }
+    }
+
+    this.setTargetStage(projectId, targetId, 'running', {
+      lastActivityAt: Date.now(),
+      error: null,
+    });
+    const res = req.nativeRuntime.executeTarget
+      ? await req.nativeRuntime.executeTarget(projectId, targetId, request, req.files)
+      : {
+          ok: false,
+          stdout: '',
+          stderr: 'Driver does not support executeTarget.',
+          exitCode: 1,
+          durationMs: 0,
+        };
+    this.setTargetStage(projectId, targetId, 'ready', {
+      lastActivityAt: Date.now(),
+      lastResult: {
+        ok: res.ok,
+        stdout: res.stdout,
+        stderr: res.stderr,
+        exitCode: res.exitCode,
+        durationMs: res.durationMs,
+      },
+      error: res.ok ? null : { code: 'exec_failed', message: res.error || res.stderr, recoverable: true },
+    });
+    if (res.stdout) this.appendTargetLog(t, res.stdout.slice(0, 200));
+    if (res.stderr) this.appendTargetLog(t, res.stderr.slice(0, 200));
+    return res;
+  }
+
+  public async stopTarget(
+    projectId: string,
+    targetId: string,
+    options?: { idleEviction?: boolean; reason?: string },
+  ): Promise<boolean> {
+    const req = this.lastRequestByProject.get(projectId);
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return false;
+
+    const key = this.targetKey(projectId, targetId);
+    const ac = this.targetAbortByKey.get(key);
+    if (ac) {
+      ac.abort();
+      this.targetAbortByKey.delete(key);
+    }
+    t.generation += 1;
+
+    this.setTargetStage(projectId, targetId, 'stopping');
+
+    if (t.plan.runtimeId.startsWith('native:') && req?.nativeRuntime) {
+      await req.nativeRuntime.stopTarget?.(projectId, targetId);
+    } else if (t.plan.runtimeId === 'webcontainer' && req?.webcontainer) {
+      if (req.webcontainer.stopTargetServer) {
+        await req.webcontainer.stopTargetServer(targetId, projectId);
+      } else if (t.plan.role === 'primary' && req.webcontainer.stopDevServer) {
+        await req.webcontainer.stopDevServer(projectId);
+      }
+    }
+
+    this.setTargetStage(projectId, targetId, 'stopped', {
+      explicitlyStopped: !options?.idleEviction,
+      port: null,
+      previewUrl: null,
+      workerCount: 0,
+      processCount: 0,
+      resourceReason: null,
+      idleReason: options?.reason ?? (options?.idleEviction ? 'Stopped after idle timeout (reinitialization required).' : 'Stopped by user.'),
+    });
+
+    if (t.plan.role === 'primary' && this.snapshot.projectId === projectId && !options?.idleEviction) {
+      this.stoppedProjects.add(projectId);
+      this.snapshot = {
+        ...this.snapshot,
+        explicitlyStopped: true,
+        message: `${t.plan.label} stopped. Sibling runtimes remain active.`,
+      };
+      this.notify();
+    }
+
+    // Draining the queue frees capacity for any waiting/queued target
+    if (!options?.idleEviction) {
+      await this.drainQueue(projectId);
+    }
+    return true;
+  }
+
+  public async restartTarget(projectId: string, targetId: string): Promise<TargetRuntimeState | null> {
+    await this.stopTarget(projectId, targetId);
+    return this.startTarget(projectId, targetId, { explicitUser: true, ignoreResourceRecommendation: true });
+  }
+
+  public async retryTarget(projectId: string, targetId: string): Promise<TargetRuntimeState | null> {
+    const t = this.targetsByProject.get(projectId)?.get(targetId);
+    if (!t) return null;
+    t.error = null;
+    t.explicitlyStopped = false;
+    return this.startTarget(projectId, targetId, { explicitUser: true, ignoreResourceRecommendation: true });
+  }
+
+  public async stopAllTargets(projectId: string): Promise<void> {
+    this.stoppedProjects.add(projectId);
+    const map = this.targetsByProject.get(projectId);
+    if (!map) return;
+    const ids = Array.from(map.keys());
+    for (const tid of ids) {
+      const t = map.get(tid);
+      if (t && (ACTIVE_TARGET_STAGES.has(t.stage) || t.stage === 'queued' || t.stage === 'waiting_resources')) {
+        await this.stopTarget(projectId, tid);
+      }
+    }
+  }
+
+  public async stopIdleTargets(projectId?: string, now: number = Date.now()): Promise<string[]> {
+    const settings = runtimeExecutionSettingsStore.getGlobalSettings();
+    const timeoutMs = settings.idleTimeoutMinutes * 60 * 1000;
+    const pids = projectId ? [projectId] : Array.from(this.targetsByProject.keys());
+    const stopped: string[] = [];
+
+    for (const pid of pids) {
+      const map = this.targetsByProject.get(pid);
+      if (!map) continue;
+      for (const t of Array.from(map.values())) {
+        if (t.stage !== 'ready') continue;
+        if (t.plan.runtimeId === 'static-preview') continue;
+        const prot = isTargetBusyOrProtected(t);
+        if (prot) {
+          t.protectedReason = prot;
+          continue;
+        }
+        const idleMs = Math.max(0, now - t.lastActivityAt);
+        if (idleMs >= timeoutMs) {
+          await this.stopTarget(pid, t.targetId, {
+            idleEviction: true,
+            reason: `Stopped after ${Math.floor(idleMs / 60_000)}m idle (reinitialization required to run again).`,
+          });
+          stopped.push(t.targetId);
+        }
+      }
+      this.syncSnapshotTargets(pid);
+    }
+    return stopped;
+  }
+
+  public async evaluateIdleSweep(projectId?: string, now: number = Date.now()): Promise<string[]> {
+    const settings = runtimeExecutionSettingsStore.getGlobalSettings();
+    if (!settings.autoStopIdleRuntimes) return [];
+    return this.stopIdleTargets(projectId, now);
+  }
+
+  private async drainQueue(
+    projectId: string,
+    options?: { bypassSmartAutoAdvisory?: boolean },
+  ): Promise<void> {
+    const req = this.lastRequestByProject.get(projectId);
+    const map = this.targetsByProject.get(projectId);
+    if (!req || !map) return;
+
+    const effective = runtimeExecutionSettingsStore.resolveEffectiveStartupMode(projectId);
+    const execSettings = runtimeExecutionSettingsStore.getGlobalSettings();
+    const waiting = Array.from(map.values())
+      .filter((t) => (t.stage === 'queued' || t.stage === 'waiting_resources') && !t.explicitlyStopped)
+      .sort((a, b) => a.plan.priority - b.plan.priority || a.targetId.localeCompare(b.targetId));
+
+    for (const t of waiting) {
+      const counts = countInstancesAndProcesses(this.getProjectTargets(projectId));
+      const signals = await collectBrowserCapabilitySignals({
+        activeRuntimeCount: counts.activeRuntimeCount,
+        previousStartupFailures: this.failureCountByProject.get(projectId) ?? 0,
+        overrideSignals: req.overrideCapabilitySignals,
+      });
+      const effConc = runtimeExecutionSettingsStore.resolveEffectiveConcurrencyLimit(
+        projectId,
+        signals,
+      );
+      const isAlreadySharingGroup = Boolean(
+        t.plan.resource.shareGroup &&
+          this.getProjectTargets(projectId).some(
+            (other) =>
+              other.targetId !== t.targetId &&
+              other.plan.resource.shareGroup === t.plan.resource.shareGroup &&
+              ACTIVE_TARGET_STAGES.has(other.stage),
+          ),
+      );
+      const budget = evaluateMultiRuntimeBudget({
+        signals,
+        lowResourceMode: execSettings.lowResourceMode,
+        configuredMax: effConc.setting,
+        activeInstanceCount: isAlreadySharingGroup
+          ? Math.max(0, counts.activeRuntimeCount - 1)
+          : counts.activeRuntimeCount,
+        isHeavyRuntime: t.plan.resource.heavy,
+        isPrimary: t.plan.role === 'primary',
+        requiresCrossOriginIsolation: t.plan.resource.requiresCrossOriginIsolation,
+        runtimeId: t.plan.runtimeId,
+      });
+
+      if (budget.hardBlocked) {
+        this.setTargetStage(projectId, t.targetId, 'failed', {
+          error: {
+            code: budget.evaluation.hardBlockerCode || 'unsupported_browser',
+            message: budget.hardBlockerMessage || 'Browser does not meet requirements.',
+            recoverable: false,
+          },
+        });
+        continue;
+      }
+
+      const overCapacity = !isAlreadySharingGroup && counts.activeRuntimeCount >= effConc.limit;
+      if (overCapacity) {
+        this.setTargetStage(projectId, t.targetId, 'queued', {
+          resourceReason: `Waiting for capacity (${counts.activeRuntimeCount}/${effConc.limit} concurrent runtime instances active).`,
+        });
+        continue;
+      }
+
+      const smartDeferred =
+        !options?.bypassSmartAutoAdvisory &&
+        effective.effectiveMode === 'smart-auto' &&
+        !isAlreadySharingGroup &&
+        !budget.allowAutoStart;
+      if (smartDeferred) {
+        this.setTargetStage(projectId, t.targetId, 'waiting_resources', {
+          resourceReason: budget.deferReason,
+        });
+        continue;
+      }
+
+      // Start concurrently (do not block other eligible targets)
+      void this.startTarget(projectId, t.targetId, {
+        ignoreResourceRecommendation:
+          options?.bypassSmartAutoAdvisory || effective.effectiveMode === 'automatic',
+      });
+    }
+  }
+
+  private async scheduleSecondaryTargets(
+    request: StartProjectRequest,
+    gen: number,
+    signal: AbortSignal,
+    trustAllowed: boolean,
+  ): Promise<void> {
+    const { projectId, trigger } = request;
+    const plan = this.plansByProject.get(projectId);
+    const map = this.targetsByProject.get(projectId);
+    if (!plan || !map || signal.aborted || gen !== this.generation) return;
+
+    const effective = runtimeExecutionSettingsStore.resolveEffectiveStartupMode(projectId);
+    if (trigger === 'auto' && effective.effectiveMode === 'manual') return;
+    if (!trustAllowed) return;
+
+    const secondaries = Array.from(map.values())
+      .filter(
+        (t) =>
+          t.targetId !== plan.primaryTargetId &&
+          t.plan.runtimeId !== 'unsupported' &&
+          t.plan.runtimeId !== 'static-preview' &&
+          !t.explicitlyStopped &&
+          !ACTIVE_TARGET_STAGES.has(t.stage),
+      )
+      .sort((a, b) => a.plan.priority - b.plan.priority || a.targetId.localeCompare(b.targetId));
+
+    if (secondaries.length === 0) return;
+
+    for (const s of secondaries) {
+      if (signal.aborted || gen !== this.generation) return;
+      this.setTargetStage(projectId, s.targetId, 'queued');
+    }
+
+    await this.drainQueue(projectId, {
+      bypassSmartAutoAdvisory:
+        effective.effectiveMode === 'automatic' || Boolean(request.ignoreResourceRecommendation),
+    });
   }
 
   private async runPipeline(
@@ -575,7 +1926,6 @@ export class ProjectStartupCoordinator {
     const execSettings = runtimeExecutionSettingsStore.getGlobalSettings();
     const retryFromStage = trigger === 'retry' ? this.snapshot.failedStage : null;
 
-    // Reset snapshot metadata for a fresh run
     this.stageStartAt = Date.now();
     this.currentStage = 'detecting_project';
     this.snapshot = {
@@ -596,6 +1946,8 @@ export class ProjectStartupCoordinator {
 
     // 1. Empty or folder-only project: stay idle (FEATURE-009)
     if (!files || files.length === 0) {
+      this.plansByProject.delete(projectId);
+      this.targetsByProject.delete(projectId);
       webcontainer.setWebContainerStage?.('idle');
       this.commitStage(projectId, gen, 'idle', {
         selectedRuntimeId: 'none',
@@ -608,9 +1960,20 @@ export class ProjectStartupCoordinator {
       return this.snapshot;
     }
 
+    // Build passive project-scoped execution plan (FEATURE-011)
+    const executionPlan = buildProjectExecutionPlan({
+      projectId,
+      generation: gen,
+      files,
+      dependencies,
+      projectType,
+      preferredPrimaryTargetId: request.targetId,
+    });
+
     // Guest session isolation: never auto-boot heavy WebContainer
     if (isGuestSession && trigger === 'auto') {
       const staticOk = isStaticPreviewable(files, projectType);
+      this.reconcileTargetsForPlan(projectId, executionPlan, false, execSettings.reuseHealthyRuntime);
       this.commitStage(projectId, gen, staticOk ? 'ready' : 'awaiting_manual', {
         selectedRuntimeId: staticOk ? 'static-preview' : 'none',
         runtimeLabel: staticOk ? 'Static Preview' : 'Guest Session',
@@ -643,7 +2006,10 @@ export class ProjectStartupCoordinator {
         ? extractNestedCandidates(files)
         : [];
 
-    // Check explicit user runtime override preference
+    // Preserve WebContainer as primary when a project has package.json AND auxiliary native files (FEATURE-011)
+    const primaryPlanTarget = executionPlan.targets.find((t) => t.targetId === executionPlan.primaryTargetId);
+    const hasRootNodeManifest = cmdInfo.hasManifest;
+
     const prefLookup = runtimePreferencesStore.resolvePreference({
       projectId,
       currentConfigHash: computeExecutionConfigHash(files),
@@ -666,7 +2032,11 @@ export class ProjectStartupCoordinator {
       } else {
         selectedRuntimeId = 'webcontainer';
       }
-    } else if (detectedNative) {
+    } else if (primaryPlanTarget?.runtimeId === 'webcontainer' && hasRootNodeManifest) {
+      selectedRuntimeId = 'webcontainer';
+      isHeavyRuntime = true;
+      requiresCrossOriginIsolation = true;
+    } else if (detectedNative && !hasRootNodeManifest) {
       selectedRuntimeId = `native:${detectedNative}`;
       isHeavyRuntime = HEAVY_NATIVE_RUNTIMES.has(detectedNative);
       requiresCrossOriginIsolation = detectedNative === 'wasmer';
@@ -675,7 +2045,7 @@ export class ProjectStartupCoordinator {
       isHeavyRuntime = false;
       requiresCrossOriginIsolation = false;
     } else if (nestedCandidates.length > 0 && !request.targetId) {
-      // Monorepo / multi-candidate without explicit default
+      this.reconcileTargetsForPlan(projectId, executionPlan, false, execSettings.reuseHealthyRuntime);
       this.commitStage(projectId, gen, 'awaiting_target', {
         selectedRuntimeId: 'webcontainer',
         runtimeLabel: 'WebContainer',
@@ -686,19 +2056,20 @@ export class ProjectStartupCoordinator {
       });
       if (trigger === 'auto') this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
       return this.snapshot;
-    } else if (
-      cmdInfo.executionKind === 'unsupported' &&
-      !detectedNative
-    ) {
+    } else if (cmdInfo.executionKind === 'unsupported' && !detectedNative) {
       selectedRuntimeId = 'unsupported';
       isHeavyRuntime = false;
       requiresCrossOriginIsolation = false;
     }
 
     const runtimeLabel = getRuntimeLabel(selectedRuntimeId);
+    const primaryTargetId =
+      executionPlan.primaryTargetId ??
+      (selectedRuntimeId === 'static-preview' ? 'static:root' : selectedRuntimeId === 'webcontainer' ? 'wc:root' : null);
 
     // 3. Unsupported project -> actionable explanation without booting
     if (selectedRuntimeId === 'unsupported') {
+      this.reconcileTargetsForPlan(projectId, executionPlan, false, execSettings.reuseHealthyRuntime);
       const reason =
         cmdInfo.runtimeWarning ||
         fw.warnings?.[0] ||
@@ -723,8 +2094,13 @@ export class ProjectStartupCoordinator {
       return this.snapshot;
     }
 
-    // 4. Static HTML/CSS/JS -> instant static preview, ZERO WebContainer boot!
+    // 4. Static HTML/CSS/JS -> instant static preview, zero WebContainer boot
     if (selectedRuntimeId === 'static-preview') {
+      const targetMap = this.reconcileTargetsForPlan(projectId, executionPlan, true, execSettings.reuseHealthyRuntime);
+      if (primaryTargetId && targetMap.has(primaryTargetId)) {
+        const pt = targetMap.get(primaryTargetId)!;
+        pt.stage = 'ready';
+      }
       webcontainer.setWebContainerStage?.('idle');
       this.commitStage(projectId, gen, 'ready', {
         selectedRuntimeId: 'static-preview',
@@ -739,28 +2115,12 @@ export class ProjectStartupCoordinator {
     }
 
     // 5. Execution trust check (automatic startup is NEVER permission to run untrusted code)
-    const trustPolicy = request.evaluateTrust
-      ? request.evaluateTrust(projectId, files)
-      : (() => {
-          const synced = runtimeTrustRegistry.syncProjectTrust({
-            projectId,
-            recordTrustLevel: request.trustLevel,
-            source: request.importSource?.repoFullName,
-            sourceRevision: request.importSource?.commitSha,
-            files,
-          });
-          return evaluateAutoExecutionPolicy({
-            files,
-            trustLevel: synced.level,
-            userConsented: synced.userConsented,
-            expectedSourceRevision: request.importSource?.commitSha,
-            consentedSourceRevision: synced.sourceRevision,
-            expectedExecutionConfigHash: computeExecutionConfigHash(files),
-            consentedExecutionConfigHash: synced.executionConfigHash,
-          });
-        })();
+    const trustPolicy = this.evaluateTrustForProject(request);
+    const trustAllowed =
+      !trustPolicy.requiresConsent && trustPolicy.canAutoStart && trustPolicy.canAutoInstall;
+    this.reconcileTargetsForPlan(projectId, executionPlan, trustAllowed, execSettings.reuseHealthyRuntime);
 
-    if (trustPolicy.requiresConsent || !trustPolicy.canAutoStart || !trustPolicy.canAutoInstall) {
+    if (!trustAllowed) {
       webcontainer.setWebContainerStage?.('idle');
       this.commitStage(projectId, gen, 'awaiting_trust', {
         selectedRuntimeId,
@@ -792,10 +2152,19 @@ export class ProjectStartupCoordinator {
             effectiveMode: effective.effectiveMode,
             modeSource: effective.source,
           };
-          this.notify();
+          this.syncSnapshotTargets(projectId);
         }
         this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
         return this.snapshot;
+      }
+      const map = this.targetsByProject.get(projectId);
+      if (map) {
+        for (const t of map.values()) {
+          if (t.plan.runtimeId !== 'unsupported' && !ACTIVE_TARGET_STAGES.has(t.stage)) {
+            t.stage = 'stopped';
+            t.resourceReason = 'Manual mode active. Start target explicitly.';
+          }
+        }
       }
       webcontainer.setWebContainerStage?.('idle');
       this.commitStage(projectId, gen, 'awaiting_manual', {
@@ -810,8 +2179,9 @@ export class ProjectStartupCoordinator {
     }
 
     // 7. Browser capabilities & Smart Auto resource policy
+    const existingCounts = countInstancesAndProcesses(this.getProjectTargets(projectId));
     const signals = await collectBrowserCapabilitySignals({
-      activeRuntimeCount: webcontainer.getActiveRuntimeCount?.() ?? 0,
+      activeRuntimeCount: webcontainer.getActiveRuntimeCount?.() ?? existingCounts.activeRuntimeCount,
       previousStartupFailures: this.failureCountByProject.get(projectId) ?? 0,
       overrideSignals: request.overrideCapabilitySignals,
     });
@@ -825,6 +2195,15 @@ export class ProjectStartupCoordinator {
 
     if (resourceEval.hardBlocked) {
       const msg = resourceEval.hardBlockerMessage || 'Browser does not meet runtime requirements.';
+      if (primaryTargetId) {
+        this.setTargetStage(projectId, primaryTargetId, 'failed', {
+          error: {
+            code: resourceEval.hardBlockerCode || 'unsupported_browser',
+            message: msg,
+            recoverable: false,
+          },
+        });
+      }
       webcontainer.setWebContainerStage?.('error', msg);
       this.commitStage(projectId, gen, 'error', {
         selectedRuntimeId,
@@ -852,6 +2231,11 @@ export class ProjectStartupCoordinator {
       !request.ignoreResourceRecommendation &&
       resourceEval.decision === 'recommend-manual'
     ) {
+      if (primaryTargetId) {
+        this.setTargetStage(projectId, primaryTargetId, 'waiting_resources', {
+          resourceReason: resourceEval.summary,
+        });
+      }
       webcontainer.setWebContainerStage?.('idle');
       this.commitStage(projectId, gen, 'awaiting_manual', {
         selectedRuntimeId,
@@ -865,7 +2249,7 @@ export class ProjectStartupCoordinator {
       return this.snapshot;
     }
 
-    // 8. Native / WASM adapter path (Python, PHP, WordPress, jq, Ruby, etc.) -> ZERO WebContainer boot!
+    // 8. Native / WASM primary adapter path (NO unconditional stopOtherRuntimes!)
     if (selectedRuntimeId.startsWith('native:') && detectedNative) {
       if (!nativeRuntime) {
         this.commitStage(projectId, gen, 'awaiting_manual', {
@@ -878,6 +2262,13 @@ export class ProjectStartupCoordinator {
         return this.snapshot;
       }
 
+      if (primaryTargetId) {
+        this.setTargetStage(projectId, primaryTargetId, 'preparing', {
+          workerCount: 1,
+          processCount: 1,
+          error: null,
+        });
+      }
       this.commitStage(projectId, gen, 'preparing_runtime', {
         selectedRuntimeId,
         runtimeLabel,
@@ -888,23 +2279,41 @@ export class ProjectStartupCoordinator {
       });
 
       try {
-        await nativeRuntime.stopOtherRuntimes?.();
-        if (isStale()) return this.snapshot;
+        if (nativeRuntime.hasExclusiveAccess?.(detectedNative)) {
+          await nativeRuntime.stopOtherRuntimes?.();
+          if (isStale()) return this.snapshot;
+        }
         metrics.nativeInitCount += 1;
-        // Do NOT arbitrarily execute standalone scripts on auto-activation; prepare environment only
-        const res = await nativeRuntime.activateProject({
-          projectId,
-          runtimeId: detectedNative,
-          files,
-          trustLevel: request.trustLevel,
-          importSource: request.importSource,
-          autoRun: false,
-        });
+        const res = nativeRuntime.activateTarget && primaryTargetId
+          ? await nativeRuntime.activateTarget({
+              projectId,
+              targetId: primaryTargetId,
+              runtimeId: detectedNative,
+              files,
+              trustLevel: request.trustLevel,
+              importSource: request.importSource,
+              autoRun: false,
+            })
+          : await nativeRuntime.activateProject({
+              projectId,
+              runtimeId: detectedNative,
+              files,
+              trustLevel: request.trustLevel,
+              importSource: request.importSource,
+              autoRun: false,
+            });
         if (isStale()) return this.snapshot;
         if (!res.ok) {
           throw new Error(res.error || `${runtimeLabel} initialization failed.`);
         }
         this.failureCountByProject.delete(projectId);
+        if (primaryTargetId) {
+          this.setTargetStage(projectId, primaryTargetId, 'ready', {
+            workerCount: 1,
+            processCount: 1,
+            error: null,
+          });
+        }
         this.commitStage(projectId, gen, 'ready', {
           selectedRuntimeId,
           runtimeLabel,
@@ -914,10 +2323,18 @@ export class ProjectStartupCoordinator {
           error: null,
           failedStage: null,
         });
+        await this.scheduleSecondaryTargets(request, gen, signal, true);
       } catch (err) {
         if (isStale()) return this.snapshot;
         const msg = sanitizeMessage(err instanceof Error ? err.message : String(err));
         this.recordFailure(projectId);
+        if (primaryTargetId) {
+          this.setTargetStage(projectId, primaryTargetId, 'failed', {
+            workerCount: 0,
+            processCount: 0,
+            error: { code: 'native_init_failed', message: msg, recoverable: true },
+          });
+        }
         this.commitStage(projectId, gen, 'error', {
           selectedRuntimeId,
           runtimeLabel,
@@ -937,14 +2354,18 @@ export class ProjectStartupCoordinator {
       return this.snapshot;
     }
 
-    // 9. WebContainer execution pipeline
+    // 9. WebContainer execution pipeline (concurrently schedules compatible secondary targets!)
     const canReuseHealthy = execSettings.reuseHealthyRuntime && trigger !== 'restart';
 
-    // Validate package.json before booting/installing when present
     if (cmdInfo.manifestParseError) {
       const msg = sanitizeMessage(
         cmdInfo.runtimeWarning || `Invalid package.json: ${cmdInfo.manifestParseError}`,
       );
+      if (primaryTargetId) {
+        this.setTargetStage(projectId, primaryTargetId, 'failed', {
+          error: { code: 'invalid_manifest', message: msg, recoverable: true },
+        });
+      }
       webcontainer.setWebContainerStage?.('error', msg);
       this.commitStage(projectId, gen, 'error', {
         selectedRuntimeId: 'webcontainer',
@@ -967,8 +2388,14 @@ export class ProjectStartupCoordinator {
 
     let container: unknown = null;
     try {
-      // Stage: preparing_runtime (boot or reuse healthy container)
       const shouldReuseInstance = canReuseHealthy && webcontainer.hasInstance();
+      if (primaryTargetId) {
+        this.setTargetStage(projectId, primaryTargetId, 'preparing', {
+          sharedInstance: shouldReuseInstance,
+          processCount: 1,
+          error: null,
+        });
+      }
       this.commitStage(projectId, gen, 'preparing_runtime', {
         selectedRuntimeId: 'webcontainer',
         runtimeLabel,
@@ -985,10 +2412,16 @@ export class ProjectStartupCoordinator {
       if (!shouldReuseInstance) {
         metrics.bootCount += 1;
       }
+
+      // Kick off independent native secondary targets concurrently while WebContainer boots!
+      const secondarySchedulePromise =
+        trigger !== 'install-only'
+          ? this.scheduleSecondaryTargets(request, gen, signal, true)
+          : Promise.resolve();
+
       container = await webcontainer.boot();
       if (isStale()) return this.snapshot;
 
-      // Stage: mounting_workspace
       const alreadyMounted = canReuseHealthy && webcontainer.isProjectMounted(projectId);
       if (alreadyMounted && retryFromStage !== 'mounting_workspace') {
         await webcontainer.flushFileSync();
@@ -1001,12 +2434,10 @@ export class ProjectStartupCoordinator {
       }
       if (isStale()) return this.snapshot;
 
-      // Ensure primary terminal session exists & attach watcher
       const sessionId = await webcontainer.ensureTerminalSession(container, projectId);
       if (isStale()) return this.snapshot;
       webcontainer.onAttachWatcher?.(container, projectId, isStale);
 
-      // Stage: installing_dependencies
       if (isAutoBlockedByManualMode()) {
         this.commitStage(projectId, gen, 'awaiting_manual', {
           message: 'Switched to Manual mode. Automatic dependency install paused.',
@@ -1023,10 +2454,12 @@ export class ProjectStartupCoordinator {
         Boolean(dependencies && Object.keys(dependencies).length > 0);
       if (hasManifest && retryFromStage !== 'starting_server') {
         const scopedFiles = selectedTarget
-          ? files.filter((f) => (f.path || '').replace(/^\/+/, '').startsWith(targetPrefix)).map((f) => ({
-              ...f,
-              path: (f.path || '').replace(/^\/+/, '').slice(targetPrefix.length),
-            }))
+          ? files
+              .filter((f) => (f.path || '').replace(/^\/+/, '').startsWith(targetPrefix))
+              .map((f) => ({
+                ...f,
+                path: (f.path || '').replace(/^\/+/, '').slice(targetPrefix.length),
+              }))
           : files;
         const depCheck = await webcontainer.needsDependencyInstall(scopedFiles, dependencies, projectType);
         if (isStale()) return this.snapshot;
@@ -1040,6 +2473,9 @@ export class ProjectStartupCoordinator {
             execSettings.autoInstallDependencies;
 
           if (!allowInstall) {
+            if (primaryTargetId) {
+              this.setTargetStage(projectId, primaryTargetId, 'ready', { processCount: 1 });
+            }
             webcontainer.setWebContainerStage?.('runtime_ready');
             this.commitStage(projectId, gen, 'ready', {
               missingDependencies: true,
@@ -1048,6 +2484,7 @@ export class ProjectStartupCoordinator {
               message:
                 'Dependencies are missing and Auto Install is disabled. Click Install Dependencies to continue.',
             });
+            await secondarySchedulePromise;
             if (trigger === 'auto') {
               this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
             }
@@ -1061,6 +2498,9 @@ export class ProjectStartupCoordinator {
             return this.snapshot;
           }
 
+          if (primaryTargetId) {
+            this.setTargetStage(projectId, primaryTargetId, 'installing');
+          }
           this.commitStage(projectId, gen, 'installing_dependencies', {
             missingDependencies: true,
             message: `Installing dependencies with ${cmdInfo.packageManager}...`,
@@ -1082,6 +2522,12 @@ export class ProjectStartupCoordinator {
               installRes.error || `${cmdInfo.packageManager} install exited with code ${installRes.exitCode}.`,
             );
             this.recordFailure(projectId);
+            if (primaryTargetId) {
+              this.setTargetStage(projectId, primaryTargetId, 'failed', {
+                processCount: 0,
+                error: { code: 'install_failed', message: msg, recoverable: true },
+              });
+            }
             this.commitStage(projectId, gen, 'error', {
               failedStage: 'installing_dependencies',
               error: {
@@ -1093,6 +2539,7 @@ export class ProjectStartupCoordinator {
               },
               message: msg,
             });
+            await secondarySchedulePromise;
             if (trigger === 'auto') {
               this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
             }
@@ -1104,6 +2551,9 @@ export class ProjectStartupCoordinator {
       }
 
       if (trigger === 'install-only') {
+        if (primaryTargetId) {
+          this.setTargetStage(projectId, primaryTargetId, 'ready', { processCount: 1 });
+        }
         webcontainer.setWebContainerStage?.('runtime_ready');
         this.failureCountByProject.delete(projectId);
         this.commitStage(projectId, gen, 'ready', {
@@ -1115,8 +2565,10 @@ export class ProjectStartupCoordinator {
         return this.snapshot;
       }
 
-      // Script-only / CLI / test-runner projects: prepare environment only, never auto-run arbitrary scripts
       if (cmdInfo.executionKind === 'cli-only' || cmdInfo.executionKind === 'test-runner') {
+        if (primaryTargetId) {
+          this.setTargetStage(projectId, primaryTargetId, 'ready', { processCount: 1 });
+        }
         webcontainer.setWebContainerStage?.('runtime_ready');
         this.failureCountByProject.delete(projectId);
         this.commitStage(projectId, gen, 'ready', {
@@ -1128,6 +2580,7 @@ export class ProjectStartupCoordinator {
               ? 'Environment ready. Run tests explicitly in Terminal.'
               : 'Environment ready. Run scripts explicitly in Terminal.',
         });
+        await secondarySchedulePromise;
         if (trigger === 'auto') {
           this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
         }
@@ -1141,6 +2594,9 @@ export class ProjectStartupCoordinator {
         : cmdInfo.devCommand;
 
       if (!resolvedDevCommand) {
+        if (primaryTargetId) {
+          this.setTargetStage(projectId, primaryTargetId, 'ready', { processCount: 1 });
+        }
         const msg =
           'No dev, start, or serve script found in package.json. Run commands manually in Terminal.';
         webcontainer.setWebContainerStage?.('runtime_ready');
@@ -1150,6 +2606,7 @@ export class ProjectStartupCoordinator {
           failedStage: null,
           message: msg,
         });
+        await secondarySchedulePromise;
         if (trigger === 'auto') {
           this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
         }
@@ -1163,8 +2620,10 @@ export class ProjectStartupCoordinator {
         return this.snapshot;
       }
 
-      // Check Auto Start Development Server preference for automatic triggers
       if (trigger === 'auto' && !execSettings.autoStartDevServer) {
+        if (primaryTargetId) {
+          this.setTargetStage(projectId, primaryTargetId, 'ready', { processCount: 1 });
+        }
         webcontainer.setWebContainerStage?.('runtime_ready');
         this.failureCountByProject.delete(projectId);
         this.commitStage(projectId, gen, 'ready', {
@@ -1174,13 +2633,19 @@ export class ProjectStartupCoordinator {
           message:
             'Workspace ready. Auto Start Development Server is disabled. Click Start Dev Server when ready.',
         });
+        await secondarySchedulePromise;
         this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
         return this.snapshot;
       }
 
-      // Reuse already healthy running server if enabled
       if (canReuseHealthy && webcontainer.isDevServerRunning(projectId)) {
         const previewReady = webcontainer.hasActivePreviewUrl(projectId);
+        if (primaryTargetId) {
+          this.setTargetStage(projectId, primaryTargetId, 'ready', {
+            processCount: 1,
+            sharedInstance: true,
+          });
+        }
         this.failureCountByProject.delete(projectId);
         this.commitStage(projectId, gen, previewReady ? 'ready' : 'opening_preview', {
           missingDependencies: false,
@@ -1190,13 +2655,16 @@ export class ProjectStartupCoordinator {
             ? 'Reusing active development server.'
             : 'Development server listening. Opening preview...',
         });
+        await secondarySchedulePromise;
         if (trigger === 'auto') {
           this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
         }
         return this.snapshot;
       }
 
-      // Stage: starting_server
+      if (primaryTargetId) {
+        this.setTargetStage(projectId, primaryTargetId, 'running', { processCount: 1 });
+      }
       this.commitStage(projectId, gen, 'starting_server', {
         missingDependencies: false,
         error: null,
@@ -1223,13 +2691,13 @@ export class ProjectStartupCoordinator {
 
       this.failureCountByProject.delete(projectId);
 
-      // If preview URL is already active, advance to ready; otherwise stay in starting_server until server-ready
       if (webcontainer.hasActivePreviewUrl(projectId)) {
         this.commitStage(projectId, gen, 'opening_preview', {
           message: 'Server listening. Opening preview...',
         });
       }
 
+      await secondarySchedulePromise;
       if (trigger === 'auto') {
         this.lastCompletedAutoKey = request.activationKey ?? `${projectId}::auto`;
       }
@@ -1245,6 +2713,12 @@ export class ProjectStartupCoordinator {
           ? stageAtError
           : 'preparing_runtime';
       this.recordFailure(projectId);
+      if (primaryTargetId) {
+        this.setTargetStage(projectId, primaryTargetId, 'failed', {
+          processCount: 0,
+          error: { code: 'startup_failed', message: msg, recoverable: true },
+        });
+      }
       webcontainer.setWebContainerStage?.('error', msg);
       this.commitStage(projectId, gen, 'error', {
         failedStage,

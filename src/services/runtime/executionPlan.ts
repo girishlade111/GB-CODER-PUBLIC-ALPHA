@@ -338,6 +338,13 @@ function detectNodeTargets(
       /(?:^|\/)(?:api|server|backend)$/i.test(rootDir);
 
     const command = cmdInfo.devCommand ?? (hasDev ? `${cmdInfo.packageManager} run dev` : hasStart ? `${cmdInfo.packageManager} start` : hasServe ? `${cmdInfo.packageManager} run serve` : undefined);
+    const rawScriptBody = hasDev
+      ? String(scripts.dev)
+      : hasStart
+        ? String(scripts.start)
+        : hasServe
+          ? String(scripts.serve)
+          : '';
     const targetId = isRoot ? 'wc:root' : `wc:${rootDir}`;
     const pkgName = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : rootDir || 'root';
     const label = isRoot ? pkgName : `${pkgName} (${rootDir})`;
@@ -400,7 +407,7 @@ function detectNodeTargets(
         shareGroup: isUnsupported ? null : `webcontainer:${projectId}`,
       },
       priority: 3,
-      preferredPort: command ? extractPortFromCommand(command, cleanFiles, rootDir) : null,
+      preferredPort: command ? extractPortFromCommand(`${command} ${rawScriptBody}`, cleanFiles, rootDir) : null,
       evidencePaths: [pkgFile.path, ...entryPoints],
       warnings,
     });

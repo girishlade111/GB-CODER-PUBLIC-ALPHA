@@ -9,8 +9,26 @@ export interface DiscoveredPort {
   url: string;
   projectId?: string | null;
   sessionEpoch?: number;
+  targetId?: string | null;
   discoveredAt: number;
   active: boolean;
+}
+
+export interface ManagedDevServerTarget {
+  targetId: string;
+  projectId: string | null;
+  sessionEpoch: number;
+  cwd: string;
+  command: string;
+  sessionId: string | null;
+  status: DevServerStatus;
+  port: number | null;
+  url: string | null;
+  error: string | null;
+  startedAt: number | null;
+  isPrimary: boolean;
+  preferredPort: number | null;
+  logs: string[];
 }
 
 export interface DevServerState {
@@ -53,6 +71,9 @@ export class DevServerManager {
   private startupMaxTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private startupOutputUnsub: (() => void) | null = null;
   private startupDeadlineAt = 0;
+  private targets = new Map<string, ManagedDevServerTarget>();
+  private targetUnsub = new Map<string, () => void>();
+  private targetStopPromises = new Map<string, Promise<boolean>>();
 
   private clearStartupTimers(): void {
     if (this.startupTimeoutTimer) {
@@ -156,6 +177,340 @@ export class DevServerManager {
 
   public isStopping(): boolean {
     return this.state.status === 'stopping';
+  }
+
+  public listTargets(projectId?: string): ManagedDevServerTarget[] {
+    const out: ManagedDevServerTarget[] = [];
+    for (const t of this.targets.values()) {
+      if (projectId && t.projectId && t.projectId !== projectId) continue;
+      out.push({ ...t, logs: [...t.logs] });
+    }
+    return out;
+  }
+
+  public getTarget(targetId: string): ManagedDevServerTarget | null {
+    const t = this.targets.get(targetId);
+    return t ? { ...t, logs: [...t.logs] } : null;
+  }
+
+  public isTargetRunning(targetId: string, projectId?: string): boolean {
+    const t = this.targets.get(targetId);
+    if (!t) return false;
+    if (projectId && t.projectId && t.projectId !== projectId) return false;
+    return t.status === 'running' && Boolean(t.url);
+  }
+
+  public isTargetStarting(targetId: string, projectId?: string): boolean {
+    const t = this.targets.get(targetId);
+    if (!t) return false;
+    if (projectId && t.projectId && t.projectId !== projectId) return false;
+    return t.status === 'starting';
+  }
+
+  public getActiveTargetCount(projectId?: string): number {
+    let count = 0;
+    for (const t of this.targets.values()) {
+      if (projectId && t.projectId && t.projectId !== projectId) continue;
+      if (t.status === 'running' || t.status === 'starting') count += 1;
+    }
+    return count;
+  }
+
+  public shouldPreserveActivePreview(incomingPort: number, projectId?: string | null): boolean {
+    if (this.state.serverUrl && this.state.serverPort !== null && this.state.serverPort !== incomingPort) {
+      if (!projectId || !this.state.projectId || this.state.projectId === projectId) {
+        if (this.state.ports.some((p) => p.port === this.state.serverPort && p.active)) {
+          return true;
+        }
+      }
+    }
+    for (const t of this.targets.values()) {
+      if (projectId && t.projectId && t.projectId !== projectId) continue;
+      if (t.status === 'running' && t.port !== null && t.port !== incomingPort && t.isPrimary) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public selectTargetPreview(targetId: string): boolean {
+    const t = this.targets.get(targetId);
+    if (!t || t.port === null || t.status !== 'running') return false;
+    return this.selectPort(t.port);
+  }
+
+  private clearTargetListener(targetId: string): void {
+    const unsub = this.targetUnsub.get(targetId);
+    if (unsub) {
+      try { unsub(); } catch {}
+      this.targetUnsub.delete(targetId);
+    }
+  }
+
+  private syncAggregateStateFromTargets(): void {
+    const activeTargets = Array.from(this.targets.values()).filter(
+      (t) => t.status === 'running' || t.status === 'starting',
+    );
+    const runningTargets = activeTargets.filter((t) => t.status === 'running' && t.url && t.port !== null);
+    if (runningTargets.length > 0) {
+      const currentSelected = this.state.selectedPort;
+      const keepSelected =
+        currentSelected !== null && runningTargets.some((t) => t.port === currentSelected);
+      const chosen = keepSelected
+        ? runningTargets.find((t) => t.port === currentSelected)!
+        : runningTargets.find((t) => t.isPrimary) ?? runningTargets[0];
+      this.updateState({
+        status: 'running',
+        serverPort: chosen.port,
+        serverUrl: chosen.url,
+        selectedPort: chosen.port,
+        error: null,
+      });
+    } else if (activeTargets.some((t) => t.status === 'starting')) {
+      this.updateState({ status: 'starting' });
+    }
+  }
+
+  /**
+   * Starts a specific same-project Node target server in its own dedicated jsh
+   * terminal session inside the shared WebContainer instance.
+   */
+  public async startTarget(options: {
+    targetId: string;
+    command: string;
+    cwd?: string;
+    projectId?: string | null;
+    epoch?: number;
+    isPrimary?: boolean;
+    preferredPort?: number | null;
+  }): Promise<{ ok: boolean; error?: string; conflictPort?: number }> {
+    const {
+      targetId,
+      command,
+      cwd = '',
+      projectId,
+      epoch,
+      isPrimary = false,
+      preferredPort = null,
+    } = options;
+    const requestedProject = projectId !== undefined ? projectId : webcontainerService.getActiveProjectId();
+    const trustCheck = runtimeTrustRegistry.canExecute(requestedProject);
+    if (!trustCheck.allowed) {
+      return { ok: false, error: trustCheck.reason || 'Project trust approval required.' };
+    }
+
+    const existing = this.targets.get(targetId);
+    if (existing && (existing.status === 'running' || existing.status === 'starting') && existing.projectId === requestedProject) {
+      return { ok: true };
+    }
+
+    // Check explicit port conflicts against other active targets in the same project
+    if (preferredPort !== null) {
+      for (const other of this.targets.values()) {
+        if (other.targetId === targetId) continue;
+        if (other.projectId !== requestedProject) continue;
+        if ((other.status === 'running' || other.status === 'starting') && (other.port === preferredPort || other.preferredPort === preferredPort)) {
+          return {
+            ok: false,
+            conflictPort: preferredPort,
+            error: `Port ${preferredPort} is already claimed by target "${other.targetId}". Configure a distinct port or stop the conflicting target.`,
+          };
+        }
+      }
+    }
+
+    const container = await webcontainerService.boot();
+    if (webcontainerService.getActiveProjectId() !== requestedProject) {
+      return { ok: false, error: 'Project switched during server startup.' };
+    }
+    if (!container) {
+      return { ok: false, error: 'WebContainer is not ready.' };
+    }
+
+    const boundProject = requestedProject;
+    const boundEpoch = epoch !== undefined ? epoch : webcontainerService.getSessionEpoch();
+    const cleanCwd = (cwd || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const title = cleanCwd ? `Service: ${cleanCwd}` : 'Dev Server';
+    const session = await terminalSessionManager.createSession(container, {
+      title,
+      projectId: boundProject,
+      epoch: boundEpoch,
+    });
+
+    if (webcontainerService.getActiveProjectId() !== boundProject || webcontainerService.getSessionEpoch() !== boundEpoch) {
+      terminalSessionManager.closeSession(session.id);
+      return { ok: false, error: 'Project switched while creating server terminal.' };
+    }
+
+    const entry: ManagedDevServerTarget = {
+      targetId,
+      projectId: boundProject,
+      sessionEpoch: boundEpoch,
+      cwd: cleanCwd,
+      command,
+      sessionId: session.id,
+      status: 'starting',
+      port: null,
+      url: null,
+      error: null,
+      startedAt: Date.now(),
+      isPrimary,
+      preferredPort,
+      logs: [],
+    };
+    this.targets.set(targetId, entry);
+    this.clearTargetListener(targetId);
+
+    const unsub = terminalSessionManager.subscribeSession(
+      session.id,
+      (chunk) => {
+        const cur = this.targets.get(targetId);
+        if (!cur || !chunk || cur.projectId !== boundProject || cur.sessionEpoch !== boundEpoch) return;
+        // eslint-disable-next-line no-control-regex
+        const clean = chunk.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
+        cur.logs = [...cur.logs.slice(-60), clean];
+        const portMatch = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})/i.exec(clean);
+        if (portMatch && cur.preferredPort === null) {
+          const detected = Number(portMatch[1]);
+          if (detected >= 1 && detected <= 65535) cur.preferredPort = detected;
+        }
+        if (cur.status === 'starting' && /EADDRINUSE|address already in use/i.test(clean)) {
+          cur.status = 'error';
+          cur.error = `Port conflict detected while starting "${targetId}". Choose a different port and retry.`;
+          this.clearTargetListener(targetId);
+          this.updateState({ error: this.state.error ?? cur.error });
+        }
+      },
+      false,
+    );
+    this.targetUnsub.set(targetId, unsub);
+
+    if (isPrimary && !this.state.serverUrl) {
+      this.devSessionId = session.id;
+      this.updateState({
+        status: 'starting',
+        command,
+        startedAt: entry.startedAt,
+        error: null,
+        projectId: boundProject,
+        sessionEpoch: boundEpoch,
+      });
+    } else {
+      this.updateState({});
+    }
+
+    webcontainerService.setDevServerStarting(true, boundEpoch, boundProject ?? undefined);
+    const fullCommand = cleanCwd ? `cd "${cleanCwd}" && ${command.trim()}\r` : `${command.trim()}\r`;
+    const dispatched = terminalSessionManager.writeToSession(session.id, fullCommand);
+    if (!dispatched) {
+      entry.status = 'error';
+      entry.error = `Failed to dispatch startup command for target "${targetId}".`;
+      this.clearTargetListener(targetId);
+      this.updateState({});
+      return { ok: false, error: entry.error };
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Stops a single target server process without terminating unrelated sibling
+   * servers or closing unrelated terminals inside the shared WebContainer.
+   */
+  public async stopTarget(targetId: string, timeoutMs = 3000): Promise<boolean> {
+    const existing = this.targets.get(targetId);
+    if (!existing) return true;
+    if (existing.status === 'stopped' || existing.status === 'idle') return true;
+    const inflight = this.targetStopPromises.get(targetId);
+    if (inflight) return inflight;
+
+    const p = (async () => {
+      this.clearTargetListener(targetId);
+      existing.status = 'stopping';
+      this.updateState({});
+
+      const targetPort = existing.port;
+      if (existing.sessionId) {
+        terminalSessionManager.writeToSession(existing.sessionId, '\x03\r');
+      }
+
+      if (targetPort !== null) {
+        webcontainerService.releaseServerPort(targetPort, existing.projectId, existing.sessionEpoch);
+        let closed = false;
+        let remove = () => {};
+        const waitClose = new Promise<void>((resolve) => {
+          const handler = (pClosed: number) => {
+            if (pClosed === targetPort) {
+              closed = true;
+              this.portCloseListeners.delete(handler);
+              resolve();
+            }
+          };
+          this.portCloseListeners.add(handler);
+          remove = () => this.portCloseListeners.delete(handler);
+        });
+        await Promise.race([waitClose, new Promise<void>((r) => setTimeout(r, timeoutMs))]);
+        remove();
+        void closed;
+      }
+
+      existing.status = 'stopped';
+      existing.port = null;
+      existing.url = null;
+      existing.error = null;
+      const markedPorts = this.state.ports.map((portInfo) =>
+        targetPort !== null && portInfo.port === targetPort
+          ? { ...portInfo, active: false }
+          : portInfo,
+      );
+      const remainingActive = markedPorts.filter((portInfo) => portInfo.active);
+      if (remainingActive.length === 0) {
+        this.updateState({
+          status: 'stopped',
+          serverUrl: null,
+          serverPort: null,
+          selectedPort: null,
+          ports: markedPorts,
+          error: null,
+        });
+      } else {
+        const currentSelected = this.state.selectedPort;
+        const stillActive =
+          currentSelected !== null && remainingActive.some((portInfo) => portInfo.port === currentSelected);
+        const nextActive = stillActive
+          ? remainingActive.find((portInfo) => portInfo.port === currentSelected)!
+          : remainingActive[remainingActive.length - 1];
+        this.updateState({
+          status: 'running',
+          serverPort: nextActive.port,
+          serverUrl: nextActive.url,
+          selectedPort: nextActive.port,
+          ports: markedPorts,
+          error: null,
+        });
+      }
+      this.syncAggregateStateFromTargets();
+      return true;
+    })().finally(() => {
+      this.targetStopPromises.delete(targetId);
+    });
+    this.targetStopPromises.set(targetId, p);
+    return p;
+  }
+
+  public async restartTarget(targetId: string, command?: string): Promise<{ ok: boolean; error?: string }> {
+    const existing = this.targets.get(targetId);
+    if (!existing) return { ok: false, error: `Target "${targetId}" not found.` };
+    await this.stopTarget(targetId);
+    await new Promise((r) => setTimeout(r, 200));
+    return this.startTarget({
+      targetId,
+      command: command ?? existing.command,
+      cwd: existing.cwd,
+      projectId: existing.projectId,
+      epoch: webcontainerService.getSessionEpoch(),
+      isPrimary: existing.isPrimary,
+      preferredPort: existing.preferredPort,
+    });
   }
 
   /**
@@ -518,11 +873,37 @@ export class DevServerManager {
       return true;
     });
 
+    // Correlate incoming port to its owning managed target when multi-target servers share WebContainer.
+    let matchedTarget: ManagedDevServerTarget | undefined;
+    for (const t of this.targets.values()) {
+      if (t.projectId !== boundProject) continue;
+      if (t.port === port || t.preferredPort === port) {
+        matchedTarget = t;
+        break;
+      }
+    }
+    if (!matchedTarget) {
+      const starting = Array.from(this.targets.values()).filter(
+        (t) => t.projectId === boundProject && t.status === 'starting' && t.port === null,
+      );
+      if (starting.length === 1) {
+        matchedTarget = starting[0];
+      }
+    }
+    if (matchedTarget) {
+      matchedTarget.status = 'running';
+      matchedTarget.port = port;
+      matchedTarget.url = url;
+      matchedTarget.error = null;
+      this.clearTargetListener(matchedTarget.targetId);
+    }
+
     const newPortEntry: DiscoveredPort = {
       port,
       url,
       projectId: boundProject,
       sessionEpoch: boundEpoch,
+      targetId: matchedTarget?.targetId ?? null,
       discoveredAt: Date.now(),
       active: true,
     };
@@ -534,12 +915,27 @@ export class DevServerManager {
       currentPorts.push(newPortEntry);
     }
 
-    // Determine selected port: keep current selected if still active, otherwise default to incoming port
-    const currentSelected = this.state.selectedPort;
+    // Determine selected port: keep current selected if still active (so sibling targets never hijack Preview).
+    // Also honor an already-bound primary target port when webcontainerService tracks it before devServerManager.
+    const wcState = webcontainerService.getState();
+    const currentSelected = this.state.selectedPort ?? wcState.serverPort;
     const isCurrentStillActive =
-      currentSelected !== null && currentPorts.some((p) => p.port === currentSelected && p.active);
+      currentSelected !== null &&
+      (currentPorts.some((p) => p.port === currentSelected && p.active) ||
+        (currentSelected !== port && wcState.activeServers.some((s) => s.port === currentSelected)));
     const selectedPort = isCurrentStillActive ? currentSelected : port;
-    const activeEntry = currentPorts.find((p) => p.port === selectedPort) || newPortEntry;
+    const activeEntry =
+      currentPorts.find((p) => p.port === selectedPort) ||
+      (isCurrentStillActive && wcState.serverUrl
+        ? {
+            port: selectedPort,
+            url: wcState.serverUrl,
+            projectId: boundProject,
+            sessionEpoch: boundEpoch,
+            discoveredAt: Date.now(),
+            active: true,
+          }
+        : newPortEntry);
 
     this.clearStartupTimers();
 
@@ -649,6 +1045,16 @@ export class DevServerManager {
       }
     });
 
+    // Update owning target status when its port closes
+    for (const t of this.targets.values()) {
+      if (t.port === port && (!eventProjectId || !t.projectId || t.projectId === eventProjectId)) {
+        t.status = 'stopped';
+        t.port = null;
+        t.url = null;
+        this.clearTargetListener(t.targetId);
+      }
+    }
+
     // Mark the closing port as inactive in ports array
     const updatedPorts = this.state.ports.map((p) =>
       p.port === port ? { ...p, active: false } : p,
@@ -694,6 +1100,11 @@ export class DevServerManager {
 
   public reset(): void {
     this.clearStartupTimers();
+    for (const tid of Array.from(this.targetUnsub.keys())) {
+      this.clearTargetListener(tid);
+    }
+    this.targets.clear();
+    this.targetStopPromises.clear();
     this.state = {
       status: 'idle',
       serverUrl: null,

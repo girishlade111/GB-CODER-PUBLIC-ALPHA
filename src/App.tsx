@@ -580,6 +580,8 @@ function App() {
   const [isResourcePanelOpen, setIsResourcePanelOpen] = useState(false);
   const [resourceSnapshot, setResourceSnapshot] = useState<ResourceSnapshot>({
     activeCount: 0,
+    activeInstanceCount: 0,
+    sharedProcessCount: 0,
     idleCount: 0,
     suspendedCount: 0,
     workerCount: 0,

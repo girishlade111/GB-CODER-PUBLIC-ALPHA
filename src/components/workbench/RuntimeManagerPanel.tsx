@@ -9,11 +9,55 @@ import type { TerminalEntry } from '../../services/runtime/terminalRouter';
 import { EcosystemPackagesPanel } from './EcosystemPackagesPanel';
 import { OrchestrationPanel } from './OrchestrationPanel';
 import type { ProjectFile } from '../../types/files';
+import type {
+  ProjectStartupSnapshot,
+  TargetLifecycleStage,
+  TargetRuntimeState,
+} from '../../services/runtime/projectStartupCoordinator';
 
 const PREF_ADVANCED_KEY = 'gb-coder-runtime-ui-advanced-v1';
 
+const STAGE_LABEL: Record<TargetLifecycleStage, string> = {
+  detected: 'Detected',
+  awaiting_trust: 'Awaiting Trust',
+  queued: 'Queued',
+  waiting_resources: 'Waiting Resources',
+  preparing: 'Preparing',
+  installing: 'Installing',
+  ready: 'Ready',
+  running: 'Running',
+  stopping: 'Stopping',
+  stopped: 'Stopped',
+  failed: 'Failed',
+  unsupported: 'Unsupported',
+  cancelled: 'Cancelled',
+};
+
+function iconForRuntime(runtimeId: string): string {
+  if (runtimeId === 'webcontainer') return 'server-process';
+  if (runtimeId === 'static-preview') return 'globe';
+  if (runtimeId === 'native:python' || runtimeId === 'native:micropython') return 'symbol-misc';
+  if (runtimeId === 'native:jq') return 'json';
+  if (runtimeId === 'native:php' || runtimeId === 'native:wordpress') return 'code';
+  if (runtimeId === 'unsupported') return 'circle-slash';
+  return 'vm';
+}
+
+function dotClassForStage(stage: TargetLifecycleStage): string {
+  if (stage === 'failed' || stage === 'unsupported') return 'bg-[#f14c4c]';
+  if (stage === 'running' || stage === 'preparing' || stage === 'installing' || stage === 'stopping') {
+    return 'bg-[#0078d4] animate-pulse';
+  }
+  if (stage === 'ready') return 'bg-[#4ec9b0]';
+  if (stage === 'awaiting_trust' || stage === 'queued' || stage === 'waiting_resources') {
+    return 'bg-[#cca700]';
+  }
+  return 'bg-[#6e7681]';
+}
+
 export interface RuntimeManagerPanelProps {
   snapshot: IdeWorkspaceSnapshot;
+  coordinatorSnapshot?: ProjectStartupSnapshot | null;
   isScanning?: boolean;
   isBusyTargetId?: string | null;
   errorMessage?: string | null;
@@ -33,6 +77,17 @@ export interface RuntimeManagerPanelProps {
     strategy: 'keep-local' | 'accept-incoming' | 'manual',
     manualContent?: string,
   ) => void;
+  onStartPlanTarget?: (targetId: string) => void;
+  onStopPlanTarget?: (targetId: string) => void;
+  onRestartPlanTarget?: (targetId: string) => void;
+  onRetryPlanTarget?: (targetId: string) => void;
+  onCancelPlanTarget?: (targetId: string) => void;
+  onToggleRetainPlanTarget?: (targetId: string, retained: boolean) => void;
+  onStartAllEligible?: () => void;
+  onSelectPrimaryPlanTarget?: (targetId: string) => void;
+  onSelectPreviewPort?: (port: number) => void;
+  onOpenRuntimeSettings?: () => void;
+  onInspectTargetDiagnostics?: (targetId: string) => Record<string, unknown> | null;
   terminalEntries?: (sessionId: string) => TerminalEntry[];
   onSelectTerminalSession?: (sessionId: string) => void;
   activeTerminalSessionId?: string | null;
@@ -198,6 +253,7 @@ function readInitialAdvancedPref(): boolean {
 
 export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
   snapshot,
+  coordinatorSnapshot = null,
   isScanning = false,
   isBusyTargetId = null,
   errorMessage = null,
@@ -213,6 +269,17 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
   onStopIdle,
   onStopAll,
   onResolveConflict,
+  onStartPlanTarget,
+  onStopPlanTarget,
+  onRestartPlanTarget,
+  onRetryPlanTarget,
+  onCancelPlanTarget,
+  onToggleRetainPlanTarget,
+  onStartAllEligible,
+  onSelectPrimaryPlanTarget,
+  onSelectPreviewPort,
+  onOpenRuntimeSettings,
+  onInspectTargetDiagnostics,
   terminalEntries,
   onSelectTerminalSession,
   activeTerminalSessionId,
@@ -225,11 +292,40 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
   const [expandedLogsTargetId, setExpandedLogsTargetId] = useState<string | null>(null);
   const [expandedCompatTargetId, setExpandedCompatTargetId] = useState<string | null>(null);
   const [expandedConfigTargetId, setExpandedConfigTargetId] = useState<string | null>(null);
+  const [expandedDiagTargetId, setExpandedDiagTargetId] = useState<string | null>(null);
   const [experimentalConfirmedIds, setExperimentalConfirmedIds] = useState<Record<string, boolean>>({});
   const [manualMergeDrafts, setManualMergeDrafts] = useState<Record<string, string>>({});
   const [manualMergeOpenId, setManualMergeOpenId] = useState<string | null>(null);
   const [terminalDraft, setTerminalDraft] = useState('');
   const [historyCursor, setHistoryCursor] = useState<number | null>(null);
+
+  const planTargets = useMemo<TargetRuntimeState[]>(
+    () =>
+      coordinatorSnapshot && coordinatorSnapshot.projectId === snapshot.projectId
+        ? coordinatorSnapshot.targets
+        : [],
+    [coordinatorSnapshot, snapshot.projectId],
+  );
+  const activeRuntimeCount =
+    coordinatorSnapshot && coordinatorSnapshot.projectId === snapshot.projectId
+      ? coordinatorSnapshot.activeRuntimeCount
+      : snapshot.resources.activeInstanceCount ?? snapshot.resources.activeCount;
+  const activeProcessCount =
+    coordinatorSnapshot && coordinatorSnapshot.projectId === snapshot.projectId
+      ? coordinatorSnapshot.activeProcessCount
+      : snapshot.resources.activeCount;
+  const queuedTargetCount =
+    coordinatorSnapshot && coordinatorSnapshot.projectId === snapshot.projectId
+      ? coordinatorSnapshot.queuedTargetCount
+      : 0;
+  const concurrencyLimit =
+    coordinatorSnapshot && coordinatorSnapshot.projectId === snapshot.projectId
+      ? coordinatorSnapshot.concurrencyLimit
+      : 2;
+  const runnablePlanTargets = useMemo(
+    () => planTargets.filter((t) => t.plan.runtimeId !== 'unsupported'),
+    [planTargets],
+  );
 
   const toggleAdvanced = () => {
     setShowAdvanced((prev) => {
@@ -243,7 +339,230 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
     });
   };
 
-  const hasActiveSessions = snapshot.sessions.some((s) => s.state !== 'stopped');
+  const hasActiveSessions =
+    snapshot.sessions.some((s) => s.state !== 'stopped') ||
+    planTargets.some((t) =>
+      t.stage === 'preparing' ||
+      t.stage === 'installing' ||
+      t.stage === 'ready' ||
+      t.stage === 'running' ||
+      t.stage === 'queued' ||
+      t.stage === 'waiting_resources',
+    );
+
+  const renderPlanTargetCard = (t: TargetRuntimeState) => {
+    const isActive =
+      t.stage === 'preparing' ||
+      t.stage === 'installing' ||
+      t.stage === 'ready' ||
+      t.stage === 'running';
+    const isPending = t.stage === 'queued' || t.stage === 'waiting_resources' || t.stage === 'preparing' || t.stage === 'installing';
+    const isUnsupported = t.stage === 'unsupported';
+    const isAwaitingTrust = t.stage === 'awaiting_trust';
+    const isFailed = t.stage === 'failed';
+    const isDiagOpen = expandedDiagTargetId === t.targetId;
+    const diag = isDiagOpen && onInspectTargetDiagnostics ? onInspectTargetDiagnostics(t.targetId) : null;
+    const capPills: string[] = [];
+    if (t.plan.capabilities.devServer) capPills.push('dev server');
+    if (t.plan.capabilities.httpHosting) capPills.push('HTTP');
+    if (t.plan.capabilities.compute && !t.plan.capabilities.devServer) capPills.push('compute');
+    if (t.plan.capabilities.terminal) capPills.push('terminal');
+    if (t.plan.capabilities.packages) capPills.push('packages');
+    if (t.sharedInstance) capPills.push('shared container');
+    if (t.workerCount > 0) capPills.push(`${t.workerCount} worker`);
+
+    return (
+      <article
+        key={t.targetId}
+        data-testid={`runtime-plan-target-${t.targetId}`}
+        className="rounded-[4px] border border-[var(--vscode-widget-border,#2b2b2b)] bg-[var(--vscode-sideBarSectionHeader-background,rgba(255,255,255,0.03))] p-2.5 flex flex-col gap-1.5"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex items-start gap-1.5">
+            <Codicon
+              name={iconForRuntime(t.plan.runtimeId)}
+              className="mt-0.5 text-[13px] shrink-0 text-[var(--vscode-foreground,#cccccc)]"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className={`h-2 w-2 rounded-full shrink-0 ${dotClassForStage(t.stage)}`} />
+                <h4 className="text-[11.5px] font-semibold text-[var(--vscode-foreground,#e0e0e0)] truncate">
+                  {t.plan.label}
+                </h4>
+              </div>
+              <div className="text-[10px] text-[var(--vscode-descriptionForeground,#9a9a9a)] truncate">
+                root: {t.plan.rootDir || '/'} | {t.plan.role} | {t.plan.adapter}
+              </div>
+            </div>
+          </div>
+          <span
+            data-testid={`runtime-plan-stage-${t.targetId}`}
+            className="shrink-0 rounded-[3px] border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[10px] font-mono text-[var(--vscode-foreground,#cccccc)]"
+          >
+            {STAGE_LABEL[t.stage]}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1 text-[9.5px]">
+          {capPills.map((pill) => (
+            <span
+              key={pill}
+              className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[var(--vscode-descriptionForeground,#b0b0b0)]"
+            >
+              {pill}
+            </span>
+          ))}
+          {t.port !== null && (
+            <button
+              type="button"
+              data-testid={`runtime-plan-port-${t.targetId}`}
+              onClick={() => onSelectPreviewPort?.(t.port!)}
+              className="rounded border border-[var(--vscode-focusBorder,#0078d4)] px-1.5 py-0.5 font-mono text-[var(--vscode-textLink-foreground,#75beff)] hover:bg-white/10 cursor-pointer"
+            >
+              :{t.port} Preview
+            </button>
+          )}
+        </div>
+
+        {t.resourceReason && (
+          <div className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] bg-[var(--vscode-editor-background,#1e1e1e)] px-1.5 py-1 text-[10px] text-[#f5d67b]">
+            {t.resourceReason}
+          </div>
+        )}
+        {t.idleReason && t.stage === 'stopped' && (
+          <div className="text-[10px] text-[var(--vscode-descriptionForeground,#9a9a9a)]">
+            {t.idleReason}
+          </div>
+        )}
+        {t.protectedReason && isActive && (
+          <div className="text-[10px] text-[var(--vscode-descriptionForeground,#9a9a9a)]">
+            Protected: {t.protectedReason}
+          </div>
+        )}
+        {t.error && (
+          <div
+            role="alert"
+            className="rounded border border-[#f14c4c]/60 bg-[#f14c4c]/10 px-1.5 py-1 text-[10px] text-[#f48771]"
+          >
+            {t.error.message}
+          </div>
+        )}
+        {isAwaitingTrust && (
+          <button
+            type="button"
+            onClick={onApproveTrust}
+            className="self-start rounded-[3px] bg-[var(--vscode-button-background,#0078d4)] px-2 py-0.5 text-[10px] text-white hover:bg-[var(--vscode-button-hoverBackground,#026ec1)] cursor-pointer"
+          >
+            Review &amp; Approve Trust
+          </button>
+        )}
+
+        <div className="flex flex-wrap gap-1 pt-0.5">
+          {!isActive && !isUnsupported && !isAwaitingTrust && onStartPlanTarget && (
+            <button
+              type="button"
+              data-testid={`runtime-plan-start-${t.targetId}`}
+              onClick={() => onStartPlanTarget(t.targetId)}
+              className="flex items-center gap-1 rounded-[3px] bg-[var(--vscode-button-background,#0078d4)] px-2 py-0.5 text-[10px] font-medium text-white hover:bg-[var(--vscode-button-hoverBackground,#026ec1)] cursor-pointer"
+            >
+              <Codicon name="play" className="text-[10px]" />
+              <span>Start</span>
+            </button>
+          )}
+          {isActive && onStopPlanTarget && (
+            <button
+              type="button"
+              data-testid={`runtime-plan-stop-${t.targetId}`}
+              onClick={() => onStopPlanTarget(t.targetId)}
+              className="flex items-center gap-1 rounded-[3px] border border-[var(--vscode-button-border,#3c3c3c)] bg-[var(--vscode-button-secondaryBackground,#3a3d41)] px-2 py-0.5 text-[10px] text-white hover:bg-[var(--vscode-button-secondaryHoverBackground,#45494e)] cursor-pointer"
+            >
+              <Codicon name="debug-stop" className="text-[10px]" />
+              <span>Stop</span>
+            </button>
+          )}
+          {isActive && onRestartPlanTarget && (
+            <button
+              type="button"
+              data-testid={`runtime-plan-restart-${t.targetId}`}
+              onClick={() => onRestartPlanTarget(t.targetId)}
+              className="flex items-center gap-1 rounded-[3px] border border-[var(--vscode-widget-border,#3c3c3c)] px-2 py-0.5 text-[10px] text-[var(--vscode-foreground,#cccccc)] hover:bg-white/10 cursor-pointer"
+            >
+              <Codicon name="debug-restart" className="text-[10px]" />
+              <span>Restart</span>
+            </button>
+          )}
+          {isFailed && onRetryPlanTarget && (
+            <button
+              type="button"
+              data-testid={`runtime-plan-retry-${t.targetId}`}
+              onClick={() => onRetryPlanTarget(t.targetId)}
+              className="flex items-center gap-1 rounded-[3px] bg-[var(--vscode-button-background,#0078d4)] px-2 py-0.5 text-[10px] text-white hover:bg-[var(--vscode-button-hoverBackground,#026ec1)] cursor-pointer"
+            >
+              <Codicon name="refresh" className="text-[10px]" />
+              <span>Retry</span>
+            </button>
+          )}
+          {isPending && onCancelPlanTarget && (
+            <button
+              type="button"
+              data-testid={`runtime-plan-cancel-${t.targetId}`}
+              onClick={() => onCancelPlanTarget(t.targetId)}
+              className="rounded-[3px] border border-[var(--vscode-widget-border,#3c3c3c)] px-2 py-0.5 text-[10px] text-[var(--vscode-foreground,#cccccc)] hover:bg-white/10 cursor-pointer"
+            >
+              Cancel
+            </button>
+          )}
+          {!isUnsupported && onToggleRetainPlanTarget && (
+            <button
+              type="button"
+              aria-pressed={t.retained}
+              data-testid={`runtime-plan-retain-${t.targetId}`}
+              onClick={() => onToggleRetainPlanTarget(t.targetId, !t.retained)}
+              className={`rounded-[3px] border px-1.5 py-0.5 text-[10px] cursor-pointer ${
+                t.retained
+                  ? 'border-[var(--vscode-focusBorder,#0078d4)] bg-[var(--vscode-focusBorder,#0078d4)]/20 text-white'
+                  : 'border-[var(--vscode-widget-border,#3c3c3c)] text-[var(--vscode-descriptionForeground,#b0b0b0)] hover:bg-white/10'
+              }`}
+            >
+              {t.retained ? 'Retained' : 'Retain'}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid={`runtime-plan-diag-${t.targetId}`}
+            onClick={() => setExpandedDiagTargetId((prev) => (prev === t.targetId ? null : t.targetId))}
+            className="rounded-[3px] border border-[var(--vscode-widget-border,#3c3c3c)] px-1.5 py-0.5 text-[10px] text-[var(--vscode-descriptionForeground,#b0b0b0)] hover:bg-white/10 cursor-pointer"
+          >
+            Diagnostics
+          </button>
+        </div>
+
+        {isDiagOpen && (
+          <pre
+            data-testid={`runtime-plan-diag-body-${t.targetId}`}
+            className="max-h-36 overflow-auto rounded border border-[var(--vscode-widget-border,#3c3c3c)] bg-[var(--vscode-editor-background,#141414)] p-1.5 font-mono text-[9.5px] whitespace-pre-wrap text-[var(--vscode-foreground,#cccccc)]"
+          >
+            {JSON.stringify(
+              diag ?? {
+                targetId: t.targetId,
+                runtimeId: t.plan.runtimeId,
+                stage: t.stage,
+                port: t.port,
+                workerCount: t.workerCount,
+                processCount: t.processCount,
+                sharedInstance: t.sharedInstance,
+                stageHistory: t.stageHistory,
+                warnings: t.plan.warnings,
+                logs: t.logs,
+              },
+              null,
+              2,
+            )}
+          </pre>
+        )}
+      </article>
+    );
+  };
   const activeTerminal = useMemo(
     () =>
       snapshot.terminals.find((t) => t.sessionId === activeTerminalSessionId) ??
@@ -681,8 +1000,8 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
           <div className="text-[11px] font-semibold uppercase tracking-wider truncate">
             Browser Runtimes
           </div>
-          <div className="text-[10px] text-[var(--vscode-descriptionForeground,#9a9a9a)] truncate">
-            {snapshot.statusSummary.label} | {snapshot.resources.activeCount} active
+          <div className="text-[10px] text-[var(--vscode-descriptionForeground,#9a9a9a)] truncate" data-testid="runtime-manager-summary">
+            {activeRuntimeCount} active | {activeProcessCount} proc | {queuedTargetCount} queued | cap {concurrencyLimit}
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -727,6 +1046,17 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
         {/* Global actions & resource readout */}
         <div className="flex flex-col gap-1.5 rounded-[4px] border border-[var(--vscode-widget-border,#2b2b2b)] bg-[var(--vscode-editor-background,#1e1e1e)]/60 p-2">
           <div className="flex flex-wrap gap-1.5">
+            {onStartAllEligible && (
+              <button
+                type="button"
+                disabled={runnablePlanTargets.length === 0}
+                onClick={onStartAllEligible}
+                data-testid="runtime-start-all-btn"
+                className="rounded border border-[var(--vscode-button-border,#3c3c3c)] bg-[var(--vscode-button-background,#0078d4)] px-2 py-0.5 text-[10px] text-white hover:bg-[var(--vscode-button-hoverBackground,#026ec1)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Start All Eligible
+              </button>
+            )}
             <button
               type="button"
               disabled={!hasActiveSessions}
@@ -745,6 +1075,16 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
             >
               Stop All
             </button>
+            {onOpenRuntimeSettings && (
+              <button
+                type="button"
+                onClick={onOpenRuntimeSettings}
+                data-testid="runtime-manage-settings-btn"
+                className="rounded border border-[var(--vscode-widget-border,#3c3c3c)] px-2 py-0.5 text-[10px] hover:bg-white/10 cursor-pointer"
+              >
+                Settings
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onClearCache()}
@@ -754,15 +1094,59 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
               Clear Cache
             </button>
           </div>
+          {runnablePlanTargets.length > 1 && onSelectPrimaryPlanTarget && (
+            <div className="pt-0.5">
+              <RuntimePickerListbox
+                label="Select Primary Runtime"
+                testId="runtime-primary-select"
+                value={coordinatorSnapshot?.primaryTargetId ?? runnablePlanTargets[0].targetId}
+                options={runnablePlanTargets.map((pt) => ({
+                  value: pt.targetId,
+                  label: `Primary: ${pt.plan.label}`,
+                  subtitle: `${pt.plan.rootDir || '/'} | ${pt.plan.adapter}`,
+                }))}
+                onChange={onSelectPrimaryPlanTarget}
+              />
+            </div>
+          )}
           <div className="text-[10px] text-[var(--vscode-descriptionForeground,#9a9a9a)]">
-            Memory: ~{snapshot.resources.estimatedTotalMemoryMb}MB (est.) | Sync files: {snapshot.syncDiagnostics.fileCount} | Mounts: {snapshot.syncDiagnostics.mountCount}
+            Instances: {activeRuntimeCount}/{concurrencyLimit} | Processes: {activeProcessCount} | Queued: {queuedTargetCount} | Sync: {snapshot.syncDiagnostics.fileCount}
           </div>
+          {coordinatorSnapshot?.lowResourceActive && (
+            <div className="text-[10px] text-[#f5d67b]">
+              Low-resource scheduling active (based on coarse browser estimates).
+            </div>
+          )}
           {snapshot.resources.warnings.length > 0 && (
             <div className="text-[10px] text-[#f5d67b]">
               {snapshot.resources.warnings[0]}
             </div>
           )}
         </div>
+
+        {/* Project Execution Plan (FEATURE-011 concurrent targets) */}
+        {planTargets.length > 0 && (
+          <div className="flex flex-col gap-1.5" data-testid="runtime-execution-plan-section">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--vscode-descriptionForeground,#b0b0b0)] truncate">
+                Project Runtimes
+              </span>
+              <span className="text-[10px] text-[var(--vscode-descriptionForeground,#858585)] shrink-0">
+                {planTargets.length} target{planTargets.length === 1 ? '' : 's'}
+              </span>
+            </div>
+            {coordinatorSnapshot?.executionPlan?.portConflicts?.map((conflict) => (
+              <div
+                key={conflict.port}
+                role="alert"
+                className="rounded-[4px] border border-[#cca700]/60 bg-[#cca700]/10 p-2 text-[10px] text-[#f5d67b]"
+              >
+                {conflict.message}
+              </div>
+            ))}
+            {planTargets.map(renderPlanTargetCard)}
+          </div>
+        )}
 
         {/* Filesystem conflicts */}
         {snapshot.conflicts.length > 0 && (

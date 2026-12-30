@@ -3,6 +3,10 @@ import { Cpu, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   runtimeExecutionSettingsStore,
+  type BackgroundProjectPolicy,
+  type LowResourceMode,
+  type MaxConcurrentRuntimesSetting,
+  type ProjectConcurrencyOverride,
   type ProjectStartupModeOverride,
   type RuntimeStartupMode,
 } from '../../services/runtime/executionSettings';
@@ -63,6 +67,69 @@ const MODE_TONES: Record<RuntimeStartupMode, 'success' | 'warning' | 'neutral'> 
   manual: 'neutral',
 };
 
+const MAX_CONCURRENT_OPTIONS: Array<{
+  value: string;
+  label: string;
+  description: string;
+}> = [
+  { value: 'auto', label: 'Auto (Recommended)', description: 'Choose a safe limit from coarse browser estimates' },
+  { value: '1', label: '1 Runtime', description: 'Run at most one runtime instance at a time' },
+  { value: '2', label: '2 Runtimes', description: 'Allow WebContainer plus one worker runtime' },
+  { value: '3', label: '3 Runtimes', description: 'Allow up to three concurrent runtime instances' },
+  { value: '4', label: '4 Runtimes', description: 'Allow up to four concurrent runtime instances' },
+  { value: '5', label: '5 Runtimes', description: 'High concurrency (ensure sufficient RAM)' },
+  { value: '6', label: '6 Runtimes', description: 'Maximum configurable concurrency limit' },
+];
+
+const PROJECT_CONCURRENCY_OPTIONS: Array<{
+  value: string;
+  label: string;
+  description: string;
+}> = [
+  { value: 'inherit', label: 'Inherit Global', description: 'Use the global concurrency setting' },
+  ...MAX_CONCURRENT_OPTIONS,
+];
+
+const LOW_RESOURCE_OPTIONS: Array<{
+  value: LowResourceMode;
+  label: string;
+  description: string;
+}> = [
+  { value: 'auto', label: 'Auto', description: 'Enable conservative queuing when browser estimates look limited' },
+  { value: 'on', label: 'On', description: 'Queue optional secondary heavy runtimes until started manually' },
+  { value: 'off', label: 'Off', description: 'Allow full configured concurrency without low-resource deferrals' },
+];
+
+const IDLE_TIMEOUT_OPTIONS: Array<{
+  value: string;
+  label: string;
+  description: string;
+}> = [
+  { value: '5', label: '5 minutes', description: 'Stop eligible idle runtimes after 5 minutes' },
+  { value: '10', label: '10 minutes', description: 'Stop eligible idle runtimes after 10 minutes' },
+  { value: '15', label: '15 minutes (Default)', description: 'Stop eligible idle runtimes after 15 minutes' },
+  { value: '30', label: '30 minutes', description: 'Stop eligible idle runtimes after 30 minutes' },
+  { value: '60', label: '60 minutes', description: 'Stop eligible idle runtimes after 1 hour' },
+  { value: '120', label: '120 minutes', description: 'Stop eligible idle runtimes after 2 hours' },
+];
+
+const BACKGROUND_POLICY_OPTIONS: Array<{
+  value: BackgroundProjectPolicy;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'stop-on-switch',
+    label: 'Stop on Switch',
+    description: 'Clean up previous project worker runtimes when switching projects',
+  },
+  {
+    value: 'keep-until-idle',
+    label: 'Keep Until Idle',
+    description: 'Retain independent worker runtimes until idle timeout (WebContainer remains active-project scoped)',
+  },
+];
+
 export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsSectionProps> = ({
   projectId,
   projectName,
@@ -77,6 +144,8 @@ export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsS
 
   const globalSettings = runtimeExecutionSettingsStore.getGlobalSettings();
   const effective = runtimeExecutionSettingsStore.resolveEffectiveStartupMode(projectId);
+  const effectiveConcurrency = runtimeExecutionSettingsStore.resolveEffectiveConcurrencyLimit(projectId);
+  const projectConcurrencyOverride = runtimeExecutionSettingsStore.getProjectConcurrencyOverride(projectId);
 
   const handleGlobalModeChange = (value: string) => {
     const mode = value as RuntimeStartupMode;
@@ -89,6 +158,18 @@ export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsS
       projectId,
       value as ProjectStartupModeOverride,
     );
+  };
+
+  const handleMaxConcurrentChange = (value: string) => {
+    const parsed: MaxConcurrentRuntimesSetting = value === 'auto' ? 'auto' : Number(value);
+    runtimeExecutionSettingsStore.updateGlobalSettings({ maxConcurrentRuntimes: parsed });
+  };
+
+  const handleProjectConcurrencyChange = (value: string) => {
+    if (!projectId) return;
+    const parsed: ProjectConcurrencyOverride =
+      value === 'inherit' ? 'inherit' : value === 'auto' ? 'auto' : Number(value);
+    runtimeExecutionSettingsStore.setProjectConcurrencyOverride(projectId, parsed);
   };
 
   const handleResetDefaults = () => {
@@ -244,6 +325,115 @@ export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsS
             className="mt-0.5 h-4 w-4 shrink-0 rounded-[2px] border-stroke-subtle accent-[var(--vscode-button-background)]"
           />
         </label>
+
+        <label className="flex items-start justify-between gap-3 rounded-[4px] border border-stroke-subtle bg-surface-canvas px-3 py-2.5 cursor-pointer">
+          <div className="min-w-0">
+            <span className="block text-xs font-medium text-content-primary">
+              Auto Stop Idle Runtimes
+            </span>
+            <span className="block text-[10.5px] text-content-muted">
+              Stop eligible idle worker runtimes after the timeout. Active servers, running tasks, and retained sessions are protected.
+            </span>
+          </div>
+          <input
+            type="checkbox"
+            checked={globalSettings.autoStopIdleRuntimes}
+            onChange={(e) =>
+              runtimeExecutionSettingsStore.updateGlobalSettings({
+                autoStopIdleRuntimes: e.target.checked,
+              })
+            }
+            data-testid="runtime-auto-stop-idle-toggle"
+            className="mt-0.5 h-4 w-4 shrink-0 rounded-[2px] border-stroke-subtle accent-[var(--vscode-button-background)]"
+          />
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
+        <div>
+          <VscSelect
+            label="Max Concurrent Runtimes"
+            ariaLabel="Maximum Concurrent Runtimes"
+            testId="runtime-max-concurrent-select"
+            value={String(globalSettings.maxConcurrentRuntimes)}
+            onChange={handleMaxConcurrentChange}
+            options={MAX_CONCURRENT_OPTIONS}
+          />
+          <p className="mt-1 text-[10.5px] text-content-muted">
+            Effective limit: {effectiveConcurrency.limit} ({effectiveConcurrency.source}). Shared WebContainer targets count as 1 instance.
+          </p>
+        </div>
+
+        <div>
+          <VscSelect
+            label="Low Resource Mode"
+            ariaLabel="Low Resource Mode"
+            testId="runtime-low-resource-select"
+            value={globalSettings.lowResourceMode}
+            onChange={(val) =>
+              runtimeExecutionSettingsStore.updateGlobalSettings({
+                lowResourceMode: val as LowResourceMode,
+              })
+            }
+            options={LOW_RESOURCE_OPTIONS}
+          />
+          <p className="mt-1 text-[10.5px] text-content-muted">
+            Uses coarse browser capability estimates only, never exact free RAM.
+          </p>
+        </div>
+
+        <div>
+          <VscSelect
+            label="Idle Timeout"
+            ariaLabel="Idle Timeout Minutes"
+            testId="runtime-idle-timeout-select"
+            value={String(globalSettings.idleTimeoutMinutes)}
+            onChange={(val) =>
+              runtimeExecutionSettingsStore.updateGlobalSettings({
+                idleTimeoutMinutes: Number(val),
+              })
+            }
+            options={IDLE_TIMEOUT_OPTIONS}
+          />
+          <p className="mt-1 text-[10.5px] text-content-muted">
+            Stopped runtimes require reinitialization before running again.
+          </p>
+        </div>
+
+        <div>
+          <VscSelect
+            label="Background Project Policy"
+            ariaLabel="Background Project Runtime Policy"
+            testId="runtime-background-policy-select"
+            value={globalSettings.backgroundProjectPolicy}
+            onChange={(val) =>
+              runtimeExecutionSettingsStore.updateGlobalSettings({
+                backgroundProjectPolicy: val as BackgroundProjectPolicy,
+              })
+            }
+            options={BACKGROUND_POLICY_OPTIONS}
+          />
+          <p className="mt-1 text-[10.5px] text-content-muted">
+            Controls worker runtimes belonging to inactive projects.
+          </p>
+        </div>
+
+        {projectId && (
+          <div className="sm:col-span-2">
+            <VscSelect
+              label={
+                projectName
+                  ? `Project Concurrency Override (${projectName})`
+                  : 'Project Concurrency Override'
+              }
+              ariaLabel="Project Concurrency Override"
+              testId="runtime-project-concurrency-select"
+              value={String(projectConcurrencyOverride)}
+              onChange={handleProjectConcurrencyChange}
+              options={PROJECT_CONCURRENCY_OPTIONS}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1725,6 +1725,67 @@ class WebContainerManager {
     });
   }
 
+  /**
+   * Releases a single server port owned by a stopped target without disrupting
+   * unrelated sibling servers sharing this WebContainer instance.
+   */
+  public releaseServerPort(
+    port: number,
+    projectId?: string | null,
+    sessionEpoch?: number,
+  ): void {
+    const targetProject = projectId !== undefined ? projectId : this.activeProjectId;
+    const targetEpoch = sessionEpoch !== undefined ? sessionEpoch : this.sessionEpoch;
+    this.drainingPorts.set(port, {
+      projectId: targetProject,
+      sessionEpoch: targetEpoch,
+      drainedAt: Date.now(),
+    });
+    this.pendingDrainingCloses.set(port, 1);
+
+    const remaining = this.state.activeServers.filter((s) => s.port !== port);
+    const removed = this.state.activeServers.find((s) => s.port === port);
+    if (removed) {
+      const removedOrigin = normalizeOrigin(removed.url);
+      if (
+        removedOrigin &&
+        !remaining.some((s) => normalizeOrigin(s.url) === removedOrigin)
+      ) {
+        this.verifiedPreviewOrigins.delete(removedOrigin);
+      }
+    }
+
+    if (remaining.length === 0) {
+      this.isDevServerActive = false;
+      this.isDevServerStartingState = false;
+      this.verifiedPreviewOrigins.clear();
+      this.updateState({
+        serverUrl: null,
+        serverPort: null,
+        activeServers: [],
+        startupStage: 'idle',
+      });
+      return;
+    }
+
+    const wasActive = this.state.serverPort === port;
+    if (wasActive) {
+      const next = remaining[remaining.length - 1];
+      this.updateState({
+        serverUrl: next.url,
+        serverPort: next.port,
+        activeServers: remaining,
+        startupStage: 'ready',
+      });
+    } else {
+      this.updateState({ activeServers: remaining });
+    }
+  }
+
+  public getActiveServerCount(): number {
+    return this.state.activeServers.length;
+  }
+
   public terminateShell(): void {
     if (this.shellProcess) {
       try {
@@ -1919,12 +1980,26 @@ class WebContainerManager {
         ...this.state.activeServers.filter((s) => s.port !== port),
         newServer,
       ];
+      // Preserve healthy primary Preview when a sibling server starts on a different port.
+      const existingPrimaryStillActive =
+        Boolean(this.state.serverUrl) &&
+        this.state.serverPort !== null &&
+        this.state.serverPort !== port &&
+        this.state.activeServers.some(
+          (s) =>
+            s.port === this.state.serverPort &&
+            (!s.projectId || s.projectId === this.activeProjectId) &&
+            (!s.sessionEpoch || s.sessionEpoch === this.sessionEpoch),
+        );
+      const keepExistingPreview =
+        existingPrimaryStillActive ||
+        devServerManager.shouldPreserveActivePreview(port, this.activeProjectId);
       this.updateState({
-        serverUrl: url,
-        serverPort: port,
+        serverUrl: keepExistingPreview ? this.state.serverUrl : url,
+        serverPort: keepExistingPreview ? this.state.serverPort : port,
         activeServers: updatedServers,
         startupStage: 'ready',
-        previewStatus: 'loading',
+        previewStatus: keepExistingPreview ? this.state.previewStatus : 'loading',
         error: null,
         runtimeError: null,
       });
