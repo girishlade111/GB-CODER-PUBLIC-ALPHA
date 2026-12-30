@@ -310,7 +310,7 @@ try {
 
         // Explicit Reset Interpreter with confirmation clears state
         await pyPane.locator('[data-testid^="console-reset-btn-"]').click();
-        await pyPane.locator('[data-testid^="console-reset-confirm-"]').waitFor({ state: 'visible' });
+        await pyPane.locator('[role="alertdialog"][data-testid^="console-reset-confirm-"]').waitFor({ state: 'visible' });
         await pyPane.locator('[data-testid^="console-reset-confirm-yes-"]').click();
         await pyInput.fill('x');
         await pyInput.press('Enter');
