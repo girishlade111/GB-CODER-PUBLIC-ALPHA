@@ -283,6 +283,24 @@ export class DependencySyncCoordinator {
     updatedAt: 0,
   };
   private terminalLineBuffers = new Map<string, string>();
+  private activeTerminalCommands = new Map<
+    string,
+    {
+      projectId: string;
+      sessionId: string;
+      targetId: string;
+      workspaceRoot: string;
+      command: string;
+      startedAt: number;
+      expiresAt: number;
+      generation: number;
+      baselineObservedRevision: number;
+      sawOutput: boolean;
+      sawError: boolean;
+      errorExcerpt: string | null;
+      sawManifestChange: boolean;
+    }
+  >();
   private generationCounter = 0;
 
   public subscribe = (listener: () => void): (() => void) => {
@@ -541,6 +559,18 @@ export class DependencySyncCoordinator {
       return false;
     }
     const entry = this.getOrCreateEntry(options.projectId, targetId, eco, root, snap);
+    // Never overwrite a newer invalid manifest saved during an older install with Up To Date.
+    if (entry.record.observedSnapshot && !entry.record.observedSnapshot.valid) {
+      entry.record.installedSnapshot = snap;
+      entry.record.lastInstalledAt = Date.now();
+      entry.record.installCount += 1;
+      entry.record.state = 'failed';
+      entry.record.error = `Invalid manifest syntax: ${redactDependencyMessage(entry.record.observedSnapshot.parseError || 'Unable to parse manifest.')}`;
+      entry.record.waitingReason = 'Fix manifest syntax error and save again to synchronize dependencies.';
+      this.appendLog(entry, 'Completed older install without clearing newer invalid manifest error.');
+      this.emitSnapshot();
+      return false;
+    }
     // Do not let a late completion clear newer pending edits saved after install began.
     if (
       options.expectedRevision !== undefined &&
@@ -596,11 +626,17 @@ export class DependencySyncCoordinator {
 
   /**
    * Observes interactive terminal keystrokes to detect package-manager install commands
-   * without altering or blocking user input.
+   * scoped strictly to (projectId, sessionId, targetId, workspaceRoot).
    */
-  public notifyTerminalInput(projectId: string, sessionId: string, data: string): void {
+  public notifyTerminalInput(
+    projectId: string,
+    sessionId: string,
+    data: string,
+    meta?: { cwd?: string; targetId?: string },
+  ): void {
     if (!projectId || !data) return;
     const key = `${projectId}::${sessionId}`;
+    const workspaceRoot = normalizeWorkspacePath(meta?.cwd || '').replace(/\/+$/, '');
     let buf = this.terminalLineBuffers.get(key) ?? '';
     for (let i = 0; i < data.length; i += 1) {
       const ch = data[i];
@@ -608,13 +644,13 @@ export class DependencySyncCoordinator {
         const line = buf.trim();
         buf = '';
         if (isTerminalPackageInstallCommand(line)) {
-          this.markTerminalInstallActivity(projectId, line);
+          this.markTerminalInstallActivity(projectId, line, workspaceRoot, sessionId, meta?.targetId);
         }
       } else if (ch === '\x7f' || ch === '\b') {
         buf = buf.slice(0, -1);
       } else if (ch === '\x03') {
         buf = '';
-        this.clearTerminalInstallActivity(projectId);
+        this.clearTerminalInstallActivity(projectId, workspaceRoot, sessionId);
       } else if (ch.charCodeAt(0) >= 32) {
         buf = (buf + ch).slice(-240);
       }
@@ -623,14 +659,143 @@ export class DependencySyncCoordinator {
   }
 
   /**
-   * Clears paused terminal install observation (e.g., Ctrl+C interrupt) without
-   * marking dependencies synchronized.
+   * Observes interactive shell output (ANSI-stripped) to detect package-manager
+   * failures and shell prompt return. Never fabricates 'up-to-date' from prompt
+   * return alone: requires verified runtime filesystem evidence or structured exit 0.
    */
-  public clearTerminalInstallActivity(projectId: string, workspaceRoot = ''): void {
+  public notifyTerminalOutput(
+    projectId: string,
+    sessionId: string,
+    chunk: string,
+  ): void {
+    if (!projectId || !chunk) return;
+    const cmdKey = `${projectId}::${sessionId}`;
+    const pending = this.activeTerminalCommands.get(cmdKey);
+    if (!pending) return;
+
+    const now = Date.now();
+    if (now > pending.expiresAt) {
+      this.activeTerminalCommands.delete(cmdKey);
+      this.clearTerminalInstallActivity(projectId, pending.workspaceRoot, sessionId);
+      return;
+    }
+
+    // Strip ANSI escape sequences for reliable inspection
+    // eslint-disable-next-line no-control-regex
+    const plain = chunk.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');
+    if (!plain.trim()) return;
+    pending.sawOutput = true;
+
+    const errMatch = /(?:npm\s+(?:ERR!|error)|ERR_PNPM_[A-Z_]+|ERESOLVE\b|ETARGET\b|ENOTFOUND\b|404\s+Not\s+Found|error\s+An\s+unexpected\s+error\s+occurred|command\s+not\s+found)/i.exec(plain);
+    if (errMatch) {
+      pending.sawError = true;
+      const line = plain
+        .split(/\r?\n/)
+        .find((l) => errMatch[0] && l.toLowerCase().includes(errMatch[0].toLowerCase()));
+      pending.errorExcerpt = redactDependencyMessage((line || errMatch[0]).trim()).slice(0, 220);
+    }
+
+    // Prompt return heuristic (only after real output and >= 300ms after Enter to ignore echo)
+    const elapsed = now - pending.startedAt;
+    const lines = plain.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    const lastLine = lines[lines.length - 1] ?? '';
+    const promptReturned =
+      elapsed >= 300 && (lastLine.includes('❯') || /(?:^|\s)[/$~][^❯]*[$#❯]\s*$/.test(lastLine));
+
+    if (!promptReturned) return;
+
+    this.activeTerminalCommands.delete(cmdKey);
+    const entry = this.entries.get(makeRecordKey(projectId, pending.targetId));
+    if (!entry || entry.record.generation !== pending.generation) return;
+
+    // Clear active pause window only when no other session targets this workspace
+    const hasSiblingCmd = Array.from(this.activeTerminalCommands.values()).some(
+      (c) => c.projectId === projectId && c.targetId === pending.targetId && Date.now() <= c.expiresAt,
+    );
+    if (!hasSiblingCmd) {
+      entry.terminalInstallActiveUntil = 0;
+      entry.terminalInstallCommand = null;
+    }
+
+    if (pending.sawError) {
+      entry.record.state = 'failed';
+      entry.record.error = pending.errorExcerpt || `Terminal command failed: ${pending.command}`;
+      entry.record.waitingReason = 'Fix the package error and retry or click Sync Now.';
+      entry.record.progressStage = null;
+      this.appendLog(entry, `Terminal command reported error: ${entry.record.error}`);
+      this.emitSnapshot();
+      return;
+    }
+
+    // Interactive jsh does not provide reliable per-command exit codes.
+    // Reconcile strictly via verified runtime filesystem check; never fabricate Up To Date from prompt alone.
+    const ctx = this.contexts.get(projectId);
+    if (!ctx?.node || !ctx.node.isBooted() || !pending.sawManifestChange) {
+      if (entry.record.state !== 'up-to-date') {
+        entry.record.waitingReason = 'Terminal package command returned without exit status; click Sync Now to verify.';
+      }
+      this.emitSnapshot();
+      return;
+    }
+
+    const capturedFiles = ctx.files;
+    const capturedGen = entry.record.generation;
+    void ctx.node
+      .verifyInstalled(pending.workspaceRoot, capturedFiles, ctx.dependencies, ctx.projectType)
+      .then((check) => {
+        if (entry.record.generation !== capturedGen) return;
+        if (this.activeProjectId && this.activeProjectId !== projectId) return;
+        if (check.installed && entry.record.observedSnapshot?.valid) {
+          this.notifyTerminalInstallCompleted(projectId, pending.workspaceRoot, capturedFiles, 0);
+        } else {
+          entry.record.waitingReason = 'Terminal command finished, but runtime verification did not confirm installed packages. Click Sync Now.';
+          this.emitSnapshot();
+        }
+      })
+      .catch(() => {
+        if (entry.record.generation !== capturedGen) return;
+        entry.record.waitingReason = 'Unable to verify terminal installation state. Click Sync Now to reconcile.';
+        this.emitSnapshot();
+      });
+  }
+
+  public notifyTerminalSessionClosed(projectId: string, sessionId: string): void {
+    const key = `${projectId}::${sessionId}`;
+    this.terminalLineBuffers.delete(key);
+    const pending = this.activeTerminalCommands.get(key);
+    if (pending) {
+      this.activeTerminalCommands.delete(key);
+      this.clearTerminalInstallActivity(projectId, pending.workspaceRoot, sessionId);
+    }
+  }
+
+  /**
+   * Clears paused terminal install observation (e.g., Ctrl+C interrupt or session close)
+   * without marking dependencies synchronized.
+   */
+  public clearTerminalInstallActivity(
+    projectId: string,
+    workspaceRoot = '',
+    sessionId?: string,
+  ): void {
     const cleanRoot = normalizeWorkspacePath(workspaceRoot).replace(/\/+$/, '');
     const targetId = resolveNodeTargetId(cleanRoot);
+    if (sessionId) {
+      this.activeTerminalCommands.delete(`${projectId}::${sessionId}`);
+    } else {
+      for (const [k, v] of Array.from(this.activeTerminalCommands.entries())) {
+        if (v.projectId === projectId && v.targetId === targetId) {
+          this.activeTerminalCommands.delete(k);
+        }
+      }
+    }
     const entry = this.entries.get(makeRecordKey(projectId, targetId));
-    if (!entry || entry.terminalInstallActiveUntil === 0) return;
+    if (!entry) return;
+    const stillActive = Array.from(this.activeTerminalCommands.values()).some(
+      (c) => c.projectId === projectId && c.targetId === targetId && Date.now() <= c.expiresAt,
+    );
+    if (stillActive) return;
+    if (entry.terminalInstallActiveUntil === 0 && !entry.terminalInstallCommand) return;
     entry.terminalInstallActiveUntil = 0;
     entry.terminalInstallCommand = null;
     if (entry.record.state !== 'up-to-date') {
@@ -639,13 +804,35 @@ export class DependencySyncCoordinator {
     this.emitSnapshot();
   }
 
-  public markTerminalInstallActivity(projectId: string, command: string, workspaceRoot = ''): void {
+  public markTerminalInstallActivity(
+    projectId: string,
+    command: string,
+    workspaceRoot = '',
+    sessionId = 'default',
+    explicitTargetId?: string,
+  ): void {
     const cleanRoot = normalizeWorkspacePath(workspaceRoot).replace(/\/+$/, '');
-    const targetId = resolveNodeTargetId(cleanRoot);
+    const targetId = explicitTargetId || resolveNodeTargetId(cleanRoot);
     const entry = this.entries.get(makeRecordKey(projectId, targetId));
     if (!entry) return;
-    entry.terminalInstallActiveUntil = Date.now() + TERMINAL_ECHO_WINDOW_MS;
+    const now = Date.now();
+    entry.terminalInstallActiveUntil = now + TERMINAL_ECHO_WINDOW_MS;
     entry.terminalInstallCommand = command.slice(0, 120);
+    this.activeTerminalCommands.set(`${projectId}::${sessionId}`, {
+      projectId,
+      sessionId,
+      targetId,
+      workspaceRoot: cleanRoot,
+      command: entry.terminalInstallCommand,
+      startedAt: now,
+      expiresAt: now + TERMINAL_ECHO_WINDOW_MS,
+      generation: entry.record.generation,
+      baselineObservedRevision: entry.record.observedRevision,
+      sawOutput: false,
+      sawError: false,
+      errorExcerpt: null,
+      sawManifestChange: false,
+    });
     // Cancel any debounced auto-sync so we don't duplicate the user's terminal command
     if (entry.debounceTimer) {
       clearTimeout(entry.debounceTimer);
@@ -667,6 +854,11 @@ export class DependencySyncCoordinator {
     if (!entry) return;
     entry.terminalInstallActiveUntil = 0;
     entry.terminalInstallCommand = null;
+    for (const [k, v] of Array.from(this.activeTerminalCommands.entries())) {
+      if (v.projectId === projectId && v.targetId === targetId) {
+        this.activeTerminalCommands.delete(k);
+      }
+    }
     const ctx = this.contexts.get(projectId);
     const snap = buildNodeDependencySnapshot({
       files,
@@ -859,6 +1051,11 @@ export class DependencySyncCoordinator {
       // Wait for explicit exitCode === 0 via notifyTerminalInstallCompleted OR verified filesystem settle.
       if (origin === 'terminal' && now < entry.terminalInstallActiveUntil) {
         entry.record.observedSnapshot = snapshot;
+        for (const pending of this.activeTerminalCommands.values()) {
+          if (pending.projectId === projectId && pending.targetId === targetId) {
+            pending.sawManifestChange = true;
+          }
+        }
         if (!snapshot.valid) {
           entry.record.state = 'failed';
           entry.record.error = `Invalid manifest syntax: ${redactDependencyMessage(snapshot.parseError || 'Unable to parse manifest.')}`;
@@ -892,13 +1089,18 @@ export class DependencySyncCoordinator {
         continue;
       }
 
-      // Invalid / incomplete manifest
+      // Invalid / incomplete manifest: ALWAYS supersede any queued follow-up and report error
       if (!snapshot.valid) {
         if (entry.debounceTimer) {
           clearTimeout(entry.debounceTimer);
           entry.debounceTimer = null;
         }
+        entry.followUpQueued = false;
+        entry.pendingFiles = files;
         entry.record.observedSnapshot = snapshot;
+        entry.record.observedRevision += 1;
+        entry.record.pendingSnapshot = snapshot;
+        entry.record.pendingRevision = entry.record.observedRevision;
         entry.record.state = 'failed';
         entry.record.error = `Invalid manifest syntax: ${redactDependencyMessage(snapshot.parseError || 'Unable to parse manifest.')}`;
         entry.record.progressStage = 'validating';
@@ -1467,8 +1669,19 @@ export class DependencySyncCoordinator {
         return cloneRecord(entry.record);
       }
 
-      // Guard against stale completion: if a newer manifest revision arrived during install,
+      // Guard against stale completion: if a newer manifest revision (or invalid edit) arrived during install,
       // DO NOT mark this old revision as up-to-date!
+      if (entry.record.observedSnapshot && !entry.record.observedSnapshot.valid) {
+        entry.record.installedSnapshot = snap;
+        entry.record.installCount += 1;
+        entry.record.lastInstalledAt = Date.now();
+        entry.record.state = 'failed';
+        entry.record.progressStage = null;
+        entry.record.error = `Invalid manifest syntax: ${redactDependencyMessage(entry.record.observedSnapshot.parseError || 'Unable to parse manifest.')}`;
+        entry.record.waitingReason = 'Fix manifest syntax error and save again to synchronize dependencies.';
+        this.appendLog(entry, 'Previous install finished, but newer manifest is invalid; not marked synchronized.');
+        return cloneRecord(entry.record);
+      }
       const installedRev = entry.record.pendingRevision ?? entry.record.observedRevision;
       const latestObservedRev = entry.record.observedRevision;
       const isStaleCompletion = entry.followUpQueued || latestObservedRev > installedRev;
@@ -1673,6 +1886,9 @@ export class DependencySyncCoordinator {
     this.contexts.delete(projectId);
     for (const key of Array.from(this.terminalLineBuffers.keys())) {
       if (key.startsWith(`${projectId}::`)) this.terminalLineBuffers.delete(key);
+    }
+    for (const key of Array.from(this.activeTerminalCommands.keys())) {
+      if (key.startsWith(`${projectId}::`)) this.activeTerminalCommands.delete(key);
     }
     if (this.activeProjectId === projectId) {
       this.activeProjectId = null;

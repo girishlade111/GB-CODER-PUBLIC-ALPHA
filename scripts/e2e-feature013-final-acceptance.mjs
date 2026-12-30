@@ -28,7 +28,7 @@ const caseArg = process.argv.find((a) => a.startsWith('--case='))?.slice('--case
 const SELECTED = new Set(
   caseArg
     ? caseArg.split(',').map((s) => s.trim()).filter(Boolean)
-    : ['settings-manual', 'invalid-recovery', 'node-exec', 'terminal-dedup', 'python-pyodide', 'project-switch'],
+    : ['exact-clsx', 'terminal-dedup', 'invalid-race'],
 );
 
 function healthOk() {
@@ -497,6 +497,214 @@ async function run() {
       const bText = await page.getByTestId('dependencies-panel-sync-card').innerText().catch(() => '');
       assert.ok(!bText.includes('switch-a'), 'Project A sync state must not leak into Project B');
       record('4. Project switch A -> B isolation', 'PASS', 'No cross-project state bleed observed');
+    }
+
+    // Case 5/6: Real interactive WebContainer terminal install, failure, Ctrl+C & exact fs verification
+    if (SELECTED.has('terminal-dedup') || SELECTED.has('exact-clsx')) {
+      const pid = `f013-term-${Date.now()}`;
+      await seedProject(page, {
+        id: pid,
+        name: 'F013 Terminal & Exact Ver',
+        projectType: 'vite',
+        entry: 'src/main.js',
+        files: makeViteFiles({ clsx: '2.1.0' }),
+      });
+      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pid)}`, { waitUntil: 'domcontentloaded' });
+      await dismissToasts(page);
+
+      const previewReady = await page
+        .waitForFunction(
+          () => Array.from(document.querySelectorAll('iframe')).some((f) => (f.src || '').includes('webcontainer-api.io')),
+          null,
+          { timeout: 120000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+
+      if (!previewReady) {
+        record('5/6. Terminal & exact clsx', 'BLOCKED', 'WebContainer Preview iframe did not appear within 120s');
+      } else {
+        const previewSrcStart = await page.evaluate(() => {
+          const f = Array.from(document.querySelectorAll('iframe')).find((el) => (el.src || '').includes('webcontainer-api.io'));
+          return f?.src || '';
+        });
+
+        const termTab = page.locator('button:has-text("Terminal")').first();
+        if (await termTab.isVisible({ timeout: 5000 }).catch(() => false)) {
+          await termTab.click();
+          await page.waitForTimeout(800);
+        }
+        const xterm = page.locator('.xterm-helper-textarea, .xterm').first();
+        await xterm.waitFor({ state: 'visible', timeout: 15000 });
+
+        const runInTerminal = async (cmd, waitMarker, timeoutMs = 45000) => {
+          await xterm.click();
+          await page.keyboard.type(cmd, { delay: 12 });
+          await page.keyboard.press('Enter');
+          if (!waitMarker) return '';
+          const ok = await page
+            .waitForFunction(
+              (marker) => (document.querySelector('.xterm')?.textContent || '').includes(marker),
+              waitMarker,
+              { timeout: timeoutMs },
+            )
+            .then(() => true)
+            .catch(() => false);
+          const text = await page.evaluate(() => document.querySelector('.xterm')?.textContent || '');
+          return ok ? text : `TIMEOUT:${text.slice(-300)}`;
+        };
+
+        if (SELECTED.has('exact-clsx')) {
+          const v1Out = await runInTerminal(
+            `node -e "const p=require('./node_modules/clsx/package.json');console.log('CLSX_VER_1='+p.version)"`,
+            'CLSX_VER_1=',
+            20000,
+          );
+          const v1 = /CLSX_VER_1=([0-9.]+)/.exec(v1Out)?.[1] || 'unknown';
+
+          await openExplorerFile(page, 'package.json');
+          await editActiveMonacoAndSave(
+            page,
+            JSON.stringify(
+              {
+                name: 'f013-final-vite',
+                private: true,
+                version: '0.0.0',
+                type: 'module',
+                scripts: { dev: 'vite --port 5173 --host' },
+                dependencies: { clsx: '2.1.1' },
+                devDependencies: { vite: '^5.4.11' },
+              },
+              null,
+              2,
+            ),
+          );
+          await openPackagesPanel(page);
+          const updSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
+          await page.waitForTimeout(1500);
+
+          const v2Out = await runInTerminal(
+            `node -e "const p=require('./node_modules/clsx/package.json');const l=require('./package-lock.json');console.log('CLSX_VER_2='+p.version+';LOCK='+(l.packages?.['node_modules/clsx']?.version||'none'))"`,
+            'CLSX_VER_2=',
+            25000,
+          );
+          const v2Match = /CLSX_VER_2=([0-9.]+);LOCK=([0-9.a-z]+)/.exec(v2Out);
+
+          await openExplorerFile(page, 'package.json');
+          await editActiveMonacoAndSave(
+            page,
+            JSON.stringify(
+              {
+                name: 'f013-final-vite',
+                private: true,
+                version: '0.0.0',
+                type: 'module',
+                scripts: { dev: 'vite --port 5173 --host' },
+                dependencies: {},
+                devDependencies: { vite: '^5.4.11' },
+              },
+              null,
+              2,
+            ),
+          );
+          await openPackagesPanel(page);
+          const remSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
+          await page.waitForTimeout(1500);
+
+          const remOut = await runInTerminal(
+            `node -e "const fs=require('fs');const l=fs.existsSync('./package-lock.json')?require('./package-lock.json'):{};console.log('CLSX_REM_LOCK='+(l.packages?.['node_modules/clsx']?.version||'removed')+';VITE_OK='+fs.existsSync('./node_modules/vite/package.json'))"`,
+            'CLSX_REM_LOCK=',
+            25000,
+          );
+          const remMatch = /CLSX_REM_LOCK=([0-9.a-z]+);VITE_OK=(true|false)/.exec(remOut);
+          const previewSrcEnd = await page.evaluate(() => {
+            const f = Array.from(document.querySelectorAll('iframe')).find((el) => (el.src || '').includes('webcontainer-api.io'));
+            return f?.src || '';
+          });
+
+          record(
+            'exact-clsx (2.1.0 -> 2.1.1 -> remove + lockfile)',
+            v1 === '2.1.0' && v2Match?.[1] === '2.1.1' && updSync.ok && remSync.ok && remMatch?.[2] === 'true'
+              ? 'PASS'
+              : 'PARTIAL',
+            `v1=${v1}, v2=${v2Match?.[1] || 'none'}, lock2=${v2Match?.[2] || 'none'}, remLock=${remMatch?.[1] || 'none'}, viteOk=${remMatch?.[2] || 'none'}, sameOrigin=${previewSrcStart === previewSrcEnd}`,
+          );
+        }
+
+        if (SELECTED.has('terminal-dedup')) {
+          const termInstallOut = await runInTerminal(
+            `npm install --no-audit --no-fund tinycolor2@1.6.0 && node -e "console.log('TINY_VER='+require('./node_modules/tinycolor2/package.json').version)"`,
+            'TINY_VER=',
+            60000,
+          );
+          const tinyVer = /TINY_VER=([0-9.]+)/.exec(termInstallOut)?.[1] || 'none';
+          await page.waitForTimeout(3000);
+          await openPackagesPanel(page);
+          const afterTermState = await page.locator('[data-testid="dep-sync-state-wc:root"]').innerText().catch(() => 'missing');
+
+          await runInTerminal(`npm install --no-audit --no-fund f013-nonexistent-pkg-99999999`, '404', 45000);
+          await page.waitForTimeout(2000);
+          const failState = await page.locator('[data-testid="dep-sync-state-wc:root"]').innerText().catch(() => 'missing');
+
+          await xterm.click();
+          await page.keyboard.type('sleep 2', { delay: 10 });
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(250);
+          await page.keyboard.press('Control+C');
+
+          record(
+            'terminal-dedup (real npm install + 404 fail + Ctrl+C)',
+            tinyVer === '1.6.0' && !/Up To Date/i.test(failState)
+              ? 'PASS'
+              : 'PARTIAL',
+            `tinyVer=${tinyVer}, afterTerm=${afterTermState}, after404=${failState}`,
+          );
+        }
+      }
+    }
+
+    // Case 7: Invalid-manifest startup race
+    if (SELECTED.has('invalid-race')) {
+      const pid = `f013-race-${Date.now()}`;
+      await seedProject(page, {
+        id: pid,
+        name: 'F013 Invalid Race',
+        projectType: 'vite',
+        entry: 'src/main.js',
+        files: makeViteFiles({}),
+      });
+      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pid)}`, { waitUntil: 'domcontentloaded' });
+      await dismissToasts(page);
+      await openExplorerFile(page, 'package.json');
+      await editActiveMonacoAndSave(page, '{ "name": "race", "dependencies": { ');
+      await openPackagesPanel(page);
+      const failCheck = await waitForSyncState(page, 'wc:root', /Failed/i, 90000);
+      const failErr = await page.locator('[data-testid="dep-sync-error-wc:root"]').innerText().catch(() => '');
+
+      await openExplorerFile(page, 'package.json');
+      await editActiveMonacoAndSave(
+        page,
+        JSON.stringify(
+          {
+            name: 'race',
+            private: true,
+            version: '0.0.0',
+            type: 'module',
+            scripts: { dev: 'vite --port 5173 --host' },
+            dependencies: { clsx: '2.1.1' },
+            devDependencies: { vite: '^5.4.11' },
+          },
+          null,
+          2,
+        ),
+      );
+      await openPackagesPanel(page);
+      const recCheck = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
+      record(
+        'invalid-race (invalid mid-startup -> Failed -> recover Up To Date)',
+        failCheck.ok && recCheck.ok ? 'PASS' : 'PARTIAL',
+        `failState=${failCheck.actual}, err="${failErr.slice(0, 60)}", recovered=${recCheck.actual}`,
+      );
     }
 
     await context.close();

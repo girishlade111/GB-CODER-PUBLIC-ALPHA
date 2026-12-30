@@ -63,15 +63,61 @@ export class TerminalSessionManager {
   private activeSessionId: string | null = null;
   private splitSessionId: string | null = null;
   private listeners = new Set<() => void>();
-  private inputListeners = new Set<(projectId: string | null | undefined, sessionId: string, data: string) => void>();
+  private inputListeners = new Set<
+    (
+      projectId: string | null | undefined,
+      sessionId: string,
+      data: string,
+      meta?: { cwd?: string; targetId?: string },
+    ) => void
+  >();
+  private outputListeners = new Set<
+    (
+      projectId: string | null | undefined,
+      sessionId: string,
+      chunk: string,
+      meta?: { cwd?: string; targetId?: string },
+    ) => void
+  >();
+  private closeListeners = new Set<
+    (projectId: string | null | undefined, sessionId: string) => void
+  >();
   private nextSessionNumber = 1;
 
   public subscribeInput(
-    listener: (projectId: string | null | undefined, sessionId: string, data: string) => void,
+    listener: (
+      projectId: string | null | undefined,
+      sessionId: string,
+      data: string,
+      meta?: { cwd?: string; targetId?: string },
+    ) => void,
   ): () => void {
     this.inputListeners.add(listener);
     return () => {
       this.inputListeners.delete(listener);
+    };
+  }
+
+  public subscribeOutput(
+    listener: (
+      projectId: string | null | undefined,
+      sessionId: string,
+      chunk: string,
+      meta?: { cwd?: string; targetId?: string },
+    ) => void,
+  ): () => void {
+    this.outputListeners.add(listener);
+    return () => {
+      this.outputListeners.delete(listener);
+    };
+  }
+
+  public subscribeClose(
+    listener: (projectId: string | null | undefined, sessionId: string) => void,
+  ): () => void {
+    this.closeListeners.add(listener);
+    return () => {
+      this.closeListeners.delete(listener);
     };
   }
   private cachedSummaries: TerminalSessionSummary[] = [];
@@ -380,6 +426,17 @@ export class TerminalSessionManager {
                 // Ignore listener error
               }
             });
+
+            if (this.outputListeners.size > 0) {
+              const meta = { cwd: session.cwd, targetId: session.targetId };
+              this.outputListeners.forEach((listener) => {
+                try {
+                  listener(session.projectId, session.id, chunk, meta);
+                } catch {
+                  // Non-blocking observational listener
+                }
+              });
+            }
           },
         }),
       )
@@ -474,9 +531,10 @@ export class TerminalSessionManager {
     }
     try {
       void session.writer.write(data);
+      const meta = { cwd: session.cwd, targetId: session.targetId };
       for (const listener of this.inputListeners) {
         try {
-          listener(session.projectId, id, data);
+          listener(session.projectId, id, data, meta);
         } catch {
           // Non-blocking observational listener
         }
@@ -548,6 +606,14 @@ export class TerminalSessionManager {
     session.dataListeners.clear();
     this.sessions.delete(id);
 
+    for (const listener of this.closeListeners) {
+      try {
+        listener(session.projectId, id);
+      } catch {
+        // Non-blocking observational listener
+      }
+    }
+
     if (this.splitSessionId === id) {
       this.splitSessionId = null;
     }
@@ -618,6 +684,13 @@ export class TerminalSessionManager {
         }
         session.dataListeners.clear();
         this.sessions.delete(id);
+        for (const listener of this.closeListeners) {
+          try {
+            listener(session.projectId, id);
+          } catch {
+            // Non-blocking observational listener
+          }
+        }
         if (this.activeSessionId === id) this.activeSessionId = null;
         if (this.splitSessionId === id) this.splitSessionId = null;
       }

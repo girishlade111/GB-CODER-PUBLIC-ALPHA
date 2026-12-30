@@ -3833,7 +3833,46 @@ class WebContainerManager {
       onSpawn: options?.onSpawn,
     });
 
+    const isPkgInstall =
+      /^(?:npm|pnpm|yarn|bun)$/i.test((command || '').trim()) &&
+      args.some((a) => /^(?:i|install|ci|add|uninstall|rm|remove|update|up|upgrade)$/i.test(a));
+    const effectiveProjectId = options?.projectId ?? this.activeProjectId;
+    const effectiveCwd = options?.cwd || '/';
+    if (isPkgInstall && effectiveProjectId && typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('gb-coder:terminal-install-event', {
+            detail: {
+              phase: 'start',
+              projectId: effectiveProjectId,
+              cwd: effectiveCwd,
+              command: `${command} ${args.join(' ')}`.trim(),
+            },
+          }),
+        );
+      } catch {
+        // Non-blocking event dispatch
+      }
+    }
+
     const exitCode = await exitPromise;
+    if (isPkgInstall && effectiveProjectId && typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('gb-coder:terminal-install-event', {
+            detail: {
+              phase: 'complete',
+              projectId: effectiveProjectId,
+              cwd: effectiveCwd,
+              command: `${command} ${args.join(' ')}`.trim(),
+              exitCode,
+            },
+          }),
+        );
+      } catch {
+        // Non-blocking event dispatch
+      }
+    }
     return { exitCode };
   }
 

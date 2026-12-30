@@ -3075,9 +3075,52 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, [project.files, project.dependencies, project.projectType, effectiveProjectId, buildDependencySyncContext]);
 
   useEffect(() => {
-    return terminalSessionManager.subscribeInput((pid, sessionId, data) => {
-      if (pid) dependencySyncCoordinator.notifyTerminalInput(pid, sessionId, data);
+    const unsubInput = terminalSessionManager.subscribeInput((pid, sessionId, data, meta) => {
+      if (pid) dependencySyncCoordinator.notifyTerminalInput(pid, sessionId, data, meta);
     });
+    const unsubOutput = terminalSessionManager.subscribeOutput((pid, sessionId, chunk) => {
+      if (pid) dependencySyncCoordinator.notifyTerminalOutput(pid, sessionId, chunk);
+    });
+    const unsubClose = terminalSessionManager.subscribeClose((pid, sessionId) => {
+      if (pid) dependencySyncCoordinator.notifyTerminalSessionClosed(pid, sessionId);
+    });
+    const onStructuredInstall = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        phase: 'start' | 'complete';
+        projectId: string;
+        cwd: string;
+        command: string;
+        exitCode?: number;
+      }>).detail;
+      if (!detail?.projectId) return;
+      const cleanRoot = (detail.cwd || '/').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      if (detail.phase === 'start') {
+        dependencySyncCoordinator.markTerminalInstallActivity(
+          detail.projectId,
+          detail.command,
+          cleanRoot,
+          'structured-runCommand',
+        );
+      } else if (detail.phase === 'complete') {
+        dependencySyncCoordinator.notifyTerminalInstallCompleted(
+          detail.projectId,
+          cleanRoot,
+          projectFilesMirrorRef.current,
+          typeof detail.exitCode === 'number' ? detail.exitCode : 1,
+        );
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('gb-coder:terminal-install-event', onStructuredInstall);
+    }
+    return () => {
+      unsubInput();
+      unsubOutput();
+      unsubClose();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('gb-coder:terminal-install-event', onStructuredInstall);
+      }
+    };
   }, []);
 
   const openFile = useCallback((path: string) => {

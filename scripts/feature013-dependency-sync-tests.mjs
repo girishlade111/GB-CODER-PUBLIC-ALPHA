@@ -750,4 +750,80 @@ await test('21. isRuntimePackage handles non-plain/react/vue projectType values 
   assert.equal(isRuntimePackage('clsx', undefined), false);
 });
 
+await test('22. ANSI terminal error output + prompt return marks failed without sibling interference', async () => {
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const base = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.1.0' } }) }];
+  coord.recordInitialInstallComplete({ projectId: 'proj-t22', files: base, ecosystem: 'node', verified: true });
+  coord.setContext({ projectId: 'proj-t22', files: base, node });
+
+  coord.notifyTerminalInput('proj-t22', 'sess-a', 'npm install bad-pkg-xyz\r', { cwd: '/', targetId: 'wc:root' });
+  await delay(320);
+  coord.notifyTerminalOutput('proj-t22', 'sess-a', '\x1b[31mnpm error 404 Not Found - bad-pkg-xyz\x1b[0m\r\n~/project ❯ ');
+  const rec = coord.getTargetRecord('proj-t22', 'wc:root');
+  assert.equal(rec.state, 'failed');
+  assert.ok(rec.error?.includes('404'));
+  assert.equal(node.state.installCalls.length, 0);
+  coord.clearProject('proj-t22');
+});
+
+await test('23. Terminal prompt return without verified manifest/install never fabricates up-to-date', async () => {
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const base = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.1.0' } }) }];
+  coord.observeManifestBaseline({ projectId: 'proj-t23', files: base, ecosystem: 'node' });
+  coord.setContext({ projectId: 'proj-t23', files: base, node });
+
+  coord.notifyTerminalInput('proj-t23', 'sess-1', 'npm install clsx\r', { cwd: '/', targetId: 'wc:root' });
+  await delay(320);
+  coord.notifyTerminalOutput('proj-t23', 'sess-1', 'done\r\n~/project ❯ ');
+  assert.notEqual(coord.getTargetRecord('proj-t23', 'wc:root').state, 'up-to-date');
+
+  // Session close clears pending marker without fabricating up-to-date
+  coord.notifyTerminalInput('proj-t23', 'sess-2', 'npm install nanoid\r', { cwd: '/', targetId: 'wc:root' });
+  coord.notifyTerminalSessionClosed('proj-t23', 'sess-2');
+  assert.notEqual(coord.getTargetRecord('proj-t23', 'wc:root').state, 'up-to-date');
+  coord.clearProject('proj-t23');
+});
+
+await test('24. Invalid manifest saved during active install cannot be masked by older install completion', async () => {
+  const coord = new DependencySyncCoordinator();
+  let releaseInstall;
+  const node = createMockNodeDriver();
+  node.state.installHook = async () => {
+    await new Promise((res) => { releaseInstall = res; });
+    return { ok: true, exitCode: 0 };
+  };
+  const validV1 = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.1.0' } }) }];
+  const invalidV2 = [{ path: 'package.json', content: '{ "dependencies": { "clsx": ' }];
+  coord.setContext({ projectId: 'proj-race', files: validV1, node });
+
+  const p = coord.syncNow({ projectId: 'proj-race', files: validV1 });
+  while (!releaseInstall) await delay(10);
+
+  // User saves invalid package.json mid-install
+  coord.notifyFilesChanged({ projectId: 'proj-race', changedPaths: ['package.json'], files: invalidV2, origin: 'monaco-save' });
+  assert.equal(coord.getTargetRecord('proj-race', 'wc:root').state, 'failed');
+
+  // Older install finishes successfully
+  releaseInstall();
+  const res = await p;
+  assert.equal(res[0].state, 'failed', 'Older install must not overwrite invalid manifest state');
+  assert.equal(coord.getTargetRecord('proj-race', 'wc:root').state, 'failed');
+
+  // Also direct recordInitialInstallComplete must NOT clear invalid manifest
+  assert.equal(
+    coord.recordInitialInstallComplete({ projectId: 'proj-race', files: validV1, verified: true }),
+    false,
+  );
+  assert.equal(coord.getTargetRecord('proj-race', 'wc:root').state, 'failed');
+
+  // Fixing JSON recovers cleanly
+  node.state.installHook = null;
+  const fixedV3 = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.1.1' } }) }];
+  const recovered = await coord.syncNow({ projectId: 'proj-race', files: fixedV3 });
+  assert.equal(recovered[0].state, 'up-to-date');
+  coord.clearProject('proj-race');
+});
+
 console.log(`\nPASS: ${passed}/${passed} FEATURE-013 dependency sync tests succeeded.`);
