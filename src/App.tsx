@@ -70,6 +70,7 @@ import { diagnosticsService } from './services/diagnostics/diagnosticsService';
  * the dashboard and an editor. None of it names anything from the full-stack
  * feature, so the initial payload is unaffected.
  */
+import { isGuestProjectId } from './services/guest/guestIdentity';
 import {
   FileSnapshot,
   ProjectRecord,
