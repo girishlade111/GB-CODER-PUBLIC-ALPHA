@@ -131,6 +131,11 @@ async function openPackagesPanel(page) {
   await pkgBtn.waitFor({ state: 'visible', timeout: 15000 });
   await pkgBtn.click();
   if (await card.isVisible({ timeout: 2500 }).catch(() => false)) return card;
+  const stillHasBtn = await pkgBtn.isVisible({ timeout: 1000 }).catch(() => false);
+  if (!stillHasBtn) {
+    const snippet = await page.evaluate(() => document.body.innerText.slice(0, 400)).catch(() => 'err');
+    throw new Error(`activity-bar-packages vanished after click! url=${page.url()} body=${snippet}`);
+  }
   // Retry once in case sidebar visibility toggle closed it
   await pkgBtn.click();
   await card.waitFor({ state: 'visible', timeout: 15000 });
@@ -259,9 +264,11 @@ async function run() {
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
-    page.on('pageerror', (err) => console.log('  [PAGEERROR]', err.message));
+    page.on('pageerror', (err) => console.log('  [PAGEERROR]', err.stack || err.message));
     page.on('console', (msg) => {
-      if (msg.type() === 'error') console.log('  [CONSOLE.ERR]', msg.text().slice(0, 200));
+      if (msg.type() === 'error' || /caught|ErrorBoundary|TypeError|ReferenceError/i.test(msg.text())) {
+        console.log('  [CONSOLE]', msg.type(), msg.text().slice(0, 800));
+      }
     });
 
     const resp = await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
