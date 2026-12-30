@@ -91,6 +91,10 @@ import {
   type NativeRuntimeDriver,
   type WebContainerRuntimeDriver,
 } from '../../services/runtime/projectStartupCoordinator';
+import {
+  dependencySyncCoordinator,
+  type DependencySyncContext,
+} from '../../services/runtime/dependencySyncCoordinator';
 import { runtimeExecutionSettingsStore } from '../../services/runtime/executionSettings';
 import type { NativeExecutionRequest } from '../../services/nativeRuntime/types';
 import { livePreviewChannel } from '../../services/preview/livePreviewChannel';
@@ -1359,6 +1363,26 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
         syncScopedFile(file.path, file.content, target);
       }
+      if (files.length > 0 && !isGuestSession) {
+        const fileMap = new Map(projectFilesMirrorRef.current.map((f) => [f.path, f]));
+        for (const f of files) {
+          const prev = fileMap.get(f.path);
+          fileMap.set(
+            f.path,
+            prev
+              ? { ...prev, content: f.content }
+              : { path: f.path, content: f.content, language: monacoLanguageForPath(f.path) as ProjectFile['language'] },
+          );
+        }
+        const nextList = Array.from(fileMap.values());
+        projectFilesMirrorRef.current = nextList;
+        dependencySyncCoordinator.notifyFilesChanged({
+          projectId: target.pid,
+          changedPaths: files.map((f) => f.path),
+          files: nextList,
+          origin: 'ai-patch',
+        });
+      }
       toast.success(`${files.length} file(s) updated in workspace`);
     },
     [onChangeFile, onCreateFile, isGuestSession, captureSyncTarget, isSyncTargetCurrent, syncScopedFile],
@@ -1430,6 +1454,26 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
       dirtyPathsMirrorRef.current = new Set();
       setDirtyPaths(new Set());
+      if (!isGuestSession) {
+        const changedRestorePaths = [
+          ...nextFiles
+            .filter((nf) => {
+              const prev = currentMap.get(nf.path);
+              return !prev || prev.content !== nf.content;
+            })
+            .map((nf) => nf.path),
+          ...removedPaths,
+        ];
+        if (changedRestorePaths.length > 0) {
+          projectFilesMirrorRef.current = nextFiles;
+          dependencySyncCoordinator.notifyFilesChanged({
+            projectId: target.pid,
+            changedPaths: changedRestorePaths,
+            files: nextFiles,
+            origin: 'checkpoint',
+          });
+        }
+      }
       if (removedPaths.length > 0) {
         const removedSet = new Set(removedPaths);
         setOpenPaths((prev) => prev.filter((p) => !removedSet.has(p)));
@@ -2043,8 +2087,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       return true;
     }
 
+    const prevDirtyPaths = Array.from(dirtyPathsMirrorRef.current);
     dirtyPathsMirrorRef.current = new Set();
     setDirtyPaths(dirtyPathsMirrorRef.current);
+    if (prevDirtyPaths.length > 0 && !isGuestSession) {
+      dependencySyncCoordinator.notifyFilesChanged({
+        projectId: targetProjectId,
+        changedPaths: prevDirtyPaths,
+        files: filesToSave,
+        origin: 'monaco-save',
+      });
+    } else if (curPath && !isGuestSession) {
+      dependencySyncCoordinator.notifyFilesChanged({
+        projectId: targetProjectId,
+        changedPaths: [curPath],
+        files: filesToSave,
+        origin: 'monaco-save',
+      });
+    }
     toast.success(curPath ? `Saved ${curPath}` : 'Workspace saved');
     if (typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>).__GBCODER_LAST_PERSIST__ = {
@@ -2479,7 +2539,14 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             onChangeFileRef.current(filePath, content);
           }
 
-          // If package.json was created or added, automatically trigger startup flow
+          // Route committed terminal manifest changes through the authoritative dependency sync coordinator
+          dependencySyncCoordinator.notifyFilesChanged({
+            projectId: targetProjectId,
+            changedPaths: [filePath],
+            files: projectFilesMirrorRef.current,
+            origin: 'terminal',
+          });
+          // If package.json was created or added and no server is running, let startup flow handle initial boot
           const isPackageJson = filePath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json';
           if (
             isPackageJson &&
@@ -2528,11 +2595,23 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             }
           }
           onChangeFileRef.current(filePath, content);
+          dependencySyncCoordinator.notifyFilesChanged({
+            projectId: targetProjectId,
+            changedPaths: [filePath],
+            files: projectFilesMirrorRef.current,
+            origin: 'terminal',
+          });
         },
         onFileDelete: (filePath) => {
           if (isCancelledFn()) return;
           projectFilesMirrorRef.current = projectFilesMirrorRef.current.filter((f) => f.path !== filePath);
           onDeleteFileRef.current?.(filePath);
+          dependencySyncCoordinator.notifyFilesChanged({
+            projectId: targetProjectId,
+            changedPaths: [filePath],
+            files: projectFilesMirrorRef.current,
+            origin: 'terminal',
+          });
         },
         onFileConflict: (conflict) => {
           if (isCancelledFn()) return;
@@ -2592,6 +2671,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             deps,
             pType,
           );
+          dependencySyncCoordinator.recordInitialInstallComplete({
+            projectId: pid,
+            files,
+            ecosystem: 'node',
+            extraDependencies: deps,
+          });
         }
         return ok;
       },
@@ -2614,6 +2699,12 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       installDependencies: (opts) => webcontainerService.installDependencies(opts),
       recordInstallComplete: (fp) => {
         webcontainerService.recordInstallComplete(fp);
+        dependencySyncCoordinator.recordInitialInstallComplete({
+          projectId: effectiveProjectIdRef.current,
+          files: projectFilesMirrorRef.current,
+          ecosystem: 'node',
+          extraDependencies: projectDependenciesRef.current,
+        });
       },
       isDevServerRunning: (pid) => devServerManager.isRunning(pid),
       isDevServerStarting: (pid) => devServerManager.isStarting(pid),
@@ -2704,6 +2795,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   // Keep coordinator notified of project switching and server-listening transitions
   useEffect(() => {
     projectStartupCoordinator.notifyProjectSwitch(effectiveProjectId);
+    dependencySyncCoordinator.notifyProjectSwitch(effectiveProjectId);
   }, [effectiveProjectId]);
 
   useEffect(() => {
@@ -2871,99 +2963,104 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     };
   }, [effectiveProjectId, project.dependencies, project.projectType, runManagedProjectStartup]);
 
-  // Debounced dependency change detection when package.json / lockfile settles in a mounted project
+  // Authoritative FEATURE-013 dependency synchronization context + passive terminal input observer
+  const buildDependencySyncContext = useCallback((): DependencySyncContext => ({
+    projectId: effectiveProjectId,
+    files: projectFilesMirrorRef.current,
+    dependencies: projectDependenciesRef.current,
+    projectType: projectTypeRef.current,
+    trustLevel: trustLevelRef.current,
+    importSource: importSourceRef.current
+      ? {
+          repoFullName: importSourceRef.current.repoFullName,
+          commitSha: importSourceRef.current.commitSha,
+        }
+      : undefined,
+    isGuestSession,
+    isTargetStopped: (targetId) => {
+      if (projectStartupCoordinator.isExplicitlyStopped(effectiveProjectId)) return true;
+      const t = projectStartupCoordinator
+        .getProjectTargets(effectiveProjectId)
+        .find((item) => item.targetId === targetId);
+      return Boolean(t?.explicitlyStopped);
+    },
+    evaluateTrust: (pid, files) => evaluateProjectTrust(pid, files),
+    onRequireTrustPrompt: () => setIsTrustDialogOpen(true),
+    onNotify: (level, message) => {
+      if (level === 'error') toast.error(message);
+      else if (level === 'success') toast.success(message);
+      else toast(message);
+    },
+    node: {
+      isBooted: () => webcontainerService.getInstance() !== null,
+      getActiveProjectId: () => webcontainerService.getActiveProjectId(),
+      syncManifestFiles: async (pid, manifestFiles) => {
+        for (const mf of manifestFiles) {
+          await webcontainerService.syncFile(mf.path, mf.content, pid);
+        }
+      },
+      flushFileSync: async () => {
+        await webcontainerService.flushFileSync();
+      },
+      verifyInstalled: async (workspaceRoot, files, extraDeps, pType) => {
+        const hasModules = await webcontainerService.hasNodeModulesAtRoot(workspaceRoot);
+        const fp = webcontainerService.computeDependencyFingerprint(files, extraDeps, pType);
+        if (!hasModules) {
+          return {
+            installed: false,
+            fingerprint: fp,
+            reason: workspaceRoot
+              ? `${workspaceRoot}/node_modules missing in runtime`
+              : 'node_modules missing in runtime',
+          };
+        }
+        return { installed: true, fingerprint: fp, reason: 'verified' };
+      },
+      installDependencies: (opts) => webcontainerService.installDependencies(opts),
+      recordInstallComplete: (fp) => webcontainerService.recordInstallComplete(fp),
+      isTargetServerRunning: (targetId, pid) =>
+        devServerManager.isTargetRunning(targetId, pid) || devServerManager.isRunning(pid),
+      isTargetExplicitlyStopped: (pid, targetId) => {
+        if (projectStartupCoordinator.isExplicitlyStopped(pid)) return true;
+        const t = projectStartupCoordinator.getProjectTargets(pid).find((item) => item.targetId === targetId);
+        return Boolean(t?.explicitlyStopped);
+      },
+      restartTargetServer: async (targetId, pid) => {
+        if (devServerManager.isTargetRunning(targetId, pid)) {
+          return devServerManager.restartTarget(targetId);
+        }
+        const cmdInfo = webcontainerService.detectCommands(projectFilesMirrorRef.current);
+        if (cmdInfo.devCommand && devServerManager.isRunning(pid)) {
+          const ok = await devServerManager.restart(cmdInfo.devCommand, pid);
+          return { ok, error: ok ? undefined : devServerManager.getState().error || 'Failed to restart dev server.' };
+        }
+        return { ok: true };
+      },
+    },
+    python: {
+      isTargetReady: (pid, targetId) => {
+        const snap = nativeRuntimeManager.getTargetSnapshot(pid, targetId);
+        return Boolean(snap && snap.workerActive && (snap.status === 'ready' || snap.status === 'running'));
+      },
+      getLoadedPackages: (pid, targetId) => nativeRuntimeManager.listPythonPackagesForTarget(pid, targetId),
+      syncTargetFiles: (pid, targetId, files) => nativeRuntimeManager.syncTargetFiles(pid, targetId, files),
+      installPackages: (pid, targetId, packages, onLog) =>
+        nativeRuntimeManager.installPythonPackagesForTarget(pid, targetId, packages, onLog),
+      resetTarget: (pid, targetId, files) =>
+        nativeRuntimeManager.resetTarget(pid, targetId, files, { autoRun: false }),
+    },
+  }), [effectiveProjectId, isGuestSession, evaluateProjectTrust]);
+
   useEffect(() => {
     projectFilesMirrorRef.current = project.files;
-    if (mountedProjectIdRef.current !== effectiveProjectId) return;
+    dependencySyncCoordinator.setContext(buildDependencySyncContext());
+  }, [project.files, project.dependencies, project.projectType, effectiveProjectId, buildDependencySyncContext]);
 
-    const currentFingerprint = webcontainerService.computeDependencyFingerprint(
-      project.files,
-      project.dependencies,
-      project.projectType,
-    );
-
-    if (!prevFingerprintRef.current || prevFingerprintRef.current === currentFingerprint) {
-      return;
-    }
-
-    const pkgFile = project.files.find(
-      (f) => f.path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === 'package.json',
-    );
-    if (pkgFile) {
-      try {
-        JSON.parse(pkgFile.content || '');
-      } catch {
-        // Wait for valid JSON before updating fingerprint or triggering install
-        return;
-      }
-    }
-
-    let cancelled = false;
-    const debounceTimer = setTimeout(() => {
-      if (cancelled || mountedProjectIdRef.current !== effectiveProjectId) return;
-      prevFingerprintRef.current = currentFingerprint;
-
-      void (async () => {
-        try {
-          await webcontainerService.boot();
-          if (pkgFile) {
-            await webcontainerService.syncFile('package.json', pkgFile.content, effectiveProjectId);
-          }
-          await webcontainerService.flushFileSync();
-          if (cancelled || webcontainerService.getActiveProjectId() !== effectiveProjectId) return;
-
-          const trustPolicy = evaluateProjectTrust(effectiveProjectId, project.files);
-          if (!trustPolicy.canAutoInstall) {
-            setTrustRevision((n) => n + 1);
-            return;
-          }
-
-          const cmdInfo = webcontainerService.detectCommands(project.files);
-          if (cmdInfo.compatibilityStatus === 'unsupported_version' || cmdInfo.executionKind === 'unsupported') {
-            return;
-          }
-
-          const wasRunning = devServerManager.isRunning(effectiveProjectId);
-          toast(
-            wasRunning
-              ? 'Dependencies updated. Installing & restarting dev server...'
-              : 'Dependencies updated in package.json. Installing...',
-          );
-          webcontainerService.setStartupStage('installing');
-          const installRes = await webcontainerService.installDependencies({
-            command: cmdInfo.packageManager,
-            args:
-              cmdInfo.installArgs ||
-              getPackageManagerInstallArgs(cmdInfo.packageManager, cmdInfo.packageManagerVersion),
-            ignoreScripts: trustPolicy.useIgnoreScripts,
-          });
-          if (cancelled) return;
-          if (!installRes.ok) {
-            toast.error('Dependency install failed. Dev server was not started.');
-            return;
-          }
-          const depCheck = await webcontainerService.needsDependencyInstall(
-            project.files,
-            project.dependencies,
-            project.projectType,
-          );
-          webcontainerService.recordInstallComplete(depCheck.fingerprint);
-          if (wasRunning && cmdInfo.devCommand) {
-            await devServerManager.restart(cmdInfo.devCommand, effectiveProjectId);
-          } else {
-            webcontainerService.setStartupStage('runtime_ready');
-          }
-        } catch (err) {
-          console.warn('[VSCodeMode] Auto-reinstall on dependency modification failed:', err);
-        }
-      })();
-    }, 750);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(debounceTimer);
-    };
-  }, [project.files, project.dependencies, project.projectType, effectiveProjectId, evaluateProjectTrust]);
+  useEffect(() => {
+    return terminalSessionManager.subscribeInput((pid, sessionId, data) => {
+      if (pid) dependencySyncCoordinator.notifyTerminalInput(pid, sessionId, data);
+    });
+  }, []);
 
   const openFile = useCallback((path: string) => {
     setOpenPaths((current) => {
@@ -5611,6 +5708,20 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
               onInspectTargetDiagnostics={(targetId) =>
                 projectStartupCoordinator.getTargetDiagnostics(effectiveProjectId, targetId)
               }
+              onSyncDependenciesNow={(targetId, opts) => {
+                void dependencySyncCoordinator.syncNow({
+                  projectId: effectiveProjectId,
+                  targetId,
+                  files: projectFilesMirrorRef.current,
+                  approveTrust: opts?.approveTrust,
+                  confirmReinit: opts?.confirmReinit,
+                  context: buildDependencySyncContext(),
+                });
+              }}
+              onCancelDependencySync={(targetId) => {
+                dependencySyncCoordinator.cancelTarget(effectiveProjectId, targetId);
+              }}
+              onOpenManifest={(manifestPath) => openFile(manifestPath)}
               hasSessionForTarget={(targetId) =>
                 terminalSessionManager
                   .listSessions(effectiveProjectId)
@@ -5727,6 +5838,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
             <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sidebar)]">
               <DependenciesPanel
                 project={project}
+                projectId={effectiveProjectId}
                 resolvedPackages={[]}
                 unresolvedPackages={[]}
                 isResolving={false}
@@ -5746,11 +5858,24 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
                     primarySidebar: { ...prev.primarySidebar, activeViewId: 'explorer' },
                   }));
                 }}
+                onOpenManifest={(manifestPath) => openFile(manifestPath)}
+                onOpenSettings={() => setIsSettingsOpen(true)}
                 onChangeFile={(path, content) => {
                   const target = captureSyncTarget();
                   if (!isSyncTargetCurrent(target)) return;
                   onChangeFile(path, content, target.pid);
                   syncScopedFile(path, content, target);
+                  const nextFiles = projectFilesMirrorRef.current.map((f) =>
+                    f.path === path ? { ...f, content } : f,
+                  );
+                  projectFilesMirrorRef.current = nextFiles;
+                  dependencySyncCoordinator.notifyFilesChanged({
+                    projectId: target.pid,
+                    changedPaths: [path],
+                    files: nextFiles,
+                    origin: 'package-ui',
+                    context: buildDependencySyncContext(),
+                  });
                 }}
               />
             </div>
@@ -6768,6 +6893,13 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           }
         },
         onInstallDependencies: () => handleInstallDependencies(),
+        onSyncDependenciesNow: () => {
+          void dependencySyncCoordinator.syncNow({
+            projectId: effectiveProjectId,
+            files: projectFilesMirrorRef.current,
+            context: buildDependencySyncContext(),
+          });
+        },
         onRunScriptTask: (scriptName) => void handleRunScriptTask(scriptName),
         onChooseScriptTask: () => {
           const names = Object.keys(detectedPackageScripts);

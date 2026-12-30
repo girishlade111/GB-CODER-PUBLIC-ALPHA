@@ -6,11 +6,13 @@ import {
   type BackgroundProjectPolicy,
   type LowResourceMode,
   type MaxConcurrentRuntimesSetting,
+  type ProjectAutoSyncOverride,
   type ProjectConcurrencyOverride,
   type ProjectStartupModeOverride,
   type ProjectTerminalProfileOverride,
   type RuntimeStartupMode,
   type TerminalProfilePreference,
+  DEFAULT_DEPENDENCY_SYNC_DELAY_MS,
   DEFAULT_TERMINAL_HISTORY_LIMIT,
   DEFAULT_TERMINAL_SCROLLBACK,
 } from '../../services/runtime/executionSettings';
@@ -24,6 +26,8 @@ export interface RuntimeExecutionSettingsSectionProps {
   compact?: boolean;
   /** Optional override for Reset Defaults notification. */
   onResetComplete?: () => void;
+  /** Optional callback to trigger manual dependency synchronization now. */
+  onSyncDependenciesNow?: () => void;
 }
 
 const STARTUP_MODE_OPTIONS: Array<{
@@ -174,11 +178,26 @@ const SCROLLBACK_OPTIONS: Array<{ value: string; label: string }> = [
   { value: '10000', label: '10,000 lines' },
 ];
 
+const DEP_SYNC_DELAY_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: '500', label: '500 ms' },
+  { value: '1000', label: '1000 ms (1 s)' },
+  { value: '1500', label: '1500 ms (Default)' },
+  { value: '2500', label: '2500 ms (2.5 s)' },
+  { value: '5000', label: '5000 ms (5 s)' },
+];
+
+const PROJECT_AUTO_SYNC_OPTIONS: Array<{ value: ProjectAutoSyncOverride; label: string }> = [
+  { value: 'inherit', label: 'Inherit Global' },
+  { value: 'on', label: 'Enabled for this project' },
+  { value: 'off', label: 'Disabled for this project' },
+];
+
 export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsSectionProps> = ({
   projectId,
   projectName,
   compact = false,
   onResetComplete,
+  onSyncDependenciesNow,
 }) => {
   useSyncExternalStore(
     runtimeExecutionSettingsStore.subscribe,
@@ -191,6 +210,7 @@ export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsS
   const effectiveConcurrency = runtimeExecutionSettingsStore.resolveEffectiveConcurrencyLimit(projectId);
   const projectConcurrencyOverride = runtimeExecutionSettingsStore.getProjectConcurrencyOverride(projectId);
   const effectiveTerminalProfile = runtimeExecutionSettingsStore.resolveEffectiveTerminalProfile(projectId);
+  const effectiveDepSync = runtimeExecutionSettingsStore.resolveEffectiveDependencySync(projectId);
 
   const handleGlobalModeChange = (value: string) => {
     const mode = value as RuntimeStartupMode;
@@ -571,6 +591,151 @@ export const RuntimeExecutionSettingsSection: React.FC<RuntimeExecutionSettingsS
               options={SCROLLBACK_OPTIONS}
             />
           </div>
+        </div>
+      </div>
+
+      {/* Automatic Dependency Synchronization Subsection (FEATURE-013) */}
+      <div
+        className="border-t border-stroke-subtle pt-3 space-y-3"
+        data-testid="dependency-sync-settings-section"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3
+            className={
+              compact
+                ? 'text-[11px] font-bold uppercase tracking-wider text-[var(--vscode-tab-inactiveForeground)]'
+                : 'text-xs font-semibold text-content-primary'
+            }
+          >
+            Dependency Synchronization
+          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <VscBadge
+              tone={effectiveDepSync.effectiveAutoSync ? 'success' : 'neutral'}
+              testId="dep-sync-effective-badge"
+            >
+              {effectiveDepSync.effectiveAutoSync ? 'Auto Sync Active' : 'Manual Sync Only'}
+            </VscBadge>
+            {onSyncDependenciesNow && (
+              <VscButton
+                variant="secondary"
+                size="sm"
+                onClick={onSyncDependenciesNow}
+                data-testid="dep-sync-settings-sync-now-btn"
+              >
+                Sync Dependencies Now
+              </VscButton>
+            )}
+          </div>
+        </div>
+
+        <p className="text-[10.5px] leading-relaxed text-content-muted">
+          {effectiveDepSync.reason} Auto Install Dependencies above remains the authoritative
+          permission for automatic installs. Restricted or untrusted projects perform zero installs
+          until approved.
+        </p>
+
+        <div className="grid grid-cols-1 gap-2">
+          <label className="flex items-start justify-between gap-3 rounded-[4px] border border-stroke-subtle bg-surface-canvas px-3 py-2.5 cursor-pointer">
+            <div className="min-w-0">
+              <span className="block text-xs font-medium text-content-primary">
+                Automatic Dependency Synchronization
+              </span>
+              <span className="block text-[10.5px] text-content-muted">
+                Reconcile committed dependency manifest edits automatically in the matching runtime.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={globalSettings.autoSyncDependencies}
+              onChange={(e) =>
+                runtimeExecutionSettingsStore.updateGlobalSettings({
+                  autoSyncDependencies: e.target.checked,
+                })
+              }
+              data-testid="dep-sync-auto-toggle"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded-[2px] border-stroke-subtle accent-[var(--vscode-button-background)]"
+            />
+          </label>
+
+          <label className="flex items-start justify-between gap-3 rounded-[4px] border border-stroke-subtle bg-surface-canvas px-3 py-2.5 cursor-pointer">
+            <div className="min-w-0">
+              <span className="block text-xs font-medium text-content-primary">
+                Restart Development Server When Required
+              </span>
+              <span className="block text-[10.5px] text-content-muted">
+                Restart only the affected target server when core framework, bundler, or config dependencies change.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={globalSettings.restartServerOnDependencyChange}
+              onChange={(e) =>
+                runtimeExecutionSettingsStore.updateGlobalSettings({
+                  restartServerOnDependencyChange: e.target.checked,
+                })
+              }
+              data-testid="dep-sync-restart-toggle"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded-[2px] border-stroke-subtle accent-[var(--vscode-button-background)]"
+            />
+          </label>
+
+          <label className="flex items-start justify-between gap-3 rounded-[4px] border border-stroke-subtle bg-surface-canvas px-3 py-2.5 cursor-pointer">
+            <div className="min-w-0">
+              <span className="block text-xs font-medium text-content-primary">
+                Dependency Status Notifications
+              </span>
+              <span className="block text-[10.5px] text-content-muted">
+                Show concise notifications for synchronization progress, completion, and failures.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={globalSettings.dependencyStatusNotifications}
+              onChange={(e) =>
+                runtimeExecutionSettingsStore.updateGlobalSettings({
+                  dependencyStatusNotifications: e.target.checked,
+                })
+              }
+              data-testid="dep-sync-notifications-toggle"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded-[2px] border-stroke-subtle accent-[var(--vscode-button-background)]"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={projectId ? '' : 'sm:col-span-2'}>
+            <VscSelect
+              label="Dependency Synchronization Delay"
+              ariaLabel="Dependency Synchronization Delay"
+              testId="dep-sync-delay-select"
+              value={String(globalSettings.dependencySyncDelayMs || DEFAULT_DEPENDENCY_SYNC_DELAY_MS)}
+              onChange={(val) =>
+                runtimeExecutionSettingsStore.updateGlobalSettings({
+                  dependencySyncDelayMs: Number(val),
+                })
+              }
+              options={DEP_SYNC_DELAY_OPTIONS}
+            />
+          </div>
+
+          {projectId && (
+            <div>
+              <VscSelect
+                label={projectName ? `Project Auto Sync (${projectName})` : 'Project Auto Sync Override'}
+                ariaLabel="Project Automatic Dependency Sync Override"
+                testId="dep-sync-project-override-select"
+                value={effectiveDepSync.projectOverride}
+                onChange={(val) =>
+                  runtimeExecutionSettingsStore.setProjectAutoSyncOverride(
+                    projectId,
+                    val as ProjectAutoSyncOverride,
+                  )
+                }
+                options={PROJECT_AUTO_SYNC_OPTIONS}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

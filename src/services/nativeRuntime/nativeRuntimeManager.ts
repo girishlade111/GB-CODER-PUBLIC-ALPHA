@@ -668,6 +668,53 @@ class NativeRuntimeManager {
     return typeof py.listPackages === 'function' ? py.listPackages() : [];
   }
 
+  public async listPythonPackagesForTarget(projectId: string, targetId: string): Promise<string[]> {
+    const rec = this.sessions.get(makeNativeSessionKey(projectId, targetId));
+    if (!rec?.adapter || rec.runtimeId !== 'python') return [];
+    const py = rec.adapter as PyodideWorkerAdapter;
+    return typeof py.listPackages === 'function' ? py.listPackages() : [];
+  }
+
+  public async installPythonPackagesForTarget(
+    projectId: string,
+    targetId: string,
+    names: string[],
+    onLog?: (line: string) => void,
+  ): Promise<PythonPackageOperationResult> {
+    const rec = this.sessions.get(makeNativeSessionKey(projectId, targetId));
+    if (!rec || !rec.adapter || rec.runtimeId !== 'python') {
+      return {
+        installed: [],
+        alreadyLoaded: [],
+        rejected: [],
+        errors: [{ name: 'runtime', message: `Python target "${targetId}" is not initialized.` }],
+      };
+    }
+    const trustCheck = this.checkTrust(rec.projectId, rec.latestFiles, undefined, undefined, 'native-run');
+    if (!trustCheck.allowed) {
+      return {
+        installed: [],
+        alreadyLoaded: [],
+        rejected: [],
+        errors: [{ name: 'trust', message: trustCheck.reason || 'Untrusted repository cannot install packages.' }],
+      };
+    }
+    const py = rec.adapter as PyodideWorkerAdapter;
+    return py.installPackages(
+      names,
+      (entry) => {
+        this.emitLog(entry);
+        onLog?.(entry.message);
+      },
+      (label) => {
+        if (label) {
+          this.updateRecordSnapshot(rec, { stageLabel: label });
+          onLog?.(label);
+        }
+      },
+    );
+  }
+
   public async installPythonPackages(
     names: string[],
     projectId?: string,

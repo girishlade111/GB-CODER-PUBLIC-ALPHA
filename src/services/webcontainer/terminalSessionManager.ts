@@ -63,7 +63,17 @@ export class TerminalSessionManager {
   private activeSessionId: string | null = null;
   private splitSessionId: string | null = null;
   private listeners = new Set<() => void>();
+  private inputListeners = new Set<(projectId: string | null | undefined, sessionId: string, data: string) => void>();
   private nextSessionNumber = 1;
+
+  public subscribeInput(
+    listener: (projectId: string | null | undefined, sessionId: string, data: string) => void,
+  ): () => void {
+    this.inputListeners.add(listener);
+    return () => {
+      this.inputListeners.delete(listener);
+    };
+  }
   private cachedSummaries: TerminalSessionSummary[] = [];
   private pendingDefaultSessions = new Map<string, Promise<TerminalSession>>();
   private historyByProject = new Map<string, ProjectTerminalHistoryEntry[]>();
@@ -464,6 +474,13 @@ export class TerminalSessionManager {
     }
     try {
       void session.writer.write(data);
+      for (const listener of this.inputListeners) {
+        try {
+          listener(session.projectId, id, data);
+        } catch {
+          // Non-blocking observational listener
+        }
+      }
       return true;
     } catch (err) {
       console.error(`[TerminalSessionManager] Write to ${id} failed:`, err);

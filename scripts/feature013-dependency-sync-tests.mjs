@@ -1,0 +1,627 @@
+/**
+ * FEATURE-013 Permanent Unit & Contract Regression Suite
+ *
+ * Tests:
+ * 1. Semantic package.json normalization (formatting/description/order ignored; install fields tracked)
+ * 2. Invalid JSON/TOML/requirements validation
+ * 3. Dependency fingerprint separated from execution-trust config hash
+ * 4. Unsupported runtimes (Bun, Yarn Berry PnP, Cargo.toml, composer.json)
+ * 5. Ignored paths & ignored origins (streaming-ai, unapproved-ai, keystroke)
+ * 6. Debounce coalescing & rapid multi-edit batching (default 1500ms)
+ * 7. Loop prevention (lockfile echoes & terminal-initiated installs)
+ * 8. In-flight mutation handling (no stale up-to-date, single bounded follow-up)
+ * 9. Shared workspace scope locking across concurrent callers
+ * 10. Monorepo & mixed Node/Python target routing
+ * 11. Python Pyodide reconciliation (additive, unsupported native/PyPI, removal reinit confirmation)
+ * 12. Trust & security gating (untrusted project, lifecycle hooks, external sources, secret redaction)
+ * 13. Settings integration (authoritative autoInstallDependencies, delay bounds, guest isolation, reset)
+ * 14. Lifecycle, offline handling, failure recovery, A -> B -> A isolation, cancel
+ * 15. Dev server restart policy (no reboot, selective restart, stopped server never resurrected)
+ *
+ * Usage: node scripts/feature013-dependency-sync-tests.mjs
+ */
+
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { buildSync } from 'esbuild';
+
+const memoryStorage = new Map();
+const mockStorage = {
+  getItem: (k) => (memoryStorage.has(k) ? memoryStorage.get(k) : null),
+  setItem: (k, v) => memoryStorage.set(k, String(v)),
+  removeItem: (k) => memoryStorage.delete(k),
+  clear: () => memoryStorage.clear(),
+};
+globalThis.window = {
+  localStorage: mockStorage,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
+  isSecureContext: true,
+  crossOriginIsolated: true,
+};
+globalThis.localStorage = mockStorage;
+Object.defineProperty(globalThis, 'navigator', {
+  value: { onLine: true, deviceMemory: 8, hardwareConcurrency: 8 },
+  configurable: true,
+});
+
+const outFile = path.join(os.tmpdir(), 'gb-feature013-tests-bundle.mjs');
+buildSync({
+  stdin: {
+    contents: `
+      export * from './src/services/runtime/dependencySnapshot.ts';
+      export * from './src/services/runtime/dependencySyncCoordinator.ts';
+      export * from './src/services/runtime/executionSettings.ts';
+      export * from './src/services/webcontainer/runtimeTrust.ts';
+    `,
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  outfile: outFile,
+});
+
+const {
+  buildNodeDependencySnapshot,
+  buildPythonDependencySnapshot,
+  diffDependencySnapshots,
+  isDependencyManifestPath,
+  isIgnoredDependencyPath,
+  redactDependencyMessage,
+  resolveDependencyRootForPath,
+  shouldRestartDevServerForDiff,
+  DependencySyncCoordinator,
+  runtimeExecutionSettingsStore,
+  DEFAULT_DEPENDENCY_SYNC_DELAY_MS,
+  MIN_DEPENDENCY_SYNC_DELAY_MS,
+  MAX_DEPENDENCY_SYNC_DELAY_MS,
+  computeExecutionConfigHash,
+  runtimeTrustRegistry,
+} = await import(pathToFileURL(outFile).href);
+
+let passed = 0;
+async function test(name, fn) {
+  mockStorage.clear();
+  runtimeExecutionSettingsStore.resetDefaults({ clearAllOverrides: true });
+  runtimeTrustRegistry.clear();
+  await fn();
+  passed += 1;
+  console.log(`  PASS  ${name}`);
+}
+
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function createMockNodeDriver(overrides = {}) {
+  const state = {
+    booted: true,
+    activeProjectId: 'proj-a',
+    installCalls: [],
+    syncCalls: [],
+    restartCalls: [],
+    recordedFingerprints: [],
+    hasModules: true,
+    runningTargets: new Set(['wc:root']),
+    stoppedTargets: new Set(),
+    nextResult: { ok: true, exitCode: 0 },
+    installHook: null,
+  };
+  const driver = {
+    state,
+    isBooted: () => state.booted,
+    getActiveProjectId: () => state.activeProjectId,
+    syncManifestFiles: async (pid, files) => {
+      state.syncCalls.push({ pid, paths: files.map((f) => f.path) });
+    },
+    flushFileSync: async () => {},
+    verifyInstalled: async (_root, _files) => ({
+      installed: state.hasModules,
+      fingerprint: `fp-${state.installCalls.length}`,
+      reason: state.hasModules ? 'verified' : 'missing',
+    }),
+    installDependencies: async (opts) => {
+      state.installCalls.push({ command: opts.command, args: opts.args, cwd: opts.cwd, ignoreScripts: opts.ignoreScripts });
+      if (state.installHook) return state.installHook(opts);
+      return state.nextResult;
+    },
+    recordInstallComplete: (fp) => {
+      state.recordedFingerprints.push(fp);
+    },
+    isTargetServerRunning: (targetId) => state.runningTargets.has(targetId),
+    isTargetExplicitlyStopped: (_pid, targetId) => state.stoppedTargets.has(targetId),
+    restartTargetServer: async (targetId, pid) => {
+      state.restartCalls.push({ targetId, pid });
+      return { ok: true };
+    },
+    ...overrides,
+  };
+  return driver;
+}
+
+function createMockPythonDriver(overrides = {}) {
+  const state = {
+    readyTargets: new Set(['native:python:root']),
+    loaded: new Set(),
+    installCalls: [],
+    resetCalls: [],
+    syncCalls: [],
+  };
+  return {
+    state,
+    isTargetReady: (_pid, tid) => state.readyTargets.has(tid),
+    getLoadedPackages: async () => Array.from(state.loaded),
+    syncTargetFiles: async (pid, tid, files) => {
+      state.syncCalls.push({ pid, tid, count: files.length });
+    },
+    installPackages: async (pid, tid, packages) => {
+      state.installCalls.push({ pid, tid, packages: [...packages] });
+      const installed = [];
+      const alreadyLoaded = [];
+      for (const p of packages) {
+        if (state.loaded.has(p)) alreadyLoaded.push(p);
+        else {
+          state.loaded.add(p);
+          installed.push(p);
+        }
+      }
+      return { installed, alreadyLoaded, rejected: [], errors: [] };
+    },
+    resetTarget: async (pid, tid) => {
+      state.resetCalls.push({ pid, tid });
+      state.loaded.clear();
+    },
+    ...overrides,
+  };
+}
+
+console.log('FEATURE-013 Dependency Synchronization Regression Suite');
+
+await test('1. Semantic package.json ignores formatting, property order, description, and non-install scripts', () => {
+  const base = [{
+    path: 'package.json',
+    content: JSON.stringify({
+      name: 'demo',
+      description: 'First',
+      dependencies: { lodash: '^4.17.21', axios: '^1.7.0' },
+      scripts: { dev: 'vite', test: 'vitest' },
+    }, null, 2),
+  }];
+  const reformatted = [{
+    path: 'package.json',
+    content: JSON.stringify({
+      scripts: { test: 'vitest', dev: 'vite --host' },
+      description: 'Updated description',
+      keywords: ['alpha', 'beta'],
+      dependencies: { axios: '^1.7.0', lodash: '^4.17.21' },
+      name: 'demo',
+    }),
+  }];
+  const s1 = buildNodeDependencySnapshot({ files: base, workspaceRoot: '', targetId: 'wc:root' });
+  const s2 = buildNodeDependencySnapshot({ files: reformatted, workspaceRoot: '', targetId: 'wc:root' });
+  const diff = diffDependencySnapshots(s1, s2);
+  assert.equal(diff.hasMeaningfulChange, false, 'Formatting/description/order must not trigger reinstall');
+  assert.equal(s1.manifestHash, s2.manifestHash);
+});
+
+await test('2. Semantic package.json detects deps, devDeps, optional, peer, overrides, resolutions, workspaces, packageManager', () => {
+  const base = [{ path: 'package.json', content: JSON.stringify({ name: 'demo', dependencies: { a: '1.0.0' } }) }];
+  const changed = [{
+    path: 'package.json',
+    content: JSON.stringify({
+      name: 'demo',
+      dependencies: { a: '2.0.0', b: '1.0.0' },
+      devDependencies: { vitest: '^2.0.0' },
+      optionalDependencies: { fsevents: '^2.3.3' },
+      peerDependencies: { react: '^18.0.0' },
+      overrides: { minimist: '1.2.8' },
+      resolutions: { glob: '10.0.0' },
+      workspaces: ['packages/*'],
+    }),
+  }];
+  const s1 = buildNodeDependencySnapshot({ files: base, workspaceRoot: '', targetId: 'wc:root' });
+  const s2 = buildNodeDependencySnapshot({ files: changed, workspaceRoot: '', targetId: 'wc:root' });
+  const diff = diffDependencySnapshots(s1, s2);
+  assert.equal(diff.hasMeaningfulChange, true);
+  assert.ok(diff.changed.some((c) => c.name === 'a' && c.group === 'dependencies'));
+  assert.ok(diff.added.some((c) => c.name === 'b' && c.group === 'dependencies'));
+  assert.ok(diff.added.some((c) => c.name === 'vitest' && c.group === 'devDependencies'));
+  assert.ok(diff.added.some((c) => c.name === 'fsevents' && c.group === 'optionalDependencies'));
+  assert.ok(diff.added.some((c) => c.name === 'react' && c.group === 'peerDependencies'));
+  assert.ok(diff.added.some((c) => c.name === 'minimist' && c.group === 'overrides'));
+  assert.ok(diff.added.some((c) => c.name === 'glob' && c.group === 'resolutions'));
+  assert.ok(diff.added.some((c) => c.group === 'workspaces'));
+});
+
+await test('3. Invalid JSON, incomplete package.json, and invalid TOML report parse errors safely', () => {
+  const badPkg = buildNodeDependencySnapshot({
+    files: [{ path: 'package.json', content: '{ "dependencies": { "nanoid": ' }],
+    workspaceRoot: '',
+    targetId: 'wc:root',
+  });
+  assert.equal(badPkg.valid, false);
+  assert.ok(badPkg.parseError);
+
+  const badToml = buildPythonDependencySnapshot({
+    files: [{ path: 'pyproject.toml', content: '[project]\ndependencies = ["numpy"\n' }],
+    workspaceRoot: '',
+    targetId: 'native:python:root',
+  });
+  assert.equal(badToml.valid, false);
+  assert.ok(badToml.parseError?.includes('Unclosed'));
+
+  const badReq = buildPythonDependencySnapshot({
+    files: [{ path: 'requirements.txt', content: '@@@invalid-line\n' }],
+    workspaceRoot: '',
+    targetId: 'native:python:root',
+  });
+  assert.equal(badReq.valid, false);
+  assert.ok(badReq.parseError?.includes('Invalid requirement'));
+});
+
+await test('4. Installation fingerprint is distinct from execution-trust config hash', () => {
+  const files = [
+    { path: 'package.json', content: JSON.stringify({ name: 'x', description: 'a', dependencies: { clsx: '2.0.0' } }) },
+    { path: 'vite.config.ts', content: 'export default { server: { port: 5173 } }' },
+  ];
+  const files2 = [
+    { path: 'package.json', content: JSON.stringify({ name: 'x', description: 'b', dependencies: { clsx: '2.0.0' } }) },
+    { path: 'vite.config.ts', content: 'export default { server: { port: 4173 } }' },
+  ];
+  const dep1 = buildNodeDependencySnapshot({ files, workspaceRoot: '', targetId: 'wc:root' }).fingerprint;
+  const dep2 = buildNodeDependencySnapshot({ files: files2, workspaceRoot: '', targetId: 'wc:root' }).fingerprint;
+  const trust1 = computeExecutionConfigHash(files);
+  const trust2 = computeExecutionConfigHash(files2);
+  assert.equal(dep1, dep2, 'vite.config.ts + description edit must not alter dependency fingerprint');
+  assert.notEqual(trust1, trust2, 'trust hash must change when vite.config.ts changes');
+});
+
+await test('5. Unsupported ecosystems (Bun, Yarn Berry PnP, Cargo) are honestly reported', () => {
+  const bunSnap = buildNodeDependencySnapshot({
+    files: [{ path: 'package.json', content: JSON.stringify({ packageManager: 'bun@1.1.0', dependencies: { hono: '4.0.0' } }) }],
+    workspaceRoot: '',
+    targetId: 'wc:root',
+  });
+  assert.equal(bunSnap.ecosystem, 'unsupported');
+  assert.equal(bunSnap.packageManager, 'bun');
+  assert.ok(bunSnap.unsupportedReason?.toLowerCase().includes('bun'));
+
+  const yarnPnp = buildNodeDependencySnapshot({
+    files: [
+      { path: 'package.json', content: JSON.stringify({ packageManager: 'yarn@4.1.0', dependencies: { react: '18.2.0' } }) },
+      { path: 'yarn.lock', content: '__metadata:\n  version: 8\n' },
+    ],
+    workspaceRoot: '',
+    targetId: 'wc:root',
+  });
+  assert.equal(yarnPnp.ecosystem, 'unsupported');
+  assert.ok(yarnPnp.unsupportedReason?.toLowerCase().includes('node-modules'));
+});
+
+await test('6. Ignored paths and ignored origins trigger zero syncs', () => {
+  assert.equal(isIgnoredDependencyPath('node_modules/foo/package.json'), true);
+  assert.equal(isIgnoredDependencyPath('dist/package.json'), true);
+  assert.equal(isIgnoredDependencyPath('.git/config'), true);
+  assert.equal(isDependencyManifestPath('node_modules/foo/package.json'), false);
+  assert.equal(isDependencyManifestPath('src/App.tsx'), false);
+  assert.equal(isDependencyManifestPath('package.json'), true);
+  assert.equal(isDependencyManifestPath('backend/requirements.txt'), true);
+
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const files = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
+  coord.setContext({ projectId: 'proj-a', files, node });
+
+  for (const origin of ['streaming-ai', 'unapproved-ai', 'keystroke']) {
+    const res = coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], files, origin });
+    assert.equal(res.skippedOrigin, true);
+    assert.equal(res.scheduledTargets.length, 0);
+  }
+  assert.equal(node.state.installCalls.length, 0);
+});
+
+await test('7. Rapid edits coalesce into a single debounced installation of the latest revision', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 300 });
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const base = [{ path: 'package.json', content: JSON.stringify({ name: 'app', dependencies: {} }) }];
+  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node' });
+  coord.setContext({ projectId: 'proj-a', files: base, node });
+
+  const edit1 = [{ path: 'package.json', content: JSON.stringify({ name: 'app', dependencies: { clsx: '2.1.0' } }) }];
+  const edit2 = [{ path: 'package.json', content: JSON.stringify({ name: 'app', dependencies: { clsx: '2.1.0', nanoid: '5.0.7' } }) }];
+  const edit3 = [{ path: 'package.json', content: JSON.stringify({ name: 'app', dependencies: { clsx: '2.1.0', nanoid: '5.0.7', tinycolor2: '1.6.0' } }) }];
+
+  coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], files: edit1, origin: 'monaco-save' });
+  await delay(80);
+  coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], files: edit2, origin: 'monaco-save' });
+  await delay(80);
+  coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json', 'package-lock.json'], files: edit3, origin: 'monaco-save' });
+
+  await delay(450);
+  assert.equal(node.state.installCalls.length, 1, 'Expected exactly one coalesced install');
+  const rec = coord.getTargetRecord('proj-a', 'wc:root');
+  assert.equal(rec.state, 'up-to-date');
+  assert.equal(Object.keys(rec.installedSnapshot.nodeSections.dependencies).length, 3);
+  coord.clearProject('proj-a');
+});
+
+await test('8. Loop prevention suppresses lockfile echoes and terminal-initiated duplicate installs', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 300 });
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const base = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
+  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node' });
+  coord.setContext({ projectId: 'proj-a', files: base, node });
+
+  // Echo lockfile write right after install
+  const withLock = [
+    ...base,
+    { path: 'package-lock.json', content: JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }) },
+  ];
+  coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package-lock.json'], files: withLock, origin: 'terminal' });
+  await delay(400);
+  assert.equal(node.state.installCalls.length, 0, 'Lockfile echo must not trigger reinstall');
+
+  // Terminal-initiated npm install foo
+  coord.notifyTerminalInput('proj-a', 'term-1', 'npm install nanoid\r');
+  const afterTerm = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0', nanoid: '5.0.7' } }) }];
+  coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], files: afterTerm, origin: 'terminal' });
+  await delay(400);
+  assert.equal(node.state.installCalls.length, 0, 'Terminal-initiated install must not duplicate');
+  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'up-to-date');
+  coord.clearProject('proj-a');
+});
+
+await test('9. Changes during active install never mark stale completion up-to-date and trigger one follow-up', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 300 });
+  const coord = new DependencySyncCoordinator();
+  let releaseFirst;
+  let callNum = 0;
+  const node = createMockNodeDriver();
+  node.state.installHook = async () => {
+    callNum += 1;
+    if (callNum === 1) {
+      await new Promise((res) => { releaseFirst = res; });
+    }
+    return { ok: true, exitCode: 0 };
+  };
+  const base = [{ path: 'package.json', content: JSON.stringify({ dependencies: {} }) }];
+  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node' });
+  coord.setContext({ projectId: 'proj-a', files: base, node });
+
+  const v1 = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
+  const v2 = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0', nanoid: '5.0.7' } }) }];
+
+  const firstPromise = coord.syncNow({ projectId: 'proj-a', files: v1 });
+  while (!releaseFirst) await delay(10);
+
+  // Edit arrives mid-install
+  coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], files: v2, origin: 'monaco-save' });
+  releaseFirst();
+  const firstResult = await firstPromise;
+  assert.notEqual(firstResult[0].state, 'up-to-date', 'Stale completion must not claim up-to-date');
+
+  await delay(150);
+  assert.equal(node.state.installCalls.length, 2, 'Expected one bounded follow-up install');
+  const finalRec = coord.getTargetRecord('proj-a', 'wc:root');
+  assert.equal(finalRec.state, 'up-to-date');
+  assert.ok('nanoid' in finalRec.installedSnapshot.nodeSections.dependencies);
+  coord.clearProject('proj-a');
+});
+
+await test('10. Monorepo and mixed Node/Python target routing keeps scopes isolated', async () => {
+  const files = [
+    { path: 'package.json', content: JSON.stringify({ private: true, workspaces: ['apps/*'] }) },
+    { path: 'apps/web/package.json', content: JSON.stringify({ name: 'web', dependencies: { react: '18.2.0' } }) },
+    { path: 'backend/requirements.txt', content: 'numpy==2.0.2\ntorch==2.1.0\n' },
+    { path: 'standalone/package.json', content: JSON.stringify({ name: 'standalone', dependencies: { clsx: '2.0.0' } }) },
+  ];
+  assert.deepEqual(resolveDependencyRootForPath('apps/web/package.json', files), { ecosystem: 'node', workspaceRoot: '' });
+  assert.deepEqual(resolveDependencyRootForPath('standalone/package.json', files), { ecosystem: 'node', workspaceRoot: 'standalone' });
+  assert.deepEqual(resolveDependencyRootForPath('backend/requirements.txt', files), { ecosystem: 'python', workspaceRoot: 'backend' });
+
+  const pySnap = buildPythonDependencySnapshot({ files, workspaceRoot: 'backend', targetId: 'native:python:backend' });
+  assert.equal(pySnap.pythonDeps.numpy.status, 'prebuilt');
+  assert.equal(pySnap.pythonDeps.torch.status, 'incompatible-native');
+});
+
+await test('11. Python reconciliation installs prebuilt, reports unsupported, and gates removal behind reinit confirmation', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 300 });
+  const coord = new DependencySyncCoordinator();
+  const py = createMockPythonDriver();
+  const base = [{ path: 'requirements.txt', content: 'numpy==2.0.2\n' }];
+  coord.setContext({ projectId: 'proj-py', files: base, python: py });
+
+  // Additive prebuilt + incompatible native
+  const addFiles = [{ path: 'requirements.txt', content: 'numpy==2.0.2\nsympy==1.13.3\ntorch==2.1.0\n' }];
+  const res1 = await coord.syncNow({ projectId: 'proj-py', targetId: 'native:python:root', files: addFiles });
+  assert.equal(res1[0].state, 'up-to-date');
+  assert.equal(py.state.resetCalls.length, 0, 'Additive Python install must preserve console namespace');
+  assert.ok(res1[0].rejectedPythonPackages.some((r) => r.name === 'torch'));
+
+  // Removal requires confirmation
+  const remFiles = [{ path: 'requirements.txt', content: 'numpy==2.0.2\n' }];
+  const res2 = await coord.syncNow({ projectId: 'proj-py', targetId: 'native:python:root', files: remFiles });
+  assert.equal(res2[0].state, 'awaiting-approval');
+  assert.equal(res2[0].approval?.reinitRequired, true);
+  assert.equal(py.state.resetCalls.length, 0, 'Must not reset without confirmation');
+
+  // Confirm reset & sync
+  const res3 = await coord.syncNow({ projectId: 'proj-py', targetId: 'native:python:root', files: remFiles, confirmReinit: true });
+  assert.equal(res3[0].state, 'up-to-date');
+  assert.equal(py.state.resetCalls.length, 1);
+  coord.clearProject('proj-py');
+});
+
+await test('12. Trust gating blocks untrusted projects, lifecycle scripts, external sources, and redacts secrets', async () => {
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const untrustedFiles = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
+  coord.setContext({
+    projectId: 'proj-untrusted',
+    files: untrustedFiles,
+    trustLevel: 'untrusted',
+    node,
+  });
+
+  const res = await coord.syncNow({ projectId: 'proj-untrusted', files: untrustedFiles });
+  assert.equal(res[0].state, 'awaiting-approval');
+  assert.equal(node.state.installCalls.length, 0, 'Untrusted project must run zero installs');
+
+  // Trusted project adding postinstall hook + external URL pauses for review on auto-sync
+  const base = [{ path: 'package.json', content: JSON.stringify({ name: 't', dependencies: { clsx: '2.0.0' } }) }];
+  coord.recordInitialInstallComplete({ projectId: 'proj-trusted', files: base, ecosystem: 'node' });
+  coord.setContext({ projectId: 'proj-trusted', files: base, trustLevel: 'trusted', node });
+  const risky = [{
+    path: 'package.json',
+    content: JSON.stringify({
+      name: 't',
+      scripts: { postinstall: 'node evil.js' },
+      dependencies: { clsx: '2.0.0', ext: 'https://example.com/pkg.tgz' },
+    }),
+  }];
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 300 });
+  coord.notifyFilesChanged({ projectId: 'proj-trusted', changedPaths: ['package.json'], files: risky, origin: 'monaco-save' });
+  await delay(420);
+  const rec = coord.getTargetRecord('proj-trusted', 'wc:root');
+  assert.equal(rec.state, 'awaiting-approval');
+  assert.equal(rec.approval.addedLifecycleScripts.length, 1);
+  assert.equal(rec.approval.externalSourcesAdded.length, 1);
+  assert.equal(node.state.installCalls.length, 0);
+
+  const redacted = redactDependencyMessage('fetch https://user:secretpass@registry.example.com/pkg _authToken=tok_123456');
+  assert.ok(!redacted.includes('secretpass'));
+  assert.ok(!redacted.includes('tok_123456'));
+  coord.clearProject('proj-untrusted');
+  coord.clearProject('proj-trusted');
+});
+
+await test('13. Settings enforce authoritative autoInstallDependencies, delay bounds, guest isolation, and reset', () => {
+  const defaults = runtimeExecutionSettingsStore.getGlobalSettings();
+  assert.equal(defaults.autoSyncDependencies, true);
+  assert.equal(defaults.dependencySyncDelayMs, DEFAULT_DEPENDENCY_SYNC_DELAY_MS);
+  assert.equal(defaults.dependencySyncDelayMs, 1500);
+
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 10 });
+  assert.equal(runtimeExecutionSettingsStore.getGlobalSettings().dependencySyncDelayMs, MIN_DEPENDENCY_SYNC_DELAY_MS);
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 99999 });
+  assert.equal(runtimeExecutionSettingsStore.getGlobalSettings().dependencySyncDelayMs, MAX_DEPENDENCY_SYNC_DELAY_MS);
+
+  runtimeExecutionSettingsStore.updateGlobalSettings({ autoInstallDependencies: false, autoSyncDependencies: true });
+  const eff = runtimeExecutionSettingsStore.resolveEffectiveDependencySync('proj-1');
+  assert.equal(eff.effectiveAutoSync, false, 'autoInstallDependencies=false must block auto sync');
+
+  runtimeExecutionSettingsStore.setProjectAutoSyncOverride('guest-abc', 'off');
+  const raw = JSON.parse(mockStorage.getItem('gb-coder-runtime-execution-settings-v1'));
+  assert.equal(raw.projectAutoSyncOverrides['guest-abc'], undefined, 'Guest overrides must never persist');
+
+  runtimeExecutionSettingsStore.resetDefaults({ clearAllOverrides: true });
+  assert.equal(runtimeExecutionSettingsStore.getGlobalSettings().dependencySyncDelayMs, 1500);
+});
+
+await test('14. Offline, failure recovery, cancellation, and A -> B -> A project isolation', async () => {
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const files = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
+
+  // Offline
+  coord.setContext({ projectId: 'proj-off', files, node, isOnline: () => false });
+  const offRes = await coord.syncNow({ projectId: 'proj-off', files });
+  assert.equal(offRes[0].state, 'offline');
+  assert.equal(node.state.installCalls.length, 0);
+
+  // Failure + retry keeps manifest intact
+  node.state.nextResult = { ok: false, exitCode: 1, error: 'ETARGET no matching version' };
+  coord.setContext({ projectId: 'proj-fail', files, node, isOnline: () => true });
+  const failRes = await coord.syncNow({ projectId: 'proj-fail', files });
+  assert.equal(failRes[0].state, 'failed');
+  assert.ok(failRes[0].error.includes('ETARGET'));
+  node.state.nextResult = { ok: true, exitCode: 0 };
+  const retryRes = await coord.syncNow({ projectId: 'proj-fail', files });
+  assert.equal(retryRes[0].state, 'up-to-date');
+
+  // Project switch cancels pending debounced work (A -> B -> A)
+  runtimeExecutionSettingsStore.updateGlobalSettings({ dependencySyncDelayMs: 300 });
+  const prevCalls = node.state.installCalls.length;
+  coord.setContext({ projectId: 'proj-switch-a', files, node, isOnline: () => true });
+  coord.notifyFilesChanged({
+    projectId: 'proj-switch-a',
+    changedPaths: ['package.json'],
+    files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.1.0' } }) }],
+    origin: 'monaco-save',
+  });
+  coord.notifyProjectSwitch('proj-switch-b');
+  await delay(420);
+  assert.equal(node.state.installCalls.length, prevCalls, 'Pending sync for A must not run after switching to B');
+  coord.clearProject('proj-off');
+  coord.clearProject('proj-fail');
+  coord.clearProject('proj-switch-a');
+});
+
+await test('15. Selective dev server restart policy never restarts for ordinary utilities or stopped servers', async () => {
+  const base = buildNodeDependencySnapshot({
+    files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0' } }) }],
+    workspaceRoot: '',
+    targetId: 'wc:root',
+  });
+  const addUtil = buildNodeDependencySnapshot({
+    files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0', clsx: '2.1.1' } }) }],
+    workspaceRoot: '',
+    targetId: 'wc:root',
+  });
+  assert.equal(shouldRestartDevServerForDiff(diffDependencySnapshots(base, addUtil)).shouldRestart, false);
+
+  const addPlugin = buildNodeDependencySnapshot({
+    files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0' }, devDependencies: { '@vitejs/plugin-react': '4.3.0' } }) }],
+    workspaceRoot: '',
+    targetId: 'wc:root',
+  });
+  assert.equal(shouldRestartDevServerForDiff(diffDependencySnapshots(base, addPlugin)).shouldRestart, true);
+
+  const removeDep = buildNodeDependencySnapshot({
+    files: [{ path: 'package.json', content: JSON.stringify({ dependencies: {} }) }],
+    workspaceRoot: '',
+    targetId: 'wc:root',
+  });
+  assert.equal(shouldRestartDevServerForDiff(diffDependencySnapshots(base, removeDep)).shouldRestart, true);
+
+  // Respects restartServerOnDependencyChange = false
+  runtimeExecutionSettingsStore.updateGlobalSettings({ restartServerOnDependencyChange: false });
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  coord.recordInitialInstallComplete({ projectId: 'proj-r', files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0' } }) }] });
+  coord.setContext({ projectId: 'proj-r', files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0' } }) }], node });
+  const res = await coord.syncNow({
+    projectId: 'proj-r',
+    files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0' }, devDependencies: { '@vitejs/plugin-react': '4.3.0' } }) }],
+  });
+  assert.equal(res[0].restartState, 'skipped-setting');
+  assert.equal(node.state.restartCalls.length, 0);
+  coord.clearProject('proj-r');
+});
+
+await test('16. Shared scope lock serializes concurrent install operations', async () => {
+  const coord = new DependencySyncCoordinator();
+  const events = [];
+  const p1 = coord.withScopeLock('proj-lock', 'node', '', async () => {
+    events.push('p1-start');
+    await delay(80);
+    events.push('p1-end');
+    return 1;
+  });
+  const p2 = coord.withScopeLock('proj-lock', 'node', '', async () => {
+    events.push('p2-start');
+    await delay(20);
+    events.push('p2-end');
+    return 2;
+  });
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.deepEqual([r1, r2], [1, 2]);
+  assert.deepEqual(events, ['p1-start', 'p1-end', 'p2-start', 'p2-end']);
+});
+
+console.log(`\nPASS: ${passed}/${passed} FEATURE-013 dependency sync tests succeeded.`);

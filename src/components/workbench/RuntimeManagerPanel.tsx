@@ -7,6 +7,7 @@ import type {
 import type { FileSyncConflict } from '../../services/runtime/canonicalFileSyncCoordinator';
 import type { TerminalEntry } from '../../services/runtime/terminalRouter';
 import { EcosystemPackagesPanel } from './EcosystemPackagesPanel';
+import { DependencySyncStatusCard } from './DependencySyncStatusCard';
 import { OrchestrationPanel } from './OrchestrationPanel';
 import type { ProjectFile } from '../../types/files';
 import type {
@@ -98,6 +99,10 @@ export interface RuntimeManagerPanelProps {
   onInterruptTerminal?: (sessionId: string) => void;
   projectFiles?: ProjectFile[];
   onRunTestsInTerminal?: (command: string) => void;
+  /** FEATURE-013: continuous dependency synchronization controls */
+  onSyncDependenciesNow?: (targetId?: string, opts?: { approveTrust?: boolean; confirmReinit?: boolean }) => void;
+  onCancelDependencySync?: (targetId?: string) => void;
+  onOpenManifest?: (manifestPath: string) => void;
 }
 
 interface ListboxOption {
@@ -292,6 +297,9 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
   onInterruptTerminal,
   projectFiles = [],
   onRunTestsInTerminal,
+  onSyncDependenciesNow,
+  onCancelDependencySync,
+  onOpenManifest,
 }) => {
   const [showAdvanced, setShowAdvanced] = useState<boolean>(readInitialAdvancedPref);
   const [expandedLogsTargetId, setExpandedLogsTargetId] = useState<string | null>(null);
@@ -1392,6 +1400,15 @@ export const RuntimeManagerPanel: React.FC<RuntimeManagerPanelProps> = ({
           onRunTestsInTerminal={onRunTestsInTerminal}
         />
 
+        <DependencySyncStatusCard
+          projectId={snapshot.projectId}
+          compact
+          onSyncNow={onSyncDependenciesNow}
+          onCancel={onCancelDependencySync}
+          onOpenManifest={onOpenManifest}
+          onOpenSettings={onOpenRuntimeSettings}
+          testId="runtime-manager-dep-sync-card"
+        />
         <EcosystemPackagesPanel />
       </div>
     </section>

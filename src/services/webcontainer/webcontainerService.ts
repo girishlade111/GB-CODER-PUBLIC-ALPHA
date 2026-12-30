@@ -2670,6 +2670,22 @@ class WebContainerManager {
   }
 
   /**
+   * Checks whether node_modules exists at a specific target/workspace root in the active WebContainer.
+   * Used by FEATURE-013 dependency sync to verify real filesystem presence instead of trusting stale fingerprints.
+   */
+  public async hasNodeModulesAtRoot(workspaceRoot = ''): Promise<boolean> {
+    if (!this.instance) return false;
+    const cleanRoot = workspaceRoot.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const nmPath = cleanRoot ? `${cleanRoot}/node_modules` : 'node_modules';
+    try {
+      const entries = await this.instance.fs.readdir(nmPath);
+      return Array.isArray(entries) && entries.some((name) => !name.startsWith('.'));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Dedicated, observable package manager installation process execution.
    * Spawns real container process, captures exit codes, streams logs, and handles cancellation.
    */

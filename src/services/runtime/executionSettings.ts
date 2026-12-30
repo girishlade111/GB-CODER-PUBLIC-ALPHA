@@ -39,6 +39,7 @@ export type TerminalProfilePreference =
   | 'ruby'
   | 'workspace';
 export type ProjectTerminalProfileOverride = 'inherit' | TerminalProfilePreference;
+export type ProjectAutoSyncOverride = 'inherit' | 'on' | 'off';
 
 export const MIN_CONCURRENT_RUNTIMES = 1;
 export const MAX_CONCURRENT_RUNTIMES = 6;
@@ -51,10 +52,17 @@ export const MAX_TERMINAL_HISTORY_LIMIT = 500;
 export const DEFAULT_TERMINAL_SCROLLBACK = 3000;
 export const MIN_TERMINAL_SCROLLBACK = 500;
 export const MAX_TERMINAL_SCROLLBACK = 20000;
+export const DEFAULT_DEPENDENCY_SYNC_DELAY_MS = 1500;
+export const MIN_DEPENDENCY_SYNC_DELAY_MS = 300;
+export const MAX_DEPENDENCY_SYNC_DELAY_MS = 10000;
 
 export interface GlobalRuntimeExecutionSettings {
   startupMode: RuntimeStartupMode;
   autoInstallDependencies: boolean;
+  autoSyncDependencies: boolean;
+  dependencySyncDelayMs: number;
+  restartServerOnDependencyChange: boolean;
+  dependencyStatusNotifications: boolean;
   autoStartDevServer: boolean;
   reuseHealthyRuntime: boolean;
   maxConcurrentRuntimes: MaxConcurrentRuntimesSetting;
@@ -72,7 +80,20 @@ export interface PersistedRuntimeExecutionState extends GlobalRuntimeExecutionSe
   projectOverrides: Record<string, ProjectStartupModeOverride>;
   projectConcurrencyOverrides: Record<string, ProjectConcurrencyOverride>;
   projectTerminalProfileOverrides: Record<string, ProjectTerminalProfileOverride>;
+  projectAutoSyncOverrides: Record<string, ProjectAutoSyncOverride>;
   updatedAt: number;
+}
+
+export interface EffectiveDependencySyncResult {
+  autoInstallAllowed: boolean;
+  autoSyncEnabled: boolean;
+  effectiveAutoSync: boolean;
+  projectOverride: ProjectAutoSyncOverride;
+  source: 'project-override' | 'global';
+  delayMs: number;
+  restartOnChange: boolean;
+  notificationsEnabled: boolean;
+  reason: string;
 }
 
 export interface EffectiveTerminalProfileResult {
@@ -100,6 +121,10 @@ export interface EffectiveConcurrencyResult {
 export const DEFAULT_RUNTIME_EXECUTION_SETTINGS: Readonly<GlobalRuntimeExecutionSettings> = {
   startupMode: 'smart-auto',
   autoInstallDependencies: true,
+  autoSyncDependencies: true,
+  dependencySyncDelayMs: DEFAULT_DEPENDENCY_SYNC_DELAY_MS,
+  restartServerOnDependencyChange: true,
+  dependencyStatusNotifications: true,
   autoStartDevServer: true,
   reuseHealthyRuntime: true,
   maxConcurrentRuntimes: 'auto',
@@ -138,6 +163,27 @@ const VALID_BACKGROUND_POLICIES = new Set<BackgroundProjectPolicy>([
   'stop-on-switch',
   'keep-until-idle',
 ]);
+const VALID_PROJECT_AUTO_SYNC_OVERRIDES = new Set<ProjectAutoSyncOverride>(['inherit', 'on', 'off']);
+
+export function sanitizeDependencySyncDelayMs(
+  value: unknown,
+  fallback: number = DEFAULT_DEPENDENCY_SYNC_DELAY_MS,
+): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value.trim())
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(MAX_DEPENDENCY_SYNC_DELAY_MS, Math.max(MIN_DEPENDENCY_SYNC_DELAY_MS, Math.round(num)));
+}
+
+export function sanitizeProjectAutoSyncOverride(value: unknown): ProjectAutoSyncOverride {
+  return typeof value === 'string' && VALID_PROJECT_AUTO_SYNC_OVERRIDES.has(value as ProjectAutoSyncOverride)
+    ? (value as ProjectAutoSyncOverride)
+    : 'inherit';
+}
 
 export function sanitizeStartupMode(
   value: unknown,
@@ -342,6 +388,10 @@ export function sanitizeRuntimeExecutionState(
       schemaVersion: 1,
       startupMode: defaultMode,
       autoInstallDependencies: DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoInstallDependencies,
+      autoSyncDependencies: DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoSyncDependencies,
+      dependencySyncDelayMs: DEFAULT_RUNTIME_EXECUTION_SETTINGS.dependencySyncDelayMs,
+      restartServerOnDependencyChange: DEFAULT_RUNTIME_EXECUTION_SETTINGS.restartServerOnDependencyChange,
+      dependencyStatusNotifications: DEFAULT_RUNTIME_EXECUTION_SETTINGS.dependencyStatusNotifications,
       autoStartDevServer: DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoStartDevServer,
       reuseHealthyRuntime: DEFAULT_RUNTIME_EXECUTION_SETTINGS.reuseHealthyRuntime,
       maxConcurrentRuntimes: DEFAULT_RUNTIME_EXECUTION_SETTINGS.maxConcurrentRuntimes,
@@ -355,6 +405,7 @@ export function sanitizeRuntimeExecutionState(
       projectOverrides: {},
       projectConcurrencyOverrides: {},
       projectTerminalProfileOverrides: {},
+      projectAutoSyncOverrides: {},
       updatedAt: 0,
     };
   }
@@ -405,6 +456,23 @@ export function sanitizeRuntimeExecutionState(
     }
   }
 
+  const projectAutoSyncOverrides: Record<string, ProjectAutoSyncOverride> = {};
+  if (
+    obj.projectAutoSyncOverrides &&
+    typeof obj.projectAutoSyncOverrides === 'object' &&
+    !Array.isArray(obj.projectAutoSyncOverrides)
+  ) {
+    for (const [projectId, override] of Object.entries(
+      obj.projectAutoSyncOverrides as Record<string, unknown>,
+    )) {
+      if (!projectId || typeof projectId !== 'string' || isGuestProjectId(projectId)) continue;
+      const sanitized = sanitizeProjectAutoSyncOverride(override);
+      if (sanitized !== 'inherit') {
+        projectAutoSyncOverrides[projectId] = sanitized;
+      }
+    }
+  }
+
   return {
     schemaVersion: 1,
     startupMode: sanitizeStartupMode(obj.startupMode, defaultMode),
@@ -412,6 +480,22 @@ export function sanitizeRuntimeExecutionState(
       typeof obj.autoInstallDependencies === 'boolean'
         ? obj.autoInstallDependencies
         : DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoInstallDependencies,
+    autoSyncDependencies:
+      typeof obj.autoSyncDependencies === 'boolean'
+        ? obj.autoSyncDependencies
+        : DEFAULT_RUNTIME_EXECUTION_SETTINGS.autoSyncDependencies,
+    dependencySyncDelayMs: sanitizeDependencySyncDelayMs(
+      obj.dependencySyncDelayMs,
+      DEFAULT_RUNTIME_EXECUTION_SETTINGS.dependencySyncDelayMs,
+    ),
+    restartServerOnDependencyChange:
+      typeof obj.restartServerOnDependencyChange === 'boolean'
+        ? obj.restartServerOnDependencyChange
+        : DEFAULT_RUNTIME_EXECUTION_SETTINGS.restartServerOnDependencyChange,
+    dependencyStatusNotifications:
+      typeof obj.dependencyStatusNotifications === 'boolean'
+        ? obj.dependencyStatusNotifications
+        : DEFAULT_RUNTIME_EXECUTION_SETTINGS.dependencyStatusNotifications,
     autoStartDevServer:
       typeof obj.autoStartDevServer === 'boolean'
         ? obj.autoStartDevServer
@@ -455,6 +539,7 @@ export function sanitizeRuntimeExecutionState(
     projectOverrides,
     projectConcurrencyOverrides,
     projectTerminalProfileOverrides,
+    projectAutoSyncOverrides,
     updatedAt: typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
   };
 }
@@ -476,6 +561,7 @@ export class RuntimeExecutionSettingsStore {
   private guestOverrides = new Map<string, ProjectStartupModeOverride>();
   private guestConcurrencyOverrides = new Map<string, ProjectConcurrencyOverride>();
   private guestTerminalProfileOverrides = new Map<string, ProjectTerminalProfileOverride>();
+  private guestAutoSyncOverrides = new Map<string, ProjectAutoSyncOverride>();
   private listeners = new Set<() => void>();
   private hydrated = false;
   private storageListenerAttached = false;
@@ -537,11 +623,17 @@ export class RuntimeExecutionSettingsStore {
         if (isGuestProjectId(id) || val === 'inherit') continue;
         safeTerminalProfileOverrides[id] = val;
       }
+      const safeAutoSyncOverrides: Record<string, ProjectAutoSyncOverride> = {};
+      for (const [id, val] of Object.entries(this.state.projectAutoSyncOverrides)) {
+        if (isGuestProjectId(id) || val === 'inherit') continue;
+        safeAutoSyncOverrides[id] = val;
+      }
       const payload: PersistedRuntimeExecutionState = {
         ...this.state,
         projectOverrides: safeOverrides,
         projectConcurrencyOverrides: safeConcurrencyOverrides,
         projectTerminalProfileOverrides: safeTerminalProfileOverrides,
+        projectAutoSyncOverrides: safeAutoSyncOverrides,
       };
       window.localStorage.setItem(RUNTIME_EXECUTION_SETTINGS_KEY, JSON.stringify(payload));
       return true;
@@ -587,6 +679,10 @@ export class RuntimeExecutionSettingsStore {
     return {
       startupMode: this.state.startupMode,
       autoInstallDependencies: this.state.autoInstallDependencies,
+      autoSyncDependencies: this.state.autoSyncDependencies,
+      dependencySyncDelayMs: this.state.dependencySyncDelayMs,
+      restartServerOnDependencyChange: this.state.restartServerOnDependencyChange,
+      dependencyStatusNotifications: this.state.dependencyStatusNotifications,
       autoStartDevServer: this.state.autoStartDevServer,
       reuseHealthyRuntime: this.state.reuseHealthyRuntime,
       maxConcurrentRuntimes: this.state.maxConcurrentRuntimes,
@@ -720,6 +816,25 @@ export class RuntimeExecutionSettingsStore {
         typeof partial.autoInstallDependencies === 'boolean'
           ? partial.autoInstallDependencies
           : this.state.autoInstallDependencies,
+      autoSyncDependencies:
+        typeof partial.autoSyncDependencies === 'boolean'
+          ? partial.autoSyncDependencies
+          : this.state.autoSyncDependencies,
+      dependencySyncDelayMs:
+        partial.dependencySyncDelayMs !== undefined
+          ? sanitizeDependencySyncDelayMs(
+              partial.dependencySyncDelayMs,
+              this.state.dependencySyncDelayMs,
+            )
+          : this.state.dependencySyncDelayMs,
+      restartServerOnDependencyChange:
+        typeof partial.restartServerOnDependencyChange === 'boolean'
+          ? partial.restartServerOnDependencyChange
+          : this.state.restartServerOnDependencyChange,
+      dependencyStatusNotifications:
+        typeof partial.dependencyStatusNotifications === 'boolean'
+          ? partial.dependencyStatusNotifications
+          : this.state.dependencyStatusNotifications,
       autoStartDevServer:
         typeof partial.autoStartDevServer === 'boolean'
           ? partial.autoStartDevServer
@@ -887,6 +1002,85 @@ export class RuntimeExecutionSettingsStore {
     return sanitized;
   }
 
+  public getProjectAutoSyncOverride(projectId?: string | null): ProjectAutoSyncOverride {
+    this.ensureHydrated();
+    if (!projectId) return 'inherit';
+    if (isGuestProjectId(projectId)) {
+      return this.guestAutoSyncOverrides.get(projectId) ?? 'inherit';
+    }
+    return this.state.projectAutoSyncOverrides[projectId] ?? 'inherit';
+  }
+
+  public setProjectAutoSyncOverride(
+    projectId: string,
+    override: ProjectAutoSyncOverride,
+  ): ProjectAutoSyncOverride {
+    this.ensureHydrated();
+    const sanitized = sanitizeProjectAutoSyncOverride(override);
+    if (!projectId) return 'inherit';
+    if (isGuestProjectId(projectId)) {
+      if (sanitized === 'inherit') {
+        this.guestAutoSyncOverrides.delete(projectId);
+      } else {
+        this.guestAutoSyncOverrides.set(projectId, sanitized);
+      }
+      this.state = { ...this.state, updatedAt: Date.now() };
+      this.notify();
+      return sanitized;
+    }
+    const nextOverrides = { ...this.state.projectAutoSyncOverrides };
+    if (sanitized === 'inherit') {
+      delete nextOverrides[projectId];
+    } else {
+      nextOverrides[projectId] = sanitized;
+    }
+    this.state = {
+      ...this.state,
+      projectAutoSyncOverrides: nextOverrides,
+      updatedAt: Date.now(),
+    };
+    this.persist();
+    this.notify();
+    return sanitized;
+  }
+
+  public resolveEffectiveDependencySync(projectId?: string | null): EffectiveDependencySyncResult {
+    this.ensureHydrated();
+    const autoInstallAllowed = this.state.autoInstallDependencies;
+    const projectOverride = this.getProjectAutoSyncOverride(projectId);
+    const autoSyncEnabled =
+      projectOverride === 'on'
+        ? true
+        : projectOverride === 'off'
+          ? false
+          : this.state.autoSyncDependencies;
+    const source: 'project-override' | 'global' =
+      projectOverride !== 'inherit' ? 'project-override' : 'global';
+    const effectiveAutoSync = autoInstallAllowed && autoSyncEnabled;
+    let reason: string;
+    if (!autoInstallAllowed) {
+      reason = 'Auto Install Dependencies is disabled. Changes are detected and queued for manual Sync Now.';
+    } else if (!autoSyncEnabled) {
+      reason =
+        source === 'project-override'
+          ? 'Automatic dependency sync is turned off for this project. Use Sync Now to reconcile.'
+          : 'Automatic dependency sync is disabled globally. Use Sync Now to reconcile.';
+    } else {
+      reason = `Automatic dependency sync active (${this.state.dependencySyncDelayMs}ms debounce).`;
+    }
+    return {
+      autoInstallAllowed,
+      autoSyncEnabled,
+      effectiveAutoSync,
+      projectOverride,
+      source,
+      delayMs: this.state.dependencySyncDelayMs,
+      restartOnChange: this.state.restartServerOnDependencyChange,
+      notificationsEnabled: this.state.dependencyStatusNotifications,
+      reason,
+    };
+  }
+
   public clearProjectOverride(projectId: string): void {
     this.setProjectOverride(projectId, 'inherit');
   }
@@ -913,22 +1107,28 @@ export class RuntimeExecutionSettingsStore {
     const nextTerminalProfileOverrides = options?.clearAllOverrides
       ? {}
       : { ...this.state.projectTerminalProfileOverrides };
+    const nextAutoSyncOverrides = options?.clearAllOverrides
+      ? {}
+      : { ...this.state.projectAutoSyncOverrides };
 
     if (options?.projectId) {
       if (isGuestProjectId(options.projectId)) {
         this.guestOverrides.delete(options.projectId);
         this.guestConcurrencyOverrides.delete(options.projectId);
         this.guestTerminalProfileOverrides.delete(options.projectId);
+        this.guestAutoSyncOverrides.delete(options.projectId);
       } else {
         delete nextOverrides[options.projectId];
         delete nextConcurrencyOverrides[options.projectId];
         delete nextTerminalProfileOverrides[options.projectId];
+        delete nextAutoSyncOverrides[options.projectId];
       }
     }
     if (options?.clearAllOverrides) {
       this.guestOverrides.clear();
       this.guestConcurrencyOverrides.clear();
       this.guestTerminalProfileOverrides.clear();
+      this.guestAutoSyncOverrides.clear();
     }
 
     this.state = {
@@ -937,6 +1137,7 @@ export class RuntimeExecutionSettingsStore {
       projectOverrides: nextOverrides,
       projectConcurrencyOverrides: nextConcurrencyOverrides,
       projectTerminalProfileOverrides: nextTerminalProfileOverrides,
+      projectAutoSyncOverrides: nextAutoSyncOverrides,
       updatedAt: Date.now(),
     };
     this.persist();
@@ -950,6 +1151,7 @@ export class RuntimeExecutionSettingsStore {
     this.guestOverrides.clear();
     this.guestConcurrencyOverrides.clear();
     this.guestTerminalProfileOverrides.clear();
+    this.guestAutoSyncOverrides.clear();
     this.loadFromStorage();
     this.notify(false);
     return this.state;

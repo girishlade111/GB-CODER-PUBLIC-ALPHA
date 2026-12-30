@@ -135,6 +135,7 @@ export interface BuildWorkbenchCommandsInput {
   onRestartDevServer: () => Promise<void> | void;
   onStopDevServer: () => Promise<void> | void;
   onInstallDependencies: () => Promise<void> | void;
+  onSyncDependenciesNow?: () => Promise<void> | void;
   onRunScriptTask: (script: string) => void;
   onChooseScriptTask: () => void;
   onOpenRuntimes: () => void;
@@ -1656,6 +1657,21 @@ export function buildWorkbenchCommands(input: BuildWorkbenchCommandsInput): Comm
           : undefined,
       menus: [{ menu: 'Run', group: 'tasks', order: 50 }],
       perform: () => input.onInstallDependencies(),
+    },
+    {
+      id: 'workbench.action.syncDependencies',
+      title: 'Run: Sync Dependencies Now',
+      label: 'Sync Dependencies Now',
+      category: 'Run',
+      iconName: 'sync',
+      enabled: hasFiles && !isGuestSession,
+      disabledReason: isGuestSession
+        ? 'Disabled in guest session'
+        : !hasFiles
+          ? 'No project files'
+          : undefined,
+      menus: [{ menu: 'Run', group: 'tasks', order: 55 }],
+      perform: () => (input.onSyncDependenciesNow ? input.onSyncDependenciesNow() : input.onInstallDependencies()),
     },
     {
       id: 'workbench.action.runBuildTask',

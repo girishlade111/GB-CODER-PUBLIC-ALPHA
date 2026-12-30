@@ -39,6 +39,8 @@ import {
   getWebContainerSnapshot,
 } from '../services/webcontainer/webcontainerService';
 import { ataService } from '../services/ata/ataService';
+import { dependencySyncCoordinator } from '../services/runtime/dependencySyncCoordinator';
+import { DependencySyncStatusCard } from './workbench/DependencySyncStatusCard';
 import toast from 'react-hot-toast';
 
 interface DependenciesPanelProps {
@@ -50,6 +52,9 @@ interface DependenciesPanelProps {
   onUnpin: (name: string) => void;
   onClose: () => void;
   onChangeFile?: (path: string, content: string) => void;
+  projectId?: string;
+  onOpenManifest?: (path: string) => void;
+  onOpenSettings?: () => void;
 }
 
 type TabType = 'installed' | 'search' | 'packageJson';
@@ -73,6 +78,9 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
   onUnpin,
   onClose,
   onChangeFile,
+  projectId,
+  onOpenManifest,
+  onOpenSettings,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('installed');
 
@@ -298,8 +306,29 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
     setManualError(null);
   };
 
-  // Run npm install in WebContainer
-  const handleRunWebContainerNpmI = async () => {
+  // Run dependency sync / install through the authoritative coordinator (shared lock)
+  const handleRunWebContainerNpmI = async (
+    targetId?: string,
+    opts?: { approveTrust?: boolean; confirmReinit?: boolean },
+  ) => {
+    const pid = projectId || (project as { id?: string }).id || '';
+    if (pid) {
+      setIsRunningNpmInstall(true);
+      try {
+        await dependencySyncCoordinator.syncNow({
+          projectId: pid,
+          targetId,
+          files: project.files,
+          approveTrust: opts?.approveTrust,
+          confirmReinit: opts?.confirmReinit,
+        });
+      } catch {
+        toast.error('Failed to synchronize dependencies.');
+      } finally {
+        setIsRunningNpmInstall(false);
+      }
+      return;
+    }
     if (webcontainer.status !== 'ready' && webcontainer.status !== 'running') {
       toast.error('WebContainer is not ready. Open Terminal tab to boot it.');
       return;
@@ -435,6 +464,22 @@ const DependenciesPanel: React.FC<DependenciesPanelProps> = ({
           <FileCode className="h-3.5 w-3.5" />
           <span>package.json</span>
         </button>
+      </div>
+
+      {/* Dependency Sync Status Card (FEATURE-013) */}
+      <div className="shrink-0 border-b border-stroke-subtle p-2">
+        <DependencySyncStatusCard
+          projectId={projectId || (project as { id?: string }).id}
+          compact
+          onSyncNow={(tid, opts) => void handleRunWebContainerNpmI(tid, opts)}
+          onCancel={(tid) => {
+            const pid = projectId || (project as { id?: string }).id;
+            if (pid) dependencySyncCoordinator.cancelTarget(pid, tid);
+          }}
+          onOpenManifest={onOpenManifest}
+          onOpenSettings={onOpenSettings}
+          testId="dependencies-panel-sync-card"
+        />
       </div>
 
       {/* WebContainer Fast Action Banner */}
