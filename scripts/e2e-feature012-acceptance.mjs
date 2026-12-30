@@ -706,12 +706,29 @@ try {
       await page.getByTestId('activity-bar-runtimes').click().catch(() => {});
       await page.getByTestId('runtime-plan-start-wc:frontend').click();
 
+      // Wait for Vite target to become Ready, then open Live Preview via port button or View tab
+      await page.waitForFunction(
+        () => /Ready|Running/i.test(document.querySelector('[data-testid="runtime-plan-stage-wc:frontend"]')?.textContent || ''),
+        null,
+        { timeout: 120000 },
+      );
+      const portBtn = page.getByTestId('runtime-plan-port-wc:frontend');
+      if (await portBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+        await portBtn.click();
+      } else {
+        const previewTab = page.locator('[data-testid="activity-bar-preview"], [data-testid="secondary-bar-preview"], button[title*="Live Preview" i], button[aria-label*="Preview" i]').first();
+        if (await previewTab.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await previewTab.click();
+        }
+      }
+
       // Wait for Preview iframe to render the interactive #cnt button (case-insensitive match)
       const previewIframeEl = page.locator('iframe[title*="Preview" i], iframe[data-testid*="preview" i]').first();
-      await previewIframeEl.waitFor({ state: 'visible', timeout: 120000 }).catch(async (err) => {
+      await previewIframeEl.waitFor({ state: 'visible', timeout: 60000 }).catch(async (err) => {
         const stageText = await page.getByTestId('runtime-plan-stage-wc:frontend').textContent().catch(() => '');
         const diagText = await page.getByTestId('runtime-manager-summary').textContent().catch(() => '');
-        console.error('PREVIEW_TIMEOUT_DUMP:', { stageText, diagText });
+        const portVisible = await portBtn.isVisible().catch(() => false);
+        console.error('PREVIEW_TIMEOUT_DUMP:', { stageText, diagText, portVisible });
         throw err;
       });
       const previewUrlBefore = await previewIframeEl.getAttribute('src');
