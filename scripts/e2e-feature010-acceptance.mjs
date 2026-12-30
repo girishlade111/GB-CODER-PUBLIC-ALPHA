@@ -478,10 +478,11 @@ async function main() {
       await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await dismissToasts(page);
       await page.locator('[data-testid="dashboard-empty-create"], button:has-text("New Project")').first().click();
-      await page.waitForSelector('[data-testid="new-project-modal"], div[role="dialog"]', { timeout: 10000 });
-      const reactCard = page.locator('button:has-text("React"), [data-testid*="react"]').first();
+      const modal = page.locator('[data-testid="new-project-modal"]');
+      await modal.waitFor({ state: 'visible', timeout: 10000 });
+      const reactCard = modal.locator('[data-testid="new-project-template-react"], button:has-text("React")').first();
       await reactCard.click();
-      const createConfirm = page.locator('button:has-text("Create Project"), button:has-text("Create")').last();
+      const createConfirm = modal.locator('[data-testid="new-project-submit"], button:has-text("Create Project"), button:has-text("Create")').last();
       if (await createConfirm.isVisible({ timeout: 2000 }).catch(() => false)) {
         await createConfirm.click();
       }
@@ -517,11 +518,13 @@ async function main() {
       await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await dismissToasts(page);
       await page.locator('[data-testid="dashboard-empty-create"], button:has-text("New Project")').first().click();
-      await page.locator('button:has-text("GitHub"), [data-testid*="github"]').first().click();
-      const urlInput = page.locator('input[placeholder*="github.com"], input[type="url"], input[type="text"]').first();
+      const ghModal = page.locator('[data-testid="new-project-modal"]');
+      await ghModal.waitFor({ state: 'visible', timeout: 10000 });
+      await ghModal.locator('[data-testid*="github"], button:has-text("GitHub")').first().click();
+      const urlInput = ghModal.locator('input[placeholder*="github.com"], input[type="url"], input[type="text"]').first();
       await urlInput.waitFor({ state: 'visible', timeout: 10000 });
       await urlInput.fill('https://github.com/girishlade111/webos');
-      const inspectBtn = page.locator('button:has-text("Inspect"), button:has-text("Fetch"), button:has-text("Load"), button:has-text("Import")').first();
+      const inspectBtn = ghModal.locator('button:has-text("Inspect"), button:has-text("Fetch"), button:has-text("Load"), button:has-text("Import")').first();
       await inspectBtn.click();
       const dl = Date.now() + 30000;
       let sawTrust = false;
