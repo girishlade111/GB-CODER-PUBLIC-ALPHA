@@ -74,7 +74,6 @@ const IGNORED_ORIGINS = new Set<DependencyChangeOrigin>([
 ]);
 
 const MAX_LOG_LINES = 120;
-const TERMINAL_ECHO_WINDOW_MS = 15_000;
 const SELF_WRITE_ECHO_WINDOW_MS = 8_000;
 
 export interface PendingApprovalInfo {
@@ -213,7 +212,9 @@ function makeRecordKey(projectId: string, targetId: string): string {
 }
 
 function makeScopeLockKey(projectId: string, ecosystem: string, workspaceRoot: string): string {
-  return `${projectId}::${ecosystem}::${workspaceRoot || '/'}`;
+  // Node targets can share a hoisted tree/lockfile. Serialize writes within the
+  // shared container even when the initiating target is nested.
+  return `${projectId}::${ecosystem}::${ecosystem === 'node' ? '/' : workspaceRoot || '/'}`;
 }
 
 function cloneRecord(r: DependencyTargetSyncRecord): DependencyTargetSyncRecord {
@@ -299,6 +300,7 @@ export class DependencySyncCoordinator {
       sawError: boolean;
       errorExcerpt: string | null;
       sawManifestChange: boolean;
+      settled: boolean;
     }
   >();
   private generationCounter = 0;
@@ -428,7 +430,7 @@ export class DependencySyncCoordinator {
   public setContext(ctx: DependencySyncContext): void {
     this.contexts.set(ctx.projectId, ctx);
     if (this.activeProjectId !== ctx.projectId) {
-      this.activeProjectId = ctx.projectId;
+      this.notifyProjectSwitch(ctx.projectId);
     }
     this.emitSnapshot();
   }
@@ -441,6 +443,9 @@ export class DependencySyncCoordinator {
   public notifyProjectSwitch(nextProjectId: string | null): void {
     const prev = this.activeProjectId;
     if (prev && prev !== nextProjectId) {
+      for (const [key, command] of this.activeTerminalCommands) {
+        if (command.projectId === prev) this.activeTerminalCommands.delete(key);
+      }
       this.generationCounter += 1;
       for (const entry of this.entries.values()) {
         if (entry.record.projectId === prev) {
@@ -453,6 +458,9 @@ export class DependencySyncCoordinator {
             entry.abortController = null;
           }
           entry.record.generation = this.generationCounter;
+          entry.record.installedSnapshot = null;
+          entry.terminalInstallActiveUntil = 0;
+          entry.terminalInstallCommand = null;
           entry.followUpQueued = false;
           if (entry.record.state === 'synchronizing' || entry.record.state === 'queued' || entry.record.state === 'validating') {
             entry.record.state = 'cancelled';
@@ -535,7 +543,7 @@ export class DependencySyncCoordinator {
     durationMs?: number;
     verified?: boolean;
   }): boolean {
-    if (options.verified === false) {
+    if (options.verified !== true) {
       return false;
     }
     if (this.activeProjectId && this.activeProjectId !== options.projectId) {
@@ -674,11 +682,6 @@ export class DependencySyncCoordinator {
     if (!pending) return;
 
     const now = Date.now();
-    if (now > pending.expiresAt) {
-      this.activeTerminalCommands.delete(cmdKey);
-      this.clearTerminalInstallActivity(projectId, pending.workspaceRoot, sessionId);
-      return;
-    }
 
     // Strip ANSI escape sequences for reliable inspection
     // eslint-disable-next-line no-control-regex
@@ -703,8 +706,8 @@ export class DependencySyncCoordinator {
       elapsed >= 300 && (lastLine.includes('❯') || /(?:^|\s)[/$~][^❯]*[$#❯]\s*$/.test(lastLine));
 
     if (!promptReturned) return;
+    pending.settled = true;
 
-    this.activeTerminalCommands.delete(cmdKey);
     const entry = this.entries.get(makeRecordKey(projectId, pending.targetId));
     if (!entry || entry.record.generation !== pending.generation) return;
 
@@ -718,6 +721,7 @@ export class DependencySyncCoordinator {
     }
 
     if (pending.sawError) {
+      this.activeTerminalCommands.delete(cmdKey);
       entry.record.state = 'failed';
       entry.record.error = pending.errorExcerpt || `Terminal command failed: ${pending.command}`;
       entry.record.waitingReason = 'Fix the package error and retry or click Sync Now.';
@@ -738,25 +742,7 @@ export class DependencySyncCoordinator {
       return;
     }
 
-    const capturedFiles = ctx.files;
-    const capturedGen = entry.record.generation;
-    void ctx.node
-      .verifyInstalled(pending.workspaceRoot, capturedFiles, ctx.dependencies, ctx.projectType)
-      .then((check) => {
-        if (entry.record.generation !== capturedGen) return;
-        if (this.activeProjectId && this.activeProjectId !== projectId) return;
-        if (check.installed && entry.record.observedSnapshot?.valid) {
-          this.notifyTerminalInstallCompleted(projectId, pending.workspaceRoot, capturedFiles, 0);
-        } else {
-          entry.record.waitingReason = 'Terminal command finished, but runtime verification did not confirm installed packages. Click Sync Now.';
-          this.emitSnapshot();
-        }
-      })
-      .catch(() => {
-        if (entry.record.generation !== capturedGen) return;
-        entry.record.waitingReason = 'Unable to verify terminal installation state. Click Sync Now to reconcile.';
-        this.emitSnapshot();
-      });
+    void this.notifyTerminalInstallCompleted(projectId, pending.workspaceRoot, ctx.files, null, sessionId);
   }
 
   public notifyTerminalSessionClosed(projectId: string, sessionId: string): void {
@@ -798,9 +784,9 @@ export class DependencySyncCoordinator {
     if (entry.terminalInstallActiveUntil === 0 && !entry.terminalInstallCommand) return;
     entry.terminalInstallActiveUntil = 0;
     entry.terminalInstallCommand = null;
-    if (entry.record.state !== 'up-to-date') {
-      entry.record.waitingReason = 'Terminal package command interrupted before completion. Verify or click Sync Now.';
-    }
+    entry.record.state = 'cancelled';
+    entry.record.installedSnapshot = null;
+    entry.record.waitingReason = 'Terminal package command interrupted before completion. Verify or click Sync Now.';
     this.emitSnapshot();
   }
 
@@ -809,30 +795,35 @@ export class DependencySyncCoordinator {
     command: string,
     workspaceRoot = '',
     sessionId = 'default',
-    explicitTargetId?: string,
+    _explicitTargetId?: string,
   ): void {
     const cleanRoot = normalizeWorkspacePath(workspaceRoot).replace(/\/+$/, '');
-    const targetId = explicitTargetId || resolveNodeTargetId(cleanRoot);
+    const ctx = this.contexts.get(projectId);
+    const resolvedRoot = resolveDependencyRootForPath(`${cleanRoot ? `${cleanRoot}/` : ''}package.json`, ctx?.files ?? [])?.workspaceRoot ?? cleanRoot;
+    const targetId = resolveNodeTargetId(resolvedRoot);
     const entry = this.entries.get(makeRecordKey(projectId, targetId));
     if (!entry) return;
     const now = Date.now();
-    entry.terminalInstallActiveUntil = now + TERMINAL_ECHO_WINDOW_MS;
+    entry.terminalInstallActiveUntil = Infinity;
     entry.terminalInstallCommand = command.slice(0, 120);
     this.activeTerminalCommands.set(`${projectId}::${sessionId}`, {
       projectId,
       sessionId,
       targetId,
-      workspaceRoot: cleanRoot,
+      workspaceRoot: resolvedRoot,
       command: entry.terminalInstallCommand,
       startedAt: now,
-      expiresAt: now + TERMINAL_ECHO_WINDOW_MS,
+      expiresAt: Infinity,
       generation: entry.record.generation,
       baselineObservedRevision: entry.record.observedRevision,
       sawOutput: false,
       sawError: false,
       errorExcerpt: null,
       sawManifestChange: false,
+      settled: false,
     });
+    entry.record.state = 'changes-detected';
+    entry.record.error = null;
     // Cancel any debounced auto-sync so we don't duplicate the user's terminal command
     if (entry.debounceTimer) {
       clearTimeout(entry.debounceTimer);
@@ -842,23 +833,20 @@ export class DependencySyncCoordinator {
     this.emitSnapshot();
   }
 
-  public notifyTerminalInstallCompleted(
+  public async notifyTerminalInstallCompleted(
     projectId: string,
-    workspaceRoot: string,
+    _workspaceRoot: string,
     files: ProjectFile[],
-    exitCode: number,
-  ): void {
-    const cleanRoot = normalizeWorkspacePath(workspaceRoot).replace(/\/+$/, '');
-    const targetId = resolveNodeTargetId(cleanRoot);
+    exitCode: number | null,
+    sessionId = 'default',
+  ): Promise<void> {
+    const key = `${projectId}::${sessionId}`;
+    const operation = this.activeTerminalCommands.get(key);
+    if (!operation) return;
+    const cleanRoot = operation.workspaceRoot;
+    const targetId = operation.targetId;
     const entry = this.entries.get(makeRecordKey(projectId, targetId));
-    if (!entry) return;
-    entry.terminalInstallActiveUntil = 0;
-    entry.terminalInstallCommand = null;
-    for (const [k, v] of Array.from(this.activeTerminalCommands.entries())) {
-      if (v.projectId === projectId && v.targetId === targetId) {
-        this.activeTerminalCommands.delete(k);
-      }
-    }
+    if (!entry || entry.record.generation !== operation.generation) return;
     const ctx = this.contexts.get(projectId);
     const snap = buildNodeDependencySnapshot({
       files,
@@ -866,9 +854,22 @@ export class DependencySyncCoordinator {
       targetId,
       extraDependencies: ctx?.dependencies,
     });
-    entry.record.observedSnapshot = snap;
-    entry.record.lastCheckedAt = Date.now();
-    if (exitCode === 0 && snap.valid) {
+    const revision = entry.record.observedRevision;
+    const current = () => this.activeTerminalCommands.get(key) === operation &&
+      entry.record.generation === operation.generation && entry.record.observedRevision === revision &&
+      this.activeProjectId === projectId;
+    const check = exitCode === null || exitCode === 0
+      ? await ctx?.node?.verifyInstalled(cleanRoot, files, ctx.dependencies, ctx.projectType).catch(() => null)
+      : null;
+    if (!current()) return;
+    this.activeTerminalCommands.delete(key);
+    const sibling = Array.from(this.activeTerminalCommands.values()).some((op) => op.projectId === projectId);
+    if (!sibling) {
+      entry.terminalInstallActiveUntil = 0;
+      entry.terminalInstallCommand = null;
+    }
+    if (check?.installed && snap.valid && !sibling && entry.record.observedSnapshot?.valid &&
+        entry.record.observedSnapshot.manifestHash === snap.manifestHash) {
       entry.record.installedSnapshot = snap;
       entry.record.pendingSnapshot = null;
       entry.record.observedRevision += 1;
@@ -881,11 +882,16 @@ export class DependencySyncCoordinator {
       entry.record.lastInstalledAt = Date.now();
       entry.selfWriteUntil = Date.now() + SELF_WRITE_ECHO_WINDOW_MS;
       entry.selfWriteManifestHash = snap.manifestHash;
-      this.appendLog(entry, 'Reconciled state from successful terminal package install (no duplicate install run).');
-    } else if (exitCode !== 0) {
+      this.appendLog(entry, exitCode === null
+        ? 'Runtime dependency graph verified; interactive command exit status remains unknown.'
+        : 'Process exited 0 and runtime dependency graph verified (no duplicate install run).');
+    } else if (exitCode !== null && exitCode !== 0) {
       entry.record.state = 'failed';
       entry.record.error = `Terminal package command failed with exit code ${exitCode}.`;
       entry.record.waitingReason = null;
+    } else {
+      entry.record.state = entry.record.observedSnapshot?.valid ? 'changes-detected' : 'failed';
+      entry.record.waitingReason = check?.reason || 'Terminal result unverified; click Sync Now.';
     }
     this.emitSnapshot();
   }
@@ -976,6 +982,7 @@ export class DependencySyncCoordinator {
       this.contexts.set(projectId, options.context);
     }
     const ctx = options.context ?? this.contexts.get(projectId);
+    if (ctx) ctx.files = files;
 
     if (IGNORED_ORIGINS.has(origin)) {
       return { scheduledTargets: [], ignoredPaths: changedPaths, skippedOrigin: true };
@@ -1040,8 +1047,6 @@ export class DependencySyncCoordinator {
         now < entry.selfWriteUntil &&
         (!entry.selfWriteManifestHash || entry.selfWriteManifestHash === snapshot.manifestHash)
       ) {
-        entry.record.installedSnapshot = snapshot;
-        entry.record.observedSnapshot = snapshot;
         this.appendLog(entry, 'Ignored package-manager-generated lockfile echo.');
         continue;
       }
@@ -1049,8 +1054,10 @@ export class DependencySyncCoordinator {
       // Loop prevention 2: terminal-initiated package install is currently running.
       // NEVER mark installedSnapshot/up-to-date purely from typed input or mid-command fs events!
       // Wait for explicit exitCode === 0 via notifyTerminalInstallCompleted OR verified filesystem settle.
-      if (origin === 'terminal' && now < entry.terminalInstallActiveUntil) {
+      if (origin === 'terminal' && Array.from(this.activeTerminalCommands.values()).some((op) => op.projectId === projectId)) {
         entry.record.observedSnapshot = snapshot;
+        entry.pendingFiles = files;
+        entry.record.observedRevision += 1;
         for (const pending of this.activeTerminalCommands.values()) {
           if (pending.projectId === projectId && pending.targetId === targetId) {
             pending.sawManifestChange = true;
@@ -1118,7 +1125,9 @@ export class DependencySyncCoordinator {
 
       // Semantic no-op (whitespace, formatting, property order, description, unrelated metadata)
       if (!diff.hasMeaningfulChange) {
-        if (entry.record.state !== 'synchronizing' && entry.record.state !== 'queued') {
+        if (entry.record.state !== 'synchronizing' && entry.record.state !== 'queued' &&
+            entry.record.state !== 'cancelled' && entry.record.state !== 'failed' &&
+            !Array.from(this.activeTerminalCommands.values()).some((op) => op.projectId === projectId)) {
           entry.record.state = baseline ? 'up-to-date' : entry.record.state;
           entry.record.error = null;
           entry.record.waitingReason = null;
@@ -1216,6 +1225,11 @@ export class DependencySyncCoordinator {
     }
     const ctx = options.context ?? this.contexts.get(options.projectId);
     const files = options.files ?? ctx?.files ?? [];
+    for (const operation of this.activeTerminalCommands.values()) {
+      if (operation.projectId === options.projectId && operation.settled) {
+        this.clearTerminalInstallActivity(options.projectId, operation.workspaceRoot, operation.sessionId);
+      }
+    }
 
     const targetIds: string[] = [];
     if (options.targetId) {
@@ -1366,6 +1380,18 @@ export class DependencySyncCoordinator {
           extraDependencies: ctx?.dependencies,
         });
     const entry = this.getOrCreateEntry(projectId, targetId, initialSnap.ecosystem, workspaceRoot, initialSnap);
+    if (!isPython && Array.from(this.activeTerminalCommands.values()).some((op) => op.projectId === projectId)) {
+      entry.record.waitingReason = 'Waiting for terminal package activity to finish; interrupt or close that session before syncing.';
+      this.emitSnapshot();
+      return cloneRecord(entry.record);
+    }
+    if (!options.explicitUser && (ctx?.isTargetStopped?.(targetId) ||
+        !runtimeExecutionSettingsStore.resolveEffectiveDependencySync(projectId).effectiveAutoSync ||
+        runtimeExecutionSettingsStore.resolveEffectiveStartupMode(projectId).effectiveMode === 'manual')) {
+      entry.record.state = 'changes-detected';
+      this.emitSnapshot();
+      return cloneRecord(entry.record);
+    }
 
     // If an install is already in flight, queue one bounded follow-up pass
     if (entry.inFlight) {
@@ -1508,7 +1534,14 @@ export class DependencySyncCoordinator {
       return this.reconcileNodeTarget(entry, snap, diff, activeFiles, ctx, options, t0, abortController.signal);
     };
 
-    const p = run().finally(() => {
+    const p = run().catch((error: unknown) => {
+      if (entry.record.generation === startGen && !abortController.signal.aborted) {
+        entry.record.state = 'failed';
+        entry.record.error = redactDependencyMessage(error instanceof Error ? error.message : String(error));
+        entry.record.progressStage = null;
+      }
+      return cloneRecord(entry.record);
+    }).finally(() => {
       if (entry.inFlight === p) {
         entry.inFlight = null;
       }
@@ -1555,12 +1588,23 @@ export class DependencySyncCoordinator {
 
     const syncSettings = runtimeExecutionSettingsStore.resolveEffectiveDependencySync(options.projectId);
     const scopeRoot = snap.workspaceRoot;
+    const revision = entry.record.observedRevision;
+    const generation = entry.record.generation;
+    const current = () => !signal.aborted && generation === entry.record.generation &&
+      this.activeProjectId === options.projectId && node.getActiveProjectId() === options.projectId &&
+      revision === entry.record.observedRevision && entry.record.observedSnapshot?.valid === true;
 
     entry.record.state = 'queued';
     entry.record.progressStage = 'Waiting for workspace install lock';
     this.emitSnapshot();
 
     return this.withScopeLock(options.projectId, 'node', scopeRoot, async () => {
+      if (!current()) return cloneRecord(entry.record);
+      if (Array.from(this.activeTerminalCommands.values()).some((op) => op.projectId === options.projectId)) {
+        entry.record.state = 'changes-detected';
+        entry.record.waitingReason = 'Terminal installation owns the workspace; automatic install deferred.';
+        return cloneRecord(entry.record);
+      }
       if (signal.aborted || (this.activeProjectId && this.activeProjectId !== options.projectId)) {
         entry.record.state = 'cancelled';
         entry.record.progressStage = null;
@@ -1604,6 +1648,7 @@ export class DependencySyncCoordinator {
         ctx?.dependencies,
         ctx?.projectType,
       );
+      if (!current()) return cloneRecord(entry.record);
       if (
         !options.explicitUser &&
         !verification.installed &&
@@ -1613,11 +1658,10 @@ export class DependencySyncCoordinator {
         // node_modules missing even though snapshot matched — must install!
         this.appendLog(entry, `Reinstalling because runtime check reported: ${verification.reason}`);
       } else if (
-        verification.installed &&
-        entry.record.installedSnapshot &&
-        entry.record.installedSnapshot.fingerprint === snap.fingerprint &&
-        !diff.hasMeaningfulChange
+        verification.installed
       ) {
+        entry.record.installedSnapshot = snap;
+        entry.record.installedRevision = revision;
         entry.record.state = 'up-to-date';
         entry.record.progressStage = null;
         entry.record.pendingSnapshot = null;
@@ -1649,6 +1693,8 @@ export class DependencySyncCoordinator {
           }
         },
       });
+      entry.record.installCount += 1;
+      if (!current()) return cloneRecord(entry.record);
 
       if (signal.aborted || (this.activeProjectId && this.activeProjectId !== options.projectId)) {
         entry.record.state = 'cancelled';
@@ -1657,7 +1703,7 @@ export class DependencySyncCoordinator {
         return cloneRecord(entry.record);
       }
 
-      if (!installResult.ok) {
+      if (!installResult.ok || installResult.exitCode !== 0) {
         const errText = redactDependencyMessage(installResult.error || `${pm} install exited with code ${installResult.exitCode}`);
         const isOfflineErr = /\b(EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|network|offline)\b/i.test(errText);
         entry.record.state = isOfflineErr && ctx?.isOnline && !ctx.isOnline() ? 'offline' : 'failed';
@@ -1682,17 +1728,25 @@ export class DependencySyncCoordinator {
         this.appendLog(entry, 'Previous install finished, but newer manifest is invalid; not marked synchronized.');
         return cloneRecord(entry.record);
       }
-      const installedRev = entry.record.pendingRevision ?? entry.record.observedRevision;
+      const afterInstall = await node.verifyInstalled(scopeRoot, files, ctx?.dependencies, ctx?.projectType);
+      if (!current()) return cloneRecord(entry.record);
+      if (!afterInstall.installed) {
+        entry.record.state = 'failed';
+        entry.record.error = `Process completed but dependency graph is unverified: ${afterInstall.reason}`;
+        entry.record.progressStage = null;
+        entry.record.waitingReason = 'Check package resolution and retry.';
+        return cloneRecord(entry.record);
+      }
+      const installedRev = revision;
       const latestObservedRev = entry.record.observedRevision;
       const isStaleCompletion = entry.followUpQueued || latestObservedRev > installedRev;
 
-      entry.record.installCount += 1;
       entry.record.lastInstalledAt = Date.now();
       entry.record.lastSyncDurationMs = Math.max(0, Date.now() - startedAt);
       entry.selfWriteUntil = Date.now() + SELF_WRITE_ECHO_WINDOW_MS;
       entry.selfWriteManifestHash = snap.manifestHash;
 
-      node.recordInstallComplete(verification.fingerprint || snap.fingerprint);
+      node.recordInstallComplete(afterInstall.fingerprint);
       entry.record.installedSnapshot = snap;
       entry.record.installedRevision = installedRev;
 
@@ -1802,11 +1856,17 @@ export class DependencySyncCoordinator {
     }
 
     const scopeRoot = snap.workspaceRoot;
+    const revision = entry.record.observedRevision;
+    const generation = entry.record.generation;
+    const current = () => !signal.aborted && generation === entry.record.generation &&
+      this.activeProjectId === options.projectId && revision === entry.record.observedRevision &&
+      entry.record.observedSnapshot?.valid === true;
     entry.record.state = 'queued';
     entry.record.progressStage = 'Waiting for Python package lock';
     this.emitSnapshot();
 
     return this.withScopeLock(options.projectId, 'python', scopeRoot, async () => {
+      if (!current()) return cloneRecord(entry.record);
       if (signal.aborted || (this.activeProjectId && this.activeProjectId !== options.projectId)) {
         entry.record.state = 'cancelled';
         entry.record.progressStage = null;
@@ -1818,6 +1878,7 @@ export class DependencySyncCoordinator {
       this.emitSnapshot();
 
       await py.syncTargetFiles(options.projectId, options.targetId, files);
+      if (!current()) return cloneRecord(entry.record);
 
       if (diff.requiresRuntimeReinit && (options.confirmReinit || entry.record.reinitConfirmed)) {
         entry.record.reinitConfirmed = false;
@@ -1836,6 +1897,7 @@ export class DependencySyncCoordinator {
           prebuiltNames,
           (line) => this.appendLog(entry, line),
         );
+        if (!current()) return cloneRecord(entry.record);
         entry.record.rejectedPythonPackages = [
           ...rejected,
           ...res.rejected.filter((r) => !rejected.some((prev) => prev.name === r.name)),
@@ -1851,8 +1913,16 @@ export class DependencySyncCoordinator {
         entry.record.installCount += res.installed.length > 0 ? 1 : 0;
       }
 
+      const loaded = await py.getLoadedPackages(options.projectId, options.targetId);
+      if (!current()) return cloneRecord(entry.record);
+      if (prebuiltNames.some((name) => !loaded.includes(name))) {
+        entry.record.state = 'failed';
+        entry.record.error = 'Pyodide did not confirm the requested loaded packages.';
+        entry.record.progressStage = null;
+        return cloneRecord(entry.record);
+      }
       entry.record.installedSnapshot = snap;
-      entry.record.installedRevision = entry.record.pendingRevision ?? entry.record.observedRevision;
+      entry.record.installedRevision = revision;
       entry.record.pendingSnapshot = null;
       entry.record.pendingRevision = null;
       entry.record.lastInstalledAt = Date.now();
@@ -1863,7 +1933,7 @@ export class DependencySyncCoordinator {
           ? `Unsupported requirements skipped: ${rejected.map((r) => `${r.name} (${r.status})`).join(', ')}`
           : null;
       entry.record.waitingReason = null;
-      entry.record.state = rejected.length > 0 && prebuiltNames.length === 0 ? 'unsupported' : 'up-to-date';
+      entry.record.state = entry.record.rejectedPythonPackages.length > 0 ? 'unsupported' : 'up-to-date';
       this.appendLog(
         entry,
         rejected.length > 0

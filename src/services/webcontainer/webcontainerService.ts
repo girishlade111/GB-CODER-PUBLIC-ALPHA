@@ -840,8 +840,6 @@ class WebContainerManager {
   private isExplicitlyTornDown = false;
   private currentInstallProcess: WebContainerProcess | null = null;
   private currentInstallPromise: Promise<{ ok: boolean; exitCode: number; error?: string }> | null = null;
-  private currentInstallOwner: StartupOwner | null = null;
-  private currentInstallSignature: string | null = null;
   private lastMountedProjectId: string | null = null;
   private mountedGeneration: number | null = null;
   private verifiedPreviewOrigins = new Set<string>();
@@ -1323,8 +1321,6 @@ class WebContainerManager {
       this.currentInstallProcess = null;
     }
     this.currentInstallPromise = null;
-    this.currentInstallOwner = null;
-    this.currentInstallSignature = null;
     this.mountedGeneration = null;
     this.verifiedPreviewOrigins.clear();
     this.clearAutomaticStartup();
@@ -1406,8 +1402,6 @@ class WebContainerManager {
     this.lastMountedProjectId = null;
     this.mountedGeneration = null;
     this.currentInstallPromise = null;
-    this.currentInstallOwner = null;
-    this.currentInstallSignature = null;
     this.verifiedPreviewOrigins.clear();
     this.isExplicitlyTornDown = true;
     shared.__GBCODER_WEBCONTAINER_INSTANCE__ = null;
@@ -2794,7 +2788,6 @@ class WebContainerManager {
       }
     };
 
-    const signature = `${cwd}::${pkgManager}::${installArgs.join(' ')}`;
     const runInstall = async (): Promise<{ ok: boolean; exitCode: number; error?: string }> => {
       if (priorInstall) {
         await priorInstall.catch(() => {});
@@ -2947,13 +2940,9 @@ class WebContainerManager {
     const installPromise = runInstall().finally(() => {
       if (this.currentInstallPromise === installPromise) {
         this.currentInstallPromise = null;
-        this.currentInstallOwner = null;
-        this.currentInstallSignature = null;
       }
     });
 
-    this.currentInstallOwner = owner;
-    this.currentInstallSignature = signature;
     this.currentInstallPromise = installPromise;
 
     return installPromise;
@@ -3005,82 +2994,6 @@ class WebContainerManager {
       needsInstall: !verified.installed,
       reason: verified.reason,
       fingerprint: computeDependencyFingerprint(files, extraDependencies, projectType),
-    };
-  }
-
-  private async legacyNeedsDependencyInstall(
-    files: ProjectFile[],
-    extraDependencies?: Record<string, string>,
-    projectType?: ProjectType,
-  ): Promise<{ needsInstall: boolean; reason: string; fingerprint: string }> {
-    const endTimer = webcontainerPerf.startTimer('manifest_detection');
-    const fingerprint = computeDependencyFingerprint(
-      files,
-      extraDependencies,
-      projectType,
-    );
-    const owner = this.captureStartupOwner();
-    const decision = (
-      reason:
-        | 'unbooted'
-        | 'missing_node_modules'
-        | 'fingerprint_mismatch'
-        | 'owner_mismatch'
-        | 'cached_verified',
-    ) =>
-      this.diagnostics.record(this.diagnosticAttempt, 'decision', 'observed', {
-        reason,
-      });
-
-    if (!this.instance) {
-      decision('unbooted');
-      endTimer({ needsInstall: true, reason: 'unbooted' });
-      return {
-        needsInstall: true,
-        reason: 'WebContainer instance is not yet booted',
-        fingerprint,
-      };
-    }
-
-    // Check actual runtime presence of node_modules in virtual filesystem
-    const hasNodeModules = await this.isDependenciesInstalled();
-    if (!this.isStartupOwner(owner))
-      return {
-        needsInstall: true,
-        reason: 'Project/runtime changed during dependency check',
-        fingerprint,
-      };
-    if (!hasNodeModules) {
-      decision('missing_node_modules');
-      endTimer({ needsInstall: true, reason: 'missing_node_modules' });
-      return {
-        needsInstall: true,
-        reason: 'node_modules directory is missing in container virtual filesystem',
-        fingerprint,
-      };
-    }
-
-    // If node_modules exists, check if the installed manifest matches current project
-    if (this.getInstalledFingerprint() !== fingerprint) {
-      decision(
-        this.installedManifestFingerprint === fingerprint
-          ? 'owner_mismatch'
-          : 'fingerprint_mismatch',
-      );
-      endTimer({ needsInstall: true, reason: 'fingerprint_mismatch' });
-      return {
-        needsInstall: true,
-        reason: 'Project dependencies or lockfile have changed',
-        fingerprint,
-      };
-    }
-
-    endTimer({ needsInstall: false, reason: 'cached_and_verified' });
-    decision('cached_verified');
-    return {
-      needsInstall: false,
-      reason: 'Dependencies already installed and verified in active container',
-      fingerprint,
     };
   }
 
@@ -3854,55 +3767,36 @@ class WebContainerManager {
       onSpawn?: (process: WebContainerProcess) => void;
     }
   ): Promise<{ exitCode: number }> {
-    const { exitPromise } = await this.spawnAgentProcess(command, args, {
-      cwd: options?.cwd,
-      projectId: options?.projectId,
-      signal: options?.signal,
-      onOutput,
-      onSpawn: options?.onSpawn,
-    });
-
     const isPkgInstall =
       /^(?:npm|pnpm|yarn|bun)$/i.test((command || '').trim()) &&
-      args.some((a) => /^(?:i|install|ci|add|uninstall|rm|remove|update|up|upgrade)$/i.test(a));
+      (args.length === 0 && command === 'yarn' || args.some((a) => /^(?:i|install|ci|add|uninstall|rm|remove|update|up|upgrade)$/i.test(a)));
     const effectiveProjectId = options?.projectId ?? this.activeProjectId;
     const effectiveCwd = options?.cwd || '/';
-    if (isPkgInstall && effectiveProjectId && typeof window !== 'undefined') {
-      try {
-        window.dispatchEvent(
-          new CustomEvent('gb-coder:terminal-install-event', {
-            detail: {
-              phase: 'start',
-              projectId: effectiveProjectId,
-              cwd: effectiveCwd,
-              command: `${command} ${args.join(' ')}`.trim(),
-            },
-          }),
-        );
-      } catch {
-        // Non-blocking event dispatch
+    const owner = this.captureStartupOwner();
+    const operationId = `process-${++packageOperationSequence}`;
+    const emit = (phase: PackageProcessEvent['phase'], exitCode?: number) => {
+      if (!isPkgInstall || !effectiveProjectId || !this.isStartupOwner(owner)) return;
+      for (const listener of packageProcessListeners) {
+        try { listener({ phase, operationId, projectId: effectiveProjectId, cwd: effectiveCwd, command: `${command} ${args.join(' ')}`, exitCode }); }
+        catch { /* Observers must not disrupt the process. */ }
       }
-    }
-
-    const exitCode = await exitPromise;
-    if (isPkgInstall && effectiveProjectId && typeof window !== 'undefined') {
+    };
+    const run = async () => {
+      if (!this.isStartupOwner(owner) || options?.signal?.aborted) throw new Error('Stale or cancelled command');
+      emit('start');
+      let exitCode = -1;
       try {
-        window.dispatchEvent(
-          new CustomEvent('gb-coder:terminal-install-event', {
-            detail: {
-              phase: 'complete',
-              projectId: effectiveProjectId,
-              cwd: effectiveCwd,
-              command: `${command} ${args.join(' ')}`.trim(),
-              exitCode,
-            },
-          }),
-        );
-      } catch {
-        // Non-blocking event dispatch
-      }
-    }
-    return { exitCode };
+        const spawned = await this.spawnAgentProcess(command, args, {
+          ...options, projectId: effectiveProjectId ?? undefined, onOutput,
+        });
+        exitCode = await spawned.exitPromise;
+        if (options?.signal?.aborted) exitCode = -1;
+        return { exitCode };
+      } finally { emit('complete', exitCode); }
+    };
+    return isPkgInstall && effectiveProjectId
+      ? dependencySyncCoordinator.withScopeLock(effectiveProjectId, 'node', effectiveCwd, run)
+      : run();
   }
 
   /** Multi-terminal session management */

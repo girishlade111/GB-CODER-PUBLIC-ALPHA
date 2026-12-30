@@ -207,6 +207,7 @@ export interface WebContainerRuntimeDriver {
     files: ProjectFile[],
     dependencies?: Record<string, string>,
     projectType?: ProjectType,
+    workspaceRoot?: string,
   ) => Promise<{ needsInstall: boolean; reason: string; fingerprint: string }>;
   installDependencies: (options: {
     command: string;
@@ -226,7 +227,7 @@ export interface WebContainerRuntimeDriver {
       expectedFingerprint?: string;
       verified?: boolean;
     },
-  ) => void;
+  ) => void | Promise<void>;
   isDevServerRunning: (projectId: string) => boolean;
   isDevServerStarting: (projectId: string) => boolean;
   startDevServer: (command: string, projectId: string, sessionId?: string | null) => Promise<boolean>;
@@ -1518,13 +1519,7 @@ export class ProjectStartupCoordinator {
       webcontainer.onAttachWatcher?.(container, projectId, isStale);
 
       if (t.plan.installRequired) {
-        const prefix = t.plan.rootDir ? `${t.plan.rootDir}/` : '';
-        const scopedFiles = t.plan.rootDir
-          ? files
-              .filter((f) => (f.path || '').replace(/^\/+/, '').startsWith(prefix))
-              .map((f) => ({ ...f, path: (f.path || '').replace(/^\/+/, '').slice(prefix.length) }))
-          : files;
-        const depCheck = await webcontainer.needsDependencyInstall(scopedFiles, dependencies, projectType);
+        const depCheck = await webcontainer.needsDependencyInstall(files, dependencies, projectType, t.plan.rootDir);
         if (isStale()) return cloneTarget(t);
         if (depCheck.needsInstall && execSettings.autoInstallDependencies) {
           this.setTargetStage(projectId, targetId, 'installing', {
@@ -1546,7 +1541,7 @@ export class ProjectStartupCoordinator {
               installRes.error || `Dependency install exited with code ${installRes.exitCode}.`,
             );
           }
-          webcontainer.recordInstallComplete(depCheck.fingerprint, {
+          await webcontainer.recordInstallComplete(depCheck.fingerprint, {
             projectId,
             targetId,
             workspaceRoot: t.plan.rootDir || '',
@@ -2508,21 +2503,12 @@ export class ProjectStartupCoordinator {
       const selectedTarget = request.targetId
         ? nestedCandidates.find((c) => c.id === request.targetId) ?? null
         : null;
-      const targetPrefix = selectedTarget ? `${selectedTarget.path}/` : '';
       const hasManifest =
         Boolean(selectedTarget) ||
         cmdInfo.hasManifest ||
         Boolean(dependencies && Object.keys(dependencies).length > 0);
       if (hasManifest && retryFromStage !== 'starting_server') {
-        const scopedFiles = selectedTarget
-          ? files
-              .filter((f) => (f.path || '').replace(/^\/+/, '').startsWith(targetPrefix))
-              .map((f) => ({
-                ...f,
-                path: (f.path || '').replace(/^\/+/, '').slice(targetPrefix.length),
-              }))
-          : files;
-        const depCheck = await webcontainer.needsDependencyInstall(scopedFiles, dependencies, projectType);
+        const depCheck = await webcontainer.needsDependencyInstall(files, dependencies, projectType, selectedTarget?.path || '');
         if (isStale()) return this.snapshot;
 
         if (depCheck.needsInstall) {
@@ -2610,7 +2596,7 @@ export class ProjectStartupCoordinator {
             return this.snapshot;
           }
 
-          webcontainer.recordInstallComplete(depCheck.fingerprint, {
+          await webcontainer.recordInstallComplete(depCheck.fingerprint, {
             projectId,
             targetId: selectedTarget?.id ?? primaryTargetId ?? 'wc:root',
             workspaceRoot: selectedRoot,

@@ -22,9 +22,6 @@
  */
 
 import assert from 'node:assert/strict';
-import os from 'node:os';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { buildSync } from 'esbuild';
 
 const memoryStorage = new Map();
@@ -48,11 +45,11 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 });
 
-const outFile = path.join(os.tmpdir(), 'gb-feature013-tests-bundle.mjs');
-buildSync({
+const bundled = buildSync({
   stdin: {
     contents: `
       export * from './src/services/runtime/dependencySnapshot.ts';
+      export * from './src/services/runtime/installedDependencyVerification.ts';
       export * from './src/services/runtime/dependencySyncCoordinator.ts';
       export * from './src/services/runtime/executionSettings.ts';
       export * from './src/services/webcontainer/runtimeTrust.ts';
@@ -64,7 +61,7 @@ buildSync({
   bundle: true,
   format: 'esm',
   platform: 'node',
-  outfile: outFile,
+  write: false,
 });
 
 const {
@@ -76,7 +73,8 @@ const {
   redactDependencyMessage,
   resolveDependencyRootForPath,
   shouldRestartDevServerForDiff,
-  DependencySyncCoordinator,
+  DependencySyncCoordinator: BaseDependencySyncCoordinator,
+  verifyInstalledDependencyScope,
   runtimeExecutionSettingsStore,
   DEFAULT_DEPENDENCY_SYNC_DELAY_MS,
   MIN_DEPENDENCY_SYNC_DELAY_MS,
@@ -84,10 +82,20 @@ const {
   computeExecutionConfigHash,
   runtimeTrustRegistry,
   isRuntimePackage,
-} = await import(pathToFileURL(outFile).href);
+} = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
+
+// Simulate attaching the driver's runtime to the context's initiating project.
+class DependencySyncCoordinator extends BaseDependencySyncCoordinator {
+  setContext(ctx) {
+    if (ctx.node?.state) ctx.node.state.activeProjectId = ctx.projectId;
+    super.setContext(ctx);
+  }
+}
 
 let passed = 0;
+const selection = process.argv.find((arg) => arg.startsWith('--case='))?.slice(7);
 async function test(name, fn) {
+  if (selection && !name.includes(selection)) return;
   mockStorage.clear();
   runtimeExecutionSettingsStore.resetDefaults({ clearAllOverrides: true });
   runtimeTrustRegistry.clear();
@@ -107,6 +115,8 @@ function createMockNodeDriver(overrides = {}) {
     restartCalls: [],
     recordedFingerprints: [],
     hasModules: true,
+    runtimeFiles: [],
+    installedFiles: [],
     runningTargets: new Set(['wc:root']),
     stoppedTargets: new Set(),
     nextResult: { ok: true, exitCode: 0 },
@@ -118,17 +128,20 @@ function createMockNodeDriver(overrides = {}) {
     getActiveProjectId: () => state.activeProjectId,
     syncManifestFiles: async (pid, files) => {
       state.syncCalls.push({ pid, paths: files.map((f) => f.path) });
+      state.runtimeFiles = files;
     },
     flushFileSync: async () => {},
-    verifyInstalled: async (_root, _files) => ({
-      installed: state.hasModules,
+    verifyInstalled: async (_root, files) => ({
+      installed: state.hasModules && JSON.stringify(files) === JSON.stringify(state.installedFiles),
       fingerprint: `fp-${state.installCalls.length}`,
       reason: state.hasModules ? 'verified' : 'missing',
     }),
     installDependencies: async (opts) => {
+      const installingFiles = state.runtimeFiles;
       state.installCalls.push({ command: opts.command, args: opts.args, cwd: opts.cwd, ignoreScripts: opts.ignoreScripts });
-      if (state.installHook) return state.installHook(opts);
-      return state.nextResult;
+      const result = state.installHook ? await state.installHook(opts) : state.nextResult;
+      if (result.ok && result.exitCode === 0) state.installedFiles = installingFiles;
+      return result;
     },
     recordInstallComplete: (fp) => {
       state.recordedFingerprints.push(fp);
@@ -330,7 +343,7 @@ await test('7. Rapid edits coalesce into a single debounced installation of the 
   const coord = new DependencySyncCoordinator();
   const node = createMockNodeDriver();
   const base = [{ path: 'package.json', content: JSON.stringify({ name: 'app', dependencies: {} }) }];
-  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node' });
+  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node', verified: true });
   coord.setContext({ projectId: 'proj-a', files: base, node });
 
   const edit1 = [{ path: 'package.json', content: JSON.stringify({ name: 'app', dependencies: { clsx: '2.1.0' } }) }];
@@ -356,7 +369,7 @@ await test('8. Loop prevention suppresses lockfile echoes and terminal-initiated
   const coord = new DependencySyncCoordinator();
   const node = createMockNodeDriver();
   const base = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
-  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node' });
+  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node', verified: true });
   coord.setContext({ projectId: 'proj-a', files: base, node });
 
   // Echo lockfile write right after install
@@ -375,8 +388,9 @@ await test('8. Loop prevention suppresses lockfile echoes and terminal-initiated
   await delay(400);
   assert.equal(node.state.installCalls.length, 0, 'Terminal-initiated install must not duplicate');
   assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'changes-detected', 'Must not claim up-to-date before exit 0');
-  coord.notifyTerminalInstallCompleted('proj-a', '', afterTerm, 0);
-  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'up-to-date', 'Explicit exit 0 reconciles state');
+  node.state.installedFiles = afterTerm;
+  await coord.notifyTerminalInstallCompleted('proj-a', '', afterTerm, 0, 'term-1');
+  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'up-to-date', 'Correlated exit 0 plus installed verification reconciles state');
   coord.clearProject('proj-a');
 });
 
@@ -394,7 +408,7 @@ await test('9. Changes during active install never mark stale completion up-to-d
     return { ok: true, exitCode: 0 };
   };
   const base = [{ path: 'package.json', content: JSON.stringify({ dependencies: {} }) }];
-  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node' });
+  coord.recordInitialInstallComplete({ projectId: 'proj-a', files: base, ecosystem: 'node', verified: true });
   coord.setContext({ projectId: 'proj-a', files: base, node });
 
   const v1 = [{ path: 'package.json', content: JSON.stringify({ dependencies: { clsx: '2.0.0' } }) }];
@@ -443,7 +457,7 @@ await test('11. Python reconciliation installs prebuilt, reports unsupported, an
   // Additive prebuilt + incompatible native
   const addFiles = [{ path: 'requirements.txt', content: 'numpy==2.0.2\nsympy==1.13.3\ntorch==2.1.0\n' }];
   const res1 = await coord.syncNow({ projectId: 'proj-py', targetId: 'native:python:root', files: addFiles });
-  assert.equal(res1[0].state, 'up-to-date');
+  assert.equal(res1[0].state, 'unsupported');
   assert.equal(py.state.resetCalls.length, 0, 'Additive Python install must preserve console namespace');
   assert.ok(res1[0].rejectedPythonPackages.some((r) => r.name === 'torch'));
 
@@ -478,7 +492,7 @@ await test('12. Trust gating blocks untrusted projects, lifecycle scripts, exter
 
   // Trusted project adding postinstall hook + external URL pauses for review on auto-sync
   const base = [{ path: 'package.json', content: JSON.stringify({ name: 't', dependencies: { clsx: '2.0.0' } }) }];
-  coord.recordInitialInstallComplete({ projectId: 'proj-trusted', files: base, ecosystem: 'node' });
+  coord.recordInitialInstallComplete({ projectId: 'proj-trusted', files: base, ecosystem: 'node', verified: true });
   coord.setContext({ projectId: 'proj-trusted', files: base, trustLevel: 'trusted', node });
   const risky = [{
     path: 'package.json',
@@ -597,7 +611,7 @@ await test('15. Selective dev server restart policy never restarts for ordinary 
   runtimeExecutionSettingsStore.updateGlobalSettings({ restartServerOnDependencyChange: false });
   const coord = new DependencySyncCoordinator();
   const node = createMockNodeDriver();
-  coord.recordInitialInstallComplete({ projectId: 'proj-r', files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0' } }) }] });
+  coord.recordInitialInstallComplete({ projectId: 'proj-r', files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0' } }) }], verified: true });
   coord.setContext({ projectId: 'proj-r', files: [{ path: 'package.json', content: JSON.stringify({ dependencies: { react: '18.2.0' } }) }], node });
   const res = await coord.syncNow({
     projectId: 'proj-r',
@@ -711,13 +725,13 @@ await test('19. Terminal input typing and Ctrl+C interrupt never fabricate up-to
   assert.notEqual(coord.getTargetRecord('proj-term', 'wc:root').state, 'up-to-date', 'Interrupted command must not mark up-to-date');
   assert.equal(node.state.installCalls.length, 0);
 
-  // Explicit failed exit code marks failed
-  coord.notifyTerminalInstallCompleted('proj-term', '', afterEdit, 1);
+  // Only a correlated operation can report completion.
+  coord.markTerminalInstallActivity('proj-term', 'npm install', '', 'term-2');
+  await coord.notifyTerminalInstallCompleted('proj-term', '', afterEdit, 1, 'term-2');
   assert.equal(coord.getTargetRecord('proj-term', 'wc:root').state, 'failed');
 
-  // Only exit code 0 marks up-to-date
-  coord.notifyTerminalInstallCompleted('proj-term', '', afterEdit, 0);
-  assert.equal(coord.getTargetRecord('proj-term', 'wc:root').state, 'up-to-date');
+  await coord.notifyTerminalInstallCompleted('proj-term', '', afterEdit, 0, 'term-2');
+  assert.equal(coord.getTargetRecord('proj-term', 'wc:root').state, 'failed', 'Replayed success has no live owner');
   coord.clearProject('proj-term');
 });
 
@@ -826,4 +840,97 @@ await test('24. Invalid manifest saved during active install cannot be masked by
   coord.clearProject('proj-race');
 });
 
+await test('verification: populated React/Vite tree never proves missing or incompatible clsx installed', async () => {
+  const manifest = { dependencies: { react: '^18.2.0', clsx: '2.1.1' }, devDependencies: { vite: '^5.4.0' } };
+  const fs = new Map([
+    ['package.json', JSON.stringify(manifest)],
+    ['node_modules/react/package.json', JSON.stringify({ name: 'react', version: '18.3.1' })],
+    ['node_modules/vite/package.json', JSON.stringify({ name: 'vite', version: '5.4.11' })],
+  ]);
+  const lock = { lockfileVersion: 3, packages: { '': manifest, 'node_modules/react': { version: '18.3.1' }, 'node_modules/vite': { version: '5.4.11' }, 'node_modules/clsx': { version: '2.1.1' } } };
+  fs.set('package-lock.json', JSON.stringify(lock));
+  const files = [{ path: 'package.json', content: fs.get('package.json') }];
+  const verify = () => verifyInstalledDependencyScope({ workspaceRoot: '', files, readFile: async (p) => fs.get(p) ?? null });
+  assert.equal((await verify()).installed, false);
+  fs.set('node_modules/clsx/package.json', JSON.stringify({ name: 'clsx', version: '2.1.0' }));
+  assert.equal((await verify()).installed, false);
+  fs.set('node_modules/clsx/package.json', JSON.stringify({ name: 'clsx', version: '2.1.1' }));
+  assert.equal((await verify()).installed, true);
+  lock.packages['node_modules/clsx'].version = '2.1.0';
+  fs.set('package-lock.json', JSON.stringify(lock));
+  assert.equal((await verify()).installed, false, 'Installed version alone cannot override incompatible lock');
+});
+
+await test('verification: aliases, semver, optional absence and hoisted workspace dependencies', async () => {
+  const root = { name: 'root', private: true, workspaces: ['apps/*'] };
+  const member = { name: 'web', version: '1.0.0', dependencies: { colors: 'npm:tinycolor2@^1.6.0' }, optionalDependencies: { platform: '^1.0.0' } };
+  const fs = new Map(Object.entries({
+    'package.json': JSON.stringify(root),
+    'apps/web/package.json': JSON.stringify(member),
+    'node_modules/colors/package.json': JSON.stringify({ name: 'tinycolor2', version: '1.6.0' }),
+    'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: {
+      '': root, 'apps/web': member, 'node_modules/colors': { name: 'tinycolor2', version: '1.6.0' },
+    } }),
+  }));
+  const files = [...fs].filter(([p]) => !p.startsWith('node_modules')).map(([path, content]) => ({ path, content }));
+  const check = await verifyInstalledDependencyScope({ workspaceRoot: 'apps/web', files, readFile: async (p) => fs.get(p) ?? null });
+  assert.equal(check.installed, true, check.reason);
+  assert.equal(check.evidence[0].path, 'node_modules/colors');
+  fs.set('node_modules/colors/package.json', JSON.stringify({ name: 'different-package', version: '1.6.0' }));
+  assert.equal((await verifyInstalledDependencyScope({ workspaceRoot: '', files, readFile: async (p) => fs.get(p) ?? null })).installed, false);
+});
+
+await test('verification: removal requires updated lock declarations, transitive retention is legitimate', async () => {
+  const desired = { dependencies: { parent: '^1.0.0' } };
+  const old = { dependencies: { ...desired.dependencies, clsx: '2.1.1' } };
+  const lock = { lockfileVersion: 3, packages: { '': old,
+    'node_modules/parent': { version: '1.0.0', dependencies: { clsx: '^2.1.0' } },
+    'node_modules/clsx': { version: '2.1.1' },
+  } };
+  const fs = new Map([
+    ['package.json', JSON.stringify(desired)],
+    ['node_modules/parent/package.json', JSON.stringify({ name: 'parent', version: '1.0.0' })],
+    ['node_modules/clsx/package.json', JSON.stringify({ name: 'clsx', version: '2.1.1' })],
+  ]);
+  const files = [{ path: 'package.json', content: fs.get('package.json') }];
+  const verify = () => verifyInstalledDependencyScope({ workspaceRoot: '', files, readFile: async (p) => p === 'package-lock.json' ? JSON.stringify(lock) : fs.get(p) ?? null });
+  assert.equal((await verify()).installed, false);
+  lock.packages[''] = desired;
+  assert.equal((await verify()).installed, true);
+});
+
+await test('verification: exit 0 without actual installed state cannot publish success', async () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'package.json', content: '{"dependencies":{"clsx":"2.1.1"}}' }];
+  const node = createMockNodeDriver({ verifyInstalled: async () => ({ installed: false, fingerprint: 'intent', reason: 'clsx missing; React and Vite present' }) });
+  coord.setContext({ projectId: 'proj-a', files, node });
+  const [record] = await coord.syncNow({ projectId: 'proj-a', files });
+  assert.equal(record.state, 'failed');
+  assert.equal(record.installedSnapshot, null);
+  assert.equal(node.state.installCalls.length, 1);
+  assert.equal(coord.isScopeLocked('proj-a', 'node', ''), false);
+  coord.clearProject('proj-a');
+});
+
+await test('verification: terminal completion is owned, asynchronous and revision guarded', async () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'package.json', content: '{"dependencies":{"clsx":"2.1.1"}}' }];
+  let release;
+  const node = createMockNodeDriver({ verifyInstalled: () => new Promise((resolve) => { release = resolve; }) });
+  coord.setContext({ projectId: 'proj-a', files, node });
+  coord.observeManifestBaseline({ projectId: 'proj-a', files });
+  coord.markTerminalInstallActivity('proj-a', 'npm install', '', 'one');
+  coord.markTerminalInstallActivity('proj-a', 'npm install', '', 'two');
+  const completion = coord.notifyTerminalInstallCompleted('proj-a', '', files, 0, 'one');
+  coord.notifyFilesChanged({ projectId: 'proj-a', files: [{ path: 'package.json', content: '{' }], changedPaths: ['package.json'], origin: 'monaco-save' });
+  release({ installed: true, fingerprint: 'old', reason: 'old graph' });
+  await completion;
+  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'failed');
+  assert.equal(coord.activeTerminalCommands.has('proj-a::two'), true, 'Completion cannot clear another session');
+  coord.notifyTerminalSessionClosed('proj-a', 'one');
+  assert.equal(coord.activeTerminalCommands.has('proj-a::two'), true);
+  coord.clearProject('proj-a');
+});
+
+assert.ok(passed > 0, 'No selected regression tests ran');
 console.log(`\nPASS: ${passed}/${passed} FEATURE-013 dependency sync tests succeeded.`);

@@ -2695,8 +2695,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         terminalSessionManager.setActiveSessionId(session.id);
         return session.id;
       },
-      needsDependencyInstall: (files, deps, pType) =>
-        webcontainerService.needsDependencyInstall(files, deps, pType),
+      needsDependencyInstall: (files, deps, pType, root) =>
+        webcontainerService.needsDependencyInstall(files, deps, pType, root),
       installDependencies: (opts) => {
         const cleanRoot = (opts.cwd || '/').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
         const pid = effectiveProjectIdRef.current;
@@ -2704,12 +2704,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           webcontainerService.installDependencies(opts),
         );
       },
-      recordInstallComplete: (fp, meta) => {
-        webcontainerService.recordInstallComplete(fp);
+      recordInstallComplete: async (fp, meta) => {
         // Only record verified install completion for the exact initiating project/target/root/fingerprint.
         if (!meta?.verified || !meta.projectId || !meta.files) {
           return;
         }
+        const epoch = webcontainerService.getSessionEpoch();
+        const root = meta.workspaceRoot ?? '';
+        const targetId = meta.targetId ?? (root ? `wc:${root}` : 'wc:root');
+        const revision = dependencySyncCoordinator.getTargetRecord(meta.projectId, targetId)?.observedRevision;
+        const verified = await webcontainerService.verifyInstalledDependencies(root, meta.files, meta.extraDependencies);
+        if (!verified.installed || epoch !== webcontainerService.getSessionEpoch() ||
+            webcontainerService.getActiveProjectId() !== meta.projectId) return;
+        webcontainerService.recordInstallComplete(fp);
         dependencySyncCoordinator.recordInitialInstallComplete({
           projectId: meta.projectId,
           targetId: meta.targetId,
@@ -2718,6 +2725,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           ecosystem: 'node',
           extraDependencies: meta.extraDependencies,
           expectedFingerprint: meta.expectedFingerprint ?? fp,
+          expectedRevision: revision,
           verified: meta.verified,
         });
       },
@@ -3017,20 +3025,8 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       flushFileSync: async () => {
         await webcontainerService.flushFileSync();
       },
-      verifyInstalled: async (workspaceRoot, files, extraDeps, pType) => {
-        const hasModules = await webcontainerService.hasNodeModulesAtRoot(workspaceRoot);
-        const fp = webcontainerService.computeDependencyFingerprint(files, extraDeps, pType);
-        if (!hasModules) {
-          return {
-            installed: false,
-            fingerprint: fp,
-            reason: workspaceRoot
-              ? `${workspaceRoot}/node_modules missing in runtime`
-              : 'node_modules missing in runtime',
-          };
-        }
-        return { installed: true, fingerprint: fp, reason: 'verified' };
-      },
+      verifyInstalled: (workspaceRoot, files, extraDeps) =>
+        webcontainerService.verifyInstalledDependencies(workspaceRoot, files, extraDeps),
       installDependencies: (opts) => webcontainerService.installDependencies(opts),
       recordInstallComplete: (fp) => webcontainerService.recordInstallComplete(fp),
       isTargetServerRunning: (targetId, pid) =>
@@ -3084,14 +3080,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     const unsubClose = terminalSessionManager.subscribeClose((pid, sessionId) => {
       if (pid) dependencySyncCoordinator.notifyTerminalSessionClosed(pid, sessionId);
     });
-    const onStructuredInstall = (event: Event) => {
-      const detail = (event as CustomEvent<{
-        phase: 'start' | 'complete';
-        projectId: string;
-        cwd: string;
-        command: string;
-        exitCode?: number;
-      }>).detail;
+    const unsubProcesses = webcontainerService.subscribePackageProcesses((detail) => {
       if (!detail?.projectId) return;
       const cleanRoot = (detail.cwd || '/').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
       if (detail.phase === 'start') {
@@ -3099,27 +3088,23 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           detail.projectId,
           detail.command,
           cleanRoot,
-          'structured-runCommand',
+          detail.operationId,
         );
       } else if (detail.phase === 'complete') {
-        dependencySyncCoordinator.notifyTerminalInstallCompleted(
+        void dependencySyncCoordinator.notifyTerminalInstallCompleted(
           detail.projectId,
           cleanRoot,
           projectFilesMirrorRef.current,
           typeof detail.exitCode === 'number' ? detail.exitCode : 1,
+          detail.operationId,
         );
       }
-    };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('gb-coder:terminal-install-event', onStructuredInstall);
-    }
+    });
     return () => {
       unsubInput();
       unsubOutput();
       unsubClose();
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('gb-coder:terminal-install-event', onStructuredInstall);
-      }
+      unsubProcesses();
     };
   }, []);
 

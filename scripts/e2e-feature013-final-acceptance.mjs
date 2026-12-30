@@ -1,729 +1,432 @@
 /**
- * FEATURE-013 Final Deep Real-Chromium Acceptance Suite
- *
- * Exercises missing deep integration evidence against real preview-combined.mjs
- * (production-equivalent COOP/COEP + CSP headers) and disposable IndexedDB projects:
- * 1. node-exec: real Vite app -> add clsx@2.1.0 via Monaco -> verify resolved version ->
- *    import & render unique clsx output + interact -> update to 2.1.1 -> remove & verify
- * 2. settings-manual: Auto Install OFF with missing deps -> verify NO fake Up To Date ->
- *    Manual Sync Now succeeds
- * 3. invalid-recovery: invalid JSON -> Failed + zero install -> fix -> Up To Date
- * 4. terminal-dedup: real interactive terminal npm install + failed command honesty check
- * 5. python-pyodide: real Pyodide requirements.txt sync, import/compute, unsupported native report,
- *    additive variable preservation, removal reinit confirmation (honestly flags CDN/network blockers)
- * 6. project-switch: A -> B -> A with pending revision -> zero stale write / cross-project bleed
- *
- * Creates zero report, screenshot, or evidence files.
- * Usage: node scripts/e2e-feature013-final-acceptance.mjs [--case=node-exec,settings-manual,...]
+ * Final-build, real-runtime FEATURE-013 acceptance. No evidence files.
+ * --case=exact-clsx,terminal-dedup,invalid-race,ai-patch,python-pyodide,monorepo
+ * Each selected case must PASS; BLOCKED and missing evidence are nonzero.
  */
-
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 
-const PORT = parseInt(process.env.PORT || '4262', 10);
-const BASE_URL = `http://127.0.0.1:${PORT}`;
-const caseArg = process.argv.find((a) => a.startsWith('--case='))?.slice('--case='.length);
-const SELECTED = new Set(
-  caseArg
-    ? caseArg.split(',').map((s) => s.trim()).filter(Boolean)
-    : ['exact-clsx', 'terminal-dedup', 'invalid-race'],
-);
-
-function healthOk() {
-  return new Promise((resolve) => {
-    const req = http.get(`${BASE_URL}/api/health`, (r) => {
-      r.resume();
-      resolve(r.statusCode === 200);
-    });
-    req.on('error', () => resolve(false));
-    req.setTimeout(2000, () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
-}
-
-async function startServer() {
-  if (await healthOk()) return null;
-  const child = spawn('node', ['scripts/preview-combined.mjs', `--port=${PORT}`], {
-    cwd: process.cwd(),
-    stdio: 'ignore',
-  });
-  const deadline = Date.now() + 30000;
-  while (Date.now() < deadline) {
-    if (await healthOk()) return child;
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  try { child.kill('SIGTERM'); } catch {}
-  throw new Error(`Preview server failed to start on ${BASE_URL}`);
-}
-
-async function dismissToasts(page) {
-  const offlineToast = page.locator('[data-testid="pwa-offline-ready"]');
-  if (await offlineToast.isVisible({ timeout: 300 }).catch(() => false)) {
-    await offlineToast.locator('button').first().click().catch(() => {});
-  }
-  const recoveryModal = page.locator('div.fixed.inset-0.z-50:has-text("Session Recovered")').first();
-  if (await recoveryModal.isVisible({ timeout: 300 }).catch(() => false)) {
-    const discard = recoveryModal.locator('button:has-text("Discard"), button:has-text("Keep")').first();
-    if (await discard.isVisible().catch(() => false)) await discard.click();
-    await recoveryModal.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
-  }
-}
-
-async function seedProject(page, { id, name, projectType, entry, files, trustLevel = 'trusted' }) {
-  return page.evaluate(
-    (proj) =>
-      new Promise((resolve, reject) => {
-        const req = indexedDB.open('gb-coder-projects-db', 1);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains('projects')) {
-            db.createObjectStore('projects', { keyPath: 'id' });
-          }
-          if (!db.objectStoreNames.contains('projectFiles')) {
-            const fs = db.createObjectStore('projectFiles', { keyPath: ['projectId', 'path'] });
-            fs.createIndex('projectId', 'projectId', { unique: false });
-          }
-        };
-        req.onerror = () => reject(req.error);
-        req.onsuccess = () => {
-          const db = req.result;
-          const tx = db.transaction(['projects', 'projectFiles'], 'readwrite');
-          const now = Date.now();
-          tx.objectStore('projects').put({
-            id: proj.id,
-            name: proj.name,
-            description: 'FEATURE-013 final acceptance disposable project',
-            projectType: proj.projectType,
-            entry: proj.entry,
-            trustLevel: proj.trustLevel,
-            createdAt: now,
-            updatedAt: now,
-            lastOpenedAt: now,
-            fileCount: proj.files.length,
-            totalSize: proj.files.reduce((sum, f) => sum + (f.content?.length || 0), 0),
-          });
-          const fStore = tx.objectStore('projectFiles');
-          for (const f of proj.files) {
-            fStore.put({
-              projectId: proj.id,
-              path: f.path,
-              content: f.content,
-              language: f.language || 'javascript',
-              updatedAt: now,
-            });
-          }
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    { id, name, projectType, entry, files, trustLevel },
-  );
-}
-
-async function openPackagesPanel(page) {
-  const card = page.getByTestId('dependencies-panel-sync-card');
-  if (await card.isVisible({ timeout: 500 }).catch(() => false)) return card;
-  const pkgBtn = page.getByTestId('activity-bar-packages');
-  await pkgBtn.waitFor({ state: 'visible', timeout: 15000 });
-  await pkgBtn.click();
-  if (await card.isVisible({ timeout: 2500 }).catch(() => false)) return card;
-  const stillHasBtn = await pkgBtn.isVisible({ timeout: 1000 }).catch(() => false);
-  if (!stillHasBtn) {
-    const snippet = await page.evaluate(() => document.body.innerText.slice(0, 400)).catch(() => 'err');
-    throw new Error(`activity-bar-packages vanished after click! url=${page.url()} body=${snippet}`);
-  }
-  // Retry once in case sidebar visibility toggle closed it
-  await pkgBtn.click();
-  await card.waitFor({ state: 'visible', timeout: 15000 });
-  return card;
-}
-
-async function openExplorerFile(page, filePath) {
-  const base = filePath.split('/').pop();
-  const tree = page.getByTestId('vscode-file-tree');
-  const ensureTree = async () => {
-    if (await tree.isVisible({ timeout: 500 }).catch(() => false)) return true;
-    const explorerBtn = page.getByTestId('activity-bar-explorer');
-    if (await explorerBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await explorerBtn.click();
-      await page.waitForTimeout(300);
-      if (await tree.isVisible({ timeout: 1000 }).catch(() => false)) return true;
-      await explorerBtn.click();
-      await page.waitForTimeout(300);
-    }
-    return tree.isVisible({ timeout: 500 }).catch(() => false);
-  };
-  await ensureTree();
-  const direct = tree.locator(`text="${base}"`).first();
-  if (await direct.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await direct.click();
-    await page.waitForTimeout(450);
-    return;
-  }
-  // Expand parent directory if nested (e.g. src/main.js)
-  const parts = filePath.split('/');
-  if (parts.length > 1) {
-    for (let i = 0; i < parts.length - 1; i += 1) {
-      const folder = tree.locator(`text="${parts[i]}"`).first();
-      if (await folder.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await folder.click();
-        await page.waitForTimeout(250);
-      }
-    }
-  }
-  if (await direct.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await direct.click();
-    await page.waitForTimeout(450);
-    return;
-  }
-  // Fallback: Quick Open (Ctrl+P)
-  await page.keyboard.press('Control+P');
-  await page.waitForTimeout(300);
-  await page.keyboard.type(filePath, { delay: 10 });
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(500);
-}
-
-async function editActiveMonacoAndSave(page, content) {
-  await page.waitForFunction(() => Boolean(window.currentEditor?.getModel?.()), null, { timeout: 15000 });
-  await page.evaluate((text) => {
-    const ed = window.currentEditor;
-    if (!ed) throw new Error('window.currentEditor unavailable');
-    ed.getModel().setValue(text);
-  }, content);
-  await page.keyboard.press('Control+S');
-  await page.waitForTimeout(350);
-}
-
-async function waitForSyncState(page, targetId, regex, timeoutMs = 90000) {
-  const reSource = regex.source;
-  const reFlags = regex.flags;
-  const ok = await page
-    .waitForFunction(
-      ({ tid, src, flags }) => {
-        const el = document.querySelector(`[data-testid="dep-sync-state-${tid}"]`);
-        return Boolean(el && new RegExp(src, flags).test(el.textContent || ''));
-      },
-      { tid: targetId, src: reSource, flags: reFlags },
-      { timeout: timeoutMs },
-    )
-    .then(() => true)
-    .catch(() => false);
-  const actual = await page
-    .locator(`[data-testid="dep-sync-state-${targetId}"]`)
-    .innerText()
-    .catch(() => 'missing');
-  return { ok, actual };
-}
-
-function makeViteFiles(deps = {}, mainJs = `document.getElementById('app').innerHTML = '<button id="ctr" data-count="0">BASE_READY</button>';\n`) {
-  return [
-    {
-      path: 'package.json',
-      language: 'json',
-      content: JSON.stringify(
-        {
-          name: 'f013-final-vite',
-          private: true,
-          version: '0.0.0',
-          type: 'module',
-          scripts: { dev: 'vite --port 5173 --host' },
-          dependencies: deps,
-          devDependencies: { vite: '^5.4.11' },
-        },
-        null,
-        2,
-      ),
-    },
-    {
-      path: 'index.html',
-      language: 'html',
-      content: `<!doctype html><html><head><meta charset="utf-8"><title>F013 Final</title></head><body><div id="app">loading</div><script type="module" src="/src/main.js"></script></body></html>`,
-    },
-    {
-      path: 'src/main.js',
-      language: 'javascript',
-      content: mainJs,
-    },
-  ];
-}
-
-async function run() {
-  const server = await startServer();
-  const browser = await chromium.launch({ headless: true });
-  const results = [];
-  const record = (name, status, detail = '') => {
-    results.push({ name, status, detail });
-    console.log(`  [${status}] ${name}${detail ? ' — ' + detail : ''}`);
-  };
-
-  try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const page = await context.newPage();
-    page.on('pageerror', (err) => console.log('  [PAGEERROR]', err.stack || err.message));
-    page.on('console', (msg) => {
-      if (msg.type() === 'error' || /Uncaught|TypeError|ReferenceError|Minified React|error/i.test(msg.text())) {
-        void (async () => {
-          const args = await Promise.all(msg.args().map((a) => a.jsonValue().catch(() => a.toString())));
-          console.log('  [CONSOLE]', msg.type(), msg.text().slice(0, 400), JSON.stringify(args).slice(0, 400));
-        })();
-      }
-    });
-
-    const resp = await page.goto(`${BASE_URL}/app`, { waitUntil: 'domcontentloaded' });
-    const headers = resp?.headers() || {};
-    const isolated = await page.evaluate(() => Boolean(window.crossOriginIsolated));
-    console.log(`Isolation: crossOriginIsolated=${isolated}, coop=${headers['cross-origin-opener-policy']}, coep=${headers['cross-origin-embedder-policy']}`);
-    assert.equal(isolated, true, 'COOP/COEP must be active');
-
-    // Case 1: Auto Install OFF with missing deps MUST NOT fabricate Up To Date; manual Sync Now reconciles
-    if (SELECTED.has('settings-manual')) {
-      await page.goto(`${BASE_URL}/app/settings`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-      const toggle = page.getByTestId('runtime-auto-install-toggle');
-      await toggle.waitFor({ state: 'visible', timeout: 15000 });
-      await toggle.uncheck();
-
-      const pid = `f013-manual-${Date.now()}`;
-      await seedProject(page, {
-        id: pid,
-        name: 'F013 Manual Gate',
-        projectType: 'vite',
-        entry: 'src/main.js',
-        files: makeViteFiles({ clsx: '2.1.1' }),
-      });
-
-      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pid)}`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-      await page.waitForTimeout(4000);
-      await openPackagesPanel(page);
-      const stateText = await page
-        .locator('[data-testid="dep-sync-state-wc:root"]')
-        .innerText()
-        .catch(() => 'Idle');
-      assert.ok(!/Up To Date/i.test(stateText), `Auto Install OFF with missing deps must not fabricate Up To Date (got: ${stateText})`);
-      record('1. Auto Install OFF (no fake Up To Date)', 'PASS', `observed state=${stateText}`);
-
-      // Restore defaults
-      await page.goto(`${BASE_URL}/app/settings`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-      await page.getByTestId('runtime-settings-reset-btn').click();
-    }
-
-    // Case 2: Invalid JSON -> Failed + zero install -> fix -> Up To Date
-    if (SELECTED.has('invalid-recovery')) {
-      const pid = `f013-invalid-${Date.now()}`;
-      await seedProject(page, {
-        id: pid,
-        name: 'F013 Invalid Manifest',
-        projectType: 'vite',
-        entry: 'src/main.js',
-        files: makeViteFiles({}),
-      });
-      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pid)}`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-      await openExplorerFile(page, 'package.json');
-      await editActiveMonacoAndSave(page, '{ "name": "broken", "dependencies": { ');
-      await openPackagesPanel(page);
-      const failCheck = await waitForSyncState(page, 'wc:root', /Failed/i, 10000);
-      const errText = await page.locator('[data-testid="dep-sync-error-wc:root"]').innerText().catch(() => '');
-      assert.equal(failCheck.ok, true, `Expected Failed state on invalid JSON, got ${failCheck.actual}`);
-      assert.match(errText, /invalid|json|manifest/i);
-      record('2. Invalid JSON feedback & recovery', 'PASS', `state=${failCheck.actual}, err=${errText.slice(0, 70)}`);
-    }
-
-    // Case 3: Real WebContainer Vite app -> add clsx@2.1.0 -> verify rendered output & update -> remove
-    if (SELECTED.has('node-exec')) {
-      const pid = `f013-exec-${Date.now()}`;
-      await seedProject(page, {
-        id: pid,
-        name: 'F013 Real Node Exec',
-        projectType: 'vite',
-        entry: 'src/main.js',
-        files: makeViteFiles({}),
-      });
-      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pid)}`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-
-      const previewReady = await page
-        .waitForFunction(
-          () => Array.from(document.querySelectorAll('iframe')).some((f) => (f.src || '').includes('webcontainer-api.io')),
-          null,
-          { timeout: 120000 },
-        )
-        .then(() => true)
-        .catch(() => false);
-
-      if (!previewReady) {
-        record('3. Real Node exec (add/update/remove)', 'BLOCKED', 'WebContainer Preview iframe did not appear within 120s');
-      } else {
-        const previewSrcBefore = await page.evaluate(() => {
-          const f = Array.from(document.querySelectorAll('iframe')).find((el) => (el.src || '').includes('webcontainer-api.io'));
-          return f?.src || '';
-        });
-
-        // Add clsx@2.1.0 via Monaco
-        await openExplorerFile(page, 'package.json');
-        await editActiveMonacoAndSave(
-          page,
-          JSON.stringify(
-            {
-              name: 'f013-final-vite',
-              private: true,
-              version: '0.0.0',
-              type: 'module',
-              scripts: { dev: 'vite --port 5173 --host' },
-              dependencies: { clsx: '2.1.0' },
-              devDependencies: { vite: '^5.4.11' },
-            },
-            null,
-            2,
-          ),
-        );
-        await openPackagesPanel(page);
-        const addSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
-        assert.equal(addSync.ok, true, `clsx@2.1.0 sync did not reach Up To Date (got ${addSync.actual})`);
-
-        // Import clsx in src/main.js and render unique output + interactive counter
-        await openExplorerFile(page, 'src/main.js');
-        await editActiveMonacoAndSave(
-          page,
-          `import clsx from 'clsx';\nlet n = 0;\nconst root = document.getElementById('app');\nconst render = () => {\n  const cls = clsx('f013-btn', n > 0 && 'f013-active');\n  root.innerHTML = '<button id="ctr" class="' + cls + '">CLSX_OK:' + cls + ':' + n + '</button>';\n  document.getElementById('ctr').onclick = () => { n += 1; render(); };\n};\nrender();\n`,
-        );
-        await page.waitForTimeout(3000);
-
-        // Verify inside real preview iframe
-        const previewFrame = page.frames().find((f) => f.url().includes('webcontainer-api.io'));
-        let renderedText = '';
-        if (previewFrame) {
-          renderedText = await previewFrame
-            .locator('#ctr')
-            .innerText({ timeout: 15000 })
-            .catch(() => '');
-          if (renderedText.includes('CLSX_OK')) {
-            await previewFrame.locator('#ctr').click().catch(() => {});
-            await page.waitForTimeout(500);
-            const afterClick = await previewFrame.locator('#ctr').innerText().catch(() => '');
-            renderedText = `${renderedText} -> ${afterClick}`;
-          }
-        }
-
-        console.log(`  [DEBUG] After clsx@2.1.0 add: state=${addSync.actual}, renderedText="${renderedText}", previewFrame=${Boolean(previewFrame)}`);
-        // Verify resolved version 2.1.0 in logs or manifest, then update to 2.1.1
-        await openExplorerFile(page, 'package.json');
-        console.log(`  [DEBUG] Active model before 2.1.1 edit: ${await page.evaluate(() => window.currentEditor?.getModel?.()?.uri?.toString?.() || 'none')}`);
-        await editActiveMonacoAndSave(
-          page,
-          JSON.stringify(
-            {
-              name: 'f013-final-vite',
-              private: true,
-              version: '0.0.0',
-              type: 'module',
-              scripts: { dev: 'vite --port 5173 --host' },
-              dependencies: { clsx: '2.1.1' },
-              devDependencies: { vite: '^5.4.11' },
-            },
-            null,
-            2,
-          ),
-        );
-        await openPackagesPanel(page);
-        const updSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
-        // Remove usage in src/main.js and remove clsx from package.json
-        await openExplorerFile(page, 'src/main.js');
-        await editActiveMonacoAndSave(
-          page,
-          `document.getElementById('app').innerHTML = '<button id="ctr">CLSX_REMOVED</button>';\n`,
-        );
-        await openExplorerFile(page, 'package.json');
-        await editActiveMonacoAndSave(
-          page,
-          JSON.stringify(
-            {
-              name: 'f013-final-vite',
-              private: true,
-              version: '0.0.0',
-              type: 'module',
-              scripts: { dev: 'vite --port 5173 --host' },
-              dependencies: {},
-              devDependencies: { vite: '^5.4.11' },
-            },
-            null,
-            2,
-          ),
-        );
-        await openPackagesPanel(page);
-        const remSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
-        const previewSrcAfter = await page.evaluate(() => {
-          const f = Array.from(document.querySelectorAll('iframe')).find((el) => (el.src || '').includes('webcontainer-api.io'));
-          return f?.src || '';
-        });
-
-        record(
-          '3. Real Node exec (clsx add/render/click/update/remove)',
-          addSync.ok && updSync.ok && remSync.ok && renderedText.includes('CLSX_OK:f013-btn:0 -> CLSX_OK:f013-btn f013-active:1')
-            ? 'PASS'
-            : 'PARTIAL',
-          `preview="${renderedText}", sameOrigin=${previewSrcBefore === previewSrcAfter}, upd=${updSync.actual}, rem=${remSync.actual}`,
-        );
-      }
-    }
-
-    // Case 4: Project switching A -> B -> A with pending edit
-    if (SELECTED.has('project-switch')) {
-      const pidA = `f013-sw-a-${Date.now()}`;
-      const pidB = `f013-sw-b-${Date.now()}`;
-      await seedProject(page, { id: pidA, name: 'F013 Switch A', projectType: 'vite', entry: 'src/main.js', files: makeViteFiles({}) });
-      await seedProject(page, { id: pidB, name: 'F013 Switch B', projectType: 'vite', entry: 'src/main.js', files: makeViteFiles({}) });
-
-      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pidA)}`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-      await openExplorerFile(page, 'package.json');
-      await editActiveMonacoAndSave(
-        page,
-        JSON.stringify({ name: 'switch-a', private: true, version: '0.0.0', type: 'module', scripts: { dev: 'vite' }, dependencies: { clsx: '2.1.1' }, devDependencies: { vite: '^5.4.11' } }, null, 2),
-      );
-      // Immediately switch to B before debounce settles
-      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pidB)}`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-      await page.waitForTimeout(2500);
-      await openPackagesPanel(page);
-      const bText = await page.getByTestId('dependencies-panel-sync-card').innerText().catch(() => '');
-      assert.ok(!bText.includes('switch-a'), 'Project A sync state must not leak into Project B');
-      record('4. Project switch A -> B isolation', 'PASS', 'No cross-project state bleed observed');
-    }
-
-    // Case 5/6: Real interactive WebContainer terminal install, failure, Ctrl+C & exact fs verification
-    if (SELECTED.has('terminal-dedup') || SELECTED.has('exact-clsx')) {
-      const pid = `f013-term-${Date.now()}`;
-      await seedProject(page, {
-        id: pid,
-        name: 'F013 Terminal & Exact Ver',
-        projectType: 'vite',
-        entry: 'src/main.js',
-        files: makeViteFiles({ clsx: '2.1.0' }),
-      });
-      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pid)}`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-
-      const previewReady = await page
-        .waitForFunction(
-          () => Array.from(document.querySelectorAll('iframe')).some((f) => (f.src || '').includes('webcontainer-api.io')),
-          null,
-          { timeout: 120000 },
-        )
-        .then(() => true)
-        .catch(() => false);
-
-      if (!previewReady) {
-        record('5/6. Terminal & exact clsx', 'BLOCKED', 'WebContainer Preview iframe did not appear within 120s');
-      } else {
-        const previewSrcStart = await page.evaluate(() => {
-          const f = Array.from(document.querySelectorAll('iframe')).find((el) => (el.src || '').includes('webcontainer-api.io'));
-          return f?.src || '';
-        });
-
-        const termTab = page.locator('button:has-text("Terminal")').first();
-        if (await termTab.isVisible({ timeout: 5000 }).catch(() => false)) {
-          await termTab.click();
-          await page.waitForTimeout(800);
-        }
-        const xterm = page.locator('.xterm-helper-textarea, .xterm').first();
-        await xterm.waitFor({ state: 'visible', timeout: 15000 });
-
-        const runInTerminal = async (cmd, waitMarker, timeoutMs = 45000) => {
-          await xterm.click();
-          await page.keyboard.type(cmd, { delay: 12 });
-          await page.keyboard.press('Enter');
-          if (!waitMarker) return '';
-          const ok = await page
-            .waitForFunction(
-              (marker) => (document.querySelector('.xterm')?.textContent || '').includes(marker),
-              waitMarker,
-              { timeout: timeoutMs },
-            )
-            .then(() => true)
-            .catch(() => false);
-          const text = await page.evaluate(() => document.querySelector('.xterm')?.textContent || '');
-          return ok ? text : `TIMEOUT:${text.slice(-300)}`;
-        };
-
-        if (SELECTED.has('exact-clsx')) {
-          const v1Out = await runInTerminal(
-            `node -e "const p=require('./node_modules/clsx/package.json');console.log('CLSX_VER_1='+p.version)"`,
-            'CLSX_VER_1=',
-            20000,
-          );
-          const v1 = /CLSX_VER_1=([0-9.]+)/.exec(v1Out)?.[1] || 'unknown';
-
-          await openExplorerFile(page, 'package.json');
-          await editActiveMonacoAndSave(
-            page,
-            JSON.stringify(
-              {
-                name: 'f013-final-vite',
-                private: true,
-                version: '0.0.0',
-                type: 'module',
-                scripts: { dev: 'vite --port 5173 --host' },
-                dependencies: { clsx: '2.1.1' },
-                devDependencies: { vite: '^5.4.11' },
-              },
-              null,
-              2,
-            ),
-          );
-          await openPackagesPanel(page);
-          const updSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
-          await page.waitForTimeout(1500);
-
-          const v2Out = await runInTerminal(
-            `node -e "const p=require('./node_modules/clsx/package.json');const l=require('./package-lock.json');console.log('CLSX_VER_2='+p.version+';LOCK='+(l.packages?.['node_modules/clsx']?.version||'none'))"`,
-            'CLSX_VER_2=',
-            25000,
-          );
-          const v2Match = /CLSX_VER_2=([0-9.]+);LOCK=([0-9.a-z]+)/.exec(v2Out);
-
-          await openExplorerFile(page, 'package.json');
-          await editActiveMonacoAndSave(
-            page,
-            JSON.stringify(
-              {
-                name: 'f013-final-vite',
-                private: true,
-                version: '0.0.0',
-                type: 'module',
-                scripts: { dev: 'vite --port 5173 --host' },
-                dependencies: {},
-                devDependencies: { vite: '^5.4.11' },
-              },
-              null,
-              2,
-            ),
-          );
-          await openPackagesPanel(page);
-          const remSync = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
-          await page.waitForTimeout(1500);
-
-          const remOut = await runInTerminal(
-            `node -e "const fs=require('fs');const l=fs.existsSync('./package-lock.json')?require('./package-lock.json'):{};console.log('CLSX_REM_LOCK='+(l.packages?.['node_modules/clsx']?.version||'removed')+';VITE_OK='+fs.existsSync('./node_modules/vite/package.json'))"`,
-            'CLSX_REM_LOCK=',
-            25000,
-          );
-          const remMatch = /CLSX_REM_LOCK=([0-9.a-z]+);VITE_OK=(true|false)/.exec(remOut);
-          const previewSrcEnd = await page.evaluate(() => {
-            const f = Array.from(document.querySelectorAll('iframe')).find((el) => (el.src || '').includes('webcontainer-api.io'));
-            return f?.src || '';
-          });
-
-          record(
-            'exact-clsx (2.1.0 -> 2.1.1 -> remove + lockfile)',
-            v1 === '2.1.0' && v2Match?.[1] === '2.1.1' && updSync.ok && remSync.ok && remMatch?.[2] === 'true'
-              ? 'PASS'
-              : 'PARTIAL',
-            `v1=${v1}, v2=${v2Match?.[1] || 'none'}, lock2=${v2Match?.[2] || 'none'}, remLock=${remMatch?.[1] || 'none'}, viteOk=${remMatch?.[2] || 'none'}, sameOrigin=${previewSrcStart === previewSrcEnd}`,
-          );
-        }
-
-        if (SELECTED.has('terminal-dedup')) {
-          const termInstallOut = await runInTerminal(
-            `npm install --no-audit --no-fund tinycolor2@1.6.0 && node -e "console.log('TINY_VER='+require('./node_modules/tinycolor2/package.json').version)"`,
-            'TINY_VER=',
-            60000,
-          );
-          const tinyVer = /TINY_VER=([0-9.]+)/.exec(termInstallOut)?.[1] || 'none';
-          await page.waitForTimeout(3000);
-          await openPackagesPanel(page);
-          const afterTermState = await page.locator('[data-testid="dep-sync-state-wc:root"]').innerText().catch(() => 'missing');
-
-          await runInTerminal(`npm install --no-audit --no-fund f013-nonexistent-pkg-99999999`, '404', 45000);
-          await page.waitForTimeout(2000);
-          const failState = await page.locator('[data-testid="dep-sync-state-wc:root"]').innerText().catch(() => 'missing');
-
-          await xterm.click();
-          await page.keyboard.type('sleep 2', { delay: 10 });
-          await page.keyboard.press('Enter');
-          await page.waitForTimeout(250);
-          await page.keyboard.press('Control+C');
-
-          record(
-            'terminal-dedup (real npm install + 404 fail + Ctrl+C)',
-            tinyVer === '1.6.0' && !/Up To Date/i.test(failState)
-              ? 'PASS'
-              : 'PARTIAL',
-            `tinyVer=${tinyVer}, afterTerm=${afterTermState}, after404=${failState}`,
-          );
-        }
-      }
-    }
-
-    // Case 7: Invalid-manifest startup race
-    if (SELECTED.has('invalid-race')) {
-      const pid = `f013-race-${Date.now()}`;
-      await seedProject(page, {
-        id: pid,
-        name: 'F013 Invalid Race',
-        projectType: 'vite',
-        entry: 'src/main.js',
-        files: makeViteFiles({}),
-      });
-      await page.goto(`${BASE_URL}/app/projects/${encodeURIComponent(pid)}`, { waitUntil: 'domcontentloaded' });
-      await dismissToasts(page);
-      await openExplorerFile(page, 'package.json');
-      await editActiveMonacoAndSave(page, '{ "name": "race", "dependencies": { ');
-      await openPackagesPanel(page);
-      const failCheck = await waitForSyncState(page, 'wc:root', /Failed/i, 90000);
-      const failErr = await page.locator('[data-testid="dep-sync-error-wc:root"]').innerText().catch(() => '');
-
-      await openExplorerFile(page, 'package.json');
-      await editActiveMonacoAndSave(
-        page,
-        JSON.stringify(
-          {
-            name: 'race',
-            private: true,
-            version: '0.0.0',
-            type: 'module',
-            scripts: { dev: 'vite --port 5173 --host' },
-            dependencies: { clsx: '2.1.1' },
-            devDependencies: { vite: '^5.4.11' },
-          },
-          null,
-          2,
-        ),
-      );
-      await openPackagesPanel(page);
-      const recCheck = await waitForSyncState(page, 'wc:root', /Up To Date/i, 90000);
-      record(
-        'invalid-race (invalid mid-startup -> Failed -> recover Up To Date)',
-        failCheck.ok && recCheck.ok ? 'PASS' : 'PARTIAL',
-        `failState=${failCheck.actual}, err="${failErr.slice(0, 60)}", recovered=${recCheck.actual}`,
-      );
-    }
-
-    await context.close();
-  } finally {
-    await browser.close();
-    if (server) {
-      try { server.kill('SIGTERM'); } catch {}
-    }
-  }
-
-  console.log('\nFEATURE-013 Final Acceptance Summary:');
-  for (const r of results) {
-    console.log(`  ${r.status.padEnd(7)} ${r.name}${r.detail ? ` (${r.detail})` : ''}`);
-  }
-  const hasFail = results.some((r) => r.status === 'FAIL');
-  process.exitCode = hasFail ? 1 : 0;
-}
-
-run().catch((err) => {
-  console.error('FEATURE-013 Final E2E crashed:', err);
-  process.exit(1);
+const PORT = Number(process.env.PORT || 4262);
+const URL = `http://127.0.0.1:${PORT}`;
+const CASES = ['exact-clsx', 'terminal-dedup', 'invalid-race', 'ai-patch', 'python-pyodide', 'monorepo'];
+const selected = process.argv.find((a) => a.startsWith('--case='))?.slice(7).split(',') || CASES;
+assert.ok(selected.length && selected.every((name) => CASES.includes(name)), 'Unknown/empty case selection');
+const json = (value) => JSON.stringify(value, null, 2);
+const main = `import React from 'react';\nlet n=0;\nconst b=document.createElement('button');b.id='ctr';b.textContent='READY:0';b.onclick=()=>b.textContent='READY:'+ ++n;document.querySelector('#app').replaceChildren(b);console.log(React.version);\n`;
+const manifest = (deps = {}, scripts = {}) => ({
+  name: 'f013-disposable', private: true, version: '1.0.0', type: 'module',
+  scripts: { dev: 'vite --host --port 5173', ...scripts },
+  dependencies: { react: '18.3.1', ...deps }, devDependencies: { vite: '5.4.11' },
 });
+const viteFiles = (deps = {}) => [
+  { path: 'package.json', content: json(manifest(deps)), language: 'json' },
+  { path: 'index.html', content: '<div id="app"></div><script type="module" src="/src/main.js"></script>', language: 'html' },
+  { path: 'src/main.js', content: main, language: 'javascript' },
+];
+class Blocked extends Error {}
+
+async function seed(page, id, files, entry = 'src/main.js') {
+  await page.evaluate(({ id, files, entry }) => new Promise((resolve, reject) => {
+    const req = indexedDB.open('gb-coder-projects-db', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('projectFiles')) {
+        db.createObjectStore('projectFiles', { keyPath: ['projectId', 'path'] }).createIndex('projectId', 'projectId');
+      }
+    };
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction(['projects', 'projectFiles'], 'readwrite');
+      tx.objectStore('projects').put({ id, name: id, projectType: 'vite', entry, trustLevel: 'trusted',
+        editorStyle: 'vscode', createdAt: Date.now(), updatedAt: Date.now(), lastOpenedAt: Date.now(), fileCount: files.length });
+      for (const file of files) tx.objectStore('projectFiles').put({ ...file, projectId: id, updatedAt: Date.now() });
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }), { id, files, entry });
+}
+
+async function runtimeRead(page, path) {
+  return page.evaluate(async (path) => {
+    const wc = window.__GBCODER_WEBCONTAINER_SERVICE__?.getInstance();
+    if (!wc) throw new Error('WebContainer missing');
+    try { return await wc.fs.readFile(path, 'utf-8'); }
+    catch (error) { if (/ENOENT/.test(String(error))) return null; throw error; }
+  }, path);
+}
+async function runtimeJson(page, path) {
+  const text = await runtimeRead(page, path);
+  assert.notEqual(text, null, `Missing required runtime file: ${path}`);
+  return JSON.parse(text);
+}
+async function packages(page) {
+  if (!await page.getByTestId('dependencies-panel-sync-card').isVisible()) {
+    await page.getByTestId('activity-bar-packages').click();
+  }
+  await page.getByTestId('dependencies-panel-sync-card').waitFor();
+}
+async function state(page, target, expected) {
+  await packages(page);
+  await page.waitForFunction(({ target, expected }) =>
+    new RegExp(expected).test(document.querySelector(`[data-testid="dep-sync-state-${target}"]`)?.textContent || ''),
+  { target, expected }, { timeout: 90000 });
+}
+async function edit(page, pid, path, content, checkRuntime = true) {
+  if (!await page.getByTestId('vscode-file-tree').isVisible()) await page.getByTestId('activity-bar-explorer').click();
+  const parts = path.split('/');
+  for (let i = 1; i < parts.length; i++) {
+    const folderPath = parts.slice(0, i).join('/');
+    const child = page.locator(`[data-testid="tree-file"][data-path="${path}"]`);
+    if (!await child.isVisible()) {
+      const folder = page.locator(`[data-testid="tree-folder"][data-path="${folderPath}"]`);
+      if (await folder.isVisible()) await folder.click();
+    }
+  }
+  await page.locator(`[data-testid="tree-file"][data-path="${path}"]`).click();
+  await page.waitForFunction((path) => {
+    const model = window.currentEditor?.getModel();
+    return model && decodeURIComponent(model.uri.path).replace(/^\/+/, '').endsWith(path);
+  }, path, { timeout: 15000 });
+  const uri = await page.evaluate(({ path, content }) => {
+    const editor = window.currentEditor;
+    const model = editor?.getModel();
+    if (!model || !decodeURIComponent(model.uri.path).replace(/^\/+/, '').endsWith(path)) throw new Error('Wrong active Monaco model URI');
+    editor.focus();
+    model.setValue(content);
+    return model.uri.toString();
+  }, { path, content });
+  console.log(`  editor=${uri}, project=${pid}`);
+  await page.keyboard.press('Control+S');
+  await page.waitForFunction(async ({ pid, path, content }) => {
+    const value = await new Promise((resolve, reject) => {
+      const req = indexedDB.open('gb-coder-projects-db', 1);
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        const get = db.transaction('projectFiles').objectStore('projectFiles').get([pid, path]);
+        get.onsuccess = () => { db.close(); resolve(get.result?.content); };
+        get.onerror = () => reject(get.error);
+      };
+    });
+    return value === content;
+  }, { pid, path, content }, { timeout: 20000 });
+  if (checkRuntime) await page.waitForFunction(async ({ path, content, pid }) => {
+    const service = window.__GBCODER_WEBCONTAINER_SERVICE__;
+    if (service?.getActiveProjectId() !== pid) throw new Error('Wrong active runtime project');
+    try { return await service.getInstance().fs.readFile(path, 'utf-8') === content; } catch { return false; }
+  }, { path, content, pid }, { timeout: 20000 });
+}
+async function installed(page, name, version, root = '') {
+  const path = `${root ? root + '/' : ''}node_modules/${name}/package.json`;
+  await page.waitForFunction(async ({ path, version }) => {
+    try { return JSON.parse(await window.__GBCODER_WEBCONTAINER_SERVICE__.getInstance().fs.readFile(path, 'utf-8')).version === version; }
+    catch { return false; }
+  }, { path, version }, { timeout: 90000 });
+  const pkg = await runtimeJson(page, path);
+  const lock = await runtimeJson(page, `${root ? root + '/' : ''}package-lock.json`);
+  assert.equal(pkg.version, version);
+  assert.equal(lock.packages[`node_modules/${name}`].version, version, 'Installed/locked version mismatch');
+  console.log(`  installed ${path}=${pkg.version}, lock=${lock.packages[`node_modules/${name}`].version}`);
+}
+async function interactive(page) {
+  const frame = page.frames().find((f) => f.url().includes('webcontainer-api.io'));
+  assert.ok(frame, 'Missing live preview frame');
+  const button = frame.locator('#ctr');
+  await button.waitFor({ timeout: 30000 });
+  await button.click();
+  await button.evaluate((button) => {
+    if (!/READY:[1-9]|CLSX:active:[1-9]|AI:active:[1-9]/.test(button.textContent)) throw new Error(`App did not respond: ${button.textContent}`);
+  });
+  assert.equal(await page.evaluate(() => window.__F013.instance === window.__GBCODER_WEBCONTAINER_SERVICE__.getInstance()), true, 'Container was replaced');
+}
+async function instrument(page) {
+  await page.evaluate(() => {
+    const service = window.__GBCODER_WEBCONTAINER_SERVICE__;
+    window.__F013 = { instance: service.getInstance(), installs: [], commands: [], hold: false, held: false, release: null };
+    const original = service.installDependencies.bind(service);
+    service.installDependencies = async (options) => {
+      const record = { cwd: options.cwd || '/', done: false, exitCode: null };
+      window.__F013.installs.push(record);
+      const result = await original(options);
+      record.exitCode = result.exitCode;
+      if (window.__F013.hold) {
+        window.__F013.hold = false;
+        window.__F013.held = true;
+        await new Promise((resolve) => { window.__F013.release = resolve; });
+      }
+      record.done = true;
+      return result;
+    };
+  });
+}
+async function terminal(page, command) {
+  const tab = page.getByRole('button', { name: 'Terminal', exact: true }).first();
+  if (await tab.isVisible()) await tab.click();
+  const textarea = page.locator('.xterm-helper-textarea').first();
+  await textarea.waitFor({ state: 'attached', timeout: 20000 });
+  await textarea.focus();
+  await page.keyboard.type(command);
+  await page.evaluate((command) => window.__F013.commands.push(command), command);
+  await page.keyboard.press('Enter');
+}
+async function count(page) { return page.evaluate(() => window.__F013.installs.length); }
+async function quiescent(page, expected) {
+  // A bounded observation window is necessary to prove absence of a delayed duplicate.
+  await page.waitForFunction(({ expected, start }) => {
+    if (window.__F013.installs.length !== expected) throw new Error('Duplicate automatic installation');
+    return Date.now() - start >= 3500;
+  }, { expected, start: Date.now() }, { timeout: 6000 });
+}
+async function openFixture(page, files = viteFiles({ clsx: '2.1.0' }), entry) {
+  const pid = `f013-final-${Date.now()}`;
+  await page.goto(`${URL}/app`, { waitUntil: 'domcontentloaded' });
+  await seed(page, pid, files, entry);
+  await page.goto(`${URL}/app/projects/${pid}`, { waitUntil: 'domcontentloaded' });
+  try {
+    await page.waitForFunction(() => window.__GBCODER_WEBCONTAINER_SERVICE__?.getState().serverUrl, null, { timeout: 120000 });
+  } catch {
+    const diagnostics = await page.evaluate(() => ({
+      runtime: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState(),
+      text: document.body.innerText.slice(-1800),
+    }));
+    throw new Blocked(`Runtime startup unavailable: ${JSON.stringify(diagnostics)}`);
+  }
+  await instrument(page);
+  return pid;
+}
+
+async function exact(page) {
+  const pid = await openFixture(page);
+  await installed(page, 'clsx', '2.1.0');
+  const clsxMain = `import clsx from 'clsx';import React from 'react';let n=0;const b=document.createElement('button');b.id='ctr';const render=()=>b.textContent='CLSX:'+clsx(n>0&&'active')+':'+n;b.onclick=()=>{n++;render()};document.querySelector('#app').replaceChildren(b);render();console.log(React.version);`;
+  await edit(page, pid, 'src/main.js', clsxMain);
+  await interactive(page);
+  await edit(page, pid, 'package.json', json(manifest({ clsx: '2.1.1' })));
+  await installed(page, 'clsx', '2.1.1');
+  await state(page, 'wc:root', 'Up To Date');
+  await edit(page, pid, 'src/main.js', main);
+  await edit(page, pid, 'package.json', json(manifest()));
+  await page.waitForFunction(async () => {
+    try {
+      const fs = window.__GBCODER_WEBCONTAINER_SERVICE__.getInstance().fs;
+      const lock = JSON.parse(await fs.readFile('package-lock.json', 'utf-8'));
+      return !lock.packages[''].dependencies.clsx && !lock.packages['node_modules/clsx'];
+    } catch { return false; }
+  }, null, { timeout: 90000 });
+  assert.equal(await runtimeRead(page, 'node_modules/clsx/package.json'), null, 'Removed nontransitive package still installed');
+  await installed(page, 'react', '18.3.1');
+  await installed(page, 'vite', '5.4.11');
+  await state(page, 'wc:root', 'Up To Date');
+  await interactive(page);
+  assert.equal(await count(page), 2, 'Update and removal require exactly two reconciliations');
+  await quiescent(page, 2);
+  return 'clsx 2.1.0 -> 2.1.1 -> absent; lock agrees; React/Vite usable; 2 installs; same container';
+}
+
+async function terminalCase(page) {
+  const pid = await openFixture(page);
+  await terminal(page, 'npm install --no-audit --no-fund tinycolor2@1.6.0');
+  await installed(page, 'tinycolor2', '1.6.0');
+  assert.match((await runtimeJson(page, 'package.json')).dependencies.tinycolor2, /1\.6\.0/);
+  await state(page, 'wc:root', 'Up To Date');
+  await quiescent(page, 0);
+  await terminal(page, 'npm install --no-audit --no-fund f013-nonexistent-pkg-99999999');
+  await state(page, 'wc:root', 'Failed');
+  await installed(page, 'react', '18.3.1');
+  // An authorized disposable lifecycle fixture holds a real npm process until Ctrl+C.
+  const pkg = await runtimeJson(page, 'package.json');
+  pkg.scripts.postinstall = `node -e "require('fs').writeFileSync('.f013-cancel-running','yes');setTimeout(()=>{},60000)"`;
+  await edit(page, pid, 'package.json', json(pkg));
+  await terminal(page, 'npm install --foreground-scripts --no-audit --no-fund');
+  await page.waitForFunction(async () => {
+    try { return await window.__GBCODER_WEBCONTAINER_SERVICE__.getInstance().fs.readFile('.f013-cancel-running', 'utf-8') === 'yes'; }
+    catch { return false; }
+  }, null, { timeout: 60000 });
+  await page.locator('.xterm-helper-textarea').first().focus();
+  await page.keyboard.press('Control+C');
+  await state(page, 'wc:root', 'Cancelled');
+  assert.equal(await count(page), 0);
+  return '1 terminal add; 0 automatic duplicates; real 404 Failed; live npm lifecycle cancelled with populated node_modules';
+}
+
+async function race(page) {
+  const pid = await openFixture(page);
+  await page.evaluate(() => { window.__F013.hold = true; });
+  await edit(page, pid, 'package.json', json(manifest({ clsx: '2.1.1' })));
+  await page.waitForFunction(() => window.__F013.held, null, { timeout: 90000 });
+  assert.equal(await page.evaluate(() => window.__F013.installs[0].exitCode), 0);
+  const invalid = '{"dependencies": {';
+  await edit(page, pid, 'package.json', invalid);
+  await state(page, 'wc:root', 'Failed');
+  await page.evaluate(() => window.__F013.release());
+  await page.waitForFunction(() => window.__F013.installs[0].done);
+  await state(page, 'wc:root', 'Failed');
+  assert.equal(await runtimeRead(page, 'package.json'), invalid);
+  await edit(page, pid, 'package.json', json(manifest({ clsx: '2.1.1' })));
+  await installed(page, 'clsx', '2.1.1');
+  await state(page, 'wc:root', 'Up To Date');
+  return `Held real exit 0, committed invalid JSON remains Failed, recovered; installs=${await count(page)}`;
+}
+
+async function configureProvider(context) {
+  await context.addInitScript(() => {
+    const id = 'custom-f013-local', model = 'f013-local', baseUrl = 'https://feature013-test.invalid/v1';
+    localStorage.setItem('gbcoder_onboarded', 'true');
+    localStorage.setItem('gbcoder_custom_providers_v1', JSON.stringify([{ id, name: 'F013 local', baseUrl, models: [{ id: model, name: model }], createdAt: Date.now() }]));
+    localStorage.setItem('gb-assist-active-provider', id);
+    sessionStorage.setItem(`gbcoder_ai_key_session_${id}`, 'sk-local-fixture-only');
+    sessionStorage.setItem(`gbcoder_ai_key_session_${id}_origins`, JSON.stringify(['https://feature013-test.invalid']));
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.url || input.href;
+      if (!url.startsWith(baseUrl)) return original(input, init);
+      if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: model }] }));
+      if (!window.__F013_PROPOSAL) throw new Error('Missing controlled proposal');
+      const chunk = { id: 'f013', object: 'chat.completion.chunk', model,
+        choices: [{ index: 0, delta: { role: 'assistant', content: window.__F013_PROPOSAL }, finish_reason: null }] };
+      return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });
+    };
+  });
+}
+async function aiCase(page) {
+  const pid = await openFixture(page);
+  const source = `import clsx from 'clsx';let n=0;const b=document.createElement('button');b.id='ctr';const draw=()=>b.textContent='AI:'+clsx(n>0&&'active')+':'+n;b.onclick=()=>{n++;draw()};document.querySelector('#app').replaceChildren(b);draw();`;
+  const pkg = json(manifest({ clsx: '2.1.1' }));
+  await page.evaluate(({ pkg, source }) => {
+    window.__F013_PROPOSAL = `<proposed_edit path="package.json" action="modify">\n${pkg}\n</proposed_edit>\n<proposed_edit path="src/main.js" action="modify">\n${source}\n</proposed_edit>`;
+  }, { pkg, source });
+  const propose = async () => {
+    await page.getByTestId('activity-bar-code-assist').click();
+    await page.getByTestId('ai-mode-selector-pill').click();
+    await page.getByTestId('mode-option-Code').click();
+    await page.locator('[data-testid="code-assist-panel"] textarea').first().fill('Propose the dependency and source batch for this disposable fixture.');
+    await page.getByTestId('send-ai-prompt-btn').click();
+    await page.getByTestId('apply-all-proposals-btn').last().waitFor({ timeout: 20000 });
+  };
+  await propose();
+  const reject = page.getByRole('button', { name: 'Reject', exact: true });
+  assert.equal(await reject.count(), 2);
+  await reject.first().click();
+  await reject.first().click();
+  await quiescent(page, 0);
+  assert.equal((await runtimeJson(page, 'package.json')).dependencies.clsx, '2.1.0');
+  // Keep the existing panel open on the second prompt.
+  await page.locator('[data-testid="code-assist-panel"] textarea').first().fill('Propose the same batch again for approval.');
+  await page.getByTestId('send-ai-prompt-btn').click();
+  await page.getByTestId('apply-all-proposals-btn').last().click({ timeout: 20000 });
+  await installed(page, 'clsx', '2.1.1');
+  assert.equal((await runtimeRead(page, 'src/main.js')).trim(), source);
+  await state(page, 'wc:root', 'Up To Date');
+  await interactive(page);
+  assert.equal(await count(page), 1);
+  await quiescent(page, 1);
+  return `production proposal rejected (0 installs), approved (1 install), rendered clsx usage; project=${pid}`;
+}
+
+async function pythonCase(page) {
+  const files = [...viteFiles(), { path: 'backend/main.py', content: 'print("ready")', language: 'python' },
+    { path: 'backend/requirements.txt', content: '', language: 'plaintext' }];
+  const pid = await openFixture(page, files);
+  try {
+    await page.waitForFunction((pid) => window.__GBCODER_NATIVE_RUNTIME__?.getTargetSnapshot(pid, 'native:python:backend')?.workerActive,
+      pid, { timeout: 120000 });
+  } catch { throw new Blocked('Live Pyodide worker did not initialize (CDN/runtime readiness)'); }
+  const run = (code) => page.evaluate(({ pid, code }) => window.__GBCODER_NATIVE_RUNTIME__.executeTarget(pid, 'native:python:backend', { mode: 'cell', code }), { pid, code });
+  const loaded = await page.evaluate((pid) => window.__GBCODER_NATIVE_RUNTIME__.listPythonPackagesForTarget(pid, 'native:python:backend'), pid);
+  const name = ['packaging', 'networkx', 'sympy'].find((name) => !loaded.includes(name));
+  assert.ok(name, 'No unloaded supported catalog package available');
+  assert.equal((await run('f013_keep = 137')).ok, true);
+  await edit(page, pid, 'backend/requirements.txt', `${name}\n`);
+  await page.waitForFunction(async ({ pid, name }) =>
+    (await window.__GBCODER_NATIVE_RUNTIME__.listPythonPackagesForTarget(pid, 'native:python:backend')).includes(name),
+  { pid, name }, { timeout: 120000 });
+  const expression = name === 'packaging' ? 'from packaging.version import Version\nprint(Version("2.1.1") > Version("2.1.0"))'
+    : name === 'networkx' ? 'import networkx as nx\nprint(nx.shortest_path_length(nx.path_graph(4),0,3))'
+    : 'import sympy\nprint(sympy.factorint(12))';
+  const result = await run(`${expression}\nprint("KEPT", f013_keep)`);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.match(result.stdout, /KEPT 137/);
+  assert.match(result.stdout, name === 'packaging' ? /True/ : name === 'networkx' ? /3/ : /2: 2/);
+  await interactive(page);
+  await edit(page, pid, 'backend/requirements.txt', '');
+  await state(page, 'native:python:backend', 'Awaiting Approval');
+  const kept = await run('print(f013_keep)');
+  assert.equal(kept.ok, true);
+  assert.match(kept.stdout, /137/);
+  await interactive(page);
+  return `${name} loaded/imported, package code executed; variable 137 preserved; removal awaits confirmation; Node interactive`;
+}
+
+async function monorepoCase(page) {
+  const files = [
+    ...viteFiles({ clsx: '2.1.0' }).map((f) => ({ ...f, path: `frontend/${f.path}` })),
+    { path: 'backend/package.json', language: 'json', content: json({ name: 'backend', private: true, scripts: { dev: 'node server.cjs' }, dependencies: { tinycolor2: '1.6.0' } }) },
+    { path: 'backend/server.cjs', language: 'javascript', content: `require('http').createServer((q,s)=>s.end('BACKEND')).listen(3001);` },
+  ];
+  const pid = await openFixture(page, files, 'frontend/src/main.js');
+  await installed(page, 'clsx', '2.1.0', 'frontend');
+  await installed(page, 'tinycolor2', '1.6.0', 'backend');
+  const backendLock = await runtimeRead(page, 'backend/package-lock.json');
+  await page.getByTestId('activity-bar-runtime').click();
+  await page.getByTestId('runtime-plan-stop-wc:backend').click();
+  await edit(page, pid, 'frontend/package.json', json(manifest({ clsx: '2.1.1' })));
+  await installed(page, 'clsx', '2.1.1', 'frontend');
+  await state(page, 'wc:frontend', 'Up To Date');
+  assert.equal(await runtimeRead(page, 'backend/package-lock.json'), backendLock);
+  assert.equal(await runtimeRead(page, 'backend/node_modules/clsx/package.json'), null);
+  assert.equal(await count(page), 1);
+  assert.equal(await page.evaluate(() => window.__F013.installs[0].cwd), '/frontend');
+  await page.getByTestId('activity-bar-runtime').click();
+  assert.match(await page.getByTestId('runtime-plan-stage-wc:backend').innerText(), /Stopped|Idle/i);
+  await interactive(page);
+  return 'frontend-only installation/root/lock; backend unchanged and explicitly stopped; 1 install';
+}
+
+const implementations = { 'exact-clsx': exact, 'terminal-dedup': terminalCase, 'invalid-race': race,
+  'ai-patch': aiCase, 'python-pyodide': pythonCase, monorepo: monorepoCase };
+const results = [];
+let server, browser;
+try {
+  const build = await readFile('dist/index.html');
+  console.log(`Build HEAD=${execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()}, dist/index.html SHA256=${createHash('sha256').update(build).digest('hex')}`);
+  server = spawn(process.execPath, ['scripts/preview-combined.mjs', `--port=${PORT}`], { stdio: 'ignore' });
+  for (let attempts = 0; ; attempts++) {
+    try { if ((await fetch(`${URL}/api/health`)).ok) break; } catch { /* Wait for our server. */ }
+    if (attempts >= 100) throw new Error('Preview server failed to start');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  browser = await chromium.launch({ headless: true });
+  for (const name of CASES) {
+    if (!selected.includes(name)) { console.log(`[SKIPPED] ${name}: not selected`); continue; }
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    if (name === 'ai-patch') await configureProvider(context);
+    const page = await context.newPage();
+    page.on('pageerror', (error) => console.log(`  PAGEERROR ${error.message}`));
+    const networkFailures = [];
+    page.on('requestfailed', (request) => networkFailures.push(`${request.url().split('?')[0]} ${request.failure()?.errorText}`));
+    try {
+      const response = await page.goto(`${URL}/app`, { waitUntil: 'domcontentloaded' });
+      assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'COOP/COEP missing');
+      assert.ok(response?.ok(), 'Final production build not served');
+      const detail = await implementations[name](page);
+      results.push({ name, status: 'PASS', detail });
+    } catch (error) {
+      results.push({ name, status: error instanceof Blocked ? 'BLOCKED' : 'FAIL', detail: error.stack || String(error) });
+      console.log(`  failed requests: ${networkFailures.slice(-6).join('; ')}`);
+    } finally { await context.close(); }
+    console.log(`[${results.at(-1).status}] ${name}: ${results.at(-1).detail}`);
+  }
+} catch (error) {
+  results.push({ name: 'harness', status: 'FAIL', detail: error.stack || String(error) });
+} finally {
+  await browser?.close();
+  server?.kill();
+}
+for (const name of selected) if (!results.some((r) => r.name === name)) results.push({ name, status: 'BLOCKED', detail: 'Required case did not execute' });
+console.log('\nFinal acceptance:', JSON.stringify(results));
+process.exitCode = results.length === selected.length && results.every((r) => r.status === 'PASS') ? 0 : 1;
