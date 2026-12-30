@@ -362,6 +362,9 @@ export class DevServerManager {
    */
   public async stop(timeoutMs = 3000): Promise<boolean> {
     if (this.state.status === 'stopped' || this.state.status === 'idle') {
+      if (webcontainerService.getState().serverUrl) {
+        webcontainerService.stopDevServer();
+      }
       return true;
     }
 

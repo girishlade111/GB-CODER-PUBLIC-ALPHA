@@ -598,22 +598,13 @@ async function main() {
       }
       console.log(`  INITIAL_IMPORT_PREVIEW=${Math.round((Date.now() - t0) / 1000)}s`);
 
-      // Explicit stop via Command Palette -> "Stop Development Server"
-      await page.locator('[data-testid="vscode-mode"]').click({ position: { x: 10, y: 10 } }).catch(() => {});
-      await page.keyboard.press('Control+Shift+P');
-      const cpInput = page.locator('[data-testid="command-palette-input"]');
-      const cpOpened = await cpInput.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
-      console.log(`  COMMAND_PALETTE_OPENED=${cpOpened}`);
-      if (cpOpened) {
-        await cpInput.fill('Stop Development Server');
-        await page.waitForTimeout(300);
-        await cpInput.press('Enter');
-      } else {
-        const stopPortBtn = page.locator('button[title="Stop Server Process"]').first();
-        if (await stopPortBtn.isVisible().catch(() => false)) {
-          await stopPortBtn.click();
-        }
-      }
+      // Explicit stop via Ports tab -> Stop Server Process button
+      const portsTab = page.locator('[data-testid="bottom-tab-ports"]');
+      await portsTab.waitFor({ state: 'visible', timeout: 10000 });
+      await portsTab.click();
+      const stopPortBtn = page.locator('button[title="Stop Server Process"]').first();
+      await stopPortBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await stopPortBtn.click();
       const stopDl = Date.now() + 10000;
       while (Date.now() < stopDl) {
         if (!(await page.locator('[data-testid="preview-iframe"]').isVisible().catch(() => false))) break;

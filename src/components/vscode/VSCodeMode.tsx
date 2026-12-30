@@ -4186,6 +4186,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   const activePreview = useMemo(() => {
     if (currentTrustPolicy.requiresConsent || !currentTrustPolicy.canAutoStart) return null;
+    if (startupCoordinatorState.projectId === effectiveProjectId && startupCoordinatorState.explicitlyStopped) return null;
     if (!webcontainer.serverUrl) return null;
     return {
       port: webcontainer.serverPort ?? 5173,
@@ -4195,6 +4196,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   }, [
     currentTrustPolicy.requiresConsent,
     currentTrustPolicy.canAutoStart,
+    startupCoordinatorState.projectId,
+    startupCoordinatorState.explicitlyStopped,
+    effectiveProjectId,
     webcontainer.serverUrl,
     webcontainer.serverPort,
   ]);
