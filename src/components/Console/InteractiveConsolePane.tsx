@@ -88,7 +88,9 @@ export const InteractiveConsolePane: React.FC<InteractiveConsolePaneProps> = ({
 
   const isPython = session.profileId === 'python' || session.profileId === 'micropython';
   const isJq = session.profileId === 'jq';
-  const isBusy = session.status === 'busy' || session.status === 'initializing';
+  const isInitializing = session.status === 'initializing';
+  const isExecuting = session.status === 'busy';
+  const isBusy = isExecuting || isInitializing;
   const isQueued = session.status === 'queued' || session.status === 'waiting_resources';
   const isDisconnected =
     session.status === 'stopped' || session.status === 'disconnected' || session.status === 'error';
@@ -410,6 +412,17 @@ export const InteractiveConsolePane: React.FC<InteractiveConsolePaneProps> = ({
         </div>
       )}
 
+      {isInitializing && (
+        <div
+          role="status"
+          data-testid={`console-initializing-banner-${session.sessionId}`}
+          className="flex items-center gap-2 border-b border-[var(--vscode-widget-border,#3c3c3c)] bg-[var(--vscode-editorWidget-background,#252526)] px-2.5 py-1 text-[11px] text-[var(--vscode-descriptionForeground,#cccccc)]"
+        >
+          <Codicon name="loading" className="text-[11px] animate-spin shrink-0" />
+          <span className="truncate">{session.statusDetail || `Initializing ${session.runtimeId} runtime...`}</span>
+        </div>
+      )}
+
       {isDisconnected && (
         <div
           role="status"
@@ -695,7 +708,7 @@ export const InteractiveConsolePane: React.FC<InteractiveConsolePaneProps> = ({
             data-testid={`console-submit-btn-${session.sessionId}`}
             className="rounded bg-[var(--vscode-button-background,#0078d4)] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[var(--vscode-button-hoverBackground,#026ec1)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
           >
-            {isBusy ? 'Running...' : 'Run'}
+            {isExecuting ? 'Running...' : isInitializing ? 'Starting...' : 'Run'}
           </button>
         </form>
       )}

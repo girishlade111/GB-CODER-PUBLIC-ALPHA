@@ -236,7 +236,8 @@ try {
       await page.waitForFunction(
         () => {
           const pane = document.querySelector('[data-profile-id="python"]');
-          return pane && !pane.textContent?.includes('Initializing');
+          const btn = pane?.querySelector('button[type="submit"]');
+          return pane && btn && !btn.textContent?.includes('Starting') && !btn.textContent?.includes('Running');
         }, null, { timeout: 90000 },
       ).catch(() => {});
 
@@ -344,6 +345,15 @@ try {
       await page.getByTestId('terminal-profile-option-jq-native:jq:data').click();
       const jqPane = page.locator('[data-profile-id="jq"]').first();
       await jqPane.waitFor({ state: 'visible', timeout: 15000 });
+      // Wait for jq worker initialization to settle (status leaves 'initializing')
+      await page.waitForFunction(
+        () => {
+          const btn = document.querySelector('[data-profile-id="jq"] button[type="submit"]');
+          return btn && !btn.textContent?.includes('Starting') && !btn.textContent?.includes('Running');
+        },
+        null,
+        { timeout: 60000 },
+      ).catch(() => {});
       const jqInput = jqPane.locator('input[type="text"]');
 
       await jqInput.fill('.items[].name');
