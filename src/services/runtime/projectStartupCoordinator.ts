@@ -1010,6 +1010,8 @@ export class ProjectStartupCoordinator {
       this.activeAbort = null;
       this.inFlightPromise = null;
       this.inFlightKey = null;
+      this.inFlightProjectId = null;
+      this.inFlightTrigger = null;
       this.lastCompletedAutoKey = null;
 
       // Abort any pending in-flight target activations belonging to the previous project

@@ -681,7 +681,8 @@ export class DevServerManager {
         // and simply returns to the shell prompt (`~/... 3s\n❯`).
         const returnedToPromptAfterCommand =
           sawCommandEcho &&
-          Date.now() - commandSentAt > 1200 &&
+          Date.now() - commandSentAt > 2500 &&
+          !/\b(?:VITE\s+v\d|ready\s+in\s+\d|Local:\s+https?:|compiling\b|waiting for file changes|starting development server)/i.test(outputTail) &&
           /\r?\n~\/[^\r\n]*\r?\n\s*❯\s*$/.test(outputTail);
         if (exitCodeMatch || missingScript || cmdNotFound || elifecycle || returnedToPromptAfterCommand) {
           const parsedCode = exitCodeMatch ? Number(exitCodeMatch[1]) : 1;
