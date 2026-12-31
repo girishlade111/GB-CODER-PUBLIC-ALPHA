@@ -493,6 +493,10 @@ try {
     } catch (error) {
       results.push({ name, status: error instanceof Blocked ? 'BLOCKED' : 'FAIL', detail: error.stack || String(error) });
       console.log(`  failed requests: ${networkFailures.slice(-6).join('; ')}`);
+      if (name === 'monorepo') {
+        await packages(page).catch(() => {});
+        console.log('  dependency panel:', (await page.getByTestId('dependencies-panel-sync-card').innerText().catch(() => 'unavailable')).slice(0, 4000));
+      }
       console.log('  runtime diagnostics:', JSON.stringify(await page.evaluate(async () => {
         const service = window.__GBCODER_WEBCONTAINER_SERVICE__;
         const fs = service?.getInstance()?.fs;
