@@ -14,15 +14,18 @@ globalThis.window = {
 const bundle = await build({
   stdin: {
     contents: `
-      export { webcontainerService } from './src/services/webcontainer/webcontainerService.ts';
-      export { dependencySyncCoordinator } from './src/services/runtime/dependencySyncCoordinator.ts';
+       export { webcontainerService } from './src/services/webcontainer/webcontainerService.ts';
+       export { dependencySyncCoordinator } from './src/services/runtime/dependencySyncCoordinator.ts';
+       export { devServerManager } from './src/services/webcontainer/devServerManager.ts';
+       export { terminalSessionManager } from './src/services/webcontainer/terminalSessionManager.ts';
     `,
     resolveDir: process.cwd(), loader: 'ts',
   },
   bundle: true, write: false, platform: 'node', format: 'esm', logLevel: 'error',
   external: ['@lmnr-ai/lmnr'],
 });
-const { webcontainerService: service, dependencySyncCoordinator: coordinator } =
+const { webcontainerService: service, dependencySyncCoordinator: coordinator,
+  devServerManager: servers, terminalSessionManager: terminalSessions } =
   await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 const projectId = 'f013-process-owner';
@@ -61,3 +64,31 @@ assert.equal(coordinator.isScopeLocked(projectId, 'node', ''), false);
 unsubscribe();
 coordinator.clearProject(projectId);
 console.log('PASS spawn failure publishes failure and releases ownership lock');
+
+const originalBoot = service.boot;
+const originalCreate = terminalSessions.createSession;
+const originalSubscribe = terminalSessions.subscribeSession;
+const originalWrite = terminalSessions.writeToSession;
+try {
+  servers.reset();
+  service.boot = async () => ({});
+  terminalSessions.createSession = async () => ({ id: 'secondary-dev-session' });
+  terminalSessions.subscribeSession = () => () => {};
+  terminalSessions.writeToSession = () => true;
+  const started = await servers.startTarget({
+    targetId: 'wc:frontend', projectId, command: 'npm run dev',
+    cwd: 'frontend', isPrimary: false, preferredPort: 5173,
+  });
+  assert.equal(started.ok, true);
+  assert.equal(servers.getState().status, 'starting', 'first secondary target must own aggregate startup');
+  servers.handleServerReady(5173, 'https://frontend.example.invalid', projectId, service.getSessionEpoch());
+  assert.equal(servers.getTarget('wc:frontend')?.url, 'https://frontend.example.invalid');
+  assert.equal(servers.getState().status, 'running');
+  console.log('PASS first secondary Node target correlates server-ready without a started primary');
+} finally {
+  servers.reset();
+  service.boot = originalBoot;
+  terminalSessions.createSession = originalCreate;
+  terminalSessions.subscribeSession = originalSubscribe;
+  terminalSessions.writeToSession = originalWrite;
+}

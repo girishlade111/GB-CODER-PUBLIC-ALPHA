@@ -444,13 +444,7 @@ async function monorepoCase(page) {
   assert.equal(await page.evaluate(() => window.__F013.installs[0].cwd), '/frontend');
   await page.getByTestId('activity-bar-runtimes').click();
   assert.match(await page.getByTestId('runtime-plan-stage-wc:backend').innerText(), /Stopped|Idle/i);
-  await page.getByTestId('runtime-plan-diag-wc:frontend').click();
-  console.log('  frontend after backend stop:', await page.getByTestId('runtime-plan-diag-body-wc:frontend').innerText());
-  if (await page.getByTestId('runtime-plan-port-wc:frontend').isVisible()) {
-    await page.getByTestId('runtime-plan-port-wc:frontend').click();
-  } else {
-    await page.getByTestId('activity-bar-preview').click();
-  }
+  await page.getByTestId('runtime-plan-port-wc:frontend').click();
   await interactive(page);
   return 'frontend-only installation/root/lock; backend unchanged and explicitly stopped; 1 install';
 }

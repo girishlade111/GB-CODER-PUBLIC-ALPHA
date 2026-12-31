@@ -385,7 +385,10 @@ export class DevServerManager {
     );
     this.targetUnsub.set(targetId, unsub);
 
-    if (isPrimary && !this.state.serverUrl) {
+    // The first started target may be a secondary in a multi-package project.
+    // Track its startup so its server-ready event can be correlated to the
+    // target rather than discarded while the aggregate state is still idle.
+    if (!this.state.serverUrl && this.state.status !== 'starting') {
       this.devSessionId = session.id;
       this.updateState({
         status: 'starting',
