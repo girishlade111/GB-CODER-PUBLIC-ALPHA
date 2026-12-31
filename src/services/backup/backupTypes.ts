@@ -73,6 +73,8 @@ export interface BackupProjectMeta {
   entry?: string;
   fileCount: number;
   externalLibraries?: ExternalLibrary[];
+  /** Optional explicit directory paths (supports genuine empty folders without .gitkeep). */
+  folders?: string[];
   /** Preserves base64 binary encoding flags without altering archive v1 layout. */
   fileEncodings?: Record<string, 'base64'>;
   [key: string]: unknown;

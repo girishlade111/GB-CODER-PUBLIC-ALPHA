@@ -9,7 +9,7 @@
  */
 
 import { loadJSZip } from '../../utils/chunkRecovery';
-import { listProjects, readProjectFiles } from '../projects/projectDatabase';
+import { listProjects, readProjectFiles, sanitizeFolderPaths } from '../projects/projectDatabase';
 import { listCollectionItems, listCollections } from '../collections/collectionDatabase';
 import { loadWorkspace } from '../vscodeWorkspaceStore';
 import { sanitizeExternalLibraries } from '../externalLibraryValidation';
@@ -136,6 +136,7 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
         }
       }
     }
+    const cleanFolders = sanitizeFolderPaths(p.folders);
     projectEntries.push({
       meta: {
         id: p.id,
@@ -146,6 +147,7 @@ export async function exportAllProjects(options: ExportOptions = {}): Promise<Ba
         projectType: p.projectType,
         entry: p.entry,
         fileCount: files.length,
+        ...(cleanFolders.length > 0 ? { folders: cleanFolders } : {}),
         ...(p.externalLibraries && p.externalLibraries.length > 0
           ? { externalLibraries: sanitizeExternalLibraries(p.externalLibraries) }
           : {}),

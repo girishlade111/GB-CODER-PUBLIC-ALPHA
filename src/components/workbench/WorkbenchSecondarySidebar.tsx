@@ -77,7 +77,7 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
     <aside
       role="region"
       aria-label="Secondary Sidebar"
-      style={{ width: `${width}px` }}
+      style={{ width: `${width}px`, maxWidth: '100%' }}
       className="group relative flex h-full shrink-0 flex-col overflow-hidden rounded-lg border border-[#2b2b2b] bg-[#181818] text-xs select-none shadow-sm z-10"
       data-testid="vscode-right-panel"
     >

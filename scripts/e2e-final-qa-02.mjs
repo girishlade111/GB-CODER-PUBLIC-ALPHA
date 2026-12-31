@@ -396,8 +396,14 @@ async function runPhase1And2(browser) {
     const ccOpenText = await webosFrame.evaluate(() => document.body.innerText);
     const ccOpened = /Wi-Fi|Bluetooth|Sound|Display|Focus|Dark Mode|AirDrop/i.test(ccOpenText);
     assert.equal(ccOpened, true, 'Control Center panel must open with real controls');
-    await ccBtn.click();
-    await page.waitForTimeout(250);
+    // Click outside backdrop (z-[8900]) to close Control Center, matching real user interaction
+    const ccBackdrop = webosFrame.locator('div.fixed.inset-0').first();
+    if (await ccBackdrop.isVisible({ timeout: 500 }).catch(() => false)) {
+      await ccBackdrop.click({ position: { x: 20, y: 80 } });
+    } else {
+      await webosFrame.press('body', 'Escape').catch(() => {});
+    }
+    await page.waitForTimeout(300);
     console.log('  [P1] PASS: Control Center opened and closed');
 
     // 2. Open Spotlight Search, enter query, verify UI response, dismiss
@@ -669,8 +675,8 @@ async function runPhase3(browser) {
   console.log('\n=== PHASE 3: EMPTY-FOLDER BACKUP & RESTORE INTEGRITY ===');
   const ctx1 = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
-  await ctx1.addInitScript(() => window.localStorage.setItem('gbcoder_onboarded', 'true'));
-  await ctx2.addInitScript(() => window.localStorage.setItem('gbcoder_onboarded', 'true'));
+  await ctx1.addInitScript(() => { try { window.localStorage.setItem('gbcoder_onboarded', 'true'); } catch {} });
+  await ctx2.addInitScript(() => { try { window.localStorage.setItem('gbcoder_onboarded', 'true'); } catch {} });
 
   const page1 = await ctx1.newPage();
   const page2 = await ctx2.newPage();
@@ -784,10 +790,10 @@ async function runPhase3(browser) {
       try { fs.unlinkSync(legacyTmp); } catch {}
     }
 
-    // Check unsafe archive path rejection (directory entry with ../)
+    // Check unsafe archive path rejection (leading traversal file & directory)
     const unsafeZip = new JSZip();
-    unsafeZip.folder('projects/evil/files/../escape');
-    unsafeZip.file('projects/evil/files/../escape/pwn.txt', 'bad');
+    unsafeZip.folder('../escape');
+    unsafeZip.file('../pwn.txt', 'bad');
     unsafeZip.file('manifest.json', JSON.stringify(legacyManifest, null, 2));
     const unsafeBuf = await unsafeZip.generateAsync({ type: 'nodebuffer' });
     const unsafeTmp = path.join(process.env.TEMP || '/tmp', `qa02-unsafe-${Date.now()}.zip`);
@@ -798,10 +804,11 @@ async function runPhase3(browser) {
       await page2.locator('[data-testid="dashboard-restore"]').click();
       await page2.waitForSelector('[data-testid="backup-restore-modal"]', { timeout: 5000 });
       await page2.locator('[data-testid="input-restore-file"]').setInputFiles(unsafeTmp);
-      await page2.waitForTimeout(600);
+      await page2.waitForTimeout(1000);
       const errText = await page2.locator('[data-testid="backup-restore-modal"]').innerText();
-      const rejected = /traversal|invalid|error|unsafe|failed|forbidden/i.test(errText);
-      console.log(`  [P3] UNSAFE_PATH_REJECTED=${rejected}`);
+      const rejected = /traversal|invalid|error|unsafe|failed|forbidden|not allowed|dangerous/i.test(errText);
+      console.log(`  [P3] UNSAFE_PATH_REJECTED=${rejected} modalSnippet=${JSON.stringify(errText.replace(/\s+/g, ' ').slice(0, 220))}`);
+      assert.equal(rejected, true, `Unsafe traversal path must be rejected in restore modal: ${errText.slice(0, 200)}`);
     } finally {
       try { fs.unlinkSync(unsafeTmp); } catch {}
     }
@@ -880,10 +887,11 @@ async function runPhase4(browser) {
         harness.providerRequests += 1;
         const body = init?.body ? JSON.parse(init.body) : {};
         const messages = body.messages || [];
-        const hasToolMsg = messages.some((m) => m.role === 'tool');
+        const lastMsg = messages[messages.length - 1];
+        const hasToolMsg = lastMsg?.role === 'tool';
         if (hasToolMsg) {
           harness.toolResultsReceived += 1;
-          harness.lastToolResult = messages.filter((m) => m.role === 'tool').pop()?.content ?? null;
+          harness.lastToolResult = lastMsg?.content ?? null;
         }
         harness.requests.push({ idx: harness.providerRequests, mode: harness.mode, hasToolMsg });
 
@@ -897,13 +905,13 @@ async function runPhase4(browser) {
                   tool_calls: [
                     {
                       index: 0,
-                      id: 'call_qa02_write_approve',
+                      id: 'call_qa02_edit_approve',
                       type: 'function',
                       function: {
-                        name: 'write_file',
+                        name: 'propose_file_edit',
                         arguments: JSON.stringify({
                           path: 'index.html',
-                          content: '<!doctype html><html><body><h1 id="qa02-heading">QA02_APPROVED_CONTENT</h1></body></html>',
+                          newContent: '<!doctype html><html><body><h1 id="qa02-heading">QA02_APPROVED_CONTENT</h1></body></html>',
                         }),
                       },
                     },
@@ -919,10 +927,10 @@ async function runPhase4(browser) {
                   tool_calls: [
                     {
                       index: 0,
-                      id: 'call_qa02_write_deny',
+                      id: 'call_qa02_create_deny',
                       type: 'function',
                       function: {
-                        name: 'write_file',
+                        name: 'create_file',
                         arguments: JSON.stringify({
                           path: 'rejected.txt',
                           content: 'MUST_NOT_EXIST',
@@ -986,25 +994,26 @@ async function runPhase4(browser) {
       await page.locator('[data-testid="mode-option-Code"]').click();
     }
 
-    // 1. Trigger write_file approval
+    // 1. Trigger propose_file_edit approval
     await page.locator('[data-testid="code-assist-panel"] textarea').first().fill('Update index.html heading');
     await page.locator('[data-testid="send-ai-prompt-btn"]').click();
-    await page.waitForSelector('[data-testid="approve-tool-btn"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="apply-single-edit-btn"]', { timeout: 10000 });
 
     // 2. Move GB Assist to right sidebar while approval is pending
     await page.locator('[data-testid="toggle-assist-dock-btn"]').click();
     await page.waitForSelector('[data-testid="right-panel-tab-bar"]', { timeout: 5000 });
-    assert.equal(await page.locator('[data-testid="vscode-right-panel"] [data-testid="approve-tool-btn"]').count(), 1);
+    assert.equal(await page.locator('[data-testid="vscode-right-panel"] [data-testid="apply-single-edit-btn"]').count(), 1);
 
     // 3. Switch to Preview and back to GB Assist
     await page.locator('[data-testid="right-panel-tab-preview"]').click();
     await page.waitForTimeout(200);
     await page.locator('[data-testid="right-panel-tab-code-assist"]').click();
-    assert.equal(await page.locator('[data-testid="vscode-right-panel"] [data-testid="approve-tool-btn"]').count(), 1);
+    assert.equal(await page.locator('[data-testid="vscode-right-panel"] [data-testid="apply-single-edit-btn"]').count(), 1);
 
-    // 4. Approve exactly once
-    await page.locator('[data-testid="vscode-right-panel"] [data-testid="approve-tool-btn"]').click();
+    // 4. Apply exactly once
+    await page.locator('[data-testid="vscode-right-panel"] [data-testid="apply-single-edit-btn"]').click();
     await page.waitForTimeout(1500);
+    assert.equal(await page.locator('[data-testid="apply-single-edit-btn"]').count(), 0, 'Apply button must clear after single apply');
 
     // 5. Verify actual IDB file mutation (wait briefly for autosave debounce if needed)
     let idbAfter = await readIdbProject(page, projectId);
@@ -1015,11 +1024,11 @@ async function runPhase4(browser) {
       idxContent = idbAfter.files.find((f) => f.path === 'index.html')?.content || '';
     }
     assert.ok(idxContent.includes('QA02_APPROVED_CONTENT'), `Expected index.html to contain QA02_APPROVED_CONTENT, got: ${idxContent}`);
-    console.log('  [P4] PASS: Approved write_file mutated index.html in project storage');
+    console.log('  [P4] PASS: Approved propose_file_edit mutated index.html in project storage');
 
     // 6. Verify Preview receives updated content
     await page.locator('[data-testid="right-panel-tab-preview"]').click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(1200);
     let previewUpdated = false;
     for (const f of page.frames()) {
       const txt = await f.evaluate(() => document.body?.innerText || '').catch(() => '');
@@ -1036,27 +1045,35 @@ async function runPhase4(browser) {
     await page.locator('[data-testid="activity-bar-code-assist"]').click();
     await page.waitForSelector('[data-testid="vscode-explorer"] [data-testid="code-assist-chat-body"]', { timeout: 5000 });
     const leftChat = await page.locator('[data-testid="vscode-explorer"] [data-testid="code-assist-chat-body"]').textContent();
-    assert.ok(leftChat?.includes('Updating index.html heading'), 'Conversation must persist on opposite sidebar');
-    console.log('  [P4] PASS: Conversation & state persisted after closing right and reopening left');
+    assert.ok(leftChat?.includes('Updating index.html heading') && leftChat?.includes('Applied'), 'Conversation & Applied status must persist on opposite sidebar');
+    console.log('  [P4] PASS: Conversation & Applied state persisted after closing right and reopening left');
 
-    // 8. Test DENY path causes zero side effects
+    // 8. Test Reject path causes zero side effects
     const statsBeforeDeny = await page.evaluate(() => ({ ...window.__QA02_AI__ }));
     await page.evaluate(() => {
       window.__QA02_AI__.mode = 'write-deny';
     });
     await page.locator('[data-testid="code-assist-panel"] textarea').first().fill('Try creating rejected.txt');
     await page.locator('[data-testid="send-ai-prompt-btn"]').click();
-    await page.waitForSelector('[data-testid="deny-tool-btn"]', { timeout: 10000 });
-    await page.locator('[data-testid="deny-tool-btn"]').click();
+    const rejectBtn = page.locator('[data-testid="code-assist-panel"] button:has-text("Reject")').first();
+    const rejectVis = await rejectBtn.waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false);
+    if (!rejectVis) {
+      const chatDump = await page.locator('[data-testid="code-assist-chat-body"]').innerText().catch(() => '');
+      const aiStats = await page.evaluate(() => window.__QA02_AI__);
+      throw new Error(`Reject button did not appear. aiStats=${JSON.stringify(aiStats)} chat=${JSON.stringify(chatDump.slice(-400))}`);
+    }
+    await rejectBtn.click();
     await page.waitForTimeout(1000);
     const idbAfterDeny = await readIdbProject(page, projectId);
-    assert.equal(idbAfterDeny.files.some((f) => f.path === 'rejected.txt'), false, 'Denied write_file must NOT create file');
+    assert.equal(idbAfterDeny.files.some((f) => f.path === 'rejected.txt'), false, 'Rejected create_file must NOT create file');
 
     const finalStats = await page.evaluate(() => window.__QA02_AI__);
     console.log(`  [P4] TOOL_STATS: providerRequests=${finalStats.providerRequests} toolCallsProposed=${finalStats.toolCallsProposed} toolResultsReceived=${finalStats.toolResultsReceived} (beforeDeny reqs=${statsBeforeDeny.providerRequests})`);
-    console.log('  [P4] PASS: Deny caused zero file side effects');
+    console.log('  [P4] PASS: Reject caused zero file side effects');
   } finally {
-    console.log(`  [TELEMETRY:P4] pageErrors=${telemetry.pageErrors.length} consoleErrors=${telemetry.consoleErrors.length}`);
+    console.log(`  [TELEMETRY:P4] pageErrors=${telemetry.pageErrors.length} consoleErrors=${telemetry.consoleErrors.length} failedReqs=${telemetry.failedRequests.length}`);
+    if (telemetry.pageErrors.length) console.log('    pageErrors:', telemetry.pageErrors);
+    if (telemetry.consoleErrors.length) console.log('    consoleErrors:', telemetry.consoleErrors);
     await context.close();
   }
 }
@@ -1064,7 +1081,7 @@ async function runPhase4(browser) {
 async function runPhase5(browser) {
   console.log('\n=== PHASE 5: CROSS-PROJECT ISOLATION & GUEST PERSISTENCE ===');
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addInitScript(() => window.localStorage.setItem('gbcoder_onboarded', 'true'));
+  await context.addInitScript(() => { try { window.localStorage.setItem('gbcoder_onboarded', 'true'); } catch {} });
   const page = await context.newPage();
   const telemetry = attachTelemetry(page, 'phase5');
 
@@ -1125,7 +1142,7 @@ async function runPhase5(browser) {
     const bSawB = await previewHasB();
     const recB = await readIdbProject(page, projB);
     assert.equal(bSawA, false, 'Project A preview must NOT leak into Project B');
-    assert.deepEqual(recB.record?.folders, ['assets-b', 'empty-b/nested'], 'Project B folders must persist across switch');
+    assert.deepEqual([...(recB.record?.folders || [])].sort(), ['assets-b', 'empty-b/nested'], 'Project B folders must persist across switch');
     console.log(`  [P5] SWITCH_B: previewHasA=${bSawA} previewHasB=${bSawB} folders=${JSON.stringify(recB.record?.folders)}`);
 
     // Switch B -> A
@@ -1150,8 +1167,83 @@ async function runPhase5(browser) {
     assert.equal(guestLeaked, false, 'Guest project must NOT leak into persistent IndexedDB');
     console.log(`  [P5] GUEST_ISOLATION: projectsBefore=${beforeCount} projectsAfter=${afterGuest.projects.length} guestLeaked=${guestLeaked}`);
   } finally {
-    console.log(`  [TELEMETRY:P5] pageErrors=${telemetry.pageErrors.length} consoleErrors=${telemetry.consoleErrors.length}`);
+    console.log(`  [TELEMETRY:P5] pageErrors=${telemetry.pageErrors.length} consoleErrors=${telemetry.consoleErrors.length} failedReqs=${telemetry.failedRequests.length}`);
+    if (telemetry.pageErrors.length) console.log('    pageErrors:', telemetry.pageErrors);
+    if (telemetry.consoleErrors.length) console.log('    consoleErrors:', telemetry.consoleErrors);
+    if (telemetry.failedRequests.length) console.log('    failedReqs:', telemetry.failedRequests.slice(0, 10));
     await context.close();
+  }
+}
+
+async function runPhase2bMobileProbe(browser) {
+  console.log('\n=== PHASE 2B: MOBILE 390x844 PREVIEW PROBE ===');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => { try { window.localStorage.setItem('gbcoder_onboarded', 'true'); } catch {} });
+  const page = await ctx.newPage();
+  const telemetry = attachTelemetry(page, 'phase2b');
+  try {
+    await page.goto(`${BASE_URL}/app/`, { waitUntil: 'domcontentloaded' });
+    await seedProject(page, {
+      id: 'qa02-mob-1',
+      name: 'QA02 Mobile Preview',
+      projectType: 'plain',
+      editorStyle: 'vscode',
+      entry: 'index.html',
+      files: [{ path: 'index.html', language: 'html', content: '<!doctype html><html><body><h1>QA02_MOBILE_LIVE</h1></body></html>' }],
+    });
+    await page.goto(`${BASE_URL}/app/projects/qa02-mob-1/ide`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="vscode-mode"]', { timeout: 20000 });
+    await dismissToasts(page);
+    await page.waitForTimeout(500);
+
+    const toggle = page.locator('button[aria-label="Toggle Secondary Side Bar"]').first();
+    console.log(`  [P2B] toggleVisible=${await toggle.isVisible()} box=${JSON.stringify(await toggle.boundingBox())}`);
+    await toggle.click();
+    await page.waitForTimeout(400);
+
+    const m = await page.evaluate(() => {
+      const rp = document.querySelector('[data-testid="vscode-right-panel"]');
+      const bar = document.querySelector('[data-testid="preview-toolbar"]');
+      const root = document.querySelector('[data-testid="preview-panel-root"]');
+      const r = rp?.getBoundingClientRect();
+      const br = bar?.getBoundingClientRect();
+      const ed = document.querySelector('.monaco-editor')?.getBoundingClientRect();
+      const pf = document.querySelector('[data-testid="static-fallback-preview-iframe"]')?.getBoundingClientRect();
+      return {
+        vp: { w: innerWidth, h: innerHeight },
+        docScrollW: document.documentElement.scrollWidth,
+        rp: r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null,
+        bar: br ? { x: Math.round(br.x), w: Math.round(br.width), scrollW: Math.round(bar.scrollWidth), clientW: Math.round(bar.clientWidth), offscreenR: Math.round(br.right - innerWidth) } : null,
+        tier: root?.getAttribute('data-toolbar-tier') || null,
+        ed: ed ? { x: Math.round(ed.x), w: Math.round(ed.width) } : null,
+        pf: pf ? { x: Math.round(pf.x), w: Math.round(pf.w || pf.width), h: Math.round(pf.height) } : null,
+      };
+    });
+    console.log(`  [P2B] LAYOUT=${JSON.stringify(m)}`);
+
+    for (const [btnSel, menuSel, name] of [
+      ['[data-testid="preview-devices-btn"]', '[data-testid="preview-menu-devices"]', 'Devices'],
+      ['[data-testid="preview-tools-btn"]', '[data-testid="preview-menu-tools"]', 'Tools'],
+      ['[data-testid="preview-more-btn"]', '[data-testid="preview-menu-more"]', 'More'],
+    ]) {
+      const vis = await page.locator(btnSel).isVisible().catch(() => false);
+      if (!vis) {
+        console.log(`  [P2B] MENU ${name}: trigger not visible`);
+        continue;
+      }
+      const btnBox = await page.locator(btnSel).boundingBox();
+      await page.locator(btnSel).click({ timeout: 3000 }).catch((e) => console.log(`  [P2B] MENU ${name} click failed: ${e.message}`));
+      const mv = await page.locator(menuSel).isVisible({ timeout: 1500 }).catch(() => false);
+      const mbox = mv ? await page.locator(menuSel).boundingBox() : null;
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(150);
+      const focusRestore = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+      console.log(`  [P2B] MENU ${name}: btnBox=${JSON.stringify(btnBox)} menuBox=${JSON.stringify(mbox)} focusRestore=${focusRestore}`);
+    }
+  } finally {
+    console.log(`  [TELEMETRY:P2B] pageErrors=${telemetry.pageErrors.length} consoleErrors=${telemetry.consoleErrors.length}`);
+    if (telemetry.pageErrors.length) console.log('    pageErrors:', telemetry.pageErrors);
+    await ctx.close();
   }
 }
 
@@ -1165,6 +1257,7 @@ async function main() {
       args: ['--enable-features=SharedArrayBuffer', '--no-sandbox'],
     });
     if (PHASES.has('1') || PHASES.has('2')) await runPhase1And2(browser);
+    if (PHASES.has('2b')) await runPhase2bMobileProbe(browser);
     if (PHASES.has('3')) await runPhase3(browser);
     if (PHASES.has('4')) await runPhase4(browser);
     if (PHASES.has('5')) await runPhase5(browser);

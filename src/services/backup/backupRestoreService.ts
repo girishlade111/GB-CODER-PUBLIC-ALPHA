@@ -7,7 +7,7 @@
  */
 
 import { loadJSZip } from '../../utils/chunkRecovery';
-import { getProject, listProjects, readProjectFiles, restoreProject, type EditorStyle, type ProjectRecord } from '../projects/projectDatabase';
+import { getProject, listProjects, readProjectFiles, restoreProject, sanitizeFolderPaths, type EditorStyle, type ProjectRecord } from '../projects/projectDatabase';
 import { listCollections, restoreCollectionsBatch } from '../collections/collectionDatabase';
 import {
   sanitizeCollectionColor,
@@ -154,7 +154,19 @@ export async function analyzeBackupArchive(
   let totalUncompressedEstimate = 0;
   for (const entryName of entries) {
     const zipEntry = loadedZip.files[entryName];
-    if (zipEntry.dir) continue;
+    const unsafeOriginal = (zipEntry as unknown as { unsafeOriginalName?: string }).unsafeOriginalName;
+    if (typeof unsafeOriginal === 'string' && unsafeOriginal.length > 0) {
+      validateAndNormalizeArchivePath(unsafeOriginal);
+    }
+    if (zipEntry.dir) {
+      // Reject root '/' and any absolute or traversal directory entry (JSZip rewrites leading '../' to '/').
+      if (entryName.startsWith('/') || entryName.startsWith('\\')) {
+        validateAndNormalizeArchivePath(entryName);
+      }
+      const trimmedDir = entryName.replace(/\/+$/, '');
+      if (trimmedDir) validateAndNormalizeArchivePath(trimmedDir);
+      continue;
+    }
 
     // Validate path against ZIP-slip and dangerous characters
     validateAndNormalizeArchivePath(entryName);
@@ -232,12 +244,20 @@ export async function analyzeBackupArchive(
     const projDir = `projects/${projMeta.id}`;
     const filesDir = `${projDir}/files/`;
     const files: ProjectFile[] = [];
+    const zipDirCandidates: string[] = [];
 
     for (const [entryPath, entry] of Object.entries(loadedZip.files)) {
-      if (entry.dir || !entryPath.startsWith(filesDir)) continue;
+      if (!entryPath.startsWith(filesDir)) continue;
+      const relPath = entryPath.slice(filesDir.length);
+      if (entry.dir) {
+        const trimmedRel = relPath.replace(/\/+$/, '');
+        if (trimmedRel) {
+          zipDirCandidates.push(validateAndNormalizeArchivePath(trimmedRel));
+        }
+        continue;
+      }
 
-      const relFilePath = entryPath.slice(filesDir.length);
-      const cleanFilePath = validateAndNormalizeArchivePath(relFilePath);
+      const cleanFilePath = validateAndNormalizeArchivePath(relPath);
       const content = await entry.async('string');
       const isBase64 = projMeta.fileEncodings?.[cleanFilePath] === 'base64';
 
@@ -249,10 +269,35 @@ export async function analyzeBackupArchive(
       });
     }
 
+    // Compute directories occupied by actual files or deeper subdirectories so JSZip's
+    // implicit parent entries are not promoted into explicit empty folders.
+    const metaFolders = Array.isArray(projMeta.folders) ? projMeta.folders : [];
+    const occupiedPrefixes = new Set<string>();
+    for (const f of files) {
+      const parts = f.path.split('/');
+      for (let i = 1; i < parts.length; i++) {
+        occupiedPrefixes.add(parts.slice(0, i).join('/').toLowerCase());
+      }
+    }
+    for (const d of zipDirCandidates) {
+      const parts = d.split('/');
+      for (let i = 1; i < parts.length; i++) {
+        occupiedPrefixes.add(parts.slice(0, i).join('/').toLowerCase());
+      }
+    }
+    const leafEmptyZipDirs = zipDirCandidates.filter((d) => !occupiedPrefixes.has(d.toLowerCase()));
+    const combinedFolders = sanitizeFolderPaths([...metaFolders, ...leafEmptyZipDirs]);
+
     projectPayloads.push({
-      metadata: projMeta,
+      metadata: {
+        ...projMeta,
+        ...(combinedFolders.length > 0 ? { folders: combinedFolders } : {}),
+      },
       files,
     });
+    if (combinedFolders.length === 0) {
+      delete projectPayloads[projectPayloads.length - 1].metadata.folders;
+    }
   }
 
   // 5. Extract optional workspace
@@ -474,6 +519,7 @@ export async function executeRestorePlan(
         `[backupRestoreService] Ignored ${sanitizedLibs.droppedCount} invalid external library record(s) in "${planProj.targetName}".`,
       );
     }
+    const expectedFolders = sanitizeFolderPaths(planProj.metadata.folders);
     const recordToInsert: ProjectRecord = {
       ...planProj.metadata,
       id: planProj.targetId,
@@ -484,8 +530,12 @@ export async function executeRestorePlan(
       projectType: planProj.projectType,
       entry: planProj.metadata.entry,
       fileCount: planProj.files.length,
+      ...(expectedFolders.length > 0 ? { folders: expectedFolders } : {}),
       ...(sanitizedLibs ? { externalLibraries: sanitizedLibs.libraries } : {}),
     };
+    if (expectedFolders.length === 0) {
+      delete recordToInsert.folders;
+    }
 
     const saved = await restoreProject(recordToInsert, planProj.files);
     if (!saved) {
@@ -496,8 +546,14 @@ export async function executeRestorePlan(
     // Staged post-restore verification: read back from IndexedDB
     const verifiedRecord = await getProject(planProj.targetId);
     const verifiedFiles = await readProjectFiles(planProj.targetId);
+    const verifiedFolders = sanitizeFolderPaths(verifiedRecord?.folders);
 
-    if (!verifiedRecord || verifiedFiles.length !== planProj.files.length) {
+    if (
+      !verifiedRecord ||
+      verifiedFiles.length !== planProj.files.length ||
+      verifiedFolders.length !== expectedFolders.length ||
+      expectedFolders.some((dir, idx) => verifiedFolders[idx] !== dir)
+    ) {
       errors.push(`Verification mismatch for restored project "${planProj.targetName}".`);
       continue;
     }

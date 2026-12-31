@@ -387,10 +387,28 @@ export const sanitizeFolderPaths = (folders?: string[]): string[] => {
       .replace(/\\/g, '/')
       .replace(/^\/+|\/+$/g, '')
       .replace(/\/+/g, '/');
-    if (!normalized || normalized === '.' || normalized.split('/').some((seg) => seg === '..' || seg === '.')) {
+    if (!normalized || normalized === '.') continue;
+    if (/^[a-zA-Z]:/.test(normalized)) continue;
+    // Reject ASCII control chars (0x00-0x1F, 0x7F) and OS-reserved path chars
+    const hasForbiddenChar = Array.from(normalized).some((ch) => {
+      const code = ch.charCodeAt(0);
+      return code <= 31 || code === 127 || '<>:"|?*'.includes(ch);
+    });
+    if (hasForbiddenChar) continue;
+    const segments = normalized.split('/');
+    if (
+      segments.some(
+        (seg) =>
+          !seg ||
+          seg === '..' ||
+          seg === '.' ||
+          seg === '__proto__' ||
+          seg === 'constructor' ||
+          seg === 'prototype',
+      )
+    ) {
       continue;
     }
-    if (!/^[a-zA-Z0-9._\-/]+$/.test(normalized)) continue;
     const key = normalized.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -477,15 +495,20 @@ export const restoreProject = (
   record: ProjectRecord,
   files: ProjectFile[],
 ): Promise<ProjectRecord | null> => {
+  const cleanFolders = sanitizeFolderPaths(record.folders);
   const sanitizedRecord: ProjectRecord = {
     ...record,
     editorStyle: record.editorStyle === 'vscode' ? 'vscode' : 'plain',
     projectType:
       record.projectType === 'react' || record.projectType === 'vue' ? record.projectType : 'plain',
+    ...(cleanFolders.length > 0 ? { folders: cleanFolders } : {}),
     ...(record.externalLibraries !== undefined
       ? { externalLibraries: sanitizeExternalLibraries(record.externalLibraries) }
       : {}),
   };
+  if (cleanFolders.length === 0) {
+    delete sanitizedRecord.folders;
+  }
   return enqueue(() =>
     withTransaction<ProjectRecord>(
       [PROJECTS_STORE, FILES_STORE],
