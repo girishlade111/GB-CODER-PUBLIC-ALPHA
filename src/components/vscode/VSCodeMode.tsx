@@ -67,6 +67,7 @@ import { terminalSessionManager } from '../../services/webcontainer/terminalSess
 import { terminalProfileSessionStore } from '../../services/runtime/terminalProfiles';
 import { devServerManager } from '../../services/webcontainer/devServerManager';
 import { ataService } from '../../services/ata/ataService';
+import { registerTsSemanticNavigationProviders } from '../../services/editor/tsNavigationService';
 import { getPackageManagerInstallArgs } from '../../services/webcontainer/projectCommandDetection';
 import {
   computeExecutionConfigHash,
@@ -3871,7 +3872,20 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   activeFileContentRef.current = activeFile?.content;
 
   const editorDisposablesRef = useRef<Array<{ dispose: () => void }>>([]);
+  const tsNavDisposableRef = useRef<{ dispose: () => void } | null>(null);
+  const syncTsNavProviders = useCallback((monaco: typeof monacoEditor | null) => {
+    tsNavDisposableRef.current?.dispose();
+    tsNavDisposableRef.current = null;
+    if (!monaco) return;
+    tsNavDisposableRef.current = registerTsSemanticNavigationProviders(monaco, {
+      getProjectId: () => effectiveProjectIdRef.current,
+      getProjectFiles: () => projectFilesMirrorRef.current,
+    });
+  }, []);
   useEffect(() => {
+    if (monacoRef.current) {
+      syncTsNavProviders(monacoRef.current);
+    }
     return () => {
       for (const d of editorDisposablesRef.current) {
         try {
@@ -3881,8 +3895,10 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       }
       editorDisposablesRef.current = [];
+      tsNavDisposableRef.current?.dispose();
+      tsNavDisposableRef.current = null;
     };
-  }, [effectiveProjectId]);
+  }, [effectiveProjectId, syncTsNavProviders]);
 
   const handleEditorMount = useCallback<OnMount>(
     (editor, monaco) => {
@@ -3898,6 +3914,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
       editorRef.current = editor;
       monacoRef.current = monaco;
+      syncTsNavProviders(monaco);
       lastFocusedEditorRef.current = 'primary';
       (window as unknown as { monaco?: unknown; currentEditor?: unknown }).monaco = monaco;
       (window as unknown as { monaco?: unknown; currentEditor?: unknown }).currentEditor = editor;

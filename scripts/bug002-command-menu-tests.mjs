@@ -281,6 +281,7 @@ function createInput(overrides = {}) {
     onStopDevServer: () => {},
     onInstallDependencies: () => {},
     onRunScriptTask: () => {},
+    onChooseScriptTask: () => {},
     onOpenRuntimes: () => {},
     onScanRuntimes: () => {},
     onStopIdleRuntimes: () => {},
@@ -387,6 +388,20 @@ await test('Contextual disabled states expose truthful disabledReason', () => {
     assert.equal(cmd.enabled, false, `Expected ${id} to be disabled`);
     assert.ok(cmd.disabledReason && cmd.disabledReason.length > 0, `Expected disabledReason for ${id}`);
   }
+});
+
+await test('Run Task resolves to onChooseScriptTask handler', async () => {
+  let chooseCalls = 0;
+  const { input } = createInput({
+    onChooseScriptTask: () => { chooseCalls += 1; },
+  });
+  const registry = reg.createCommandRegistry(bld.buildWorkbenchCommands(input));
+  const runTaskCmd = registry.get('workbench.action.runTask');
+  assert.ok(runTaskCmd, 'Missing workbench.action.runTask');
+  assert.equal(runTaskCmd.enabled, true, 'Expected runTask enabled when scripts exist');
+  const res = await registry.execute('workbench.action.runTask');
+  assert.equal(res.ok, true);
+  assert.equal(chooseCalls, 1, 'Expected onChooseScriptTask to be invoked exactly once');
 });
 
 fs.rmSync(tmpDir, { recursive: true, force: true });

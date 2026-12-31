@@ -55,12 +55,12 @@ const requestedCases = new Set(
     : ['original'],
 );
 if (requestedCases.has('all')) {
-  for (const c of ['original', 'file-gaps', 'replace-gaps', 'view-gaps', 'nav-gaps', 'extra-menu-gaps']) {
+  for (const c of ['original', 'file-gaps', 'replace-gaps', 'view-gaps', 'nav-gaps', 'extra-menu-gaps', 'ts-semantic-nav']) {
     requestedCases.add(c);
   }
 }
 if (requestedCases.has('gaps')) {
-  for (const c of ['file-gaps', 'replace-gaps', 'view-gaps', 'nav-gaps', 'extra-menu-gaps']) {
+  for (const c of ['file-gaps', 'replace-gaps', 'view-gaps', 'nav-gaps', 'extra-menu-gaps', 'ts-semantic-nav']) {
     requestedCases.add(c);
   }
 }
@@ -151,6 +151,82 @@ const PROJECT_FILES = [
   {
     path: 'src/notes.txt',
     content: 'initial note\n',
+  },
+  {
+    path: 'src/contracts.ts',
+    content: [
+      'export interface WorkerEngine {',
+      '  execute(input: string): string;',
+      '}',
+      '',
+      'export type AppConfig = {',
+      '  retries: number;',
+      '  label: string;',
+      '};',
+      '',
+    ].join('\n'),
+  },
+  {
+    path: 'src/impl-a.ts',
+    content: [
+      "import type { WorkerEngine } from './contracts';",
+      '',
+      'export class AlphaEngine implements WorkerEngine {',
+      '  execute(input: string): string {',
+      '    return input.toUpperCase();',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  },
+  {
+    path: 'src/impl-b.ts',
+    content: [
+      "import type { WorkerEngine } from './contracts';",
+      '',
+      'export class BetaEngine implements WorkerEngine {',
+      '  execute(input: string): string {',
+      '    return input.trim();',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  },
+  {
+    path: 'src/single-contract.ts',
+    content: [
+      'export interface Logger {',
+      '  log(msg: string): void;',
+      '}',
+      '',
+    ].join('\n'),
+  },
+  {
+    path: 'src/logger-impl.ts',
+    content: [
+      "import type { Logger } from './single-contract';",
+      '',
+      'export class ConsoleLogger implements Logger {',
+      '  log(msg: string): void {',
+      '    void msg;',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  },
+  {
+    path: 'src/consumer.ts',
+    content: [
+      "import type { AppConfig, WorkerEngine } from './contracts';",
+      "import { AlphaEngine } from './impl-a';",
+      "import { addNumbers } from './math';",
+      '',
+      'export const appCfg: AppConfig = { retries: 3, label: "demo" };',
+      'export const activeEngine: WorkerEngine = new AlphaEngine();',
+      'export const summary = appCfg.label + ":" + activeEngine.execute("ok") + ":" + addNumbers(1, 2);',
+      'export const primitiveVal: number = 99;',
+      '',
+    ].join('\n'),
   },
 ];
 
@@ -1255,86 +1331,347 @@ try {
         return txt.slice(0, 100);
       });
 
-      const providerSupport = await page.evaluate(async () => {
-        const models = window.monaco?.editor?.getModels?.() || [];
-        const appM = models.find((m) => m.uri.toString().includes('src/app.ts'));
-        const mathM = models.find((m) => m.uri.toString().includes('src/math.ts'));
-        if (!appM || !mathM || !window.monaco?.typescript?.getTypeScriptWorker) {
-          return { impl: false, typeDef: false, reason: 'TS worker unavailable' };
+      await runGap('GoLSP', 'Go to Implementation resolves BasicAdder for interface Adder', async () => {
+        await openFile(page, 'src/math.ts');
+        await waitForFileInEditor('src/math.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          const col = ed.getModel().getLineContent(1).indexOf('Adder') + 2;
+          ed.setPosition({ lineNumber: 1, column: col });
+        });
+        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+        await page.waitForFunction(
+          () => {
+            const line = window.currentEditor?.getPosition()?.lineNumber || 0;
+            const peek = document.querySelector('.peekview-widget');
+            return line === 5 || Boolean(peek && /BasicAdder/i.test(peek.textContent || ''));
+          },
+          { timeout: 15000 },
+        );
+        const dest = await page.evaluate(() => ({
+          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+          line: window.currentEditor?.getPosition()?.lineNumber || 0,
+        }));
+        const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
+        if (dest.line === 5 && dest.uri.includes('src/math.ts')) return `math.ts:L1 Adder -> math.ts:L${dest.line} BasicAdder`;
+        if (peekVisible) {
+          const peekText = (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ');
+          await page.keyboard.press('Escape');
+          return `peek showed BasicAdder: ${peekText.slice(0, 80)}`;
         }
-        const getter = await window.monaco.typescript.getTypeScriptWorker();
-        const client = await getter(appM.uri, mathM.uri);
-        const probe = async (fn, uri, offset) => {
-          if (typeof client[fn] !== 'function') return { supported: false, reason: `${fn} absent` };
-          try {
-            await client[fn](uri.toString(), offset);
-            return { supported: true, reason: '' };
-          } catch (e) {
-            return { supported: false, reason: String(e?.message || e) };
-          }
-        };
-        const implRes = await probe('getImplementationAtPosition', mathM.uri, mathM.getOffsetAt({ lineNumber: 1, column: mathM.getLineContent(1).indexOf('Adder') + 2 }));
-        const typeRes = await probe('getTypeDefinitionAtPosition', appM.uri, appM.getOffsetAt({ lineNumber: 5, column: appM.getLineContent(5).indexOf('adder') + 2 }));
-        return { impl: implRes, typeDef: typeRes };
+        throw new Error(`Expected BasicAdder at L5, got ${dest.uri}:L${dest.line}`);
       });
 
-      if (!providerSupport.impl?.supported) {
-        record('GoLSP', 'Go to Implementation (multi-file TS provider)', 'UNAVAILABLE', providerSupport.impl?.reason || 'Monaco TS worker lacks getImplementationAtPosition');
-      } else {
-        await runGap('GoLSP', 'Go to Implementation resolves BasicAdder for interface Adder', async () => {
-          await openFile(page, 'src/math.ts');
-          await waitForFileInEditor('src/math.ts');
-          await page.evaluate(() => {
-            const ed = window.currentEditor;
-            ed.focus();
-            const col = ed.getModel().getLineContent(1).indexOf('Adder') + 2;
-            ed.setPosition({ lineNumber: 1, column: col });
-          });
-          await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
-          await page.waitForTimeout(600);
-          const dest = await page.evaluate(() => ({
-            uri: window.currentEditor?.getModel()?.uri?.toString() || '',
-            line: window.currentEditor?.getPosition()?.lineNumber || 0,
-          }));
-          const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
-          const peekText = peekVisible ? (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ') : '';
-          if (dest.line === 5) return `jumped to BasicAdder at math.ts:L${dest.line}`;
-          if (peekVisible && peekText.includes('BasicAdder')) {
-            await page.keyboard.press('Escape');
-            return `peek showed BasicAdder: ${peekText.slice(0, 80)}`;
-          }
-          throw new Error(`Expected BasicAdder at L5, got L${dest.line} peek=${peekVisible}`);
+      await runGap('GoLSP', 'Go to Type Definition resolves Adder interface from adder variable', async () => {
+        await openFile(page, 'src/app.ts');
+        await waitForFileInEditor('src/app.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          const col = ed.getModel().getLineContent(5).indexOf('adder') + 2;
+          ed.setPosition({ lineNumber: 5, column: col });
         });
-      }
+        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToTypeDefinition');
+        await page.waitForFunction(
+          () => {
+            const uri = window.currentEditor?.getModel()?.uri?.toString() || '';
+            const line = window.currentEditor?.getPosition()?.lineNumber || 0;
+            const peek = document.querySelector('.peekview-widget');
+            return (uri.includes('src/math.ts') && line === 1) || Boolean(peek && /Adder/i.test(peek.textContent || ''));
+          },
+          { timeout: 15000 },
+        );
+        const dest = await page.evaluate(() => ({
+          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+          line: window.currentEditor?.getPosition()?.lineNumber || 0,
+        }));
+        const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
+        if (dest.uri.includes('src/math.ts') && dest.line === 1) return `app.ts:L5 adder -> math.ts:L1 Adder`;
+        if (peekVisible) {
+          const peekText = (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ');
+          await page.keyboard.press('Escape');
+          return `peek showed Adder: ${peekText.slice(0, 80)}`;
+        }
+        throw new Error(`Expected interface Adder at math.ts:L1, got ${dest.uri}:L${dest.line}`);
+      });
+    }
+  }
 
-      if (!providerSupport.typeDef?.supported) {
-        record('GoLSP', 'Go to Type Definition (multi-file TS provider)', 'UNAVAILABLE', providerSupport.typeDef?.reason || 'Monaco TS worker lacks getTypeDefinitionAtPosition');
-      } else {
-        await runGap('GoLSP', 'Go to Type Definition resolves Adder interface from adder variable', async () => {
-          await openFile(page, 'src/app.ts');
-          await waitForFileInEditor('src/app.ts');
-          await page.evaluate(() => {
-            const ed = window.currentEditor;
-            ed.focus();
-            const col = ed.getModel().getLineContent(5).indexOf('adder') + 2;
-            ed.setPosition({ lineNumber: 5, column: col });
-          });
-          await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToTypeDefinition');
-          await page.waitForTimeout(600);
-          const dest = await page.evaluate(() => ({
-            uri: window.currentEditor?.getModel()?.uri?.toString() || '',
-            line: window.currentEditor?.getPosition()?.lineNumber || 0,
-          }));
-          const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
-          const peekText = peekVisible ? (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ') : '';
-          if (dest.uri.includes('src/math.ts') && dest.line === 1) return `jumped to interface Adder at math.ts:L1`;
-          if (peekVisible && /Adder|math\.ts/i.test(peekText)) {
-            await page.keyboard.press('Escape');
-            return `peek showed Adder: ${peekText.slice(0, 80)}`;
-          }
-          throw new Error(`Expected interface Adder at math.ts:L1, got ${dest.uri}:L${dest.line} peek=${peekVisible}`);
+  // =========================================================================
+  // GAP F: FINAL-QA-01 FULL SEMANTIC TS NAVIGATION (Impl, TypeDef, Multi, Unsaved, Isolation, Reopen)
+  // =========================================================================
+  if (hasCase('ts-semantic-nav')) {
+    const waitForPeekOrNav = async (predicateFn, timeoutMs = 15000) => {
+      await page.waitForFunction(predicateFn, { timeout: timeoutMs });
+    };
+
+    // A. Single cross-file Go to Implementation (src/single-contract.ts:L1 Logger -> src/logger-impl.ts:L3 ConsoleLogger)
+    await runGap('TsNav', 'A. Go to Implementation jumps cross-file Logger -> ConsoleLogger', async () => {
+      await openFile(page, 'src/single-contract.ts');
+      await waitForFileInEditor('src/single-contract.ts');
+      await page.evaluate(() => {
+        const ed = window.currentEditor;
+        ed.focus();
+        const col = ed.getModel().getLineContent(1).indexOf('Logger') + 2;
+        ed.setPosition({ lineNumber: 1, column: col });
+      });
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+      await waitForPeekOrNav(
+        () => {
+          const uri = window.currentEditor?.getModel()?.uri?.toString() || '';
+          const line = window.currentEditor?.getPosition()?.lineNumber || 0;
+          return uri.includes('src/logger-impl.ts') && line === 3;
+        },
+        20000,
+      );
+      const dest = await page.evaluate(() => ({
+        uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+        line: window.currentEditor?.getPosition()?.lineNumber || 0,
+        text: window.currentEditor?.getModel()?.getLineContent(3) || '',
+      }));
+      assert.ok(dest.text.includes('ConsoleLogger'), `Expected ConsoleLogger line, got: ${dest.text}`);
+      return `src/single-contract.ts:L1 Logger -> src/logger-impl.ts:L${dest.line} ConsoleLogger`;
+    });
+
+    // B. Cross-file Go to Type Definition (src/consumer.ts:L7 appCfg -> src/contracts.ts:L5 AppConfig)
+    await runGap('TsNav', 'B. Go to Type Definition jumps cross-file appCfg -> AppConfig', async () => {
+      await openFile(page, 'src/consumer.ts');
+      await waitForFileInEditor('src/consumer.ts');
+      await page.evaluate(() => {
+        const ed = window.currentEditor;
+        ed.focus();
+        const col = ed.getModel().getLineContent(7).indexOf('appCfg') + 2;
+        ed.setPosition({ lineNumber: 7, column: col });
+      });
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToTypeDefinition');
+      await waitForPeekOrNav(
+        () => {
+          const uri = window.currentEditor?.getModel()?.uri?.toString() || '';
+          const line = window.currentEditor?.getPosition()?.lineNumber || 0;
+          return uri.includes('src/contracts.ts') && line === 5;
+        },
+        15000,
+      );
+      const dest = await page.evaluate(() => ({
+        uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+        line: window.currentEditor?.getPosition()?.lineNumber || 0,
+        text: window.currentEditor?.getModel()?.getLineContent(5) || '',
+      }));
+      assert.ok(dest.text.includes('AppConfig'), `Expected AppConfig line, got: ${dest.text}`);
+      return `src/consumer.ts:L7 appCfg -> src/contracts.ts:L${dest.line} AppConfig`;
+    });
+
+    // C. Multiple implementations produce usable picker (WorkerEngine -> AlphaEngine & BetaEngine)
+    await runGap('TsNav', 'C. Go to Implementation shows picker with AlphaEngine & BetaEngine', async () => {
+      await openFile(page, 'src/contracts.ts');
+      await waitForFileInEditor('src/contracts.ts');
+      await page.evaluate(() => {
+        const ed = window.currentEditor;
+        ed.focus();
+        const col = ed.getModel().getLineContent(1).indexOf('WorkerEngine') + 2;
+        ed.setPosition({ lineNumber: 1, column: col });
+      });
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+      const peek = page.locator('.peekview-widget').first();
+      await peek.waitFor({ state: 'visible', timeout: 15000 });
+      await page.waitForFunction(
+        () => {
+          const el = document.querySelector('.peekview-widget');
+          const txt = el?.textContent || '';
+          return /impl-a\.ts|AlphaEngine/.test(txt) && /impl-b\.ts|BetaEngine/.test(txt);
+        },
+        { timeout: 10000 },
+      );
+      const peekText = (await peek.innerText()).replace(/\s+/g, ' ');
+      await page.keyboard.press('Escape');
+      assert.ok(!/ConsoleLogger|ProjectBLogger/.test(peekText), `Unexpected unrelated symbol in picker: ${peekText}`);
+      return `src/contracts.ts:L1 WorkerEngine -> picker: ${peekText.slice(0, 120)}`;
+    });
+
+    // D. Unsupported symbol (primitive value literal) produces honest no-result without error
+    await runGap('TsNav', 'D. Unsupported symbol yields no jump and no crash', async () => {
+      await openFile(page, 'src/consumer.ts');
+      await waitForFileInEditor('src/consumer.ts');
+      await page.evaluate(() => {
+        const ed = window.currentEditor;
+        ed.focus();
+        const col = ed.getModel().getLineContent(8).indexOf('99') + 1;
+        ed.setPosition({ lineNumber: 8, column: col });
+      });
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+      await page.waitForTimeout(400);
+      const posAfter = await page.evaluate(() => ({
+        uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+        line: window.currentEditor?.getPosition()?.lineNumber || 0,
+      }));
+      assert.ok(posAfter.uri.includes('src/consumer.ts') && posAfter.line === 8, `Unexpected jump on literal 99: ${JSON.stringify(posAfter)}`);
+      return 'literal 99 in src/consumer.ts:L8 stayed put with honest no-result';
+    });
+
+    // E. Unsaved model edit reflected immediately (add AltLogger implements Logger in src/logger-impl.ts without saving)
+    await runGap('TsNav', 'E. Unsaved model changes are reflected in Go to Implementation', async () => {
+      await openFile(page, 'src/logger-impl.ts');
+      await waitForFileInEditor('src/logger-impl.ts');
+      await page.evaluate(() => {
+        const ed = window.currentEditor;
+        const m = ed.getModel();
+        const endLine = m.getLineCount();
+        const endCol = m.getLineMaxColumn(endLine);
+        ed.executeEdits('unsaved-impl', [
+          {
+            range: { startLineNumber: endLine, startColumn: endCol, endLineNumber: endLine, endColumn: endCol },
+            text: '\nexport class AltLogger implements Logger { log(m: string) { void m; } }\n',
+          },
+        ]);
+      });
+      await page.waitForTimeout(200);
+      await openFile(page, 'src/single-contract.ts');
+      await waitForFileInEditor('src/single-contract.ts');
+      await page.evaluate(() => {
+        const ed = window.currentEditor;
+        ed.focus();
+        const col = ed.getModel().getLineContent(1).indexOf('Logger') + 2;
+        ed.setPosition({ lineNumber: 1, column: col });
+      });
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+      const peek = page.locator('.peekview-widget').first();
+      await peek.waitFor({ state: 'visible', timeout: 15000 });
+      await page.waitForFunction(
+        () => {
+          const txt = document.querySelector('.peekview-widget')?.textContent || '';
+          return /\(2\)/.test(txt) || (/ConsoleLogger/.test(txt) && /AltLogger/.test(txt));
+        },
+        { timeout: 10000 },
+      );
+      const peekText = (await peek.innerText()).replace(/\s+/g, ' ');
+      await page.keyboard.press('Escape');
+      return `unsaved AltLogger reflected: ${peekText.slice(0, 120)}`;
+    });
+
+    // F. Existing Definition & References remain functional after provider registration
+    await runGap('TsNav', 'F. Existing Go to Definition & Go to References remain functional', async () => {
+      await openFile(page, 'src/math.ts');
+      await waitForFileInEditor('src/math.ts');
+      await openFile(page, 'src/app.ts');
+      await waitForFileInEditor('src/app.ts');
+      await page.waitForFunction(
+        async () => {
+          const ms = window.monaco?.editor?.getModels?.() || [];
+          const appM = ms.find((m) => m.uri.toString().includes('src/app.ts'));
+          const mathM = ms.find((m) => m.uri.toString().includes('src/math.ts'));
+          if (!appM || !mathM || !window.monaco?.typescript?.getTypeScriptWorker) return false;
+          const getter = await window.monaco.typescript.getTypeScriptWorker();
+          const client = await getter(appM.uri, mathM.uri);
+          const off = appM.getOffsetAt({ lineNumber: 5, column: appM.getLineContent(5).indexOf('addNumbers') + 2 });
+          const defs = await client.getDefinitionAtPosition(appM.uri.toString(), off);
+          return Array.isArray(defs) && defs.length > 0;
+        },
+        { timeout: 20000 },
+      );
+      await page.evaluate(() => {
+        const ed = window.currentEditor;
+        ed.focus();
+        const col = ed.getModel().getLineContent(5).indexOf('addNumbers') + 3;
+        ed.setPosition({ lineNumber: 5, column: col });
+      });
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-revealDefinition');
+      await page.waitForFunction(
+        () => window.currentEditor?.getModel()?.uri?.toString()?.includes('src/math.ts') && window.currentEditor?.getPosition()?.lineNumber === 11,
+        { timeout: 10000 },
+      );
+      await page.evaluate(() => {
+        const ed = window.currentEditor;
+        ed.focus();
+        const col = ed.getModel().getLineContent(11).indexOf('addNumbers') + 3;
+        ed.setPosition({ lineNumber: 11, column: col });
+      });
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToReferences');
+      const refPeek = page.locator('.peekview-widget').first();
+      await refPeek.waitFor({ state: 'visible', timeout: 10000 });
+      const refTxt = (await refPeek.innerText()).replace(/\s+/g, ' ');
+      await page.keyboard.press('Escape');
+      assert.ok(/References/i.test(refTxt), `Unexpected references peek: ${refTxt}`);
+      return `Def: app.ts:L5->math.ts:L11; Ref: ${refTxt.slice(0, 80)}`;
+    });
+
+    // G & H. Project isolation with second disposable project B, then reopen project A without duplicate results
+    const projBDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gbcoder-projb-'));
+    try {
+      fs.mkdirSync(path.join(projBDir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(projBDir, 'package.json'), JSON.stringify({ name: 'proj-b-nav', private: true }));
+      fs.writeFileSync(path.join(projBDir, 'src/single-contract.ts'), 'export interface Logger {\n  log(msg: string): void;\n}\n');
+      fs.writeFileSync(path.join(projBDir, 'src/projb-logger.ts'), "import type { Logger } from './single-contract';\n\nexport class ProjectBLogger implements Logger {\n  log(msg: string): void { void msg; }\n}\n");
+
+      const projAId = PROJECT_ID;
+      await runGap('TsNav', 'G. Project switching isolates symbols (Project B sees only ProjectBLogger)', async () => {
+        await clickMenuItem(page, 'File', 'menu-file-workbench-action-openProjectsDashboard');
+        await page.waitForURL(/\/app\/projects\/?$/, { timeout: 15000 });
+        await page.locator('[data-testid="dashboard-empty-create"], button:has-text("New Project")').first().click();
+        await page.locator('[data-testid="new-project-tab-upload"]').click();
+        await page.locator('[data-testid="new-project-upload-panel"] input[webkitdirectory]').setInputFiles(projBDir);
+        await page.locator('[data-testid="confirm-import"]').click();
+        await page.waitForURL(/\/app\/projects\/[^/]+\/ide/, { timeout: 25000 });
+        const projBId = (page.url().match(/\/app\/projects\/([^/]+)\/ide/) || [])[1] || '';
+        assert.notEqual(projBId, projAId, 'Expected distinct project ID for Project B');
+        await page.waitForFunction(() => Boolean(window.currentEditor?.getModel()), { timeout: 20000 });
+
+        await openFile(page, 'src/single-contract.ts');
+        await waitForFileInEditor('src/single-contract.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          const col = ed.getModel().getLineContent(1).indexOf('Logger') + 2;
+          ed.setPosition({ lineNumber: 1, column: col });
         });
-      }
+        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+        await waitForPeekOrNav(
+          () => {
+            const uri = window.currentEditor?.getModel()?.uri?.toString() || '';
+            const line = window.currentEditor?.getPosition()?.lineNumber || 0;
+            return uri.includes('src/projb-logger.ts') && line === 3;
+          },
+          15000,
+        );
+        const dest = await page.evaluate(() => ({
+          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+          text: window.currentEditor?.getModel()?.getLineContent(3) || '',
+        }));
+        assert.ok(dest.uri.includes(projBId), `Cross-project leak: ${dest.uri}`);
+        assert.ok(dest.text.includes('ProjectBLogger') && !dest.text.includes('ConsoleLogger'));
+        return `projB=${projBId.slice(0, 8)} Logger -> projb-logger.ts:L3 ProjectBLogger (no leak from projA)`;
+      });
+
+      await runGap('TsNav', 'H. Reopening Project A yields no duplicate providers or stale Project B symbols', async () => {
+        await page.goto(`${baseUrl}projects/${projAId}/ide`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await page.locator('[data-testid="vscode-topbar"]').waitFor({ state: 'visible', timeout: 20000 });
+        await page.waitForFunction(() => Boolean(window.currentEditor?.getModel()), { timeout: 20000 });
+        await openFile(page, 'src/contracts.ts');
+        await waitForFileInEditor('src/contracts.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          const col = ed.getModel().getLineContent(1).indexOf('WorkerEngine') + 2;
+          ed.setPosition({ lineNumber: 1, column: col });
+        });
+        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+        const peek = page.locator('.peekview-widget').first();
+        await peek.waitFor({ state: 'visible', timeout: 15000 });
+        await page.waitForFunction(
+          () => /impl-a\.ts|AlphaEngine/.test(document.querySelector('.peekview-widget')?.textContent || ''),
+          { timeout: 10000 },
+        );
+        const peekText = (await peek.innerText()).replace(/\s+/g, ' ');
+        await page.keyboard.press('Escape');
+        assert.ok(!/ProjectBLogger|projb-logger/.test(peekText), `Stale Project B leak: ${peekText}`);
+        const countMatch = peekText.match(/\((\d+)\)/);
+        if (countMatch) {
+          assert.equal(Number(countMatch[1]), 2, `Expected exactly 2 implementations (no duplicates), got ${countMatch[1]} in: ${peekText}`);
+        }
+        return `reopened projA=${projAId.slice(0, 8)} WorkerEngine -> ${peekText.slice(0, 100)}`;
+      });
+    } finally {
+      fs.rmSync(projBDir, { recursive: true, force: true });
     }
   }
 
