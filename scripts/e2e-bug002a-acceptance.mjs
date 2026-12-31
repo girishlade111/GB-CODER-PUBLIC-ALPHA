@@ -1151,35 +1151,35 @@ try {
       assert.ok(initial.markers.length >= 3, `Expected >=3 markers, got ${initial.markers.length}`);
 
       await clickMenuItem(page, 'Go', 'menu-go-editor-action-marker-next');
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(250);
       const loc1 = await getLoc();
 
       await clickMenuItem(page, 'Go', 'menu-go-editor-action-marker-next');
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(250);
       const loc2 = await getLoc();
       assert.ok(loc1.uri !== loc2.uri || loc1.line !== loc2.line, `Next Problem did not move: ${JSON.stringify([loc1, loc2])}`);
 
       await clickMenuItem(page, 'Go', 'menu-go-editor-action-marker-prev');
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(250);
       const loc3 = await getLoc();
-      assert.equal(loc3.uri, loc1.uri, 'Previous Problem did not return to previous file');
-      assert.equal(loc3.line, loc1.line, 'Previous Problem did not return to previous line');
+      assert.equal(loc3.uri, loc1.uri, `Previous Problem file mismatch: loc1=${loc1.uri} loc2=${loc2.uri} loc3=${loc3.uri}`);
+      assert.equal(loc3.line, loc1.line, `Previous Problem line mismatch: loc1=L${loc1.line} loc2=L${loc2.line} loc3=L${loc3.line}`);
 
       // Keyboard F8 / Shift+F8
       await page.evaluate(() => window.currentEditor?.focus());
       await page.keyboard.press('F8');
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(250);
       const kbNext = await getLoc();
-      assert.equal(kbNext.uri, loc2.uri);
-      assert.equal(kbNext.line, loc2.line);
+      assert.equal(kbNext.uri, loc2.uri, `F8 file mismatch: expected ${loc2.uri}, got ${kbNext.uri}`);
+      assert.equal(kbNext.line, loc2.line, `F8 line mismatch: expected L${loc2.line}, got L${kbNext.line}`);
 
       await page.keyboard.press('Shift+F8');
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(250);
       const kbPrev = await getLoc();
-      assert.equal(kbPrev.uri, loc1.uri);
-      assert.equal(kbPrev.line, loc1.line);
+      assert.equal(kbPrev.uri, loc1.uri, `Shift+F8 file mismatch: expected ${loc1.uri}, got ${kbPrev.uri}`);
+      assert.equal(kbPrev.line, loc1.line, `Shift+F8 line mismatch: expected L${loc1.line}, got L${kbPrev.line}`);
 
-      return `markers=${initial.markers.length} loc1=${loc1.uri.split('/').pop()}:L${loc1.line} loc2=${loc2.uri.split('/').pop()}:L${loc2.line}`;
+      return `markers=${initial.markers.length} loc1=${loc1.uri.split('/').pop()}:L${loc1.line} loc2=${loc2.uri.split('/').pop()}:L${loc2.line} loc3=${loc3.uri.split('/').pop()}:L${loc3.line}`;
     });
 
     // Multi-file TypeScript LSP readiness check & exact destination assertions

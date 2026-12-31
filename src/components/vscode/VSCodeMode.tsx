@@ -1249,6 +1249,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
   const [navHistoryRevision, setNavHistoryRevision] = useState(0);
   const [hasLastEdit, setHasLastEdit] = useState(false);
   const problemCursorRef = useRef(-1);
+  const pendingEditorRevealRef = useRef<{ projectId: string; path: string; line: number; column: number } | null>(null);
+  const pendingNavTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navigateToLocationRef = useRef<(path: string, line?: number, column?: number) => void>(() => {});
   const splitEditorDisposablesRef = useRef<Array<{ dispose: () => void }>>([]);
 
   // Subscribe to terminal session manager's stable cachedSummaries snapshot so
@@ -1283,6 +1286,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       setHasLastEdit(false);
       setNavHistoryRevision((r) => r + 1);
       problemCursorRef.current = -1;
+      pendingEditorRevealRef.current = null;
+      if (pendingNavTimerRef.current) {
+        clearTimeout(pendingNavTimerRef.current);
+        pendingNavTimerRef.current = null;
+      }
     }
   }, [effectiveProjectId]);
 
@@ -3887,6 +3895,63 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           (window as unknown as { currentEditor?: unknown }).currentEditor = editor;
         }),
       );
+      if (typeof monaco.editor.registerEditorOpener === 'function') {
+        editorDisposablesRef.current.push(
+          monaco.editor.registerEditorOpener({
+            openCodeEditor: (_source, resource, selectionOrPosition) => {
+              const uriStr = resource?.toString?.() ?? resource?.path ?? '';
+              const currentProjectId = effectiveProjectIdRef.current;
+              if (!uriStr || !isModelOwnedByProject(uriStr, currentProjectId)) {
+                return false;
+              }
+              const parsed = parseProjectModelUriPath(uriStr);
+              if (!parsed?.path) return false;
+              const relPath = normalizeModelRelativePath(parsed.path);
+              const line =
+                selectionOrPosition && 'startLineNumber' in selectionOrPosition
+                  ? selectionOrPosition.startLineNumber
+                  : selectionOrPosition && 'lineNumber' in selectionOrPosition
+                    ? selectionOrPosition.lineNumber
+                    : 1;
+              const col =
+                selectionOrPosition && 'startColumn' in selectionOrPosition
+                  ? selectionOrPosition.startColumn
+                  : selectionOrPosition && 'column' in selectionOrPosition
+                    ? selectionOrPosition.column
+                    : 1;
+              navigateToLocationRef.current(relPath, line, col);
+              return true;
+            },
+          }),
+        );
+      }
+      editorDisposablesRef.current.push(
+        editor.onDidChangeModel(() => {
+          const pending = pendingEditorRevealRef.current;
+          if (!pending || pending.projectId !== effectiveProjectIdRef.current) return;
+          const model = editor.getModel();
+          if (!model || model.isDisposed?.()) return;
+          const uriStr = model.uri?.toString?.() ?? model.uri?.path ?? '';
+          const parsed = parseProjectModelUriPath(uriStr);
+          if (
+            isModelOwnedByProject(uriStr, pending.projectId) &&
+            parsed &&
+            normalizeModelRelativePath(parsed.path) === normalizeModelRelativePath(pending.path)
+          ) {
+            pendingEditorRevealRef.current = null;
+            if (pendingNavTimerRef.current) {
+              clearTimeout(pendingNavTimerRef.current);
+              pendingNavTimerRef.current = null;
+            }
+            const pos = { lineNumber: pending.line, column: pending.column };
+            requestAnimationFrame(() => {
+              editor.revealPositionInCenter(pos, 0);
+              editor.setPosition(pos);
+              editor.focus();
+            });
+          }
+        }),
+      );
       editorDisposablesRef.current.push(
         editor.onDidChangeModelContent(() => {
           const p = activePathMirrorRef.current;
@@ -4032,19 +4097,56 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       }
 
-      openFile(path);
+      if (pendingNavTimerRef.current) {
+        clearTimeout(pendingNavTimerRef.current);
+        pendingNavTimerRef.current = null;
+      }
       if (line !== undefined) {
-        setTimeout(() => {
-          if (editorRef.current) {
-            editorRef.current.revealPositionInCenter({ lineNumber: targetLine, column: targetCol }, 0);
-            editorRef.current.setPosition({ lineNumber: targetLine, column: targetCol });
-            editorRef.current.focus();
+        const pending = {
+          projectId: effectiveProjectId,
+          path,
+          line: targetLine,
+          column: targetCol,
+        };
+        pendingEditorRevealRef.current = pending;
+        const applyIfMatched = () => {
+          const ed = editorRef.current;
+          const model = ed?.getModel?.();
+          if (!ed || !model || model.isDisposed?.()) return false;
+          const uriStr = model.uri?.toString?.() ?? model.uri?.path ?? '';
+          const parsed = parseProjectModelUriPath(uriStr);
+          if (
+            isModelOwnedByProject(uriStr, pending.projectId) &&
+            parsed &&
+            normalizeModelRelativePath(parsed.path) === normalizeModelRelativePath(pending.path)
+          ) {
+            if (pendingEditorRevealRef.current === pending) {
+              pendingEditorRevealRef.current = null;
+            }
+            ed.revealPositionInCenter({ lineNumber: pending.line, column: pending.column }, 0);
+            ed.setPosition({ lineNumber: pending.line, column: pending.column });
+            ed.focus();
+            return true;
           }
-        }, 80);
+          return false;
+        };
+        openFile(path);
+        if (!applyIfMatched()) {
+          pendingNavTimerRef.current = setTimeout(() => {
+            pendingNavTimerRef.current = null;
+            if (pendingEditorRevealRef.current === pending) {
+              applyIfMatched();
+            }
+          }, 120);
+        }
+      } else {
+        pendingEditorRevealRef.current = null;
+        openFile(path);
       }
     },
     [effectiveProjectId, getActiveMonacoEditor, openFile],
   );
+  navigateToLocationRef.current = navigateToLocation;
 
   // Consume cross-project navigation target targeting this exact project.
   useEffect(() => {
@@ -4092,7 +4194,17 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
 
   const jumpToProblem = useCallback(
     (delta: 1 | -1) => {
-      const items = diagnosticsService.getState().items.filter((it) => it.path);
+      const items = diagnosticsService
+        .getState()
+        .items.filter((it) => it.path)
+        .slice()
+        .sort((a, b) => {
+          const pathCmp = (a.path ?? '').localeCompare(b.path ?? '');
+          if (pathCmp !== 0) return pathCmp;
+          const lineCmp = (a.line ?? 1) - (b.line ?? 1);
+          if (lineCmp !== 0) return lineCmp;
+          return (a.column ?? 1) - (b.column ?? 1);
+        });
       if (items.length === 0) {
         toast('No problems reported in this workspace.');
         return;
@@ -6744,14 +6856,35 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           confirmAndClosePaths(allOpen, doCloseAll, 'Close All Editors');
         },
         onCloseWorkspace: () => {
-          if (dirtyPathsMirrorRef.current.size > 0) {
+          const dirtyTargets = Array.from(dirtyPathsMirrorRef.current);
+          if (dirtyTargets.length > 0) {
+            const targetProjectId = effectiveProjectIdRef.current;
             setActionModalRequest({
-              kind: 'confirm',
+              kind: 'save-discard-cancel',
               title: 'Close Workspace',
-              description: `You have ${dirtyPathsMirrorRef.current.size} unsaved file(s). Closing now may discard unsaved changes.`,
-              confirmLabel: 'Close Workspace',
-              destructive: true,
-              onConfirm: () => onExit(),
+              description:
+                dirtyTargets.length === 1
+                  ? `Do you want to save the changes you made to "${dirtyTargets[0]}" before closing the workspace?`
+                  : `Do you want to save changes to ${dirtyTargets.length} unsaved file(s) before closing the workspace?`,
+              saveLabel: dirtyTargets.length === 1 ? 'Save & Close' : 'Save All & Close',
+              discardLabel: 'Discard & Close',
+              cancelLabel: 'Cancel',
+              onSave: async () => {
+                const ok = await persistWorkspaceNow();
+                if (effectiveProjectIdRef.current !== targetProjectId) return false;
+                if (!ok) return false;
+                onExit();
+                return true;
+              },
+              onDiscard: () => {
+                if (effectiveProjectIdRef.current !== targetProjectId) return;
+                discardDirtyEdits(dirtyTargets);
+                setTimeout(() => {
+                  if (effectiveProjectIdRef.current === targetProjectId) {
+                    onExit();
+                  }
+                }, 0);
+              },
             });
             return;
           }
@@ -7236,6 +7369,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       splitActivePath,
       clearGroupEditorRef,
       confirmAndClosePaths,
+      discardDirtyEdits,
       onExit,
       openCommandPalette,
       openPaletteMode,
