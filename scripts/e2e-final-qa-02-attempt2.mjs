@@ -453,16 +453,27 @@ async function runWebosPart(browser) {
     const afterClose = await page.evaluate(() => {
       const wc = window.__GBCODER_WEBCONTAINER_INSTANCE__;
       const iframe = document.querySelector('[data-testid="preview-iframe"]');
-      const emptyEl = document.querySelector('[data-testid="editor-empty-state"], [data-testid="branded-empty-editor"]');
+      const emptyEl = document.querySelector('[data-testid="empty-editor-state"]');
+      const watermarkEl = document.querySelector('[data-testid="empty-editor-watermark"]');
       const tabCount = document.querySelectorAll('[role="tab"][data-testid^="editor-tab-"], [data-testid^="editor-group-"] [role="tab"]').length;
+      const storedTabs = (() => {
+        try {
+          const ws = JSON.parse(localStorage.getItem('gb-coder-multi-project-workspace-v1') || '{}');
+          const id = location.pathname.match(/\/projects\/([^/]+)/)?.[1];
+          return id ? (ws.tabsByProject?.[id] ?? null) : null;
+        } catch {
+          return null;
+        }
+      })();
       return {
         wcId: wc && window.__QA02_WC_MAP__ ? window.__QA02_WC_MAP__.get(wc) : null,
         wcBootCount: window.__QA02_WC_SEQ__ || 0,
         iframeId: iframe?.dataset?.qa02CloseId || null,
         serverUrl: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState?.()?.serverUrl || null,
         emptyEditorVisible: Boolean(emptyEl && emptyEl.getBoundingClientRect().height > 0),
+        watermarkVisible: Boolean(watermarkEl && watermarkEl.getBoundingClientRect().height > 0),
         editorTabCount: tabCount,
-        bodyHasEmptyPrompt: /No editor is open|Open a file|GB Coder/i.test(document.body.innerText),
+        storedTabs,
       };
     });
     console.log(`  [WEBOS] AFTER_CLOSE_ALL: ${JSON.stringify(afterClose)}`);
@@ -471,6 +482,7 @@ async function runWebosPart(browser) {
     assert.equal(afterClose.serverUrl, snapBefore.serverUrl, 'Server URL must remain identical');
     assert.equal(afterClose.editorTabCount, 0, 'All editor tabs must be closed');
     assert.equal(afterClose.emptyEditorVisible, true, 'Branded empty editor must be visible');
+    assert.equal(afterClose.watermarkVisible, true, 'GB Coder watermark must be visible');
 
     // Verify source files untouched in IDB
     const recAfter = await readIdbRecord(page, pid);
