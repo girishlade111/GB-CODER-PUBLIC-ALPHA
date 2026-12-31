@@ -806,9 +806,9 @@ async function runPhase3(browser) {
       await page2.locator('[data-testid="input-restore-file"]').setInputFiles(unsafeTmp);
       await page2.waitForTimeout(1000);
       const errText = await page2.locator('[data-testid="backup-restore-modal"]').innerText();
-      const rejected = /traversal|invalid|error|unsafe|failed|forbidden|not allowed|dangerous/i.test(errText);
-      console.log(`  [P3] UNSAFE_PATH_REJECTED=${rejected} modalSnippet=${JSON.stringify(errText.replace(/\s+/g, ' ').slice(0, 220))}`);
-      assert.equal(rejected, true, `Unsafe traversal path must be rejected in restore modal: ${errText.slice(0, 200)}`);
+      const rejected = /absolute|traversal|invalid|error|unsafe|failed|forbidden|not allowed|dangerous/i.test(errText);
+      console.log(`  [P3] UNSAFE_PATH_REJECTED=${rejected} fullModal=${JSON.stringify(errText.replace(/\s+/g, ' '))}`);
+      assert.equal(rejected, true, `Unsafe traversal path must be rejected in restore modal: ${errText}`);
     } finally {
       try { fs.unlinkSync(unsafeTmp); } catch {}
     }
