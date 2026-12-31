@@ -432,9 +432,10 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
             <>
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
               <span>
-                No root package.json install lifecycle hooks were detected. Dependency installation,
-                build configs, and application scripts can still execute arbitrary code in the
-                browser sandbox. Choose Import Only (Restricted) to edit without running code, or{' '}
+                No root package.json install lifecycle hooks were detected. Dependency installation
+                (including transitive dependencies), build configs, and application scripts can
+                still execute arbitrary code in the browser sandbox. Choose Import Only (Restricted)
+                to edit without running code, or{' '}
                 {isManualStartup ? 'Trust & Import' : 'Trust & Run'} to authorize execution for this
                 configuration.
                 {isManualStartup

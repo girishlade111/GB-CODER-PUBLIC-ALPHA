@@ -32,6 +32,12 @@ export interface AtaState {
 
 type AtaInstance = (code: string) => void;
 
+const BARE_IMPORT_RE =
+  /(?:from\s+['"](?![./]|https?:|data:)[^'"]+['"]|require\(\s*['"](?![./])[^'"]+['"]\s*\)|import\(\s*['"](?![./]|https?:|data:)[^'"]+['"]\s*\))/;
+
+export const codeNeedsTypeAcquisition = (code: string): boolean =>
+  Boolean(code) && BARE_IMPORT_RE.test(code);
+
 class AtaManager {
   private monaco: Monaco | null = null;
   private ataInstance: AtaInstance | null = null;
@@ -194,7 +200,14 @@ class AtaManager {
    * Triggers type acquisition for a code snippet.
    * Debounced to avoid flooding CDN requests during rapid typing.
    */
+  public registerMonaco(monaco: Monaco): void {
+    this.monaco = monaco;
+  }
+
   public acquireTypes(code: string, debounceMs: number = 400): void {
+    if (!codeNeedsTypeAcquisition(code)) {
+      return;
+    }
     if (!this.ataInstance) {
       if (this.monaco && !this.initPromise) {
         void this.init(this.monaco).then(() => {

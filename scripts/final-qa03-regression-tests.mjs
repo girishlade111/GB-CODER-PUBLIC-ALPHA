@@ -93,3 +93,23 @@ test('06. pwaUpdateService protects unsaved edits if beforeReload fails', async 
   assert.match(src, /if \(!safeToReload\)/);
   assert.match(src, /return \{ applied: false, reason: 'Unsaved changes could not be flushed\.' \}/);
 });
+
+test('07. ImportReviewModal offers explicit Import Only (Restricted) and contextual Trust & Run/Import', () => {
+  const modal = readFileSync('src/components/ImportReviewModal.tsx', 'utf8');
+  assert.match(modal, /data-testid="import-only"/);
+  assert.match(modal, /Import Only \(Restricted\)/);
+  assert.match(modal, /isManualStartup/);
+  assert.match(modal, /Trust & Import/);
+  assert.match(modal, /Trust & Run/);
+  assert.match(modal, /trustDecision: effectiveTrust/);
+
+  const app = readFileSync('src/App.tsx', 'utf8');
+  assert.match(app, /trustDecision === 'trusted' \? 'trusted' : 'untrusted'/);
+  assert.match(app, /overwriteConsented/);
+});
+
+test('08. ATA lazy-loading guard ignores code without bare package imports', () => {
+  const ata = readFileSync('src/services/ata/ataService.ts', 'utf8');
+  assert.match(ata, /codeNeedsTypeAcquisition/);
+  assert.match(ata, /registerMonaco/);
+});
