@@ -295,9 +295,12 @@ async function waitForWebOSInteractive(page, timeoutMs = 240000) {
 
     const startBtn = page.locator('[data-testid="loader-start-server-btn"]');
     if (!manualStartClicked && (await startBtn.isVisible({ timeout: 250 }).catch(() => false)) && (await startBtn.isEnabled().catch(() => false))) {
-      manualStartClicked = true;
-      console.log('  [P1] Manual start button enabled — clicking...');
-      await startBtn.click().catch(() => {});
+      const snapNow = await captureRuntimeSnapshot(page);
+      if (!snapNow.wcId && !snapNow.serverUrl) {
+        manualStartClicked = true;
+        console.log('  [P1] Manual start button enabled before boot — clicking...');
+        await startBtn.click().catch(() => {});
+      }
     }
 
     const frame = await findWebOSFrame(page);
@@ -396,8 +399,8 @@ async function runPhase1And2(browser) {
     const ccOpenText = await webosFrame.evaluate(() => document.body.innerText);
     const ccOpened = /Wi-Fi|Bluetooth|Sound|Display|Focus|Dark Mode|AirDrop/i.test(ccOpenText);
     assert.equal(ccOpened, true, 'Control Center panel must open with real controls');
-    // Click outside backdrop (z-[8900]) to close Control Center, matching real user interaction
-    const ccBackdrop = webosFrame.locator('div.fixed.inset-0').first();
+    // Click Control Center's own backdrop (z-[8900]) to close it cleanly
+    const ccBackdrop = webosFrame.locator('div.fixed.inset-0[class*="8900"]').first();
     if (await ccBackdrop.isVisible({ timeout: 500 }).catch(() => false)) {
       await ccBackdrop.click({ position: { x: 20, y: 80 } });
     } else {
@@ -492,7 +495,10 @@ async function runPhase1And2(browser) {
     assert.ok(frameAfterOps, 'WebOS frame must remain mounted after tab close & reopen');
     await frameAfterOps.locator('button[title="Control Center"]').click();
     await page.waitForTimeout(200);
-    await frameAfterOps.locator('button[title="Control Center"]').click();
+    const ccBackAfter = frameAfterOps.locator('div.fixed.inset-0[class*="8900"]').first();
+    if (await ccBackAfter.isVisible({ timeout: 500 }).catch(() => false)) {
+      await ccBackAfter.click({ position: { x: 20, y: 80 } });
+    }
 
     const snapAfter = await captureRuntimeSnapshot(page);
     console.log(`  [P1] SNAPSHOT_AFTER_OPS: ${JSON.stringify(snapAfter)}`);
@@ -545,7 +551,10 @@ async function runPhase1And2(browser) {
         await popout.waitForTimeout(250);
         const popOpen = /Wi-Fi|Bluetooth|Sound|Display/i.test(await popoutFrame.evaluate(() => document.body.innerText));
         assert.equal(popOpen, true, 'Popout Control Center must open on click');
-        await pcc.click();
+        const pBack = popoutFrame.locator('div.fixed.inset-0[class*="8900"]').first();
+        if (await pBack.isVisible({ timeout: 500 }).catch(() => false)) {
+          await pBack.click({ position: { x: 20, y: 80 } });
+        }
         console.log('  [P2A] PASS: Interacted with live WebOS inside external Preview popout');
       }
 
@@ -559,7 +568,10 @@ async function runPhase1And2(browser) {
       assert.ok(liveFrame, 'Original IDE Preview must remain live after closing popout');
       await liveFrame.locator('button[title="Control Center"]').click();
       await page.waitForTimeout(200);
-      await liveFrame.locator('button[title="Control Center"]').click();
+      const liveBack = liveFrame.locator('div.fixed.inset-0[class*="8900"]').first();
+      if (await liveBack.isVisible({ timeout: 500 }).catch(() => false)) {
+        await liveBack.click({ position: { x: 20, y: 80 } });
+      }
       console.log(`  [P2A] PASS: Original Preview survived popout close (${JSON.stringify(snapPostPopout)})`);
 
       // =========================================================================
