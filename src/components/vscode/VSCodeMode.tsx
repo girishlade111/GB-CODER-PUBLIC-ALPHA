@@ -4066,7 +4066,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       });
     },
-    [effectiveProjectId, persistWorkspaceNow],
+    [effectiveProjectId, persistWorkspaceNow, syncTsNavProviders],
   );
 
   const handleSplitEditorMount = useCallback<OnMount>((editor) => {

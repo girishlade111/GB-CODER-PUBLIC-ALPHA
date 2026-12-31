@@ -24,6 +24,10 @@ export interface TsSemanticNavigationOptions {
 
 const QUERY_TIMEOUT_MS = 10_000;
 
+function languageForTsNavPath(filePath: string): 'typescript' | 'javascript' {
+  return /\.(?:[cm]?js|jsx)$/i.test(filePath) ? 'javascript' : 'typescript';
+}
+
 interface PendingRequest {
   projectId: string;
   resolve: (locations: TsNavRange[]) => void;
@@ -117,6 +121,27 @@ export function registerTsSemanticNavigationProviders(
     implementation: 0,
     typeDefinition: 0,
   };
+  // Preview-only models created solely so Monaco's multi-result Peek widget can
+  // resolve URIs for unopened project files without throwing "Model not found".
+  const previewModels = new Set<monacoEditor.editor.ITextModel>();
+
+  const isModelAttachedToEditor = (target: monacoEditor.editor.ITextModel): boolean => {
+    const editors = monaco.editor.getEditors?.() ?? [];
+    return editors.some((ed) => ed.getModel?.() === target);
+  };
+
+  const disposePreviewModels = (): void => {
+    for (const m of previewModels) {
+      try {
+        if (!m.isDisposed?.() && !isModelAttachedToEditor(m)) {
+          m.dispose();
+        }
+      } catch {
+        // ignore disposal races
+      }
+    }
+    previewModels.clear();
+  };
 
   const runSemanticQuery = async (
     kind: TsNavKind,
@@ -195,6 +220,7 @@ export function registerTsSemanticNavigationProviders(
       return [];
     }
 
+    const fileContentByUri = new Map(files.map((f) => [f.uri, f]));
     const result: monacoEditor.languages.Location[] = [];
     for (const loc of rawLocations) {
       if (!isTsNavResultOwnedByProject(loc.uri, projectId)) continue;
@@ -207,6 +233,33 @@ export function registerTsSemanticNavigationProviders(
           endColumn: loc.endColumn,
         },
       });
+    }
+
+    // When multiple results trigger Monaco's Peek widget, ensure each target URI
+    // has a project-scoped read model so Monaco never throws "Model not found".
+    if (result.length > 1) {
+      for (const loc of result) {
+        const uriStr = loc.uri.toString();
+        const snap = fileContentByUri.get(uriStr);
+        if (!snap) continue;
+        const existing = monaco.editor.getModel?.(loc.uri);
+        if (existing) {
+          if (previewModels.has(existing) && !isModelAttachedToEditor(existing) && existing.getValue() !== snap.content) {
+            existing.setValue(snap.content);
+          }
+          continue;
+        }
+        try {
+          const created = monaco.editor.createModel(
+            snap.content,
+            languageForTsNavPath(snap.path),
+            loc.uri,
+          );
+          previewModels.add(created);
+        } catch {
+          // Ignore if another concurrent flow already created this model URI.
+        }
+      }
     }
     return result;
   };
@@ -236,6 +289,7 @@ export function registerTsSemanticNavigationProviders(
       const projectId = options.getProjectId();
       rejectAllPending();
       resetWorkerProject(projectId);
+      disposePreviewModels();
       for (const d of disposables) {
         try {
           d.dispose();
