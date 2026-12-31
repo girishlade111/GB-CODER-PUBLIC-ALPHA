@@ -3014,13 +3014,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         }
       : undefined,
     isGuestSession,
-    isTargetStopped: (targetId) => {
-      if (projectStartupCoordinator.isExplicitlyStopped(effectiveProjectId)) return true;
-      const t = projectStartupCoordinator
-        .getProjectTargets(effectiveProjectId)
-        .find((item) => item.targetId === targetId);
-      return Boolean(t?.explicitlyStopped);
-    },
+    isTargetStopped: (targetId) => projectStartupCoordinator.isTargetExplicitlyStopped(effectiveProjectId, targetId),
     evaluateTrust: (pid, files) => evaluateProjectTrust(pid, files),
     onRequireTrustPrompt: () => setIsTrustDialogOpen(true),
     onNotify: (level, message) => {
@@ -3044,12 +3038,9 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       installDependencies: (opts) => webcontainerService.installDependencies(opts),
       recordInstallComplete: (fp) => webcontainerService.recordInstallComplete(fp),
       isTargetServerRunning: (targetId, pid) =>
-        devServerManager.isTargetRunning(targetId, pid) || devServerManager.isRunning(pid),
-      isTargetExplicitlyStopped: (pid, targetId) => {
-        if (projectStartupCoordinator.isExplicitlyStopped(pid)) return true;
-        const t = projectStartupCoordinator.getProjectTargets(pid).find((item) => item.targetId === targetId);
-        return Boolean(t?.explicitlyStopped);
-      },
+        devServerManager.isTargetRunning(targetId, pid) ||
+        (targetId === 'wc:root' && devServerManager.isRunning(pid)),
+      isTargetExplicitlyStopped: (pid, targetId) => projectStartupCoordinator.isTargetExplicitlyStopped(pid, targetId),
       restartTargetServer: async (targetId, pid) => {
         if (devServerManager.isTargetRunning(targetId, pid)) {
           return devServerManager.restartTarget(targetId);

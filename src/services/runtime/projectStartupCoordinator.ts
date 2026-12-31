@@ -629,6 +629,11 @@ export class ProjectStartupCoordinator {
     return this.stoppedProjects.has(projectId);
   }
 
+  public isTargetExplicitlyStopped(projectId: string, targetId: string): boolean {
+    const target = this.targetsByProject.get(projectId)?.get(targetId);
+    return target ? target.explicitlyStopped : this.isExplicitlyStopped(projectId);
+  }
+
   public clearFailureHistory(projectId: string): void {
     this.failureCountByProject.delete(projectId);
   }
@@ -918,6 +923,9 @@ export class ProjectStartupCoordinator {
   public notifyPreviewReady(projectId: string, port?: number, url?: string): void {
     const map = this.targetsByProject.get(projectId);
     const plan = this.plansByProject.get(projectId);
+    // Global preview events have no target identity. In a multi-Node workspace
+    // only the correlated target-server notification may assign preview ownership.
+    if (map && Array.from(map.values()).filter((t) => t.plan.runtimeId === 'webcontainer').length > 1) return;
     if (map && plan?.primaryTargetId) {
       const primary = map.get(plan.primaryTargetId);
       if (primary && primary.plan.runtimeId === 'webcontainer') {
@@ -942,6 +950,7 @@ export class ProjectStartupCoordinator {
   public notifyServerListening(projectId: string, port?: number, url?: string): void {
     const map = this.targetsByProject.get(projectId);
     const plan = this.plansByProject.get(projectId);
+    if (map && Array.from(map.values()).filter((t) => t.plan.runtimeId === 'webcontainer').length > 1) return;
     if (map && plan?.primaryTargetId) {
       const primary = map.get(plan.primaryTargetId);
       if (primary && primary.plan.runtimeId === 'webcontainer') {

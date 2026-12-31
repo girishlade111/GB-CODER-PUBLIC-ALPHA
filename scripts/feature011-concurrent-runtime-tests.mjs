@@ -464,6 +464,9 @@ await test('nested Vite index with backend manifest awaits target selection inst
   assert.equal(events.boot, 0);
   assert.equal(coord.getProjectTargets('p-nested-static').length, 2);
   assert.ok(coord.getProjectTargets('p-nested-static').every((target) => target.stage === 'detected'));
+  coord.notifyServerListening('p-nested-static', 5173, 'https://frontend.example.invalid');
+  coord.notifyPreviewReady('p-nested-static', 5173, 'https://frontend.example.invalid');
+  assert.ok(coord.getProjectTargets('p-nested-static').every((target) => target.stage === 'detected' && target.previewUrl === null));
   const untrusted = new ProjectStartupCoordinator();
   await untrusted.start({ projectId: 'p-nested-untrusted', files, trustLevel: 'untrusted', trigger: 'auto', webcontainer, nativeRuntime });
   assert.ok(untrusted.getProjectTargets('p-nested-untrusted').every((target) => target.stage === 'awaiting_trust'));
@@ -510,6 +513,10 @@ await test('coordinator starts Node and Python concurrently without stopOtherRun
   await coord.stopTarget('p-conc', 'wc:root');
   pyState = coord.getProjectTargets('p-conc').find((t) => t.targetId === 'native:python:backend');
   assert.equal(pyState.stage, 'ready');
+  assert.equal(coord.isExplicitlyStopped('p-conc'), true, 'primary stop still blocks project auto-resurrection');
+  assert.equal(coord.isTargetExplicitlyStopped('p-conc', 'wc:root'), true);
+  assert.equal(coord.isTargetExplicitlyStopped('p-conc', 'native:python:backend'), false,
+    'stopping the primary must not block sibling dependency sync');
 });
 
 // 6. Manual mode, Smart Auto deferral, concurrency cap queue & drain
