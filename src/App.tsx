@@ -1616,7 +1616,21 @@ function App() {
         navigateTo(VSCODE_ROUTE);
       }
 
+      const {
+        inspectPackageLifecycleHooks: inspectOverwriteHooks,
+        computeExecutionConfigHash: computeOverwriteHash,
+        runtimeTrustRegistry: overwriteTrustRegistry,
+      } = await import('./services/webcontainer/runtimeTrust');
+      const overwriteHooks = inspectOverwriteHooks(mergedFiles);
+      const overwriteConsented = !overwriteHooks.hasLifecycleHooks && trustDecision === 'trusted';
       const mountOwnerProjectId = activeProjectIdRef.current ?? undefined;
+      if (mountOwnerProjectId) {
+        overwriteTrustRegistry.setTrust(mountOwnerProjectId, 'untrusted', {
+          source: importPlan.source === 'zip' ? 'archive' : 'local',
+          executionConfigHash: computeOverwriteHash(mergedFiles),
+          userConsented: overwriteConsented,
+        });
+      }
       if (mountOwnerProjectId && activeProject && activeProject.projectType !== nextProjectType) {
         void updateProject(mountOwnerProjectId, {
           projectType: nextProjectType,
@@ -1628,25 +1642,29 @@ function App() {
           }
         });
       }
-      void loadWebContainerService().then(async ({ webcontainerService }) => {
-        if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
-        await webcontainerService.mountProject(
-          mergedFiles,
-          undefined,
-          nextProjectType,
-          mountOwnerProjectId,
-        );
-        if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
-        webcontainerService.requestRestart(
-          kind === 'fullstack' ? 'Full-stack project detected' : 'Imported files loaded',
-        );
-      });
+      if (overwriteConsented) {
+        void loadWebContainerService().then(async ({ webcontainerService }) => {
+          if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
+          await webcontainerService.mountProject(
+            mergedFiles,
+            undefined,
+            nextProjectType,
+            mountOwnerProjectId,
+          );
+          if (mountOwnerProjectId && activeProjectIdRef.current !== mountOwnerProjectId) return;
+          webcontainerService.requestRestart(
+            kind === 'fullstack' ? 'Full-stack project detected' : 'Imported files loaded',
+          );
+        });
+      }
 
       setImportPlan(null);
       toast.success(
-        kind === 'fullstack'
-          ? 'Full-stack project detected — WebContainer environment ready.'
-          : `Imported ${incoming.length} file${incoming.length === 1 ? '' : 's'} into VS Code IDE.`,
+        !overwriteConsented
+          ? `Imported ${incoming.length} file${incoming.length === 1 ? '' : 's'} in Restricted Mode.`
+          : kind === 'fullstack'
+            ? 'Full-stack project detected — WebContainer environment ready.'
+            : `Imported ${incoming.length} file${incoming.length === 1 ? '' : 's'} into VS Code IDE.`,
       );
     },
     [

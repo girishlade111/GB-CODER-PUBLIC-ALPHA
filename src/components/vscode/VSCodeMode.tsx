@@ -11,7 +11,7 @@ import FileTreeView, { FileTreeViewHandle } from './FileTreeView';
 import CodeAssistPanel from './CodeAssistPanel';
 import DependenciesPanel from '../DependenciesPanel';
 import VoiceCommandPanel from '../VoiceCommandPanel';
-import TerminalTab from '../Console/TerminalTab';
+const TerminalTab = React.lazy(() => import('../Console/TerminalTab'));
 import WorkspaceSearchPanel from './WorkspaceSearchPanel';
 import ProblemsPanel from './ProblemsPanel';
 import OutputPanel from './OutputPanel';
@@ -4059,12 +4059,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         await persistWorkspaceNow();
       });
 
-      void ataService.init(monaco).then(() => {
-        const content = activeFileContentRef.current;
-        if (content) {
-          ataService.acquireTypes(content, 0);
-        }
-      });
+      ataService.registerMonaco(monaco);
+      const initialContent = activeFileContentRef.current;
+      if (initialContent) {
+        ataService.acquireTypes(initialContent, 0);
+      }
     },
     [effectiveProjectId, persistWorkspaceNow, syncTsNavProviders],
   );
@@ -6295,18 +6294,20 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         case 'terminal':
           return (
             <div className="h-full w-full overflow-hidden bg-[var(--background)]" data-testid="terminal-container">
-              <TerminalTab
-                project={project}
-                resolvedPackages={[]}
-                unresolvedPackages={[]}
-                isResolvingPackages={false}
-                isActive={workbenchLayout.bottomPanel.visible && workbenchLayout.bottomPanel.activeViewId === 'terminal'}
-                projectId={effectiveProjectId}
-                activeFilePath={activePath}
-                terminalFontSize={workbenchLayout.settings.terminalFontSize}
-                onRevealRuntime={() => handleOpenRuntimesPanel()}
-                onOpenSettings={() => setIsSettingsOpen(true)}
-              />
+              <Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-content-muted">Loading terminal...</div>}>
+                <TerminalTab
+                  project={project}
+                  resolvedPackages={[]}
+                  unresolvedPackages={[]}
+                  isResolvingPackages={false}
+                  isActive={workbenchLayout.bottomPanel.visible && workbenchLayout.bottomPanel.activeViewId === 'terminal'}
+                  projectId={effectiveProjectId}
+                  activeFilePath={activePath}
+                  terminalFontSize={workbenchLayout.settings.terminalFontSize}
+                  onRevealRuntime={() => handleOpenRuntimesPanel()}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
+                />
+              </Suspense>
             </div>
           );
 
