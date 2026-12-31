@@ -439,7 +439,7 @@ async function runPhase1And2(browser) {
     const closeWinBtns = webosFrame.locator('button[aria-label="Close window"]');
     const winCount = await closeWinBtns.count();
     assert.ok(winCount >= 1, `Expected at least 1 open window after launching Calculator, got ${winCount}`);
-    await closeWinBtns.first().click();
+    await closeWinBtns.last().click();
     await page.waitForTimeout(300);
     console.log(`  [P1] PASS: Desktop window launched & interacted (windowsBeforeClose=${winCount})`);
 
