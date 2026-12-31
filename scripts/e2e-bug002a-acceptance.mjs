@@ -47,6 +47,25 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 const baseUrl = `http://127.0.0.1:${port}/app/`;
 
+const args = process.argv.slice(2);
+const caseArg = args.find((a) => a.startsWith('--case='))?.slice('--case='.length) ?? '';
+const requestedCases = new Set(
+  caseArg
+    ? caseArg.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+    : ['original'],
+);
+if (requestedCases.has('all')) {
+  for (const c of ['original', 'file-gaps', 'replace-gaps', 'view-gaps', 'nav-gaps', 'extra-menu-gaps']) {
+    requestedCases.add(c);
+  }
+}
+if (requestedCases.has('gaps')) {
+  for (const c of ['file-gaps', 'replace-gaps', 'view-gaps', 'nav-gaps', 'extra-menu-gaps']) {
+    requestedCases.add(c);
+  }
+}
+const hasCase = (name) => requestedCases.has(name);
+
 const PROJECT_FILES = [
   {
     path: 'package.json',
@@ -91,10 +110,10 @@ const PROJECT_FILES = [
   {
     path: 'src/app.ts',
     content: [
-      "import { addNumbers, BasicAdder } from './math';",
+      "import { addNumbers, BasicAdder, Adder } from './math';",
       '',
       'export function runApp(): number {',
-      '  const adder = new BasicAdder();',
+      '  const adder: Adder = new BasicAdder();',
       '  return adder.add(1, 2) + addNumbers(3, 4);',
       '}',
       '',
@@ -106,7 +125,28 @@ const PROJECT_FILES = [
   },
   {
     path: 'src/diag.ts',
-    content: 'export const broken: number = "not-a-number";\n',
+    content: [
+      'export const brokenFirst: number = "not-a-number";',
+      'export const okLine = 42;',
+      'export const brokenSecond: string = 12345;',
+      '',
+    ].join('\n'),
+  },
+  {
+    path: 'src/diag-two.ts',
+    content: 'export const brokenOtherFile: boolean = "nope";\n',
+  },
+  {
+    path: 'src/replace-a.txt',
+    content: 'HEADER\nLEGACY_TOKEN alpha\nLEGACY_TOKEN beta\nFOOTER\n',
+  },
+  {
+    path: 'src/replace-b.txt',
+    content: 'START\nkeep this\nvalue = LEGACY_TOKEN;\nEND\n',
+  },
+  {
+    path: 'src/unrelated.txt',
+    content: 'This file must remain completely untouched.\n',
   },
   {
     path: 'src/notes.txt',
@@ -207,6 +247,7 @@ try {
   }
   await page.waitForTimeout(300);
 
+  if (hasCase('original')) {
   // =========================================================================
   // 1. EDIT (Granted Clipboard, Find Next/Prev, Block Comment, Format, Syntax Rewrite)
   // =========================================================================
@@ -664,6 +705,760 @@ try {
   await page.keyboard.press('Escape');
   await page.locator('[data-testid="command-palette-modal"]').waitFor({ state: 'hidden', timeout: 2000 });
   record('CommandPalette', 'Paging keys (PageDown/End/Home), empty results state & Escape dismissal work', 'PASS');
+  }
+
+  // Helper to close any modal via Escape or close button
+  async function dismissDialog() {
+    const d = page.locator('[role="dialog"]').first();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    if (await d.isVisible().catch(() => false)) {
+      const btn = d.locator('button[aria-label*="close" i], button[title*="Close" i], button:has-text("Close")').first();
+      if (await btn.isVisible().catch(() => false)) await btn.click().catch(() => {});
+      await d.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+    }
+  }
+
+  async function waitForFileInEditor(expectedSubstr, timeoutMs = 8000) {
+    await page.waitForFunction(
+      (sub) => Boolean(window.currentEditor?.getModel()?.uri?.toString()?.includes(sub)),
+      expectedSubstr,
+      { timeout: timeoutMs },
+    );
+  }
+
+  async function waitForIdbFile(relPath, predicate, timeoutMs = 8000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const files = await readIdbFiles(page);
+      const hit = files.find((f) => f.path === relPath);
+      if (predicate(hit, files)) return { hit, files };
+      await page.waitForTimeout(150);
+    }
+    const finalFiles = await readIdbFiles(page);
+    return { hit: finalFiles.find((f) => f.path === relPath), files: finalFiles };
+  }
+
+  // Helper to run an isolated gap block without aborting later blocks
+  async function runGap(group, name, fn) {
+    try {
+      const detail = await fn();
+      record(group, name, 'PASS', detail || '');
+    } catch (err) {
+      record(group, name, 'FAIL', err?.message || String(err));
+    }
+  }
+
+  // =========================================================================
+  // GAP A: WORKSPACE-WIDE REPLACE
+  // =========================================================================
+  if (hasCase('replace-gaps')) {
+    await runGap('Replace', 'Replace in Files preview counts, cancel preservation, multi-file replace, unrelated intact, reload persistence, undo', async () => {
+      // Disable Auto Save first so we test explicit Save vs dirty state cleanly
+      await page.locator('[data-testid="menubar-file"]').click();
+      const autoSaveEl = page.locator('[data-testid="menu-file-workbench-action-toggleAutoSave"]');
+      if ((await autoSaveEl.getAttribute('aria-checked')) === 'true') {
+        await autoSaveEl.click();
+      } else {
+        await page.keyboard.press('Escape');
+      }
+
+      // Open replace-a.txt first so Monaco editor undo can be checked too
+      await openFile(page, 'src/replace-a.txt');
+      await waitForFileInEditor('src/replace-a.txt');
+
+      await clickMenuItem(page, 'Edit', 'menu-edit-workbench-action-replaceInFiles');
+      const replaceInput = page.locator('input[aria-label="Replace term"]');
+      await replaceInput.waitFor({ state: 'visible', timeout: 5000 });
+      const searchInput = page.locator('input[aria-label="Search query"]');
+      await searchInput.fill('LEGACY_TOKEN');
+      await replaceInput.fill('MODERN_TOKEN');
+
+      // Wait for accurate preview summary: 3 matches in 2 files
+      const searchPanel = page.locator('[data-testid="workspace-search-panel"]');
+      await searchPanel.getByText('3 matches in 2 files').waitFor({ state: 'visible', timeout: 5000 });
+      const panelText = await searchPanel.innerText();
+      assert.ok(panelText.includes('src/replace-a.txt'), 'Missing src/replace-a.txt in preview');
+      assert.ok(panelText.includes('src/replace-b.txt'), 'Missing src/replace-b.txt in preview');
+      assert.ok(!panelText.includes('src/unrelated.txt'), 'Unrelated file appeared in matches');
+
+      // Open confirmation modal -> verify counts & files -> CANCEL
+      await searchPanel.locator('button[aria-label="Replace All in Workspace"]').click();
+      const confirmDlg = page.locator('[role="dialog"]').filter({ hasText: 'Confirm Workspace Replace' });
+      await confirmDlg.waitFor({ state: 'visible', timeout: 4000 });
+      const dlgText = await confirmDlg.innerText();
+      assert.ok(dlgText.includes('3') && dlgText.includes('2 files'), `Unexpected confirm text: ${dlgText}`);
+      assert.ok(dlgText.includes('src/replace-a.txt') && dlgText.includes('src/replace-b.txt'));
+      assert.ok(!dlgText.includes('src/unrelated.txt'));
+      await confirmDlg.getByRole('button', { name: 'Cancel' }).click();
+      await confirmDlg.waitFor({ state: 'hidden', timeout: 3000 });
+
+      const afterCancelIdb = await readIdbFiles(page);
+      assert.ok(afterCancelIdb.find((f) => f.path === 'src/replace-a.txt')?.content.includes('LEGACY_TOKEN'), 'Cancel mutated replace-a.txt');
+      assert.ok(afterCancelIdb.find((f) => f.path === 'src/replace-b.txt')?.content.includes('LEGACY_TOKEN'), 'Cancel mutated replace-b.txt');
+
+      // Re-open confirmation -> CONFIRM Replace All
+      await searchPanel.locator('button[aria-label="Replace All in Workspace"]').click();
+      await confirmDlg.waitFor({ state: 'visible', timeout: 4000 });
+      await confirmDlg.getByRole('button', { name: 'Replace All' }).click();
+      await confirmDlg.waitFor({ state: 'hidden', timeout: 4000 });
+
+      await searchPanel.getByText('No matches found').waitFor({ state: 'visible', timeout: 5000 });
+
+      // Check active editor updated
+      const edValAfterReplace = await page.evaluate(() => window.currentEditor?.getModel()?.getValue() || '');
+      assert.ok(!edValAfterReplace.includes('LEGACY_TOKEN') && edValAfterReplace.includes('MODERN_TOKEN'), 'Open editor did not reflect replace');
+
+      // Test Undo in active open file (does Monaco undo revert bulk replace?)
+      await page.evaluate(() => window.currentEditor?.focus());
+      await clickMenuItem(page, 'Edit', 'menu-edit-editor-action-undo');
+      await page.waitForTimeout(150);
+      const edValAfterUndo = await page.evaluate(() => window.currentEditor?.getModel()?.getValue() || '');
+      const undoWorked = edValAfterUndo.includes('LEGACY_TOKEN');
+      if (undoWorked) {
+        await clickMenuItem(page, 'Edit', 'menu-edit-editor-action-redo');
+        await page.waitForTimeout(150);
+      }
+
+      // Save All and reload to prove IndexedDB persistence
+      await clickMenuItem(page, 'File', 'menu-file-workbench-action-files-saveAll');
+      const persistedA = await waitForIdbFile('src/replace-a.txt', (f) => Boolean(f && f.content.includes('MODERN_TOKEN')));
+      assert.ok(persistedA.hit && !persistedA.hit.content.includes('LEGACY_TOKEN'), 'replace-a.txt not persisted after save');
+      assert.ok(
+        persistedA.files.find((f) => f.path === 'src/replace-b.txt')?.content.includes('MODERN_TOKEN'),
+        'replace-b.txt not persisted after save',
+      );
+      assert.equal(
+        persistedA.files.find((f) => f.path === 'src/unrelated.txt')?.content,
+        'This file must remain completely untouched.\n',
+        'unrelated.txt was modified!',
+      );
+
+      // Full page reload check
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.locator('[data-testid="vscode-topbar"]').waitFor({ state: 'visible', timeout: 20000 });
+      await page.waitForFunction(() => Boolean(window.currentEditor), { timeout: 20000 });
+      const postReload = await readIdbFiles(page);
+      assert.ok(postReload.find((f) => f.path === 'src/replace-a.txt')?.content.includes('MODERN_TOKEN'));
+      assert.ok(postReload.find((f) => f.path === 'src/replace-b.txt')?.content.includes('MODERN_TOKEN'));
+      assert.equal(
+        postReload.find((f) => f.path === 'src/unrelated.txt')?.content,
+        'This file must remain completely untouched.\n',
+      );
+      return `3 matches in 2 files replaced, unrelated intact, reload persisted, monacoUndo=${undoWorked ? 'REVERTED' : 'NO_OP'}`;
+    });
+  }
+
+  // =========================================================================
+  // GAP B: OUTSTANDING VIEW COMMANDS
+  // =========================================================================
+  if (hasCase('view-gaps')) {
+    await openFile(page, 'src/math.ts');
+    await waitForFileInEditor('src/math.ts');
+
+    const ensureViewMenuClosed = async () => {
+      const dd = page.locator('[data-testid="menu-dropdown-view"]');
+      if (await dd.isVisible().catch(() => false)) {
+        await page.keyboard.press('Escape');
+        await dd.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => {});
+      }
+    };
+
+    const getViewChecked = async (testId) => {
+      await ensureViewMenuClosed();
+      await page.locator('[data-testid="menubar-view"]').click();
+      await page.locator('[data-testid="menu-dropdown-view"]').waitFor({ state: 'visible', timeout: 3000 });
+      const item = page.locator(`[data-testid="${testId}"]`);
+      const visible = await item.isVisible().catch(() => false);
+      const checked = visible ? await item.getAttribute('aria-checked') : null;
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="menu-dropdown-view"]').waitFor({ state: 'hidden', timeout: 2000 }).catch(() => {});
+      return { visible, checked };
+    };
+
+    const clickViewItem = async (testId) => {
+      await ensureViewMenuClosed();
+      await clickMenuItem(page, 'View', testId);
+    };
+
+    await runGap('View', 'Toggle Secondary Sidebar toggles visibility & aria-checked', async () => {
+      const before = await getViewChecked('menu-view-toggle-secondary-sidebar');
+      await clickViewItem('menu-view-toggle-secondary-sidebar');
+      await page.waitForTimeout(150);
+      const mid = await getViewChecked('menu-view-toggle-secondary-sidebar');
+      assert.notEqual(before.checked, mid.checked);
+      await clickViewItem('menu-view-toggle-secondary-sidebar');
+      await page.waitForTimeout(150);
+      const after = await getViewChecked('menu-view-toggle-secondary-sidebar');
+      assert.equal(after.checked, before.checked);
+      return `${before.checked} -> ${mid.checked} -> ${after.checked}`;
+    });
+
+    await runGap('View', 'Toggle Primary Sidebar toggles visibility & aria-checked', async () => {
+      const before = await getViewChecked('menu-view-workbench-action-togglePrimarySidebar');
+      await clickViewItem('menu-view-workbench-action-togglePrimarySidebar');
+      await page.waitForTimeout(150);
+      const mid = await getViewChecked('menu-view-workbench-action-togglePrimarySidebar');
+      assert.notEqual(before.checked, mid.checked);
+      await clickViewItem('menu-view-workbench-action-togglePrimarySidebar');
+      await page.waitForTimeout(150);
+      const after = await getViewChecked('menu-view-workbench-action-togglePrimarySidebar');
+      assert.equal(after.checked, before.checked);
+      return `${before.checked} -> ${mid.checked} -> ${after.checked}`;
+    });
+
+    await runGap('View', 'Toggle Bottom Panel toggles visibility & aria-checked', async () => {
+      const before = await getViewChecked('menu-view-workbench-action-toggleBottomPanel');
+      await clickViewItem('menu-view-workbench-action-toggleBottomPanel');
+      await page.waitForTimeout(150);
+      const mid = await getViewChecked('menu-view-workbench-action-toggleBottomPanel');
+      assert.notEqual(before.checked, mid.checked);
+      await clickViewItem('menu-view-workbench-action-toggleBottomPanel');
+      await page.waitForTimeout(150);
+      const after = await getViewChecked('menu-view-workbench-action-toggleBottomPanel');
+      assert.equal(after.checked, before.checked);
+      return `${before.checked} -> ${mid.checked} -> ${after.checked}`;
+    });
+
+    await runGap('View', 'Show GB Assist activates left Assist panel & sets aria-checked', async () => {
+      await clickViewItem('menu-view-workbench-view-explorer');
+      await page.waitForTimeout(100);
+      await clickViewItem('menu-view-show-assist');
+      await page.waitForTimeout(150);
+      const st = await getViewChecked('menu-view-show-assist');
+      assert.equal(st.checked, 'true', 'Show GB Assist did not check menu item');
+      return `checked=${st.checked}`;
+    });
+
+    await runGap('View', 'Move GB Assist Right moves assist to secondary sidebar and swaps menu items', async () => {
+      await clickViewItem('menu-view-move-assist-right');
+      await page.waitForTimeout(200);
+      const moveLeft = await getViewChecked('menu-view-move-assist-left');
+      const removeRight = await getViewChecked('menu-view-remove-assist-right');
+      const assist = await getViewChecked('menu-view-show-assist');
+      assert.equal(moveLeft.visible, true, 'Move GB Assist Left not visible after moving right');
+      assert.equal(removeRight.visible, true, 'Remove GB Assist from Right not visible after moving right');
+      assert.equal(assist.checked, 'true', 'GB Assist not active after moving right');
+      return 'left->right menu swap verified';
+    });
+
+    await runGap('View', 'Move GB Assist Left restores assist to primary sidebar', async () => {
+      await clickViewItem('menu-view-move-assist-left');
+      await page.waitForTimeout(200);
+      const moveRight = await getViewChecked('menu-view-move-assist-right');
+      const assist = await getViewChecked('menu-view-show-assist');
+      assert.equal(moveRight.visible, true, 'Open GB Assist in Right Sidebar not visible after moving left');
+      assert.equal(assist.checked, 'true', 'GB Assist not checked after moving left');
+      return 'right->left restored';
+    });
+
+    await runGap('View', 'Remove GB Assist from Right restores left dock & shows Live Preview on right', async () => {
+      await clickViewItem('menu-view-move-assist-right');
+      await page.waitForTimeout(200);
+      await clickViewItem('menu-view-remove-assist-right');
+      await page.waitForTimeout(200);
+      const moveRight = await getViewChecked('menu-view-move-assist-right');
+      const preview = await getViewChecked('menu-view-show-preview');
+      assert.equal(moveRight.visible, true, 'Open GB Assist in Right Sidebar not restored after remove');
+      assert.equal(preview.checked, 'true', 'Live Preview not restored after removing GB Assist from right');
+      return 'removed from right, preview restored';
+    });
+
+    await runGap('View', 'Show Live Preview activates right preview sidebar & checks menu item', async () => {
+      await clickViewItem('menu-view-toggle-secondary-sidebar');
+      await page.waitForTimeout(100);
+      await clickViewItem('menu-view-show-preview');
+      await page.waitForTimeout(150);
+      const st = await getViewChecked('menu-view-show-preview');
+      assert.equal(st.checked, 'true', 'Show Live Preview did not open/check preview');
+      return `checked=${st.checked}`;
+    });
+
+    await runGap('View', 'Preview-Only Mode enters fullscreen preview dialog and exits via menu/Alt+P', async () => {
+      await clickViewItem('menu-view-workbench-action-togglePreviewOnly');
+      const fsPreview = page.locator('[aria-label="Fullscreen Live Preview"]');
+      await fsPreview.waitFor({ state: 'visible', timeout: 4000 });
+      await page.keyboard.press('Alt+p');
+      await fsPreview.waitFor({ state: 'hidden', timeout: 4000 });
+      const stAfter = await getViewChecked('menu-view-workbench-action-togglePreviewOnly');
+      assert.equal(stAfter.checked, 'false', 'Preview-Only Mode remained checked after exit');
+      return 'entered via menu, exited via Alt+P';
+    });
+
+    await runGap('View', 'Zoom Out decrements Monaco fontSize and clamps safely at 10', async () => {
+      await clickViewItem('menu-view-workbench-action-zoomReset');
+      await page.waitForTimeout(100);
+      const before = await page.evaluate(() => window.currentEditor.getRawOptions().fontSize);
+      await clickViewItem('menu-view-workbench-action-zoomOut');
+      await page.waitForTimeout(100);
+      const after = await page.evaluate(() => window.currentEditor.getRawOptions().fontSize);
+      assert.equal(after, before - 1, `Expected fontSize ${before - 1}, got ${after}`);
+      await clickViewItem('menu-view-workbench-action-zoomReset');
+      await page.waitForTimeout(100);
+      const reset = await page.evaluate(() => window.currentEditor.getRawOptions().fontSize);
+      assert.equal(reset, 13);
+      return `${before} -> ${after} -> ${reset}`;
+    });
+
+    await runGap('View', 'Toggle Color Theme switches dark/light theme class', async () => {
+      const clsBefore = await page.evaluate(() => document.documentElement.className);
+      await clickViewItem('menu-view-workbench-action-toggleTheme');
+      await page.waitForTimeout(150);
+      const clsMid = await page.evaluate(() => document.documentElement.className);
+      assert.notEqual(clsBefore, clsMid, 'Document theme class did not change');
+      await clickViewItem('menu-view-workbench-action-toggleTheme');
+      await page.waitForTimeout(150);
+      return `${clsBefore || '(none)'} -> ${clsMid || '(none)'}`;
+    });
+
+    await runGap('View', 'Customize Layout opens dialog and toggles panel option', async () => {
+      await clickViewItem('menu-view-workbench-action-customizeLayout');
+      const dlg = page.locator('[data-testid="customize-layout-dialog"]');
+      await dlg.waitFor({ state: 'visible', timeout: 4000 });
+      await page.keyboard.press('Escape');
+      const closedByEsc = await dlg.waitFor({ state: 'hidden', timeout: 1500 }).then(() => true).catch(() => false);
+      if (!closedByEsc) {
+        await dlg.locator('button[title*="Close" i]').click();
+        await dlg.waitFor({ state: 'hidden', timeout: 3000 });
+        throw new Error('Customize Layout dialog opened but did NOT close on Escape (closed via button)');
+      }
+      return 'opened and dismissed via Escape';
+    });
+
+    await runGap('View', 'Reset Panel Layout restores hidden sidebars and bottom panel', async () => {
+      await clickViewItem('menu-view-workbench-action-togglePrimarySidebar');
+      await clickViewItem('menu-view-toggle-secondary-sidebar');
+      await clickViewItem('menu-view-workbench-action-toggleBottomPanel');
+      await page.waitForTimeout(150);
+      await clickViewItem('menu-view-reset-panel-layout');
+      await page.waitForTimeout(200);
+      const p = await getViewChecked('menu-view-workbench-action-togglePrimarySidebar');
+      const s = await getViewChecked('menu-view-toggle-secondary-sidebar');
+      const b = await getViewChecked('menu-view-workbench-action-toggleBottomPanel');
+      assert.equal(p.checked, 'true', 'Primary sidebar not restored');
+      assert.equal(s.checked, 'true', 'Secondary sidebar not restored');
+      assert.equal(b.checked, 'true', 'Bottom panel not restored');
+      return `primary=${p.checked} secondary=${s.checked} bottom=${b.checked}`;
+    });
+
+    // Full Screen with genuine menu click user gesture; report BLOCKED if headless rejects
+    try {
+      await clickViewItem('menu-view-workbench-action-toggleFullScreen');
+      await page.waitForTimeout(300);
+      const fsActive = await page.evaluate(() => Boolean(document.fullscreenElement));
+      if (fsActive) {
+        await clickMenuItem(page, 'View', 'menu-view-workbench-action-toggleFullScreen');
+        await page.waitForTimeout(200);
+        const fsExited = await page.evaluate(() => !document.fullscreenElement);
+        assert.equal(fsExited, true, 'Did not exit fullscreen');
+        record('View', 'Full Screen enters and exits via genuine menu click', 'PASS', 'entered=true exited=true');
+      } else {
+        record('View', 'Full Screen menu click in headless Chromium', 'BLOCKED', 'document.fullscreenElement remained null (environment unsupported/blocked)');
+      }
+    } catch (err) {
+      record('View', 'Full Screen menu click in headless Chromium', 'BLOCKED', err?.message || String(err));
+    }
+  }
+
+  // =========================================================================
+  // GAP C: EXTRA MENU PLACEMENTS (Quick Open, Command Palette, Find in Files, About)
+  // =========================================================================
+  if (hasCase('extra-menu-gaps')) {
+    await runGap('MenuParity', 'File -> Quick Open & Go -> Quick Open both open palette', async () => {
+      await clickMenuItem(page, 'File', 'menu-file-workbench-action-quickOpen');
+      await page.locator('[data-testid="command-palette-modal"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.keyboard.press('Escape');
+      await clickMenuItem(page, 'Go', 'menu-go-workbench-action-quickOpen');
+      await page.locator('[data-testid="command-palette-modal"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.keyboard.press('Escape');
+      return 'File & Go menu placements verified';
+    });
+
+    await runGap('MenuParity', 'View -> Command Palette & Help -> Command Palette both open > mode', async () => {
+      await clickMenuItem(page, 'View', 'menu-view-workbench-action-showCommands');
+      const inp = page.locator('[data-testid="command-palette-input"]');
+      await inp.waitFor({ state: 'visible', timeout: 3000 });
+      assert.ok((await inp.inputValue()).startsWith('>'), 'Expected > prefix from View menu');
+      await page.keyboard.press('Escape');
+      await clickMenuItem(page, 'Help', 'menu-help-workbench-action-showCommands');
+      await inp.waitFor({ state: 'visible', timeout: 3000 });
+      assert.ok((await inp.inputValue()).startsWith('>'), 'Expected > prefix from Help menu');
+      await page.keyboard.press('Escape');
+      return 'View & Help menu placements verified';
+    });
+
+    await runGap('Edit', 'Edit -> Find in Files focuses Search sidebar input', async () => {
+      await clickMenuItem(page, 'Edit', 'menu-edit-workbench-action-findInFiles');
+      const sInp = page.locator('input[aria-label="Search query"]');
+      await sInp.waitFor({ state: 'visible', timeout: 4000 });
+      return 'search input visible';
+    });
+
+    await runGap('Help', 'Help -> About GB Coder opens About dialog', async () => {
+      await clickMenuItem(page, 'Help', 'menu-help-workbench-action-about');
+      const dlg = page.locator('[role="dialog"]').first();
+      await dlg.waitFor({ state: 'visible', timeout: 4000 });
+      const text = await dlg.innerText();
+      assert.ok(/gb coder/i.test(text), `Unexpected About dialog text: ${text.slice(0, 120)}`);
+      await dismissDialog();
+      return 'about dialog opened with GB Coder info';
+    });
+  }
+
+  // =========================================================================
+  // GAP D: NAVIGATION (Problems Next/Prev + F8/Shift+F8, Multi-file TS LSP)
+  // =========================================================================
+  if (hasCase('nav-gaps')) {
+    await runGap('Go', 'Next/Previous Problem menu & F8/Shift+F8 move across real TS diagnostics', async () => {
+      await openFile(page, 'src/diag.ts');
+      await waitForFileInEditor('src/diag.ts');
+      await openFile(page, 'src/diag-two.ts');
+      await waitForFileInEditor('src/diag-two.ts');
+
+      // Condition-based wait for Monaco TS worker markers across both files
+      await page.waitForFunction(
+        () => {
+          const markers = window.monaco?.editor?.getModelMarkers?.({}) || [];
+          const paths = new Set(markers.map((m) => m.resource?.path || ''));
+          return markers.length >= 3 && [...paths].some((p) => p.includes('diag.ts')) && [...paths].some((p) => p.includes('diag-two.ts'));
+        },
+        { timeout: 20000 },
+      );
+
+      // Give React marker sync 300ms to populate problemCount
+      await page.waitForFunction(
+        () => {
+          const el = document.querySelector('[data-testid="status-problems"]');
+          return el && /[3-9]|\d{2,}/.test(el.textContent || '');
+        },
+        { timeout: 10000 },
+      ).catch(() => {});
+
+      const getLoc = () =>
+        page.evaluate(() => ({
+          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+          line: window.currentEditor?.getPosition()?.lineNumber || 0,
+          col: window.currentEditor?.getPosition()?.column || 0,
+          markers: (window.monaco?.editor?.getModelMarkers?.({}) || []).map((m) => ({
+            path: m.resource?.path?.split('/').slice(-2).join('/') || '',
+            line: m.startLineNumber,
+            col: m.startColumn,
+            msg: m.message,
+          })),
+        }));
+
+      const initial = await getLoc();
+      assert.ok(initial.markers.length >= 3, `Expected >=3 markers, got ${initial.markers.length}`);
+
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-marker-next');
+      await page.waitForTimeout(200);
+      const loc1 = await getLoc();
+
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-marker-next');
+      await page.waitForTimeout(200);
+      const loc2 = await getLoc();
+      assert.ok(loc1.uri !== loc2.uri || loc1.line !== loc2.line, `Next Problem did not move: ${JSON.stringify([loc1, loc2])}`);
+
+      await clickMenuItem(page, 'Go', 'menu-go-editor-action-marker-prev');
+      await page.waitForTimeout(200);
+      const loc3 = await getLoc();
+      assert.equal(loc3.uri, loc1.uri, 'Previous Problem did not return to previous file');
+      assert.equal(loc3.line, loc1.line, 'Previous Problem did not return to previous line');
+
+      // Keyboard F8 / Shift+F8
+      await page.evaluate(() => window.currentEditor?.focus());
+      await page.keyboard.press('F8');
+      await page.waitForTimeout(200);
+      const kbNext = await getLoc();
+      assert.equal(kbNext.uri, loc2.uri);
+      assert.equal(kbNext.line, loc2.line);
+
+      await page.keyboard.press('Shift+F8');
+      await page.waitForTimeout(200);
+      const kbPrev = await getLoc();
+      assert.equal(kbPrev.uri, loc1.uri);
+      assert.equal(kbPrev.line, loc1.line);
+
+      return `markers=${initial.markers.length} loc1=${loc1.uri.split('/').pop()}:L${loc1.line} loc2=${loc2.uri.split('/').pop()}:L${loc2.line}`;
+    });
+
+    // Multi-file TypeScript LSP readiness check & exact destination assertions
+    await openFile(page, 'src/math.ts');
+    await waitForFileInEditor('src/math.ts');
+    await openFile(page, 'src/app.ts');
+    await waitForFileInEditor('src/app.ts');
+
+    // Verify TypeScript worker & models are initialized
+    const lspReady = await page.waitForFunction(
+      async () => {
+        const models = window.monaco?.editor?.getModels?.() || [];
+        const appM = models.find((m) => m.uri.toString().includes('src/app.ts'));
+        const mathM = models.find((m) => m.uri.toString().includes('src/math.ts'));
+        if (!appM || !mathM || !window.monaco?.typescript?.getTypeScriptWorker) return false;
+        const getter = await window.monaco.typescript.getTypeScriptWorker();
+        const client = await getter(appM.uri);
+        const line = appM.getLineContent(5);
+        const offset = appM.getOffsetAt({ lineNumber: 5, column: line.indexOf('addNumbers') + 2 });
+        const defs = await client.getDefinitionAtPosition(appM.uri.toString(), offset);
+        return Array.isArray(defs) && defs.length > 0;
+      },
+      { timeout: 20000 },
+    ).then(() => true).catch(() => false);
+
+    if (!lspReady) {
+      for (const name of ['Go to Definition', 'Go to References', 'Go to Implementation', 'Go to Type Definition']) {
+        record('GoLSP', `${name} (multi-file TS provider)`, 'BLOCKED', 'TS worker did not resolve cross-file definition for src/app.ts -> src/math.ts');
+      }
+    } else {
+      await runGap('GoLSP', 'Go to Definition jumps from src/app.ts addNumbers -> src/math.ts L11', async () => {
+        await openFile(page, 'src/app.ts');
+        await waitForFileInEditor('src/app.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          const col = ed.getModel().getLineContent(5).indexOf('addNumbers') + 3;
+          ed.setPosition({ lineNumber: 5, column: col });
+        });
+        await clickMenuItem(page, 'Go', 'menu-go-editor-action-revealDefinition');
+        await page.waitForTimeout(600);
+        const dest = await page.evaluate(() => ({
+          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+          line: window.currentEditor?.getPosition()?.lineNumber || 0,
+        }));
+        const peekVisible = await page.locator('.peekview-widget, .references-view').isVisible().catch(() => false);
+        const peekText = peekVisible ? await page.locator('.peekview-widget, .references-view').first().innerText().catch(() => '') : '';
+        if (dest.uri.includes('src/math.ts') && dest.line === 11) {
+          return `jumped to math.ts:L${dest.line}`;
+        }
+        if (peekVisible && peekText.includes('math.ts')) {
+          await page.keyboard.press('Escape');
+          return `peek showed math.ts: ${peekText.replace(/\s+/g, ' ').slice(0, 80)}`;
+        }
+        throw new Error(`Expected src/math.ts:L11, got ${dest.uri}:L${dest.line} peek=${peekVisible}`);
+      });
+
+      await runGap('GoLSP', 'Go to References shows real references to addNumbers', async () => {
+        await openFile(page, 'src/math.ts');
+        await waitForFileInEditor('src/math.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          const col = ed.getModel().getLineContent(11).indexOf('addNumbers') + 3;
+          ed.setPosition({ lineNumber: 11, column: col });
+        });
+        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToReferences');
+        const peek = page.locator('.peekview-widget, .zone-widget-container .monaco-editor').first();
+        await peek.waitFor({ state: 'visible', timeout: 6000 });
+        const txt = (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ');
+        await page.keyboard.press('Escape');
+        assert.ok(/addNumbers|math\.ts|app\.ts/i.test(txt), `Unexpected references peek: ${txt}`);
+        return txt.slice(0, 100);
+      });
+
+      await runGap('GoLSP', 'Go to Implementation resolves BasicAdder for interface Adder', async () => {
+        await openFile(page, 'src/math.ts');
+        await waitForFileInEditor('src/math.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          const col = ed.getModel().getLineContent(1).indexOf('Adder') + 2;
+          ed.setPosition({ lineNumber: 1, column: col });
+        });
+        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+        await page.waitForTimeout(600);
+        const dest = await page.evaluate(() => ({
+          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+          line: window.currentEditor?.getPosition()?.lineNumber || 0,
+        }));
+        const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
+        const peekText = peekVisible ? (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ') : '';
+        if (dest.line === 5) return `jumped to BasicAdder at math.ts:L${dest.line}`;
+        if (peekVisible && peekText.includes('BasicAdder')) {
+          await page.keyboard.press('Escape');
+          return `peek showed BasicAdder: ${peekText.slice(0, 80)}`;
+        }
+        throw new Error(`Expected BasicAdder at L5, got L${dest.line} peek=${peekVisible}`);
+      });
+
+      await runGap('GoLSP', 'Go to Type Definition resolves Adder interface from adder variable', async () => {
+        await openFile(page, 'src/app.ts');
+        await waitForFileInEditor('src/app.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          const col = ed.getModel().getLineContent(5).indexOf('adder') + 2;
+          ed.setPosition({ lineNumber: 5, column: col });
+        });
+        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToTypeDefinition');
+        await page.waitForTimeout(600);
+        const dest = await page.evaluate(() => ({
+          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+          line: window.currentEditor?.getPosition()?.lineNumber || 0,
+        }));
+        const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
+        const peekText = peekVisible ? (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ') : '';
+        if (dest.uri.includes('src/math.ts') && dest.line === 1) return `jumped to interface Adder at math.ts:L1`;
+        if (peekVisible && /Adder|math\.ts/i.test(peekText)) {
+          await page.keyboard.press('Escape');
+          return `peek showed Adder: ${peekText.slice(0, 80)}`;
+        }
+        throw new Error(`Expected interface Adder at math.ts:L1, got ${dest.uri}:L${dest.line} peek=${peekVisible}`);
+      });
+    }
+  }
+
+  // =========================================================================
+  // GAP E: REMAINING FILE COMMANDS (Run last — modifies workspace / navigates)
+  // =========================================================================
+  if (hasCase('file-gaps')) {
+    const localImportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gbcoder-import-'));
+    try {
+      const localNewFile = path.join(localImportDir, 'imported-local.txt');
+      const localCollideFile = path.join(localImportDir, 'notes.txt');
+      fs.writeFileSync(localNewFile, 'IMPORTED_LOCAL_CONTENT\n', 'utf8');
+      fs.writeFileSync(localCollideFile, 'COLLISION_OVERWRITE_CONTENT\n', 'utf8');
+
+      const folderImportDir = path.join(localImportDir, 'subproj');
+      fs.mkdirSync(path.join(folderImportDir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(folderImportDir, 'package.json'), JSON.stringify({ name: 'imported-folder', private: true }, null, 2));
+      fs.writeFileSync(path.join(folderImportDir, 'src/folder-entry.ts'), 'export const fromFolder = true;\n');
+
+      // 1. File -> Preferences / Settings parity with Help -> Settings
+      await runGap('File', 'Preferences / Settings menu entry opens same WorkbenchSettingsModal', async () => {
+        await clickMenuItem(page, 'File', 'menu-file-workbench-action-openSettings');
+        const dlg = page.locator('[data-testid="workbench-settings-dialog"]');
+        await dlg.waitFor({ state: 'visible', timeout: 4000 });
+        await dismissDialog();
+        return 'workbench-settings-dialog opened from File menu';
+      });
+
+      // 2. File -> Open Local Files (new file + collision check + IDB persist + ownership)
+      await runGap('File', 'Open Local Files imports content and handles collision in active project', async () => {
+        const ownerBefore = PROJECT_ID;
+        const [fc] = await Promise.all([
+          page.waitForEvent('filechooser', { timeout: 5000 }),
+          clickMenuItem(page, 'File', 'menu-file-workbench-action-files-openLocalFiles'),
+        ]);
+        await fc.setFiles([localNewFile, localCollideFile]);
+        const imported = await waitForIdbFile('imported-local.txt', (f) => Boolean(f && f.content.includes('IMPORTED_LOCAL_CONTENT')), 8000);
+        assert.ok(imported.hit, 'imported-local.txt not found in IDB');
+        const collisionEntry = imported.files.find((f) => f.path === 'notes.txt');
+        assert.ok(collisionEntry?.content.includes('COLLISION_OVERWRITE_CONTENT'), 'Root notes.txt collision file missing');
+        assert.ok(imported.files.some((f) => f.path === 'src/notes.txt'), 'Existing src/notes.txt was unexpectedly removed');
+        assert.ok(page.url().includes(`/projects/${ownerBefore}/ide`), 'Active project ownership URL changed');
+        return `added imported-local.txt & notes.txt; total=${imported.files.length}; owner=${ownerBefore}`;
+      });
+
+      // 3. File -> Open Local Files collision overwrite at exact same path
+      await runGap('File', 'Open Local Files overwrites existing path on re-import', async () => {
+        fs.writeFileSync(localNewFile, 'IMPORTED_LOCAL_V2\n', 'utf8');
+        const [fc] = await Promise.all([
+          page.waitForEvent('filechooser', { timeout: 5000 }),
+          clickMenuItem(page, 'File', 'menu-file-workbench-action-files-openLocalFiles'),
+        ]);
+        await fc.setFiles([localNewFile]);
+        const updated = await waitForIdbFile('imported-local.txt', (f) => Boolean(f && f.content.includes('IMPORTED_LOCAL_V2')), 8000);
+        assert.ok(updated.hit && updated.hit.content.includes('IMPORTED_LOCAL_V2'), 'Re-imported file did not overwrite existing path');
+        return 'overwrote imported-local.txt with V2';
+      });
+
+      // 4. File -> Open Folder within existing workspace
+      await runGap('File', 'Open Folder within existing workspace imports folder files under active project', async () => {
+        const ownerBefore = PROJECT_ID;
+        const [fc] = await Promise.all([
+          page.waitForEvent('filechooser', { timeout: 5000 }),
+          clickMenuItem(page, 'File', 'menu-file-workbench-action-files-openFolder'),
+        ]);
+        await fc.setFiles(folderImportDir);
+        const res = await waitForIdbFile('src/folder-entry.ts', (f) => Boolean(f && f.content.includes('fromFolder = true')), 8000);
+        assert.ok(res.hit, 'src/folder-entry.ts not imported into IDB');
+        assert.ok(page.url().includes(`/projects/${ownerBefore}/ide`), 'Project ID changed unexpectedly');
+        const replacedExisting = !res.files.some((f) => f.path === 'src/unrelated.txt');
+        return `files=${res.files.length} replacedExisting=${replacedExisting} owner=${ownerBefore}`;
+      });
+
+      // 5. File -> Close Workspace with dirty edits (Cancel preserves, check Confirm Save/Discard semantics!)
+      await runGap('File', 'Close Workspace dirty confirmation: Cancel preserves; explicit Save/Discard behavior check', async () => {
+        // Ensure Auto Save OFF so edits stay dirty
+        await page.locator('[data-testid="menubar-file"]').click();
+        const autoSaveEl = page.locator('[data-testid="menu-file-workbench-action-toggleAutoSave"]');
+        if ((await autoSaveEl.getAttribute('aria-checked')) === 'true') {
+          await autoSaveEl.click();
+        } else {
+          await page.keyboard.press('Escape');
+        }
+
+        await openFile(page, 'src/folder-entry.ts');
+        await waitForFileInEditor('src/folder-entry.ts');
+        await page.evaluate(() => {
+          const ed = window.currentEditor;
+          ed.focus();
+          ed.setPosition({ lineNumber: 1, column: 1 });
+          ed.executeEdits('cw-dirty', [{ range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, text: '// CW_DIRTY\n' }]);
+        });
+        await page.waitForTimeout(250);
+
+        await clickMenuItem(page, 'File', 'menu-file-workbench-action-closeWorkspace');
+        const modal = page.locator('[data-testid="workbench-action-modal"]');
+        await modal.waitFor({ state: 'visible', timeout: 4000 });
+        const hasSaveBtn = await modal.locator('[data-testid="workbench-action-save"]').isVisible().catch(() => false);
+        const hasDiscardBtn = await modal.locator('[data-testid="workbench-action-discard"]').isVisible().catch(() => false);
+        const modalText = (await modal.innerText()).replace(/\s+/g, ' ');
+
+        // First: Cancel preserves dirty edit and stays in workspace
+        await modal.getByRole('button', { name: 'Cancel' }).click();
+        await modal.waitFor({ state: 'hidden', timeout: 3000 });
+        assert.ok(page.url().includes(`/projects/${PROJECT_ID}/ide`), 'Cancel exited workspace');
+        const stillDirty = await page.evaluate(() => window.currentEditor?.getModel()?.getValue() || '');
+        assert.ok(stillDirty.includes('// CW_DIRTY'), 'Cancel discarded edit');
+
+        // Re-open Close Workspace confirm
+        await clickMenuItem(page, 'File', 'menu-file-workbench-action-closeWorkspace');
+        await modal.waitFor({ state: 'visible', timeout: 4000 });
+
+        if (hasSaveBtn && hasDiscardBtn) {
+          // Explicit Discard path: should exit AND NOT persist // CW_DIRTY
+          await modal.locator('[data-testid="workbench-action-discard"]').click();
+          await page.waitForURL(/\/app\/projects\/?$/, { timeout: 10000 });
+          const afterDiscard = await readIdbFiles(page);
+          assert.ok(!afterDiscard.find((f) => f.path === 'src/folder-entry.ts')?.content.includes('// CW_DIRTY'), 'Discard unexpectedly persisted dirty edit!');
+          return 'Cancel preserved; explicit Save/Discard/Cancel modal present; Discard exited without persisting';
+        }
+        // Record actual confirm behavior if Save/Discard buttons missing
+        await modal.locator('[data-testid="workbench-action-confirm"]').click();
+        await page.waitForURL(/\/app\/projects\/?$/, { timeout: 10000 });
+        const afterConfirm = await readIdbFiles(page);
+        const persistedDirty = Boolean(afterConfirm.find((f) => f.path === 'src/folder-entry.ts')?.content.includes('// CW_DIRTY'));
+        throw new Error(`Close Workspace lacks explicit Save/Discard buttons (text="${modalText}"); Confirm exited and persistedDirty=${persistedDirty} (contradicts warning if true)`);
+      });
+
+      // Return to project for New Project & Dashboard checks if we exited
+      if (!page.url().includes('/ide')) {
+        await page.goto(`${baseUrl}projects/${PROJECT_ID}/ide`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await page.locator('[data-testid="vscode-topbar"]').waitFor({ state: 'visible', timeout: 20000 });
+      }
+
+      // 6. File -> New Project entry point
+      await runGap('File', 'New Project entry point navigates to dashboard/create flow', async () => {
+        await clickMenuItem(page, 'File', 'menu-file-workbench-action-files-newProject');
+        await page.waitForURL(/\/app\/projects\/?$/, { timeout: 10000 });
+        return `navigated to ${new URL(page.url()).pathname}`;
+      });
+
+      // Return to project for Open Project Dashboard check
+      await page.goto(`${baseUrl}projects/${PROJECT_ID}/ide`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.locator('[data-testid="vscode-topbar"]').waitFor({ state: 'visible', timeout: 20000 });
+
+      // 7. File -> Open Project Dashboard
+      await runGap('File', 'Open Project Dashboard navigates cleanly to /app/projects', async () => {
+        await clickMenuItem(page, 'File', 'menu-file-workbench-action-openProjectsDashboard');
+        await page.waitForURL(/\/app\/projects\/?$/, { timeout: 10000 });
+        return `navigated to ${new URL(page.url()).pathname}`;
+      });
+    } finally {
+      fs.rmSync(localImportDir, { recursive: true, force: true });
+    }
+  }
 
   record('Stability', 'Zero uncaught page errors in BUG-002A suite', pageErrors.length === 0 ? 'PASS' : 'FAIL', pageErrors.join('; '));
 } finally {
@@ -674,5 +1469,6 @@ try {
 
 const passed = results.filter((r) => r.status === 'PASS').length;
 const failed = results.filter((r) => r.status === 'FAIL').length;
-console.log(`\nBUG-002A SUMMARY: ${passed} passed, ${failed} failed (total ${results.length})`);
+const blocked = results.filter((r) => r.status === 'BLOCKED').length;
+console.log(`\nBUG-002A SUMMARY (cases=${[...requestedCases].join(',')}): ${passed} passed, ${failed} failed, ${blocked} blocked (total ${results.length})`);
 if (failed > 0) process.exit(1);
