@@ -33,7 +33,7 @@
  * the cached `index.html` and gets the current asset names. `vite-plugin-pwa`
  * re-registers on that load, so the PWA is not lost.
  *
- * Only the Cache Storage API is cleared. Projects live in `localStorage`, which
+ * Only the Cache Storage API is cleared. Projects live in IndexedDB, which
  * is untouched, so recovery cannot cost the user their work. Small, explicit
  * UI-state snapshots (the repository URL and selected ref of an import in
  * progress) are written to `sessionStorage` before the reload so the user does

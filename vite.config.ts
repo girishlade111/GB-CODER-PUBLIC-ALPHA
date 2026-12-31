@@ -348,6 +348,33 @@ function offlineEditorManifestPlugin(): Plugin {
   };
 }
 
+function stripMockProviderPlugin(): Plugin {
+  const virtualId = '\0gbcoder:prod-mock-provider-stub';
+  return {
+    name: 'strip-mock-provider-in-prod',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (!importer) return null;
+      if (/(?:^|\/)mockProvider(?:\.ts)?$/.test(source) && importer.includes('services')) {
+        return virtualId;
+      }
+      return null;
+    },
+    load(id) {
+      if (id !== virtualId) return null;
+      return `
+        export class MockProvider {
+          constructor() {
+            throw new Error('MockProvider is disabled in production builds.');
+          }
+          static setScenarioHandler() {}
+        }
+      `;
+    },
+  };
+}
+
 const appBase = process.env.VITE_BASE_PATH || '/app/';
 const outDir = process.env.VITE_OUT_DIR || 'dist/app';
 
@@ -356,6 +383,7 @@ export default defineConfig({
   base: appBase,
   plugins: [
     localApiPlugin(),
+    stripMockProviderPlugin(),
     offlineEditorManifestPlugin(),
     react({
       // Exclude storybook stories

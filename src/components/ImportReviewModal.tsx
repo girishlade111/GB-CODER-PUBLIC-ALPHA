@@ -16,6 +16,7 @@ import type { DetectedProjectKind } from '../services/import/projectDetection';
 import type { EditorStyle } from '../services/projects/projectDatabase';
 import { VscSelect } from './ui/vscPrimitives';
 import { inspectPackageLifecycleHooks } from '../services/webcontainer/runtimeTrust';
+import { runtimeExecutionSettingsStore } from '../services/runtime/executionSettings';
 
 /**
  * Confirmation and configuration step for an import.
@@ -36,6 +37,7 @@ export interface ImportConfirmationPayload {
   editorStyle: EditorStyle;
   isNewProject: boolean;
   projectName: string;
+  trustDecision: 'trusted' | 'untrusted';
 }
 
 interface ImportReviewModalProps {
@@ -118,15 +120,22 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
     [files],
   );
 
+  const runtimeSettings = useMemo(() => runtimeExecutionSettingsStore.getGlobalSettings(), []);
+  const isManualStartup =
+    runtimeSettings.startupMode === 'manual' ||
+    (!runtimeSettings.autoInstallDependencies && !runtimeSettings.autoStartDevServer);
+  const hasLifecycleHooks = lifecycleHooks.length > 0;
+
   const surface = 'bg-surface-raised border-stroke-subtle';
 
-  const handleConfirmClick = () => {
-    // Deliver structured payload with fallback to kind for legacy callers
+  const submitImport = (trustDecision: 'trusted' | 'untrusted') => {
+    const effectiveTrust: 'trusted' | 'untrusted' = hasLifecycleHooks ? 'untrusted' : trustDecision;
     const payload: ImportConfirmationPayload = {
       kind,
       editorStyle: 'vscode',
       isNewProject,
       projectName: projectName.trim() || sanitizeImportName(plan.sourceName),
+      trustDecision: effectiveTrust,
     };
 
     onConfirm(payload);
@@ -405,13 +414,13 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
         {/* Execution trust disclosure */}
         <div
           className={`flex items-start gap-2 border-t px-6 py-2.5 text-[11px] shrink-0 ${
-            lifecycleHooks.length > 0
+            hasLifecycleHooks
               ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
               : 'border-stroke-subtle bg-surface-base text-content-muted'
           }`}
           data-testid="import-trust-notice"
         >
-          {lifecycleHooks.length > 0 ? (
+          {hasLifecycleHooks ? (
             <>
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
               <span>
@@ -423,16 +432,21 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
             <>
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
               <span>
-                No root package.json install lifecycle hooks were detected. Transitive dependencies,
-                build configs, and project scripts can still run arbitrary code inside the browser
-                sandbox. Confirming import authorizes running this project in WebContainer.
+                No root package.json install lifecycle hooks were detected. Dependency installation,
+                build configs, and application scripts can still execute arbitrary code in the
+                browser sandbox. Choose Import Only (Restricted) to edit without running code, or{' '}
+                {isManualStartup ? 'Trust & Import' : 'Trust & Run'} to authorize execution for this
+                configuration.
+                {isManualStartup
+                  ? ' Startup mode is Manual (or auto-run is disabled), so nothing will start automatically.'
+                  : ''}
               </span>
             </>
           )}
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2.5 border-t border-stroke-subtle px-6 py-4 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-stroke-subtle px-6 py-4 shrink-0">
           <button
             type="button"
             onClick={onCancel}
@@ -441,21 +455,57 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
           >
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={handleConfirmClick}
-            disabled={files.length === 0}
-            data-testid="confirm-import"
-            className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors shadow-md ${
-              files.length === 0
-                ? 'cursor-not-allowed bg-surface-hover text-content-muted'
-                : 'bg-accent text-accent-fg hover:bg-accent-hover'
-            }`}
-          >
-            {isNewProject
-              ? `Create "${projectName.trim() || 'Project'}"`
-              : 'Overwrite & Load into Editor'}
-          </button>
+          {hasLifecycleHooks ? (
+            <button
+              type="button"
+              onClick={() => submitImport('untrusted')}
+              disabled={files.length === 0}
+              data-testid="confirm-import"
+              data-trust="untrusted"
+              className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors shadow-md ${
+                files.length === 0
+                  ? 'cursor-not-allowed bg-surface-hover text-content-muted'
+                  : 'bg-accent text-accent-fg hover:bg-accent-hover'
+              }`}
+            >
+              {isNewProject ? 'Import Only (Restricted)' : 'Overwrite (Restricted)'}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => submitImport('untrusted')}
+                disabled={files.length === 0}
+                data-testid="import-only"
+                data-trust="untrusted"
+                className={`rounded-xl border border-stroke-subtle px-3.5 py-2 text-xs font-medium transition-colors ${
+                  files.length === 0
+                    ? 'cursor-not-allowed text-content-muted'
+                    : 'text-content-primary hover:bg-surface-hover'
+                }`}
+              >
+                Import Only (Restricted)
+              </button>
+              <button
+                type="button"
+                onClick={() => submitImport('trusted')}
+                disabled={files.length === 0}
+                data-testid="confirm-import"
+                data-trust="trusted"
+                className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors shadow-md ${
+                  files.length === 0
+                    ? 'cursor-not-allowed bg-surface-hover text-content-muted'
+                    : 'bg-accent text-accent-fg hover:bg-accent-hover'
+                }`}
+              >
+                {!isNewProject
+                  ? 'Trust & Overwrite'
+                  : isManualStartup
+                    ? 'Trust & Import'
+                    : 'Trust & Run'}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

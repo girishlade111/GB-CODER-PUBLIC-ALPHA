@@ -381,8 +381,16 @@ async function runWebosPart(browser) {
 
     const pid = page.url().match(/\/app\/projects\/([^/]+)\/ide/)[1];
     const rec = await readIdbRecord(page, pid);
-    assert.equal(rec.record?.trustLevel, 'trusted', `Clean WebOS local upload must persist trustLevel=trusted, got ${rec.record?.trustLevel}`);
-    console.log(`  [WEBOS] IDB verified: pid=${pid} trustLevel=${rec.record.trustLevel} files=${rec.files.length}`);
+    assert.equal(rec.record?.trustLevel, 'untrusted', `External local upload must persist trustLevel=untrusted for config-hash revalidation, got ${rec.record?.trustLevel}`);
+    const trustState = await page.evaluate((id) => {
+      try {
+        const raw = JSON.parse(localStorage.getItem('gb-coder-runtime-trust-v1') || '{}');
+        return raw[id] || null;
+      } catch { return null; }
+    }, pid);
+    assert.equal(trustState?.userConsented, true, `Explicit Trust & Run must persist userConsented=true, got ${JSON.stringify(trustState)}`);
+    assert.ok(trustState?.executionConfigHash, 'Explicit Trust & Run must bind consent to executionConfigHash');
+    console.log(`  [WEBOS] IDB verified: pid=${pid} trustLevel=${rec.record.trustLevel} userConsented=${trustState.userConsented} files=${rec.files.length}`);
 
     // Verify loader-start-server-btn is NOT enabled during active startup
     let sawEnabledDuringActive = false;

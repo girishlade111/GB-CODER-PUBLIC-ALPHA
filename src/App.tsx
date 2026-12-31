@@ -1401,6 +1401,7 @@ function App() {
       plan: ImportPlanType,
       kind: DetectedKind,
       customName?: string,
+      trustDecision: 'trusted' | 'untrusted' = 'untrusted',
     ) => {
       const transition = beginTransition();
 
@@ -1430,9 +1431,12 @@ function App() {
         runtimeTrustRegistry,
       } = await import('./services/webcontainer/runtimeTrust');
       const hookInfo = inspectPackageLifecycleHooks(normalizedFiles);
-      const trustLevel: 'trusted' | 'untrusted' = hookInfo.hasLifecycleHooks ? 'untrusted' : 'trusted';
+      const userConsented = !hookInfo.hasLifecycleHooks && trustDecision === 'trusted';
       const executionConfigHash = computeExecutionConfigHash(normalizedFiles);
 
+      // Persist external imports as 'untrusted' with config-hash-scoped consent so
+      // unchanged reopens run seamlessly while package/build-config mutations
+      // trigger automatic revalidation.
       const record = await createProjectRecord({
         name: projectName,
         editorStyle: 'vscode',
@@ -1440,7 +1444,7 @@ function App() {
         entry,
         files: normalizedFiles,
         importSource,
-        trustLevel,
+        trustLevel: 'untrusted',
       });
 
       if (!record) {
@@ -1448,10 +1452,10 @@ function App() {
         return;
       }
 
-      runtimeTrustRegistry.setTrust(record.id, trustLevel, {
+      runtimeTrustRegistry.setTrust(record.id, 'untrusted', {
         source: importSource.provider,
         executionConfigHash,
-        userConsented: trustLevel === 'trusted',
+        userConsented,
       });
       if (!isCurrentTransition(transition)) {
         // Stale completion: the record is stored and listed, but must not
@@ -1530,6 +1534,8 @@ function App() {
       if (!importPlan) return;
 
       const kind: DetectedKind = typeof input === 'string' ? input : input.kind;
+      const trustDecision: 'trusted' | 'untrusted' =
+        typeof input === 'object' && input.trustDecision === 'trusted' ? 'trusted' : 'untrusted';
       const isNewProject =
         typeof input === 'object'
           ? input.isNewProject
@@ -1542,7 +1548,7 @@ function App() {
       if (isNewProject) {
         const plan = importPlan;
         setImportPlan(null);
-        void createProjectFromImport(plan, kind, chosenName);
+        void createProjectFromImport(plan, kind, chosenName, trustDecision);
         return;
       }
 

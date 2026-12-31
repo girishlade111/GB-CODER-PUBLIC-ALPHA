@@ -45,7 +45,6 @@ const TRACE_HINT =
 const WASI_PAIR = (pid = 14, eol = '\r\n') =>
   `${WASI_LINE(pid)}${eol}${TRACE_HINT}${eol}`;
 
-// eslint-disable-next-line no-control-regex
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
 
 function makeMockContainer() {
