@@ -2700,9 +2700,17 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       installDependencies: (opts) => {
         const cleanRoot = (opts.cwd || '/').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
         const pid = effectiveProjectIdRef.current;
-        return dependencySyncCoordinator.withScopeLock(pid, 'node', cleanRoot, () =>
-          webcontainerService.installDependencies(opts),
-        );
+        const epoch = webcontainerService.getSessionEpoch();
+        return dependencySyncCoordinator.withScopeLock(pid, 'node', cleanRoot, async () => {
+          if (effectiveProjectIdRef.current !== pid || epoch !== webcontainerService.getSessionEpoch() ||
+              dependencySyncCoordinator.hasTerminalPackageActivity(pid)) {
+            return Promise.resolve({ ok: false, exitCode: -1, error: 'Installation superseded or terminal owns workspace' });
+          }
+          const record = dependencySyncCoordinator.getTargetRecord(pid, cleanRoot ? `wc:${cleanRoot}` : 'wc:root');
+          const ownership = { revision: record?.observedRevision ?? 0, generation: record?.generation ?? 0, epoch };
+          const result = await webcontainerService.installDependencies(opts);
+          return { ...result, ownership };
+        });
       },
       recordInstallComplete: async (fp, meta) => {
         // Only record verified install completion for the exact initiating project/target/root/fingerprint.
@@ -2712,9 +2720,15 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         const epoch = webcontainerService.getSessionEpoch();
         const root = meta.workspaceRoot ?? '';
         const targetId = meta.targetId ?? (root ? `wc:${root}` : 'wc:root');
-        const revision = dependencySyncCoordinator.getTargetRecord(meta.projectId, targetId)?.observedRevision;
+        const ownership = meta.ownership;
+        const current = () => {
+          const record = dependencySyncCoordinator.getTargetRecord(meta.projectId!, targetId);
+          return ownership && ownership.epoch === webcontainerService.getSessionEpoch() &&
+            record?.generation === ownership.generation && record.observedRevision === ownership.revision;
+        };
+        if (!current()) return;
         const verified = await webcontainerService.verifyInstalledDependencies(root, meta.files, meta.extraDependencies);
-        if (!verified.installed || epoch !== webcontainerService.getSessionEpoch() ||
+        if (!verified.installed || !current() || epoch !== webcontainerService.getSessionEpoch() ||
             webcontainerService.getActiveProjectId() !== meta.projectId) return;
         webcontainerService.recordInstallComplete(fp);
         dependencySyncCoordinator.recordInitialInstallComplete({
@@ -2725,7 +2739,7 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
           ecosystem: 'node',
           extraDependencies: meta.extraDependencies,
           expectedFingerprint: meta.expectedFingerprint ?? fp,
-          expectedRevision: revision,
+          expectedRevision: ownership?.revision,
           verified: meta.verified,
         });
       },

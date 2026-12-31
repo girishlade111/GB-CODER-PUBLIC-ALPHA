@@ -28,6 +28,17 @@ const viteFiles = (deps = {}) => [
 ];
 class Blocked extends Error {}
 
+// This Playwright version tests Promise truthiness in waitForFunction. Await the
+// evaluated value in Node so filesystem/IndexedDB predicates cannot pass early.
+async function waitFor(page, predicate, arg = null, { timeout = 30000 } = {}) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await page.evaluate(predicate, arg)) return;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`Evidence predicate timed out after ${timeout}ms: ${predicate.toString().slice(0, 180)}`);
+}
+
 async function seed(page, id, files, entry = 'src/main.js') {
   await page.evaluate(({ id, files, entry }) => new Promise((resolve, reject) => {
     const req = indexedDB.open('gb-coder-projects-db', 1);
@@ -72,7 +83,7 @@ async function packages(page) {
 }
 async function state(page, target, expected) {
   await packages(page);
-  await page.waitForFunction(({ target, expected }) =>
+  await waitFor(page, ({ target, expected }) =>
     new RegExp(expected).test(document.querySelector(`[data-testid="dep-sync-state-${target}"]`)?.textContent || ''),
   { target, expected }, { timeout: 90000 });
 }
@@ -88,21 +99,21 @@ async function edit(page, pid, path, content, checkRuntime = true) {
     }
   }
   await page.locator(`[data-testid="tree-file"][data-path="${path}"]`).click();
-  await page.waitForFunction((path) => {
+  await waitFor(page, ({ pid, path }) => {
     const model = window.currentEditor?.getModel();
-    return model && decodeURIComponent(model.uri.path).replace(/^\/+/, '').endsWith(path);
-  }, path, { timeout: 15000 });
-  const uri = await page.evaluate(({ path, content }) => {
+    return model && decodeURIComponent(model.uri.path) === `/__gb_projects__/${pid}/${path}`;
+  }, { pid, path }, { timeout: 15000 });
+  const uri = await page.evaluate(({ pid, path, content }) => {
     const editor = window.currentEditor;
     const model = editor?.getModel();
-    if (!model || !decodeURIComponent(model.uri.path).replace(/^\/+/, '').endsWith(path)) throw new Error('Wrong active Monaco model URI');
+    if (!model || decodeURIComponent(model.uri.path) !== `/__gb_projects__/${pid}/${path}`) throw new Error('Wrong active Monaco model URI/project');
     editor.focus();
     model.setValue(content);
     return model.uri.toString();
-  }, { path, content });
+  }, { pid, path, content });
   console.log(`  editor=${uri}, project=${pid}`);
   await page.keyboard.press('Control+S');
-  await page.waitForFunction(async ({ pid, path, content }) => {
+  await waitFor(page, async ({ pid, path, content }) => {
     const value = await new Promise((resolve, reject) => {
       const req = indexedDB.open('gb-coder-projects-db', 1);
       req.onerror = () => reject(req.error);
@@ -115,7 +126,7 @@ async function edit(page, pid, path, content, checkRuntime = true) {
     });
     return value === content;
   }, { pid, path, content }, { timeout: 20000 });
-  if (checkRuntime) await page.waitForFunction(async ({ path, content, pid }) => {
+  if (checkRuntime) await waitFor(page, async ({ path, content, pid }) => {
     const service = window.__GBCODER_WEBCONTAINER_SERVICE__;
     if (service?.getActiveProjectId() !== pid) throw new Error('Wrong active runtime project');
     try { return await service.getInstance().fs.readFile(path, 'utf-8') === content; } catch { return false; }
@@ -123,10 +134,16 @@ async function edit(page, pid, path, content, checkRuntime = true) {
 }
 async function installed(page, name, version, root = '') {
   const path = `${root ? root + '/' : ''}node_modules/${name}/package.json`;
-  await page.waitForFunction(async ({ path, version }) => {
-    try { return JSON.parse(await window.__GBCODER_WEBCONTAINER_SERVICE__.getInstance().fs.readFile(path, 'utf-8')).version === version; }
+  await waitFor(page, async ({ path, version, root, name }) => {
+    try {
+      if (window.__F013?.installs.some((run) => !run.done)) return false;
+      const fs = window.__GBCODER_WEBCONTAINER_SERVICE__.getInstance().fs;
+      const pkg = JSON.parse(await fs.readFile(path, 'utf-8'));
+      const lock = JSON.parse(await fs.readFile(`${root ? root + '/' : ''}package-lock.json`, 'utf-8'));
+      return pkg.version === version && lock.packages[`node_modules/${name}`]?.version === version;
+    }
     catch { return false; }
-  }, { path, version }, { timeout: 90000 });
+  }, { path, version, root, name }, { timeout: 90000 });
   const pkg = await runtimeJson(page, path);
   const lock = await runtimeJson(page, `${root ? root + '/' : ''}package-lock.json`);
   assert.equal(pkg.version, version);
@@ -134,6 +151,17 @@ async function installed(page, name, version, root = '') {
   console.log(`  installed ${path}=${pkg.version}, lock=${lock.packages[`node_modules/${name}`].version}`);
 }
 async function interactive(page) {
+  await waitFor(page, () => window.__GBCODER_WEBCONTAINER_SERVICE__?.getState().serverUrl, null, { timeout: 60000 });
+  const previewFrame = page.locator('iframe').filter({ visible: true });
+  if (!page.frames().some((f) => f.url().includes('webcontainer-api.io'))) {
+    const preview = page.locator('[data-testid="activity-bar-preview"], [data-testid="secondary-bar-preview"]').first();
+    if (await preview.isVisible()) await preview.click();
+  }
+  await previewFrame.first().waitFor({ timeout: 30000 });
+  const deadline = Date.now() + 30000;
+  while (!page.frames().some((f) => f.url().includes('webcontainer-api.io')) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
   const frame = page.frames().find((f) => f.url().includes('webcontainer-api.io'));
   assert.ok(frame, 'Missing live preview frame');
   const button = frame.locator('#ctr');
@@ -165,8 +193,10 @@ async function instrument(page) {
   });
 }
 async function terminal(page, command) {
-  const tab = page.getByRole('button', { name: 'Terminal', exact: true }).first();
-  if (await tab.isVisible()) await tab.click();
+  if (!await page.getByTestId('terminal-unified-panel').isVisible()) {
+    await page.getByRole('button', { name: 'Toggle Terminal', exact: true }).click();
+  }
+  await page.getByTestId('terminal-unified-panel').waitFor({ state: 'visible' });
   const textarea = page.locator('.xterm-helper-textarea').first();
   await textarea.waitFor({ state: 'attached', timeout: 20000 });
   await textarea.focus();
@@ -177,18 +207,45 @@ async function terminal(page, command) {
 async function count(page) { return page.evaluate(() => window.__F013.installs.length); }
 async function quiescent(page, expected) {
   // A bounded observation window is necessary to prove absence of a delayed duplicate.
-  await page.waitForFunction(({ expected, start }) => {
+  await waitFor(page, ({ expected, start }) => {
     if (window.__F013.installs.length !== expected) throw new Error('Duplicate automatic installation');
     return Date.now() - start >= 3500;
   }, { expected, start: Date.now() }, { timeout: 6000 });
 }
-async function openFixture(page, files = viteFiles({ clsx: '2.1.0' }), entry) {
+async function openFixture(page, files = viteFiles({ clsx: '2.1.0' }), entry, targets = []) {
   const pid = `f013-final-${Date.now()}`;
   await page.goto(`${URL}/app`, { waitUntil: 'domcontentloaded' });
   await seed(page, pid, files, entry);
   await page.goto(`${URL}/app/projects/${pid}`, { waitUntil: 'domcontentloaded' });
+  if (targets.length) {
+    await page.getByTestId('activity-bar-runtimes').click();
+    await page.getByTestId(`runtime-plan-stage-${targets[0]}`).waitFor({ timeout: 30000 });
+    const trust = page.getByTestId(`runtime-plan-target-${targets[0]}`).getByRole('button', { name: 'Review & Approve Trust' });
+    if (await trust.isVisible()) {
+      await trust.click();
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      if (!await page.getByTestId(`runtime-plan-stage-${targets[0]}`).isVisible()) {
+        await page.getByTestId('activity-bar-runtimes').click();
+      }
+      await waitFor(page, (target) => {
+        const text = document.querySelector(`[data-testid="runtime-plan-stage-${target}"]`)?.textContent;
+        return Boolean(text && !/Awaiting Trust/i.test(text));
+      },
+      targets[0], { timeout: 30000 });
+    }
+    for (const target of targets) {
+      await page.getByTestId(`runtime-plan-stage-${target}`).waitFor({ timeout: 30000 });
+      const start = page.getByTestId(`runtime-plan-start-${target}`);
+      if (await start.isVisible()) await start.click();
+      await waitFor(page, (target) => /Ready|Running/i.test(
+        document.querySelector(`[data-testid="runtime-plan-stage-${target}"]`)?.textContent || ''),
+      target, { timeout: 120000 });
+    }
+    const preview = page.getByTestId(`runtime-plan-port-${targets[0]}`);
+    if (await preview.isVisible()) await preview.click();
+  }
   try {
-    await page.waitForFunction(() => window.__GBCODER_WEBCONTAINER_SERVICE__?.getState().serverUrl, null, { timeout: 120000 });
+    await waitFor(page, () => window.__GBCODER_WEBCONTAINER_SERVICE__?.getState().serverUrl, null, { timeout: 120000 });
   } catch {
     const diagnostics = await page.evaluate(() => ({
       runtime: window.__GBCODER_WEBCONTAINER_SERVICE__?.getState(),
@@ -211,7 +268,7 @@ async function exact(page) {
   await state(page, 'wc:root', 'Up To Date');
   await edit(page, pid, 'src/main.js', main);
   await edit(page, pid, 'package.json', json(manifest()));
-  await page.waitForFunction(async () => {
+  await waitFor(page, async () => {
     try {
       const fs = window.__GBCODER_WEBCONTAINER_SERVICE__.getInstance().fs;
       const lock = JSON.parse(await fs.readFile('package-lock.json', 'utf-8'));
@@ -243,7 +300,7 @@ async function terminalCase(page) {
   pkg.scripts.postinstall = `node -e "require('fs').writeFileSync('.f013-cancel-running','yes');setTimeout(()=>{},60000)"`;
   await edit(page, pid, 'package.json', json(pkg));
   await terminal(page, 'npm install --foreground-scripts --no-audit --no-fund');
-  await page.waitForFunction(async () => {
+  await waitFor(page, async () => {
     try { return await window.__GBCODER_WEBCONTAINER_SERVICE__.getInstance().fs.readFile('.f013-cancel-running', 'utf-8') === 'yes'; }
     catch { return false; }
   }, null, { timeout: 60000 });
@@ -258,13 +315,13 @@ async function race(page) {
   const pid = await openFixture(page);
   await page.evaluate(() => { window.__F013.hold = true; });
   await edit(page, pid, 'package.json', json(manifest({ clsx: '2.1.1' })));
-  await page.waitForFunction(() => window.__F013.held, null, { timeout: 90000 });
+  await waitFor(page, () => window.__F013.held, null, { timeout: 90000 });
   assert.equal(await page.evaluate(() => window.__F013.installs[0].exitCode), 0);
   const invalid = '{"dependencies": {';
   await edit(page, pid, 'package.json', invalid);
   await state(page, 'wc:root', 'Failed');
   await page.evaluate(() => window.__F013.release());
-  await page.waitForFunction(() => window.__F013.installs[0].done);
+  await waitFor(page, () => window.__F013.installs[0].done);
   await state(page, 'wc:root', 'Failed');
   assert.equal(await runtimeRead(page, 'package.json'), invalid);
   await edit(page, pid, 'package.json', json(manifest({ clsx: '2.1.1' })));
@@ -275,6 +332,7 @@ async function race(page) {
 
 async function configureProvider(context) {
   await context.addInitScript(() => {
+    if (window !== window.top) return;
     const id = 'custom-f013-local', model = 'f013-local', baseUrl = 'https://feature013-test.invalid/v1';
     localStorage.setItem('gbcoder_onboarded', 'true');
     localStorage.setItem('gbcoder_custom_providers_v1', JSON.stringify([{ id, name: 'F013 local', baseUrl, models: [{ id: model, name: model }], createdAt: Date.now() }]));
@@ -301,7 +359,7 @@ async function aiCase(page) {
     window.__F013_PROPOSAL = `<proposed_edit path="package.json" action="modify">\n${pkg}\n</proposed_edit>\n<proposed_edit path="src/main.js" action="modify">\n${source}\n</proposed_edit>`;
   }, { pkg, source });
   const propose = async () => {
-    await page.getByTestId('activity-bar-code-assist').click();
+    if (!await page.getByTestId('code-assist-panel').isVisible()) await page.getByTestId('activity-bar-code-assist').click();
     await page.getByTestId('ai-mode-selector-pill').click();
     await page.getByTestId('mode-option-Code').click();
     await page.locator('[data-testid="code-assist-panel"] textarea').first().fill('Propose the dependency and source batch for this disposable fixture.');
@@ -332,8 +390,11 @@ async function pythonCase(page) {
   const files = [...viteFiles(), { path: 'backend/main.py', content: 'print("ready")', language: 'python' },
     { path: 'backend/requirements.txt', content: '', language: 'plaintext' }];
   const pid = await openFixture(page, files);
+  await page.getByTestId('activity-bar-runtimes').click();
+  const startPython = page.getByTestId('runtime-plan-start-native:python:backend');
+  if (await startPython.isVisible()) await startPython.click();
   try {
-    await page.waitForFunction((pid) => window.__GBCODER_NATIVE_RUNTIME__?.getTargetSnapshot(pid, 'native:python:backend')?.workerActive,
+    await waitFor(page, (pid) => window.__GBCODER_NATIVE_RUNTIME__?.getTargetSnapshot(pid, 'native:python:backend')?.workerActive,
       pid, { timeout: 120000 });
   } catch { throw new Blocked('Live Pyodide worker did not initialize (CDN/runtime readiness)'); }
   const run = (code) => page.evaluate(({ pid, code }) => window.__GBCODER_NATIVE_RUNTIME__.executeTarget(pid, 'native:python:backend', { mode: 'cell', code }), { pid, code });
@@ -342,7 +403,7 @@ async function pythonCase(page) {
   assert.ok(name, 'No unloaded supported catalog package available');
   assert.equal((await run('f013_keep = 137')).ok, true);
   await edit(page, pid, 'backend/requirements.txt', `${name}\n`);
-  await page.waitForFunction(async ({ pid, name }) =>
+  await waitFor(page, async ({ pid, name }) =>
     (await window.__GBCODER_NATIVE_RUNTIME__.listPythonPackagesForTarget(pid, 'native:python:backend')).includes(name),
   { pid, name }, { timeout: 120000 });
   const expression = name === 'packaging' ? 'from packaging.version import Version\nprint(Version("2.1.1") > Version("2.1.0"))'
@@ -368,11 +429,11 @@ async function monorepoCase(page) {
     { path: 'backend/package.json', language: 'json', content: json({ name: 'backend', private: true, scripts: { dev: 'node server.cjs' }, dependencies: { tinycolor2: '1.6.0' } }) },
     { path: 'backend/server.cjs', language: 'javascript', content: `require('http').createServer((q,s)=>s.end('BACKEND')).listen(3001);` },
   ];
-  const pid = await openFixture(page, files, 'frontend/src/main.js');
+  const pid = await openFixture(page, files, 'frontend/src/main.js', ['wc:frontend', 'wc:backend']);
   await installed(page, 'clsx', '2.1.0', 'frontend');
   await installed(page, 'tinycolor2', '1.6.0', 'backend');
   const backendLock = await runtimeRead(page, 'backend/package-lock.json');
-  await page.getByTestId('activity-bar-runtime').click();
+  if (!await page.getByTestId('runtime-plan-stop-wc:backend').isVisible()) await page.getByTestId('activity-bar-runtimes').click();
   await page.getByTestId('runtime-plan-stop-wc:backend').click();
   await edit(page, pid, 'frontend/package.json', json(manifest({ clsx: '2.1.1' })));
   await installed(page, 'clsx', '2.1.1', 'frontend');
@@ -381,7 +442,7 @@ async function monorepoCase(page) {
   assert.equal(await runtimeRead(page, 'backend/node_modules/clsx/package.json'), null);
   assert.equal(await count(page), 1);
   assert.equal(await page.evaluate(() => window.__F013.installs[0].cwd), '/frontend');
-  await page.getByTestId('activity-bar-runtime').click();
+  await page.getByTestId('activity-bar-runtimes').click();
   assert.match(await page.getByTestId('runtime-plan-stage-wc:backend').innerText(), /Stopped|Idle/i);
   await interactive(page);
   return 'frontend-only installation/root/lock; backend unchanged and explicitly stopped; 1 install';
@@ -392,18 +453,31 @@ const implementations = { 'exact-clsx': exact, 'terminal-dedup': terminalCase, '
 const results = [];
 let server, browser;
 try {
-  const build = await readFile('dist/index.html');
-  console.log(`Build HEAD=${execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()}, dist/index.html SHA256=${createHash('sha256').update(build).digest('hex')}`);
+  const build = await readFile('dist/app/index.html');
+  const buildHash = createHash('sha256').update(build).digest('hex');
+  console.log(`Build HEAD=${execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()}, dist/app/index.html SHA256=${buildHash}`);
+  for (const [, asset] of build.toString().matchAll(/(?:src|href)="(\/app\/assets\/[^"]+\.js)"/g)) {
+    console.log(`  asset ${asset}: ${createHash('sha256').update(await readFile(`dist${asset}`)).digest('hex')}`);
+  }
   server = spawn(process.execPath, ['scripts/preview-combined.mjs', `--port=${PORT}`], { stdio: 'ignore' });
   for (let attempts = 0; ; attempts++) {
     try { if ((await fetch(`${URL}/api/health`)).ok) break; } catch { /* Wait for our server. */ }
     if (attempts >= 100) throw new Error('Preview server failed to start');
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  browser = await chromium.launch({ headless: true });
   for (const name of CASES) {
     if (!selected.includes(name)) { console.log(`[SKIPPED] ${name}: not selected`); continue; }
+    browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.addInitScript(() => {
+      if (window !== window.top) return;
+      localStorage.setItem('gbcoder_onboarded', 'true');
+      localStorage.setItem('gb-coder-runtime-execution-settings-v1', JSON.stringify({
+        schemaVersion: 1, startupMode: 'automatic', autoInstallDependencies: true,
+        autoStartDevServer: true, maxConcurrentRuntimes: 3, lowResourceMode: 'off',
+        dependencySyncDelayMs: 500, projectOverrides: {}, updatedAt: Date.now(),
+      }));
+    });
     if (name === 'ai-patch') await configureProvider(context);
     const page = await context.newPage();
     page.on('pageerror', (error) => console.log(`  PAGEERROR ${error.message}`));
@@ -413,12 +487,24 @@ try {
       const response = await page.goto(`${URL}/app`, { waitUntil: 'domcontentloaded' });
       assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'COOP/COEP missing');
       assert.ok(response?.ok(), 'Final production build not served');
+      assert.equal(createHash('sha256').update(await response.body()).digest('hex'), buildHash, 'Served build differs from final local build');
       const detail = await implementations[name](page);
       results.push({ name, status: 'PASS', detail });
     } catch (error) {
       results.push({ name, status: error instanceof Blocked ? 'BLOCKED' : 'FAIL', detail: error.stack || String(error) });
       console.log(`  failed requests: ${networkFailures.slice(-6).join('; ')}`);
-    } finally { await context.close(); }
+      console.log('  runtime diagnostics:', JSON.stringify(await page.evaluate(async () => {
+        const service = window.__GBCODER_WEBCONTAINER_SERVICE__;
+        const fs = service?.getInstance()?.fs;
+        const files = {};
+        for (const path of ['package.json', 'node_modules/clsx/package.json', 'frontend/package-lock.json',
+          'backend/package-lock.json', 'backend/node_modules/tinycolor2/package.json']) {
+          try { files[path] = (await fs.readFile(path, 'utf-8')).slice(0, 500); } catch { files[path] = null; }
+        }
+        return { installs: window.__F013?.installs, commands: window.__F013?.commands,
+          state: service?.getState(), files, ui: document.body.innerText.slice(-3500) };
+      }).catch(() => 'page unavailable')));
+    } finally { await context.close(); await browser.close(); browser = null; }
     console.log(`[${results.at(-1).status}] ${name}: ${results.at(-1).detail}`);
   }
 } catch (error) {

@@ -447,6 +447,29 @@ await test('ResourceScheduler shares singleton WebContainer within same project,
   assert.deepEqual(stopped, ['s-py']);
 });
 
+await test('nested Vite index with backend manifest awaits target selection instead of claiming static readiness', async () => {
+  runtimeExecutionSettingsStore.updateGlobalSettings({ startupMode: 'automatic', maxConcurrentRuntimes: 3 });
+  const coord = new ProjectStartupCoordinator();
+  const { events, webcontainer, nativeRuntime } = makeDrivers();
+  const files = [
+    { path: 'frontend/package.json', language: 'json', content: JSON.stringify({ name: 'frontend', scripts: { dev: 'vite --port 5173' }, dependencies: { clsx: '2.1.0' } }) },
+    { path: 'frontend/index.html', language: 'html', content: '<div id="app"></div>' },
+    { path: 'frontend/src/main.js', language: 'javascript', content: 'document.querySelector("#app").textContent = "ready";' },
+    { path: 'backend/package.json', language: 'json', content: JSON.stringify({ name: 'backend', scripts: { dev: 'node server.cjs' }, dependencies: { tinycolor2: '1.6.0' } }) },
+    { path: 'backend/server.cjs', language: 'javascript', content: 'require("http").createServer().listen(3001);' },
+  ];
+  const snap = await coord.start({ projectId: 'p-nested-static', files, trustLevel: 'trusted', trigger: 'auto', webcontainer, nativeRuntime });
+  assert.equal(snap.stage, 'awaiting_target');
+  assert.equal(snap.staticPreview, false);
+  assert.equal(events.boot, 0);
+  assert.equal(coord.getProjectTargets('p-nested-static').length, 2);
+  assert.ok(coord.getProjectTargets('p-nested-static').every((target) => target.stage === 'detected'));
+  const untrusted = new ProjectStartupCoordinator();
+  await untrusted.start({ projectId: 'p-nested-untrusted', files, trustLevel: 'untrusted', trigger: 'auto', webcontainer, nativeRuntime });
+  assert.ok(untrusted.getProjectTargets('p-nested-untrusted').every((target) => target.stage === 'awaiting_trust'));
+  assert.equal(events.boot, 0);
+});
+
 // 5. Concurrent Node + Python in Automatic mode + independent lifecycle
 await test('coordinator starts Node and Python concurrently without stopOtherRuntimes and supports independent stop/restart', async () => {
   runtimeExecutionSettingsStore.updateGlobalSettings({ startupMode: 'automatic', maxConcurrentRuntimes: 3 });

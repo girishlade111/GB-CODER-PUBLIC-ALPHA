@@ -448,6 +448,7 @@ export class TerminalSessionManager {
         if (session.isDisposed || session.process !== process) return;
         session.status = 'exited';
         session.exitCode = exitCode;
+        this.notifySessionEnded(session);
         this.notify();
 
         const exitNotice = `\r\n\x1b[90m[Process completed with exit code ${exitCode}]\x1b[0m\r\n`;
@@ -464,6 +465,7 @@ export class TerminalSessionManager {
         if (session.isDisposed || session.process !== process) return;
         session.status = 'exited';
         session.exitCode = 1;
+        this.notifySessionEnded(session);
         this.notify();
       });
   }
@@ -478,6 +480,7 @@ export class TerminalSessionManager {
   ): Promise<TerminalSession | null> {
     const session = this.sessions.get(id);
     if (!session) return null;
+    this.notifySessionEnded(session);
 
     // Terminate existing process if still running
     try {
@@ -530,7 +533,6 @@ export class TerminalSessionManager {
       return false;
     }
     try {
-      void session.writer.write(data);
       const meta = { cwd: session.cwd, targetId: session.targetId };
       for (const listener of this.inputListeners) {
         try {
@@ -539,6 +541,7 @@ export class TerminalSessionManager {
           // Non-blocking observational listener
         }
       }
+      void session.writer.write(data).catch(() => this.notifySessionEnded(session));
       return true;
     } catch (err) {
       console.error(`[TerminalSessionManager] Write to ${id} failed:`, err);
@@ -702,6 +705,12 @@ export class TerminalSessionManager {
     this.notify();
   }
 
+  private notifySessionEnded(session: TerminalSession): void {
+    for (const listener of this.closeListeners) {
+      try { listener(session.projectId, session.id); } catch { /* Observational only. */ }
+    }
+  }
+
   public teardownAll(): void {
     this.pendingDefaultSessions.clear();
     for (const session of this.sessions.values()) {
@@ -716,6 +725,7 @@ export class TerminalSessionManager {
         // Ignored
       }
       session.dataListeners.clear();
+      this.notifySessionEnded(session);
     }
     this.sessions.clear();
     this.activeSessionId = null;

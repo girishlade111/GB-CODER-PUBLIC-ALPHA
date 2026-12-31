@@ -10,6 +10,8 @@ type Manifest = {
   optionalDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+  overrides?: Record<string, unknown>;
+  resolutions?: Record<string, unknown>;
 };
 type LockPackage = Manifest & { link?: boolean; resolved?: string; optional?: boolean };
 const groups = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const;
@@ -83,6 +85,9 @@ export async function verifyInstalledDependencyScope(options: {
     const packages = lock.packages;
     for (const manifestPath of snapshot.manifestPaths) {
       const manifest = JSON.parse((await read(manifestPath))!) as Manifest;
+      if (Object.keys(manifest.overrides || {}).length || Object.keys(manifest.resolutions || {}).length) {
+        return result(false, 'Override/resolution verification is not supported');
+      }
       const dir = parent(manifestPath);
       const relativeDir = root ? dir.slice(root.length).replace(/^\//, '') : dir;
       const lockedManifest = packages[relativeDir];
@@ -97,10 +102,11 @@ export async function verifyInstalledDependencyScope(options: {
       const direct = { ...manifest.peerDependencies, ...manifest.devDependencies, ...manifest.dependencies, ...manifest.optionalDependencies };
       for (const [name, requested] of Object.entries(direct)) {
         if (!safeName.test(name) || name === '..' || typeof requested !== 'string') return result(false, 'Invalid dependency declaration');
-        const optional = Boolean(manifest.optionalDependencies?.[name] || manifest.peerDependenciesMeta?.[name]?.optional);
         const peerOnly = name in (manifest.peerDependencies || {}) &&
           !(name in (manifest.dependencies || {})) && !(name in (manifest.devDependencies || {})) &&
           !(name in (manifest.optionalDependencies || {}));
+        const optional = name in (manifest.optionalDependencies || {}) ||
+          (peerOnly && manifest.peerDependenciesMeta?.[name]?.optional === true);
         const alias = /^npm:((?:@[^/]+\/)?[^@]+)@(.+)$/.exec(requested);
         const packageName = alias?.[1] || name;
         let range = alias?.[2] || requested;
@@ -108,8 +114,11 @@ export async function verifyInstalledDependencyScope(options: {
         if (!validRange(range)) return result(false, `Unsupported dependency specifier for ${name}`);
         let cursor = dir;
         let found: { pkg: Manifest; path: string; locked: LockPackage } | null = null;
+        let omittedLock: LockPackage | undefined;
         while (true) {
           const candidate = join(cursor, 'node_modules', name);
+          const lockCandidate = root ? candidate.slice(root.length + 1) : candidate;
+          omittedLock ??= packages[lockCandidate];
           const text = await read(join(candidate, 'package.json'));
           if (text !== null) {
             const relative = root ? candidate.startsWith(`${root}/`) ? candidate.slice(root.length + 1) : null : candidate;
@@ -132,7 +141,9 @@ export async function verifyInstalledDependencyScope(options: {
           cursor = parent(cursor);
         }
         if (!found) {
-          if (optional || (peerOnly && /^\s*legacy-peer-deps\s*=\s*true/mi.test(npmrc))) continue;
+          if (optional && omittedLock?.optional && omittedLock.version &&
+              valid(omittedLock.version) && satisfies(omittedLock.version, range)) continue;
+          if (peerOnly && (optional || /^\s*legacy-peer-deps\s*=\s*true/mi.test(npmrc))) continue;
           return result(false, `Missing installed direct dependency ${name} in ${dir || '/'}`);
         }
         const { pkg, locked, path } = found;

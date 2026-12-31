@@ -297,7 +297,12 @@ await test('static HTML/CSS/JS uses instant static preview with zero WebContaine
 
 await test('trusted React/Vite project auto-starts with 1 boot, 1 mount, 1 install, 1 server', async () => {
   const coord = new ProjectStartupCoordinator();
-  const { calls, webcontainer, nativeRuntime } = makeMockDriver();
+  const ownership = { revision: 3, generation: 2, epoch: 1 };
+  let completion;
+  const { calls, webcontainer, nativeRuntime } = makeMockDriver({
+    installFn: async () => ({ ok: true, exitCode: 0, ownership }),
+    webcontainer: { recordInstallComplete: (_fp, meta) => { completion = meta; } },
+  });
   const snap = await coord.start({
     projectId: 'p-vite',
     files: REACT_VITE_FILES,
@@ -311,6 +316,7 @@ await test('trusted React/Vite project auto-starts with 1 boot, 1 mount, 1 insta
   assert.equal(calls.mount, 1);
   assert.equal(calls.install, 1);
   assert.equal(calls.serverStart, 1);
+  assert.deepEqual(completion.ownership, ownership, 'Startup must retain install-time ownership through completion');
   assert.ok(snap.stageHistory.includes('detecting_project'));
   assert.ok(snap.stageHistory.includes('preparing_runtime'));
   assert.ok(snap.stageHistory.includes('mounting_workspace'));

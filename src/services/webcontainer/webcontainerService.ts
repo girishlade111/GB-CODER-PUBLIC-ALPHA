@@ -2655,9 +2655,8 @@ class WebContainerManager {
 
   /**
    * Checks whether dependencies are installed and match the current project.
-   * If project files are provided, delegates to needsDependencyInstall to verify fingerprint.
-   * If called without arguments, verifies that node_modules exists AND a verified install
-   * was completed for the active container/epoch.
+    * Requires current project intent; a cached fingerprint or populated directory
+    * alone cannot establish that the requested direct graph is installed.
    */
   public async isDependenciesInstalled(
     files?: ProjectFile[],
@@ -2669,14 +2668,7 @@ class WebContainerManager {
       const check = await this.needsDependencyInstall(files, extraDependencies, projectType);
       return !check.needsInstall;
     }
-    try {
-      const entries = await this.instance.fs.readdir('node_modules');
-      const hasEntries = Array.isArray(entries) && entries.some((name) => !name.startsWith('.'));
-      if (!hasEntries) return false;
-      return this.installedManifestFingerprint !== null;
-    } catch {
-      return false;
-    }
+    return false;
   }
 
   /**
@@ -3783,6 +3775,9 @@ class WebContainerManager {
     };
     const run = async () => {
       if (!this.isStartupOwner(owner) || options?.signal?.aborted) throw new Error('Stale or cancelled command');
+      if (isPkgInstall && effectiveProjectId && dependencySyncCoordinator.hasTerminalPackageActivity(effectiveProjectId)) {
+        throw new Error('An interactive package command still owns this workspace. Interrupt or close its terminal before starting another installation.');
+      }
       emit('start');
       let exitCode = -1;
       try {

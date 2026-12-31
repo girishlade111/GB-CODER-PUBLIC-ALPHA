@@ -51,6 +51,7 @@ const bundled = buildSync({
       export * from './src/services/runtime/dependencySnapshot.ts';
       export * from './src/services/runtime/installedDependencyVerification.ts';
       export * from './src/services/runtime/dependencySyncCoordinator.ts';
+      export { TerminalSessionManager } from './src/services/webcontainer/terminalSessionManager.ts';
       export * from './src/services/runtime/executionSettings.ts';
       export * from './src/services/webcontainer/runtimeTrust.ts';
       export { isRuntimePackage } from './src/services/packageResolver.ts';
@@ -75,6 +76,7 @@ const {
   shouldRestartDevServerForDiff,
   DependencySyncCoordinator: BaseDependencySyncCoordinator,
   verifyInstalledDependencyScope,
+  TerminalSessionManager,
   runtimeExecutionSettingsStore,
   DEFAULT_DEPENDENCY_SYNC_DELAY_MS,
   MIN_DEPENDENCY_SYNC_DELAY_MS,
@@ -331,9 +333,12 @@ await test('6. Ignored paths and ignored origins trigger zero syncs', () => {
   coord.setContext({ projectId: 'proj-a', files, node });
 
   for (const origin of ['streaming-ai', 'unapproved-ai', 'keystroke']) {
-    const res = coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], files, origin });
+    const proposed = [{ path: 'package.json', content: '{"dependencies":{"unapproved":"*"}}' }];
+    const res = coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], files: proposed, origin,
+      context: { projectId: 'proj-a', files: proposed, node } });
     assert.equal(res.skippedOrigin, true);
     assert.equal(res.scheduledTargets.length, 0);
+    assert.deepEqual(coord.contexts.get('proj-a').files, files, 'Uncommitted proposal must not replace authoritative context');
   }
   assert.equal(node.state.installCalls.length, 0);
 });
@@ -870,6 +875,7 @@ await test('verification: aliases, semver, optional absence and hoisted workspac
     'node_modules/colors/package.json': JSON.stringify({ name: 'tinycolor2', version: '1.6.0' }),
     'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: {
       '': root, 'apps/web': member, 'node_modules/colors': { name: 'tinycolor2', version: '1.6.0' },
+      'node_modules/platform': { version: '1.0.0', optional: true },
     } }),
   }));
   const files = [...fs].filter(([p]) => !p.startsWith('node_modules')).map(([path, content]) => ({ path, content }));
@@ -929,6 +935,171 @@ await test('verification: terminal completion is owned, asynchronous and revisio
   assert.equal(coord.activeTerminalCommands.has('proj-a::two'), true, 'Completion cannot clear another session');
   coord.notifyTerminalSessionClosed('proj-a', 'one');
   assert.equal(coord.activeTerminalCommands.has('proj-a::two'), true);
+  coord.clearProject('proj-a');
+});
+
+await test('verification: prompt before manifest watcher verifies graph without releasing shell ownership', async () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'package.json', content: '{"dependencies":{}}' }];
+  const changed = [{ path: 'package.json', content: '{"dependencies":{"tinycolor2":"1.6.0"}}' }];
+  let verified = 0;
+  const node = createMockNodeDriver({ verifyInstalled: async () => {
+    verified++;
+    return { installed: true, reason: 'matching direct graph' };
+  } });
+  coord.setContext({ projectId: 'proj-a', files, node });
+  coord.observeManifestBaseline({ projectId: 'proj-a', files });
+  coord.notifyTerminalInput('proj-a', 'shell', 'npm install tinycolor2@1.6.0\r');
+  coord.activeTerminalCommands.get('proj-a::shell').startedAt -= 1000;
+  coord.notifyTerminalOutput('proj-a', 'shell', 'added 1 package\n/ ❯ ');
+  assert.equal(verified, 0);
+  coord.notifyFilesChanged({ projectId: 'proj-a', files: changed, changedPaths: ['package.json'], origin: 'terminal' });
+  await delay(0);
+  assert.equal(verified, 1);
+  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'up-to-date');
+  assert.equal(coord.activeTerminalCommands.has('proj-a::shell'), true);
+  await coord.syncNow({ projectId: 'proj-a', files: changed });
+  assert.equal(node.state.installCalls.length, 0);
+  coord.clearProject('proj-a');
+});
+
+await test('verification: forged prompt cannot release ownership or trigger duplicate Sync Now', async () => {
+  const coord = new DependencySyncCoordinator();
+  const node = createMockNodeDriver();
+  const files = [{ path: 'package.json', content: '{"dependencies":{"clsx":"2.1.1"}}' }];
+  coord.setContext({ projectId: 'proj-a', files, node });
+  coord.observeManifestBaseline({ projectId: 'proj-a', files });
+  coord.notifyTerminalInput('proj-a', 'shell', 'npm install\r');
+  coord.activeTerminalCommands.get('proj-a::shell').startedAt -= 1000;
+  coord.notifyTerminalOutput('proj-a', 'shell', 'pretend success\n/ ❯ ');
+  await coord.syncNow({ projectId: 'proj-a', files });
+  assert.equal(node.state.installCalls.length, 0);
+  assert.equal(coord.activeTerminalCommands.has('proj-a::shell'), true);
+  coord.notifyTerminalSessionClosed('proj-a', 'shell');
+  await coord.syncNow({ projectId: 'proj-a', files });
+  assert.equal(node.state.installCalls.length, 1);
+  coord.clearProject('proj-a');
+});
+
+await test('verification: shell exit, restart and teardown notify observers without clearing sibling sessions', async () => {
+  const manager = new TerminalSessionManager();
+  const exits = [];
+  const container = { spawn: async () => ({
+    input: new WritableStream(),
+    output: new ReadableStream(),
+    exit: new Promise((resolve) => exits.push(resolve)),
+    kill() {},
+  }) };
+  const closed = [];
+  const unsubscribe = manager.subscribeClose((project, session) => closed.push([project, session]));
+  const one = await manager.createSession(container, { projectId: 'one' });
+  const two = await manager.createSession(container, { projectId: 'two' });
+  exits[0](1);
+  await delay(0);
+  assert.deepEqual(closed, [['one', one.id]]);
+  await manager.restartSession(two.id, container);
+  assert.deepEqual(closed.at(-1), ['two', two.id]);
+  manager.teardownAll();
+  assert.ok(closed.some(([project]) => project === 'one'));
+  assert.ok(closed.filter(([project]) => project === 'two').length >= 2);
+  unsubscribe();
+});
+
+await test('verification: optional peer metadata cannot make a required dependency optional', async () => {
+  const manifest = { dependencies: { required: '^1.0.0' }, peerDependenciesMeta: { required: { optional: true } } };
+  const fs = new Map([
+    ['package.json', JSON.stringify(manifest)],
+    ['package-lock.json', JSON.stringify({ lockfileVersion: 3, packages: { '': manifest, 'node_modules/required': { version: '1.0.0' } } })],
+  ]);
+  const result = await verifyInstalledDependencyScope({
+    workspaceRoot: '', files: [{ path: 'package.json', content: fs.get('package.json') }],
+    readFile: async (p) => fs.get(p) ?? null,
+  });
+  assert.equal(result.installed, false);
+});
+
+await test('verification: unknown shell cwd cannot verify the original target', async () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'package.json', content: '{"dependencies":{"clsx":"2.1.1"}}' }];
+  const node = createMockNodeDriver();
+  node.state.installedFiles = files;
+  coord.setContext({ projectId: 'proj-a', files, node });
+  coord.observeManifestBaseline({ projectId: 'proj-a', files });
+  coord.notifyTerminalInput('proj-a', 'shell', 'cd other\rnpm install\r', { cwd: '/' });
+  await coord.notifyTerminalInstallCompleted('proj-a', '', files, null, 'shell');
+  assert.notEqual(coord.getTargetRecord('proj-a', 'wc:root').state, 'up-to-date');
+  assert.equal(coord.hasTerminalPackageActivity('proj-a'), true);
+  coord.clearProject('proj-a');
+});
+
+await test('verification: queued old manifests cannot overwrite a new invalid save', async () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'package.json', content: '{"dependencies":{"clsx":"2.1.1"}}' }];
+  const node = createMockNodeDriver();
+  coord.setContext({ projectId: 'proj-a', files, node });
+  let release;
+  const blocker = coord.withScopeLock('proj-a', 'node', 'another-root', () => new Promise((resolve) => { release = resolve; }));
+  await delay(0);
+  const running = coord.syncNow({ projectId: 'proj-a', files });
+  await delay(0);
+  coord.notifyFilesChanged({ projectId: 'proj-a', changedPaths: ['package.json'], origin: 'monaco-save',
+    files: [{ path: 'package.json', content: '{' }] });
+  release();
+  await blocker;
+  await running;
+  assert.equal(node.state.syncCalls.length, 0);
+  assert.equal(node.state.installCalls.length, 0);
+  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'failed');
+  assert.equal(coord.isScopeLocked('proj-a', 'node', ''), false);
+  coord.clearProject('proj-a');
+});
+
+await test('verification: verification exceptions release the shared installation lock', async () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'package.json', content: '{"dependencies":{"clsx":"2.1.1"}}' }];
+  const node = createMockNodeDriver({ verifyInstalled: async () => { throw new Error('metadata unavailable'); } });
+  coord.setContext({ projectId: 'proj-a', files, node });
+  const [record] = await coord.syncNow({ projectId: 'proj-a', files });
+  assert.equal(record.state, 'failed');
+  assert.equal(coord.isScopeLocked('proj-a', 'node', ''), false);
+  coord.clearProject('proj-a');
+});
+
+await test('verification: late Python load cannot clear cancellation', async () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'requirements.txt', content: 'numpy\n' }];
+  let release;
+  const py = createMockPythonDriver({ installPackages: () => new Promise((resolve) => { release = resolve; }) });
+  coord.setContext({ projectId: 'proj-a', files, python: py });
+  const running = coord.syncNow({ projectId: 'proj-a', files, targetId: 'native:python:root' });
+  await delay(0);
+  assert.equal(typeof release, 'function');
+  coord.cancelTarget('proj-a', 'native:python:root');
+  release({ installed: ['numpy'], rejected: [], errors: [] });
+  await running;
+  const record = coord.getTargetRecord('proj-a', 'native:python:root');
+  assert.equal(record.state, 'cancelled');
+  assert.equal(record.installedSnapshot, null);
+  coord.clearProject('proj-a');
+});
+
+await test('verification: stale structured completion releases only its own operation', async () => {
+  const coord = new DependencySyncCoordinator();
+  const files = [{ path: 'package.json', content: '{"dependencies":{"clsx":"2.1.0"}}' }];
+  let release;
+  const node = createMockNodeDriver({ verifyInstalled: () => new Promise((resolve) => { release = resolve; }) });
+  coord.setContext({ projectId: 'proj-a', files, node });
+  coord.observeManifestBaseline({ projectId: 'proj-a', files });
+  coord.markTerminalInstallActivity('proj-a', 'npm install', '', 'process-one');
+  coord.markTerminalInstallActivity('proj-a', 'npm install', '', 'shell-two');
+  const completed = coord.notifyTerminalInstallCompleted('proj-a', '', files, 0, 'process-one');
+  coord.notifyFilesChanged({ projectId: 'proj-a', origin: 'monaco-save', changedPaths: ['package.json'],
+    files: [{ path: 'package.json', content: '{' }] });
+  release({ installed: true, reason: 'old graph verified' });
+  await completed;
+  assert.equal(coord.activeTerminalCommands.has('proj-a::process-one'), false);
+  assert.equal(coord.activeTerminalCommands.has('proj-a::shell-two'), true);
+  assert.equal(coord.getTargetRecord('proj-a', 'wc:root').state, 'failed');
   coord.clearProject('proj-a');
 });
 

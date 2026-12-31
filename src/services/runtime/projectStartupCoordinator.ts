@@ -215,7 +215,8 @@ export interface WebContainerRuntimeDriver {
     cwd?: string;
     ignoreScripts: boolean;
     signal?: AbortSignal;
-  }) => Promise<{ ok: boolean; exitCode: number; error?: string }>;
+  }) => Promise<{ ok: boolean; exitCode: number; error?: string;
+    ownership?: { revision: number; generation: number; epoch: number } }>;
   recordInstallComplete: (
     fingerprint: string,
     meta?: {
@@ -225,6 +226,7 @@ export interface WebContainerRuntimeDriver {
       files?: ProjectFile[];
       extraDependencies?: Record<string, string>;
       expectedFingerprint?: string;
+      ownership?: { revision: number; generation: number; epoch: number };
       verified?: boolean;
     },
   ) => void | Promise<void>;
@@ -1548,6 +1550,7 @@ export class ProjectStartupCoordinator {
             files,
             extraDependencies: dependencies,
             expectedFingerprint: depCheck.fingerprint,
+            ownership: installRes.ownership,
             verified: true,
           });
         }
@@ -2054,6 +2057,7 @@ export class ProjectStartupCoordinator {
         : detectNativeRuntimeFromFiles(files, fw.primaryFramework);
     const staticOk =
       !cmdInfo.hasManifest &&
+      !executionPlan.targets.some((target) => target.manifestPath?.endsWith('package.json')) &&
       !(dependencies && Object.keys(dependencies).length > 0) &&
       !detectedNative &&
       isStaticPreviewable(files, projectType);
@@ -2101,7 +2105,10 @@ export class ProjectStartupCoordinator {
       isHeavyRuntime = false;
       requiresCrossOriginIsolation = false;
     } else if (nestedCandidates.length > 0 && !request.targetId) {
-      this.reconcileTargetsForPlan(projectId, executionPlan, false, execSettings.reuseHealthyRuntime);
+      const selectionTrust = this.evaluateTrustForProject(request);
+      const trustAllowed =
+        !selectionTrust.requiresConsent && selectionTrust.canAutoStart && selectionTrust.canAutoInstall;
+      this.reconcileTargetsForPlan(projectId, executionPlan, trustAllowed, execSettings.reuseHealthyRuntime);
       this.commitStage(projectId, gen, 'awaiting_target', {
         selectedRuntimeId: 'webcontainer',
         runtimeLabel: 'WebContainer',
@@ -2603,6 +2610,7 @@ export class ProjectStartupCoordinator {
             files,
             extraDependencies: dependencies,
             expectedFingerprint: depCheck.fingerprint,
+            ownership: installRes.ownership,
             verified: true,
           });
         }
