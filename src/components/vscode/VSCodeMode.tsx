@@ -3898,7 +3898,11 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       if (typeof monaco.editor.registerEditorOpener === 'function') {
         editorDisposablesRef.current.push(
           monaco.editor.registerEditorOpener({
-            openCodeEditor: (_source, resource, selectionOrPosition) => {
+            openCodeEditor: (
+              _source: monacoEditor.editor.ICodeEditor,
+              resource: monacoEditor.Uri,
+              selectionOrPosition?: monacoEditor.IRange | monacoEditor.IPosition,
+            ) => {
               const uriStr = resource?.toString?.() ?? resource?.path ?? '';
               const currentProjectId = effectiveProjectIdRef.current;
               if (!uriStr || !isModelOwnedByProject(uriStr, currentProjectId)) {
