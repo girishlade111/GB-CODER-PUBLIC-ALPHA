@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   ExternalLink,
   FolderGit2,
   Play,
@@ -349,11 +348,13 @@ export const RepositoryTrustDialog: React.FC<RepositoryTrustDialogProps> = ({
 
         {!lifecycleHooks.hasLifecycleHooks && canTrustAndRun && !incompleteImport && (
           <div className="flex items-start gap-2 rounded-[4px] border border-stroke-subtle bg-surface-base p-2.5 text-[11px] text-content-secondary">
-            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-success shrink-0" aria-hidden />
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 text-warning shrink-0" aria-hidden />
             <span>
               No npm install lifecycle hooks (preinstall/postinstall/prepare) were found in
-              package.json. Choose Import Only to edit safely, or Trust &amp; Run to start the
-              project in WebContainer.
+              package.json. That does not prove this project is safe: transitive dependencies can
+              still run install hooks, and dev/start scripts, build configs, and app code execute
+              arbitrary JavaScript inside WebContainer. Choose Import Only to edit without running
+              code, or Trust &amp; Run to execute it in the browser sandbox.
             </span>
           </div>
         )}

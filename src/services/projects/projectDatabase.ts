@@ -526,8 +526,20 @@ export const restoreProject = (
   );
 };
 
-export const readProjectFiles = (projectId: string): Promise<ProjectFile[]> =>
-  enqueue(() =>
+export type ReadProjectFilesResult =
+  | { ok: true; files: ProjectFile[] }
+  | { ok: false; error: string; code?: StorageErrorCode };
+
+/**
+ * Reads project files while distinguishing an explicit empty project
+ * (`{ ok: true, files: [] }`) from an IndexedDB transaction/open failure
+ * (`{ ok: false, error }`).
+ */
+export const readProjectFilesStrict = async (
+  projectId: string,
+): Promise<ReadProjectFilesResult> => {
+  const prevErr = lastStorageError;
+  const result = await enqueue(() =>
     withTransaction<ProjectFile[]>([FILES_STORE], 'readonly', async (transaction) => {
       const index = transaction.objectStore(FILES_STORE).index(PROJECT_ID_INDEX);
       const stored = await awaitRequest(
@@ -549,7 +561,20 @@ export const readProjectFiles = (projectId: string): Promise<ProjectFile[]> =>
           ...(encoding ? { encoding } : {}),
         }));
     }),
-  ).then((files) => files ?? []);
+  );
+  if (result === null) {
+    const err = lastStorageError !== prevErr ? lastStorageError : null;
+    return {
+      ok: false,
+      error: err?.message || 'Could not read project files from browser storage.',
+      code: err?.code ?? 'STORAGE_TRANSACTION_FAILED',
+    };
+  }
+  return { ok: true, files: result };
+};
+
+export const readProjectFiles = (projectId: string): Promise<ProjectFile[]> =>
+  readProjectFilesStrict(projectId).then((res) => (res.ok ? res.files : []));
 
 /**
  * Writes only what changed since `previous`.

@@ -80,6 +80,7 @@ import {
   listProjects,
   readActiveProjectId,
   readProjectFiles,
+  readProjectFilesStrict,
   sanitizeFolderPaths,
   saveProjectFiles,
   saveProjectFolders,
@@ -2453,8 +2454,15 @@ function App() {
           }
 
           let opened = (await touchProject(record.id)) ?? record;
-          let files = await readProjectFiles(record.id);
+          const hydrated = await readProjectFilesStrict(record.id);
           if (!isCurrentTransition(transition)) return false;
+          if (!hydrated.ok) {
+            const msg = `Could not read files for "${opened.name}" from browser storage (${hydrated.error}). Your saved data was not modified.`;
+            setStorageWriteError(msg);
+            toast.error(msg, { id: 'project-hydration-error' });
+            return false;
+          }
+          let files = hydrated.files;
 
           if (isLegacyPlainProject(opened)) {
             const migration = await migrateLegacyProjectToVSCode(opened.id);
@@ -2500,8 +2508,15 @@ function App() {
         if (!isCurrentTransition(transition)) return false;
 
         let opened = (await touchProject(record.id)) ?? record;
-        let files = await readProjectFiles(record.id);
+        const hydrated = await readProjectFilesStrict(record.id);
         if (!isCurrentTransition(transition)) return false;
+        if (!hydrated.ok) {
+          const msg = `Could not read files for "${opened.name}" from browser storage (${hydrated.error}). Your saved data was not modified.`;
+          setStorageWriteError(msg);
+          toast.error(msg, { id: 'project-hydration-error' });
+          return false;
+        }
+        let files = hydrated.files;
 
         if (isLegacyPlainProject(opened)) {
           const migration = await migrateLegacyProjectToVSCode(opened.id);
@@ -3544,8 +3559,23 @@ function App() {
       }
 
       let opened = (await touchProject(record.id)) ?? record;
-      let files = await readProjectFiles(record.id);
+      const hydrated = await readProjectFilesStrict(record.id);
       if (cancelled) return;
+      if (!hydrated.ok) {
+        const msg = `Could not read files for "${opened.name}" from browser storage (${hydrated.error}). Your saved data was not modified.`;
+        setStorageWriteError(msg);
+        toast.error(msg, { id: 'project-hydration-error' });
+        setActiveProjectId(null);
+        setActiveProject(null);
+        setFullStackProject(null);
+        setVsCodeReturn(null);
+        setIsVSCodeRoute(false);
+        setIsRestoringWorkspace(false);
+        navigateReplace(PROJECTS_ROUTE);
+        setIsOpeningProject(false);
+        return;
+      }
+      let files = hydrated.files;
 
       if (isLegacyPlainProject(opened)) {
         const migration = await migrateLegacyProjectToVSCode(opened.id);

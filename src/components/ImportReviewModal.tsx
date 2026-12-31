@@ -421,9 +421,11 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
             </>
           ) : (
             <>
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
               <span>
-                No install lifecycle hooks detected. Confirming import authorizes running this project in the browser sandbox.
+                No root package.json install lifecycle hooks were detected. Transitive dependencies,
+                build configs, and project scripts can still run arbitrary code inside the browser
+                sandbox. Confirming import authorizes running this project in WebContainer.
               </span>
             </>
           )}
