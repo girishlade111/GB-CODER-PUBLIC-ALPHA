@@ -127,6 +127,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
   const [responsivePrimaryOverride, setResponsivePrimaryOverride] = useState<boolean | null>(null);
   const [isCustomizeLayoutOpen, setIsCustomizeLayoutOpen] = useState(false);
   const lastNonAssistLeftViewRef = useRef<ViewId>('explorer');
+  const prevFocusBeforeSecondaryOverlayRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (layout.primarySidebar.activeViewId !== 'code-assist') {
@@ -192,9 +193,24 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
     }
   };
 
+  const restoreFocusAfterSecondaryOverlay = () => {
+    const prevEl = prevFocusBeforeSecondaryOverlayRef.current;
+    prevFocusBeforeSecondaryOverlayRef.current = null;
+    if (prevEl && typeof prevEl.focus === 'function' && prevEl.isConnected) {
+      window.requestAnimationFrame(() => prevEl.focus());
+    }
+  };
+
   const handleToggleSecondarySidebar = () => {
     if (viewportWidth <= 900) {
-      setResponsiveSecondaryOverride(!effectiveSecondaryVisible);
+      if (!effectiveSecondaryVisible) {
+        prevFocusBeforeSecondaryOverlayRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setResponsiveSecondaryOverride(true);
+      } else {
+        setResponsiveSecondaryOverride(false);
+        restoreFocusAfterSecondaryOverlay();
+      }
     } else {
       onUpdateLayout((prev) => ({
         ...prev,
@@ -205,6 +221,22 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
       }));
     }
   };
+
+  // Dismiss mobile Preview overlay on Escape only when no higher menu or dialog handles it
+  useEffect(() => {
+    if (!isMobile || !effectiveSecondaryVisible) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')) {
+        return;
+      }
+      e.preventDefault();
+      setResponsiveSecondaryOverride(false);
+      restoreFocusAfterSecondaryOverlay();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [isMobile, effectiveSecondaryVisible]);
 
   const handleToggleBottomPanel = () => {
     onUpdateLayout((prev) => ({
@@ -494,11 +526,17 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
 
         {/* Floating/Card Grid Container with subtle spacing matching vscode.dev */}
         <div className="flex min-h-0 min-w-0 flex-1 p-1 gap-1 overflow-hidden relative bg-[#181818]">
-          {/* Mobile Backdrop Overlay */}
-          {isMobile && effectivePrimaryVisible && (
+          {/* Mobile Backdrop Overlay (Primary or Secondary Sidebar) */}
+          {isMobile && (effectivePrimaryVisible || effectiveSecondaryVisible) && (
             <div
               className="fixed inset-0 bg-black/60 z-30 transition-opacity backdrop-blur-[1px]"
-              onClick={() => setResponsivePrimaryOverride(false)}
+              onClick={() => {
+                if (effectivePrimaryVisible) setResponsivePrimaryOverride(false);
+                if (effectiveSecondaryVisible) {
+                  setResponsiveSecondaryOverride(false);
+                  restoreFocusAfterSecondaryOverlay();
+                }
+              }}
               aria-hidden="true"
             />
           )}
@@ -594,6 +632,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
           <WorkbenchSecondarySidebar
             width={layout.secondarySidebar.width}
             visible={effectiveSecondaryVisible}
+            isOverlay={isMobile}
             activeViewId={layout.secondarySidebar.activeViewId}
             availableViews={secondaryViews}
             isAssistDockedRight={isAssistDockedRight}
@@ -608,6 +647,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
             onClose={() => {
               if (viewportWidth <= 900) {
                 setResponsiveSecondaryOverride(false);
+                restoreFocusAfterSecondaryOverlay();
               } else {
                 onUpdateLayout((prev) => ({
                   ...prev,
@@ -616,6 +656,7 @@ export const WorkbenchShell: React.FC<WorkbenchShellProps> = ({
               }
             }}
             onResize={(newWidth) => {
+              if (isMobile) return;
               onUpdateLayout((prev) => ({
                 ...prev,
                 secondarySidebar: { ...prev.secondarySidebar, width: newWidth },

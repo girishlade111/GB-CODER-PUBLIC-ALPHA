@@ -1421,6 +1421,17 @@ function App() {
         importedAt: Date.now(),
       };
 
+      // Inspect imported manifests for npm install lifecycle hooks; require explicit
+      // trust consent before executing scripts when hooks are present.
+      const {
+        inspectPackageLifecycleHooks,
+        computeExecutionConfigHash,
+        runtimeTrustRegistry,
+      } = await import('./services/webcontainer/runtimeTrust');
+      const hookInfo = inspectPackageLifecycleHooks(normalizedFiles);
+      const trustLevel: 'trusted' | 'untrusted' = hookInfo.hasLifecycleHooks ? 'untrusted' : 'trusted';
+      const executionConfigHash = computeExecutionConfigHash(normalizedFiles);
+
       const record = await createProjectRecord({
         name: projectName,
         editorStyle: 'vscode',
@@ -1428,12 +1439,19 @@ function App() {
         entry,
         files: normalizedFiles,
         importSource,
+        trustLevel,
       });
 
       if (!record) {
         toast.error('Could not save that import as a project. This browser may be blocking storage.');
         return;
       }
+
+      runtimeTrustRegistry.setTrust(record.id, trustLevel, {
+        source: importSource.provider,
+        executionConfigHash,
+        userConsented: trustLevel === 'trusted',
+      });
       if (!isCurrentTransition(transition)) {
         // Stale completion: the record is stored and listed, but must not
         // seize the editor from the newer selection.

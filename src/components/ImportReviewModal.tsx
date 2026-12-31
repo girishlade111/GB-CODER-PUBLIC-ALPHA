@@ -15,6 +15,7 @@ import type { ImportPlan } from '../services/import/importEngine';
 import type { DetectedProjectKind } from '../services/import/projectDetection';
 import type { EditorStyle } from '../services/projects/projectDatabase';
 import { VscSelect } from './ui/vscPrimitives';
+import { inspectPackageLifecycleHooks } from '../services/webcontainer/runtimeTrust';
 
 /**
  * Confirmation and configuration step for an import.
@@ -111,6 +112,11 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
       return base === '.env' || base.startsWith('.env.');
     });
   }, [files]);
+
+  const lifecycleHooks = useMemo(
+    () => inspectPackageLifecycleHooks(files).hooks,
+    [files],
+  );
 
   const surface = 'bg-surface-raised border-stroke-subtle';
 
@@ -393,6 +399,33 @@ const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                 </button>
               )}
             </div>
+          )}
+        </div>
+
+        {/* Execution trust disclosure */}
+        <div
+          className={`flex items-start gap-2 border-t px-6 py-2.5 text-[11px] shrink-0 ${
+            lifecycleHooks.length > 0
+              ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+              : 'border-stroke-subtle bg-surface-base text-content-muted'
+          }`}
+          data-testid="import-trust-notice"
+        >
+          {lifecycleHooks.length > 0 ? (
+            <>
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <span>
+                Contains install lifecycle script(s) ({lifecycleHooks.map((h) => h.scriptName).join(', ')}).
+                This project will open in Restricted Mode until you review and trust execution.
+              </span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <span>
+                No install lifecycle hooks detected. Confirming import authorizes running this project in the browser sandbox.
+              </span>
+            </>
           )}
         </div>
 

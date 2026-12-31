@@ -9,6 +9,7 @@ interface WorkbenchSecondarySidebarProps {
   activeViewId: ViewId;
   availableViews: ViewId[];
   isAssistDockedRight?: boolean;
+  isOverlay?: boolean;
   onSelectView: (viewId: ViewId) => void;
   onMoveView: (viewId: ViewId, targetContainer: ContainerId) => void;
   onRemoveAssistFromRight?: () => void;
@@ -24,6 +25,7 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
   activeViewId,
   availableViews,
   isAssistDockedRight = false,
+  isOverlay = false,
   onSelectView,
   onMoveView,
   onRemoveAssistFromRight,
@@ -50,6 +52,7 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
   if (!visible) return null;
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (isOverlay) return;
     e.preventDefault();
     isDraggingRef.current = true;
     const startX = e.clientX;
@@ -77,22 +80,28 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
     <aside
       role="region"
       aria-label="Secondary Sidebar"
-      style={{ width: `${width}px`, maxWidth: '100%' }}
-      className="group relative flex h-full shrink-0 flex-col overflow-hidden rounded-lg border border-[#2b2b2b] bg-[#181818] text-xs select-none shadow-sm z-10"
+      style={isOverlay ? undefined : { width: `${width}px`, maxWidth: '100%' }}
+      className={`group flex shrink-0 flex-col overflow-hidden rounded-lg border border-[#2b2b2b] bg-[#181818] text-xs select-none shadow-sm ${
+        isOverlay
+          ? 'fixed top-1 bottom-[calc(3rem+env(safe-area-inset-bottom))] left-1 right-1 sm:bottom-6 sm:left-[52px] sm:right-1 z-40 shadow-2xl border-[#3c3c3c]'
+          : 'relative h-full z-10'
+      }`}
       data-testid="vscode-right-panel"
     >
       {/* Modern VS Code Smooth Sash Resizer with Centered Pill Grip */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize Secondary Sidebar"
-        onPointerDown={handlePointerDown}
-        className="absolute left-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-[#0078d4]/30 active:bg-[#0078d4] transition-colors z-20 flex items-center justify-center select-none"
-        data-testid="secondary-sidebar-resizer"
-        title="Drag to resize Secondary Sidebar"
-      >
-        <div className="h-6 w-0.5 rounded-full bg-[#3c3c3c] group-hover:bg-[#0078d4] transition-colors" />
-      </div>
+      {!isOverlay && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize Secondary Sidebar"
+          onPointerDown={handlePointerDown}
+          className="absolute left-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-[#0078d4]/30 active:bg-[#0078d4] transition-colors z-20 flex items-center justify-center select-none"
+          data-testid="secondary-sidebar-resizer"
+          title="Drag to resize Secondary Sidebar"
+        >
+          <div className="h-6 w-0.5 rounded-full bg-[#3c3c3c] group-hover:bg-[#0078d4] transition-colors" />
+        </div>
+      )}
 
       <WorkbenchViewContainer
         containerId="secondary_sidebar"
@@ -105,6 +114,37 @@ export const WorkbenchSecondarySidebar: React.FC<WorkbenchSecondarySidebarProps>
         extraHeaderActions={extraHeaderActions}
       >
         <div className="flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden">
+          {/* Accessible Back-to-Editor bar on compact mobile overlay when tab strip is not shown */}
+          {isOverlay && !showRightPanelTabs && (
+            <div
+              className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--vscode-panel-border,#2b2b2b)] bg-[var(--vscode-titleBar-activeBackground,#181818)] px-2 select-none"
+              data-testid="mobile-preview-overlay-header"
+            >
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Back to Editor"
+                data-testid="mobile-preview-back-btn"
+                className="flex h-7 items-center gap-1.5 rounded px-2 text-[11px] font-medium text-[var(--vscode-titleBar-activeForeground,#cccccc)] hover:bg-white/10 hover:text-white transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
+              >
+                <Codicon name="arrow-left" className="text-[13px] shrink-0" />
+                <span>Back to Editor</span>
+              </button>
+              <span className="text-[11px] font-medium text-[var(--vscode-tab-inactiveForeground,#999999)] truncate">
+                Preview
+              </span>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close Preview"
+                data-testid="mobile-preview-close-btn"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-[var(--vscode-tab-inactiveForeground,#999999)] hover:bg-white/10 hover:text-white transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
+              >
+                <Codicon name="close" className="text-[13px]" />
+              </button>
+            </div>
+          )}
+
           {/* Render tab switcher ONLY when GB Assist is attached to the right sidebar */}
           {showRightPanelTabs && (
             <div

@@ -588,11 +588,11 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             Reload Page
           </button>
         )}
-        {!isNonRecoverableError && !isBootError && !isMountError && onStartDevServer && !isReady && !isStarting && !isInstalling && (
+        {!isNonRecoverableError && !isBootError && !isMountError && onStartDevServer && !isReady && !isWorking && (
           <button
             type="button"
             onClick={onStartDevServer}
-            disabled={operationPending || isBooting || isMounting}
+            disabled={isWorking}
             className="flex items-center gap-1.5 rounded-[2px] bg-[#0078d4] hover:bg-[#026ec1] px-3 py-1 text-[11px] font-normal text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-none"
             data-testid="loader-start-server-btn"
           >
@@ -600,11 +600,11 @@ export const StackBlitzStartupLoader: React.FC<StackBlitzStartupLoaderProps> = (
             Start Dev Server
           </button>
         )}
-        {!isNonRecoverableError && !isBootError && !isMountError && onInstallDependencies && !isReady && !isStarting && !isInstalling && (
+        {!isNonRecoverableError && !isBootError && !isMountError && onInstallDependencies && !isReady && !isWorking && (
           <button
             type="button"
             onClick={onInstallDependencies}
-            disabled={operationPending || isBooting || isMounting}
+            disabled={isWorking}
             className="flex items-center gap-1.5 rounded-[2px] bg-[#313131] hover:bg-[#3c3c3c] border border-[#3c3c3c] px-3 py-1 text-[11px] font-normal text-[#cccccc] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-none"
             data-testid="loader-install-deps-btn"
           >

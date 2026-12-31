@@ -290,6 +290,7 @@ export const WorkbenchLivePreview: React.FC<WorkbenchLivePreviewProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         closeMenu(true);
         return;
       }

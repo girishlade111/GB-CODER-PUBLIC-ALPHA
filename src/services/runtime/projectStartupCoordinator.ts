@@ -557,6 +557,8 @@ export class ProjectStartupCoordinator {
   private activeAbort: AbortController | null = null;
   private inFlightPromise: Promise<ProjectStartupSnapshot> | null = null;
   private inFlightKey: string | null = null;
+  private inFlightProjectId: string | null = null;
+  private inFlightTrigger: StartupTrigger | null = null;
   private lastCompletedAutoKey: string | null = null;
   private stoppedProjects = new Set<string>();
   private failureCountByProject = new Map<string, number>();
@@ -1188,6 +1190,21 @@ export class ProjectStartupCoordinator {
       return this.inFlightPromise;
     }
 
+    // Authoritative same-project startup deduplication: join an already-running
+    // boot/mount/install/start pipeline instead of aborting and duplicating work.
+    // Explicit 'restart' and 'retry' keep their abort-and-relaunch semantics.
+    if (this.inFlightPromise && this.inFlightProjectId === projectId) {
+      if (trigger === 'auto') {
+        return this.inFlightPromise;
+      }
+      if (trigger === 'manual-start' && this.inFlightTrigger !== 'install-only') {
+        return this.inFlightPromise;
+      }
+      if (trigger === 'install-only' && this.inFlightTrigger !== 'restart') {
+        return this.inFlightPromise;
+      }
+    }
+
     if (
       trigger === 'auto' &&
       this.lastCompletedAutoKey === activationKey &&
@@ -1214,11 +1231,15 @@ export class ProjectStartupCoordinator {
     const abortController = new AbortController();
     this.activeAbort = abortController;
     this.inFlightKey = activationKey;
+    this.inFlightProjectId = projectId;
+    this.inFlightTrigger = trigger;
 
     const promise = this.runPipeline(request, gen, abortController.signal).finally(() => {
       if (this.inFlightPromise === promise) {
         this.inFlightPromise = null;
         this.inFlightKey = null;
+        this.inFlightProjectId = null;
+        this.inFlightTrigger = null;
       }
       if (this.activeAbort === abortController) {
         this.activeAbort = null;
