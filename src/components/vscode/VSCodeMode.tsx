@@ -3474,6 +3474,19 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
       if (isExternalUpdateRef.current) return;
       const target = captureSyncTarget();
       if (!isSyncTargetCurrent(target)) return;
+      if (
+        !dirtyPathsMirrorRef.current.has(path) &&
+        lastSavedSnapshotRef.current.projectId === target.pid &&
+        lastSavedSnapshotRef.current.snapshot &&
+        !lastSavedSnapshotRef.current.snapshot.has(path)
+      ) {
+        const prevFile = projectFilesMirrorRef.current.find((f) => f.path === path);
+        if (prevFile !== undefined) {
+          const nextSnap = new Map(lastSavedSnapshotRef.current.snapshot);
+          nextSnap.set(path, prevFile.content);
+          lastSavedSnapshotRef.current = { projectId: target.pid, snapshot: nextSnap };
+        }
+      }
       projectFilesMirrorRef.current = projectFilesMirrorRef.current.map((f) =>
         f.path === path ? { ...f, content: text } : f,
       );
@@ -4257,13 +4270,6 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
         return;
       }
 
-      // F8 / Shift+F8: Next / Previous Problem
-      if (e.key === 'F8' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        jumpToProblem(e.shiftKey ? -1 : 1);
-        return;
-      }
-
       // Alt+[ / Alt+]: Browser-safe Navigate Back / Forward (skip inside inputs/terminal)
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !inEditableNonMonaco && !inTerminal) {
         if (e.key === '[') {
@@ -4891,6 +4897,27 @@ const VSCodeMode: React.FC<VSCodeModeProps> = ({
     setIsPreviewFullscreen(false);
     savedPreviewCursorRef.current = null;
   }, [effectiveProjectId]);
+
+  // Capture F8 / Shift+F8 before Monaco's built-in marker action so menu & keyboard share identical problem ordering.
+  useEffect(() => {
+    const handleProblemKeyCapture = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key !== 'F8' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        typeof document !== 'undefined' &&
+        Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+          (el) => el.getAttribute('aria-label') !== 'Fullscreen Live Preview',
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      jumpToProblem(e.shiftKey ? -1 : 1);
+    };
+    window.addEventListener('keydown', handleProblemKeyCapture, true);
+    return () => window.removeEventListener('keydown', handleProblemKeyCapture, true);
+  }, [jumpToProblem]);
 
   // Alt+P toggles Preview-Only Mode (#56) preserving file, cursor & unsaved buffers
   useEffect(() => {

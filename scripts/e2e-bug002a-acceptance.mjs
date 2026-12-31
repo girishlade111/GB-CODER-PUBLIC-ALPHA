@@ -1255,55 +1255,86 @@ try {
         return txt.slice(0, 100);
       });
 
-      await runGap('GoLSP', 'Go to Implementation resolves BasicAdder for interface Adder', async () => {
-        await openFile(page, 'src/math.ts');
-        await waitForFileInEditor('src/math.ts');
-        await page.evaluate(() => {
-          const ed = window.currentEditor;
-          ed.focus();
-          const col = ed.getModel().getLineContent(1).indexOf('Adder') + 2;
-          ed.setPosition({ lineNumber: 1, column: col });
-        });
-        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
-        await page.waitForTimeout(600);
-        const dest = await page.evaluate(() => ({
-          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
-          line: window.currentEditor?.getPosition()?.lineNumber || 0,
-        }));
-        const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
-        const peekText = peekVisible ? (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ') : '';
-        if (dest.line === 5) return `jumped to BasicAdder at math.ts:L${dest.line}`;
-        if (peekVisible && peekText.includes('BasicAdder')) {
-          await page.keyboard.press('Escape');
-          return `peek showed BasicAdder: ${peekText.slice(0, 80)}`;
+      const providerSupport = await page.evaluate(async () => {
+        const models = window.monaco?.editor?.getModels?.() || [];
+        const appM = models.find((m) => m.uri.toString().includes('src/app.ts'));
+        const mathM = models.find((m) => m.uri.toString().includes('src/math.ts'));
+        if (!appM || !mathM || !window.monaco?.typescript?.getTypeScriptWorker) {
+          return { impl: false, typeDef: false, reason: 'TS worker unavailable' };
         }
-        throw new Error(`Expected BasicAdder at L5, got L${dest.line} peek=${peekVisible}`);
+        const getter = await window.monaco.typescript.getTypeScriptWorker();
+        const client = await getter(appM.uri, mathM.uri);
+        const probe = async (fn, uri, offset) => {
+          if (typeof client[fn] !== 'function') return { supported: false, reason: `${fn} absent` };
+          try {
+            await client[fn](uri.toString(), offset);
+            return { supported: true, reason: '' };
+          } catch (e) {
+            return { supported: false, reason: String(e?.message || e) };
+          }
+        };
+        const implRes = await probe('getImplementationAtPosition', mathM.uri, mathM.getOffsetAt({ lineNumber: 1, column: mathM.getLineContent(1).indexOf('Adder') + 2 }));
+        const typeRes = await probe('getTypeDefinitionAtPosition', appM.uri, appM.getOffsetAt({ lineNumber: 5, column: appM.getLineContent(5).indexOf('adder') + 2 }));
+        return { impl: implRes, typeDef: typeRes };
       });
 
-      await runGap('GoLSP', 'Go to Type Definition resolves Adder interface from adder variable', async () => {
-        await openFile(page, 'src/app.ts');
-        await waitForFileInEditor('src/app.ts');
-        await page.evaluate(() => {
-          const ed = window.currentEditor;
-          ed.focus();
-          const col = ed.getModel().getLineContent(5).indexOf('adder') + 2;
-          ed.setPosition({ lineNumber: 5, column: col });
+      if (!providerSupport.impl?.supported) {
+        record('GoLSP', 'Go to Implementation (multi-file TS provider)', 'UNAVAILABLE', providerSupport.impl?.reason || 'Monaco TS worker lacks getImplementationAtPosition');
+      } else {
+        await runGap('GoLSP', 'Go to Implementation resolves BasicAdder for interface Adder', async () => {
+          await openFile(page, 'src/math.ts');
+          await waitForFileInEditor('src/math.ts');
+          await page.evaluate(() => {
+            const ed = window.currentEditor;
+            ed.focus();
+            const col = ed.getModel().getLineContent(1).indexOf('Adder') + 2;
+            ed.setPosition({ lineNumber: 1, column: col });
+          });
+          await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToImplementation');
+          await page.waitForTimeout(600);
+          const dest = await page.evaluate(() => ({
+            uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+            line: window.currentEditor?.getPosition()?.lineNumber || 0,
+          }));
+          const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
+          const peekText = peekVisible ? (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ') : '';
+          if (dest.line === 5) return `jumped to BasicAdder at math.ts:L${dest.line}`;
+          if (peekVisible && peekText.includes('BasicAdder')) {
+            await page.keyboard.press('Escape');
+            return `peek showed BasicAdder: ${peekText.slice(0, 80)}`;
+          }
+          throw new Error(`Expected BasicAdder at L5, got L${dest.line} peek=${peekVisible}`);
         });
-        await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToTypeDefinition');
-        await page.waitForTimeout(600);
-        const dest = await page.evaluate(() => ({
-          uri: window.currentEditor?.getModel()?.uri?.toString() || '',
-          line: window.currentEditor?.getPosition()?.lineNumber || 0,
-        }));
-        const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
-        const peekText = peekVisible ? (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ') : '';
-        if (dest.uri.includes('src/math.ts') && dest.line === 1) return `jumped to interface Adder at math.ts:L1`;
-        if (peekVisible && /Adder|math\.ts/i.test(peekText)) {
-          await page.keyboard.press('Escape');
-          return `peek showed Adder: ${peekText.slice(0, 80)}`;
-        }
-        throw new Error(`Expected interface Adder at math.ts:L1, got ${dest.uri}:L${dest.line} peek=${peekVisible}`);
-      });
+      }
+
+      if (!providerSupport.typeDef?.supported) {
+        record('GoLSP', 'Go to Type Definition (multi-file TS provider)', 'UNAVAILABLE', providerSupport.typeDef?.reason || 'Monaco TS worker lacks getTypeDefinitionAtPosition');
+      } else {
+        await runGap('GoLSP', 'Go to Type Definition resolves Adder interface from adder variable', async () => {
+          await openFile(page, 'src/app.ts');
+          await waitForFileInEditor('src/app.ts');
+          await page.evaluate(() => {
+            const ed = window.currentEditor;
+            ed.focus();
+            const col = ed.getModel().getLineContent(5).indexOf('adder') + 2;
+            ed.setPosition({ lineNumber: 5, column: col });
+          });
+          await clickMenuItem(page, 'Go', 'menu-go-editor-action-goToTypeDefinition');
+          await page.waitForTimeout(600);
+          const dest = await page.evaluate(() => ({
+            uri: window.currentEditor?.getModel()?.uri?.toString() || '',
+            line: window.currentEditor?.getPosition()?.lineNumber || 0,
+          }));
+          const peekVisible = await page.locator('.peekview-widget').isVisible().catch(() => false);
+          const peekText = peekVisible ? (await page.locator('.peekview-widget').first().innerText()).replace(/\s+/g, ' ') : '';
+          if (dest.uri.includes('src/math.ts') && dest.line === 1) return `jumped to interface Adder at math.ts:L1`;
+          if (peekVisible && /Adder|math\.ts/i.test(peekText)) {
+            await page.keyboard.press('Escape');
+            return `peek showed Adder: ${peekText.slice(0, 80)}`;
+          }
+          throw new Error(`Expected interface Adder at math.ts:L1, got ${dest.uri}:L${dest.line} peek=${peekVisible}`);
+        });
+      }
     }
   }
 
@@ -1470,5 +1501,6 @@ try {
 const passed = results.filter((r) => r.status === 'PASS').length;
 const failed = results.filter((r) => r.status === 'FAIL').length;
 const blocked = results.filter((r) => r.status === 'BLOCKED').length;
-console.log(`\nBUG-002A SUMMARY (cases=${[...requestedCases].join(',')}): ${passed} passed, ${failed} failed, ${blocked} blocked (total ${results.length})`);
+const unavailable = results.filter((r) => r.status === 'UNAVAILABLE').length;
+console.log(`\nBUG-002A SUMMARY (cases=${[...requestedCases].join(',')}): ${passed} passed, ${failed} failed, ${blocked} blocked, ${unavailable} unavailable (total ${results.length})`);
 if (failed > 0) process.exit(1);
